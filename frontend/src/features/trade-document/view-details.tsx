@@ -11,7 +11,7 @@ export const detailsTitle = (noLabel: string) => `${noLabel.replace(/\s*No\.?:?\
  * (globals.css), so every transaction page gets it without a second copy of its fields.
  * `inset`: add the 24 px around the card (pages whose card has no padding of its own).
  */
-export function ViewDetails({ view, title, inset = false, children }: Readonly<{ view: boolean; title: string; inset?: boolean; children: ReactNode }>) {
+export function ViewDetails({ view, title, inset = false, children }: Readonly<{ view: boolean; title: string; inset?: boolean; children?: ReactNode }>) {
   if (!view) return <>{children}</>;
   return (
     <div className={inset ? "p-6" : undefined}>

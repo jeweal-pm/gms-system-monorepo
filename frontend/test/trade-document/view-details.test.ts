@@ -13,8 +13,8 @@ describe("view mode details card", () => {
 
   it("wraps the fields in a titled card only while viewing", () => {
     const child = createElement("span", null, "fields");
-    expect(renderToStaticMarkup(createElement(ViewDetails, { view: false, title: "Quotation Details", children: child }))).toBe("<span>fields</span>");
-    const html = renderToStaticMarkup(createElement(ViewDetails, { view: true, title: "Quotation Details", inset: true, children: child }));
+    expect(renderToStaticMarkup(createElement(ViewDetails, { view: false, title: "Quotation Details" }, child))).toBe("<span>fields</span>");
+    const html = renderToStaticMarkup(createElement(ViewDetails, { view: true, title: "Quotation Details", inset: true }, child));
     expect(html).toContain('<div class="p-6"><section aria-label="Quotation Details" class="rounded-[8px] border border-[#E3E6EA]">');
     expect(html).toContain('class="border-b border-[#E3E6EA] px-5 py-5 text-gms-body font-semibold text-[#1C252E]">Quotation Details</h2>');
     expect(html).toContain('<div class="gms-view-body px-5 pt-3 pb-[18px]"><span>fields</span></div>');

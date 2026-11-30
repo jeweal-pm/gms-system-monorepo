@@ -48,7 +48,8 @@ const props = (lines: MemoOutReturnLine[] = [blank(), blank()], emptyRowText?: s
   onAddRow: () => 0,
   ...(emptyRowText ? { emptyRowText } : {}),
 });
-const values = (patch: Partial<MemoOutReturnFormValues> = {}): MemoOutReturnFormValues => ({ ...emptyMemoOutReturn(), dueDate: "2026-11-28", currency: "THB", customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, lines: [filled, blank()], ...patch });
+// A fixed Doc Date: with today's date the fixed Due Date fell before it once the calendar passed 28/11 (CI 2026-11-30).
+const values = (patch: Partial<MemoOutReturnFormValues> = {}): MemoOutReturnFormValues => ({ ...emptyMemoOutReturn(), docDate: "2026-10-28", dueDate: "2026-11-28", currency: "THB", customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, lines: [filled, blank()], ...patch });
 
 /** The Return cells register with the document form, so the table renders inside one. */
 function InForm({ lines, children }: { lines: MemoOutReturnLine[]; children?: ReactNode }) {
