@@ -39,7 +39,7 @@ const stockItem: FromStockItem = {
   priceUnit: "PER_CT", unitPrice: "100.00", netUnitPrice: "100.0000", currency: "THB", amount: "500.00", vendor: { id: ID, code: "V001", name: "Aom" },
   ref: { type: "MEMO_RECEIVE" as const, id: ID, docNo: "3", docDate: "2026-10-29" },
 };
-const values = (patch: Partial<MemoOutFormValues> = {}): MemoOutFormValues => ({ ...emptyMemoOut(), dueDate: "2026-11-30", currency: "THB", customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, ...patch });
+const values = (patch: Partial<MemoOutFormValues> = {}): MemoOutFormValues => ({ ...emptyMemoOut(), docDate: "2026-10-31", dueDate: "2026-11-30", currency: "THB", customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, ...patch });
 const header = (props: Record<string, unknown> = {}) =>
   renderToStaticMarkup(createElement(QuotationHeader, {
     docNo: "MO-1", isPreview: true, mode: "edit", saving: false, canSave: true, canCreate: true, canEdit: false, canDelete: false,
