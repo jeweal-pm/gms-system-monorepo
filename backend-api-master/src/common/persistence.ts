@@ -191,6 +191,17 @@ function isPoolTimeout(error: unknown): boolean {
   return /timeout exceeded when trying to connect|Connection terminated|Transaction already closed|expired transaction/i.test(error.message);
 }
 
+/**
+ * INV-20261113-001 Part A: PostgreSQL cancelled the statement (SQLSTATE 57014, e.g. a `SET LOCAL statement_timeout`).
+ * `@prisma/adapter-pg` has no mapping for it, so raw queries surface it as `P2010` "Raw query failed. Code: `57014`".
+ */
+export function isStatementTimeout(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const nested = [(error as { meta?: unknown }).meta, (error as { cause?: unknown }).cause];
+  if (nested.some((value) => typeof value === "object" && value !== null && (value as { code?: unknown }).code === "57014")) return true;
+  return error instanceof Error && /\b57014\b|canceling statement due to statement timeout/i.test(error.message);
+}
+
 /** Connection, pool, and transaction-timeout failures that map to `503 PARTNER_UNAVAILABLE`. */
 export function isPrismaUnavailable(error: unknown): boolean {
   const code = prismaCode(error);

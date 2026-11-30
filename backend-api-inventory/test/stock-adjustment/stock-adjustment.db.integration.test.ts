@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canRun, masterFixtures, masterModule, startHarness, type Harness } from "../support/harness";
 import { cleanupLoads, seedLoad } from "../stock-card/support";
+import { lockLoadStocks } from "../../src/modules/stock/stock";
 
 /** IT-SAJ-B01…10: real Postgres, inventory Hono, and master numbering/reference API. */
 const TAG = `saj-it-${randomUUID().slice(0, 8)}`;
@@ -121,6 +122,40 @@ describe.runIf(canRun)("IT-SAJ Stock Adjustment on PostgreSQL", () => {
     const restoredDoc = await maker.call("POST", `/stock-adjustment/${saved.body.id}/restore`, { expectedVersion: 3 });
     expect(restoredDoc.body).toMatchObject({ version: 4, status: "DRAFT" });
     expect((await h.ownerDb.stock.findUniqueOrThrow({ where: { id: stock.id } })).on_hand_pcs).toBe(4);
+  });
+
+  it("IT-SAJ-B11 INV-20261130-001: an applied adjustment (quantity or price-only) makes its Load used; a draft does not; deleting it frees the Load", async () => {
+    const loadUser = await h.user(["load-to-stock:VIEW", "load-to-stock:DELETE"]);
+    const inUse = async (loadId: string) => (await h.db.$transaction((tx) => lockLoadStocks(tx, loadId))).inUse;
+    const stock = await seeded();
+    await h.ownerDb.load_to_stock.update({ where: { id: stock.loadId }, data: { auto_approved: true } });
+    // a draft (approval ON) does not touch stock and does not block the Load
+    await setting(true);
+    const draft = await created(maker, body(stock, 4, "2.000", 5, "2.500"));
+    await setting(false);
+    expect(draft.body.status).toBe("DRAFT");
+    expect(await inUse(stock.loadId)).toEqual([]);
+    await maker.call("POST", `/stock-adjustment/${draft.body.id}/delete`, { expectedVersion: 1 });
+    // applied: on hand still equals pcs, but the Load is used, named, and refuses delete
+    const applied = await created(maker, body(stock, 4, "2.000", 5, "2.500"));
+    expect(applied.body.status).toBe("APPROVED");
+    expect(await inUse(stock.loadId)).toEqual([stock.stockId]);
+    const detail = await loadUser.call("GET", `/load-to-stock/${stock.loadId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ inUse: true, holders: [{ documentType: "stock-adjustment", documentNo: applied.body.docNo }] });
+    const refused = await loadUser.call("POST", `/load-to-stock/${stock.loadId}/delete`, { expectedVersion: 1 });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({ code: "LOAD_TO_STOCK_IN_USE", details: { stockIds: [stock.stockId], holders: [{ documentType: "stock-adjustment", documentNo: applied.body.docNo }] } });
+    expect((await h.ownerDb.stock.findUniqueOrThrow({ where: { id: stock.id } })).on_hand_pcs).toBe(5);
+    // deleting (reversing) the adjustment makes the Load editable again (current-state rule)
+    expect((await maker.call("POST", `/stock-adjustment/${applied.body.id}/delete`, { expectedVersion: 1 })).status).toBe(200);
+    expect(await inUse(stock.loadId)).toEqual([]);
+    expect((await loadUser.call("GET", `/load-to-stock/${stock.loadId}`)).body).toMatchObject({ inUse: false, holders: [] });
+    // a price-only adjustment counts too
+    const price = await seeded();
+    const priceOnly = await created(maker, body(price, 4, "2.000", 4, "2.000", { lines: [{ stockUuid: price.id, stockPcs: 4, stockWeightCt: "2.000", physicalPcs: 4, physicalWeightCt: "2.000", physicalPrice: "99.00", remark: "price" }] }));
+    expect(priceOnly.body.status).toBe("APPROVED");
+    expect(await inUse(price.loadId)).toEqual([price.stockId]);
   });
 
   it("IT-SAJ-B01 skips stock writes for a no-change line but records a price-only adjustment", async () => {

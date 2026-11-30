@@ -7,7 +7,7 @@ import type { Principal } from "../../platform/auth/principal";
 import { readSettingForShare } from "../../platform/approval/settings";
 import type { NotificationHub } from "../../platform/notification/hub";
 import { recordNotification, type NotificationSignal } from "../../platform/notification/store";
-import { applyTransfer, checkTransferLines, readSources, reverseTransfer, TRANSFER_DOCUMENT_TYPE, type SourceRow, type TransferLine } from "../stock/transfer";
+import { applyTransfer, checkTransferLines, lockTransferEdit, readSources, reverseTransfer, TRANSFER_DOCUMENT_TYPE, type SourceRow, type TransferLine } from "../stock/transfer";
 import { APPROVED_AUTO, explainMiss, formatDocNo, headerFields, insertLines, nextRunningNo, replaceLines, type NormalizedLine, type NormalizedTransfer } from "./repository";
 import type { TransferInput } from "./schemas";
 
@@ -194,6 +194,7 @@ export class StockTransferService {
       if (locked === 0) await explainMiss(tx, id, ["DRAFT", "REVISION_REQUESTED", APPROVED_AUTO]);
       const header = (await this.header(tx, id))!;
       if (header.status === "APPROVED") {
+        await lockTransferEdit(tx, id, doc.lines.map((line) => line.fromStockUuid));
         await reverseTransfer(tx, { transferId: id, revision, actorId: principal.userId });
         await replaceLines(tx, id, doc.lines);
         await tx.stock_transfer.update({ where: { id }, data: { ...headerFields(doc), applied_revision: revision, applied_at: new Date() } });

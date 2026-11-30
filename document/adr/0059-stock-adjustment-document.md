@@ -40,7 +40,7 @@ What exists today:
 - **D4 Effect**, in one transaction:
   1. Lock the stocks `FOR UPDATE ORDER BY id`.
   2. Check: status ACTIVE, own stock, at the document location, and on hand = snapshot.
-  3. One set-based UPDATE: `on_hand := physical`, `pcs += Δ` (same for weight, so the balance check holds), `version + 1`, `first_used_at` set (this makes the Load "used", ADR-0052).
+  3. One set-based UPDATE: `on_hand := physical`, `pcs += Δ` (same for weight, so the balance check holds), `version + 1`, `first_used_at` set (audit only). The applied line (`applied_version` set) makes the Load "used" — ADR-0052 D9 note 2026-11-30 (INV-20261130-001).
   4. One `stock_movement` row per changed line, kind **`ADJUST`**, with signed deltas.
   - The other buckets (reserved, memo out, sold, consumed) are never touched.
 - **D5 Stale guard:** if on hand differs from the snapshot, return `409 STOCK_ADJUSTMENT_STOCK_CHANGED` with the current values. Nothing is re-based silently. Open adjustments do **not** hold stock (SQ-SAJ-01).

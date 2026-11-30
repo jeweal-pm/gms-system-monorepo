@@ -26,7 +26,7 @@ import {
   type LoadStatus,
 } from "./types";
 
-const HOLDER_TYPE_LABEL: Record<string, string> = { reserve: "Reserve", "memo-out": "Memo Out", "memo-out-return": "Memo Out Return" };
+const HOLDER_TYPE_LABEL: Record<string, string> = { reserve: "Reserve", "memo-out": "Memo Out", "memo-out-return": "Memo Out Return", "stock-adjustment": "Stock Adjustment" };
 
 /** Load detail `holders` (SA rev 2): "RS-0001, MO-0002" — the document no., or its type when it has none yet. */
 export function holdersText(holders: readonly LoadHolder[]): string {
