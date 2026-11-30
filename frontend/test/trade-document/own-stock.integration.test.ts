@@ -210,6 +210,8 @@ describe("UT-LS-P2-FE-04 Reserve / Memo Out / Memo Out Return errors (FE-LS-P2-0
 describe("UT-LS-P2-FE-05 Load in use names its holders (SA rev 2)", () => {
   it("the note and the IN_USE toast list the holding documents; none keeps the old text", () => {
     expect(holdersText([{ documentType: "reserve", documentNo: "RS-1" }, { documentType: "memo-out", documentNo: null }, { documentType: "reserve", documentNo: "RS-1" }])).toBe("RS-1, Memo Out");
+    // INV-20261130-001: an applied Stock Adjustment is named like a hold
+    expect(holdersText([{ documentType: "stock-adjustment", documentNo: "SA-0001" }, { documentType: "stock-adjustment", documentNo: null }])).toBe("SA-0001, Stock Adjustment");
     expect(inUseNote([{ documentType: "memo-out", documentNo: "MO-9" }])).toBe("Some stock from this load is already used by MO-9 · Read-only");
     expect(inUseNote([])).toBe(IN_USE_NOTE);
     const error = new InventoryApiError(409, "LOAD_TO_STOCK_IN_USE", "in use", null, { stockIds: ["260010"], holders: [{ documentType: "reserve", documentNo: "RS-1" }] });

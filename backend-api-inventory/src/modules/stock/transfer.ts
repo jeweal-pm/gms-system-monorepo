@@ -145,6 +145,21 @@ export async function applyTransfer(tx: Tx, context: TransferContext, lines: rea
   return { newStockUuids: moves.map((move) => move.newId) };
 }
 
+/**
+ * INV-20261127-002: an edit after effect reverses the applied lines and applies the new ones in one transaction. Each phase
+ * locks in id order, but their union would not be (two edits swapping sources deadlock). This takes every row both phases
+ * will lock — applied sources + applied new rows + the new sources — in ONE id-ordered statement first; the later per-phase
+ * locks re-lock rows already held (no wait).
+ */
+export async function lockTransferEdit(tx: Tx, transferId: string, newSourceIds: readonly string[]): Promise<void> {
+  await tx.$queryRaw`
+    SELECT s."id" FROM "inventory"."stock" s
+    WHERE s."id" = ANY(${[...newSourceIds]}::uuid[]
+      || ARRAY(SELECT l."from_stock_uuid" FROM "inventory"."stock_transfer_line" l WHERE l."transfer_id" = ${transferId}::uuid AND l."new_stock_uuid" IS NOT NULL)
+      || ARRAY(SELECT l."new_stock_uuid" FROM "inventory"."stock_transfer_line" l WHERE l."transfer_id" = ${transferId}::uuid AND l."new_stock_uuid" IS NOT NULL))
+    ORDER BY s."id" FOR UPDATE OF s`;
+}
+
 type AppliedRow = { line_id: string; from_stock_uuid: string; new_stock_uuid: string; applied_from_version: number };
 type LockedRow = {
   id: string; stock_id: string; status: string; version: number; pcs: number; weight_ct: string; on_hand_pcs: number; on_hand_weight_ct: string;

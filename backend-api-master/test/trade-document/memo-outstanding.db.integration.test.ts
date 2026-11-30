@@ -374,4 +374,15 @@ describe.runIf(canRun)("IT-MOV memo outstanding from vendor on PostgreSQL", () =
     expect(ours[0]).toEqual({ id: alpha.id, code: expect.stringMatching(/^MOVIT0/), name: `MOV Alpha 100% ${ACTOR}` });
     expect(options.length).toBeLessThanOrEqual(1000);
   });
+
+  it("IT-MOV-06 INV-20261113-001 Part A: a real statement timeout from PostgreSQL is recognised (driver error shape)", async () => {
+    const { isPrismaUnavailable, isStatementTimeout } = await import("../../src/common/persistence");
+    const error = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout = 50");
+      return tx.$queryRaw`SELECT pg_sleep(1)`.then(() => null, (failure: unknown) => failure);
+    }).catch((failure: unknown) => failure);
+    expect(error).not.toBeNull();
+    expect(isStatementTimeout(error)).toBe(true);
+    expect(isPrismaUnavailable(error)).toBe(false);
+  });
 });
