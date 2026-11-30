@@ -47,17 +47,35 @@ export async function createStocks(tx: Tx, header: StockHeader, rows: readonly S
 type ActiveStock = { id: string; stock_id: string; pcs: number; weight_ct: string; cost_amount_base: string; on_hand_pcs: number; on_hand_weight_ct: string; transferred?: boolean };
 
 /**
+ * INV-20261130-001 (owner 2026-11-30, ADR-0059 D4 / ADR-0052 D9 note): a stock counted by an APPLIED Stock Adjustment makes
+ * its Load used. `applied_version` is set while the adjustment is in effect and cleared by its reversal (current-state rule:
+ * deleting the adjustment makes the Load editable again). Drafts / pending adjustments do not count. Needs alias `s`.
+ */
+export const APPLIED_ADJUSTMENT = Prisma.sql`EXISTS (SELECT 1 FROM "inventory"."stock_adjustment_line" al WHERE al."stock_uuid" = s."id" AND al."applied_version" IS NOT NULL)`;
+
+/**
  * Locks the load's active stocks (id order) and returns them with the in-use ones: quantity outside on-hand, or (ADR-0060 D9)
- * moved by a Stock Transfer Location — a row created by a transfer, or a source with an ACTIVE row transferred from it. The
- * Load can't rewrite or reverse those rows; the transfer must be deleted first.
+ * moved by a Stock Transfer Location — a row created by a transfer, or a source with an ACTIVE row transferred from it — or
+ * counted by an applied Stock Adjustment (INV-20261130-001). The Load can't rewrite or reverse those rows; the transfer /
+ * adjustment must be deleted first.
+ *
+ * INV-20261127-001: two statements. The lock statement's snapshot predates any writer it waited for, so a row a concurrent
+ * transfer INSERTed (and its EXISTS child) would be invisible to it. The read runs after the locks are held, with a fresh
+ * READ COMMITTED snapshot: an ACTIVE row of the load that was not locked (created meanwhile) counts as in use.
  */
 export async function lockLoadStocks(tx: Tx, loadId: string): Promise<{ stocks: ActiveStock[]; inUse: string[] }> {
-  const stocks = await tx.$queryRaw<ActiveStock[]>`
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT s."id" FROM "inventory"."stock" s WHERE s."load_id" = ${loadId}::uuid AND s."status" = 'ACTIVE' ORDER BY s."id" FOR UPDATE OF s`;
+  const read = await tx.$queryRaw<ActiveStock[]>`
     SELECT s."id", s."stock_id", s."pcs", s."weight_ct"::text AS "weight_ct", s."cost_amount_base"::text AS "cost_amount_base", s."on_hand_pcs", s."on_hand_weight_ct"::text AS "on_hand_weight_ct",
-      (s."transferred_from_uuid" IS NOT NULL OR EXISTS (SELECT 1 FROM "inventory"."stock" c WHERE c."transferred_from_uuid" = s."id" AND c."status" = 'ACTIVE')) AS "transferred"
-    FROM "inventory"."stock" s WHERE s."load_id" = ${loadId}::uuid AND s."status" = 'ACTIVE' ORDER BY s."id" FOR UPDATE OF s`;
-  const inUse = stocks.filter((stock) => stock.transferred || stock.on_hand_pcs !== stock.pcs || !new Decimal(stock.on_hand_weight_ct).equals(stock.weight_ct)).map((stock) => stock.stock_id);
-  return { stocks, inUse };
+      (s."transferred_from_uuid" IS NOT NULL OR EXISTS (SELECT 1 FROM "inventory"."stock" c WHERE c."transferred_from_uuid" = s."id" AND c."status" = 'ACTIVE')
+        OR ${APPLIED_ADJUSTMENT}) AS "transferred"
+    FROM "inventory"."stock" s WHERE s."load_id" = ${loadId}::uuid AND s."status" = 'ACTIVE' ORDER BY s."id"`;
+  const lockedIds = new Set(locked.map((row) => row.id));
+  const inUse = read
+    .filter((stock) => !lockedIds.has(stock.id) || stock.transferred || stock.on_hand_pcs !== stock.pcs || !new Decimal(stock.on_hand_weight_ct).equals(stock.weight_ct))
+    .map((stock) => stock.stock_id);
+  return { stocks: read.filter((stock) => lockedIds.has(stock.id)), inUse };
 }
 
 /** Reverses stocks (LOAD_REVERSAL, negative deltas); the Stock ID stays retired (never reused). ≤ 2 statements. */

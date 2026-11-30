@@ -1,5 +1,6 @@
-import { Injectable } from "@nestjs/common";
-import { escapeLike, type Tx } from "../common/persistence";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { partnerException } from "../common/errors";
+import { escapeLike, isStatementTimeout, type Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
 import { Prisma } from "../generated/prisma/client";
@@ -65,13 +66,24 @@ const REPORT_READ_TX = {
 } as const;
 /** Keep report sorts/aggregates in memory without changing PostgreSQL's database-wide work_mem default. */
 export const REPORT_WORK_MEM_MB = 16;
-function reportRead<T>(run: (tx: Tx) => Promise<T>, options: { disableNestedLoop?: boolean } = {}): Promise<T> {
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${REPORT_STATEMENT_TIMEOUT_MS}`);
-    await tx.$executeRawUnsafe(`SET LOCAL work_mem = '${REPORT_WORK_MEM_MB}MB'`);
-    if (options.disableNestedLoop) await tx.$executeRawUnsafe("SET LOCAL enable_nestloop = off");
-    return run(tx);
-  }, REPORT_READ_TX);
+const reportLogger = new Logger("MemoOutstanding");
+/**
+ * INV-20261113-001 Part A: a statement over the report budget is a retryable `503 PARTNER_UNAVAILABLE` (as the
+ * INV-20261029-004 resolution states), never a 500 carrying the raw Prisma / PostgreSQL message.
+ */
+async function reportRead<T>(run: (tx: Tx) => Promise<T>, options: { disableNestedLoop?: boolean } = {}): Promise<T> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${REPORT_STATEMENT_TIMEOUT_MS}`);
+      await tx.$executeRawUnsafe(`SET LOCAL work_mem = '${REPORT_WORK_MEM_MB}MB'`);
+      if (options.disableNestedLoop) await tx.$executeRawUnsafe("SET LOCAL enable_nestloop = off");
+      return run(tx);
+    }, REPORT_READ_TX);
+  } catch (error) {
+    if (!isStatementTimeout(error)) throw error;
+    reportLogger.warn({ event: "memo_outstanding.report_timeout", timeoutMs: REPORT_STATEMENT_TIMEOUT_MS });
+    throw partnerException("PARTNER_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
+  }
 }
 
 /**

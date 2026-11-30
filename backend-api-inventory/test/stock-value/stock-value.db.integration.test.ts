@@ -255,22 +255,35 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         await seed({ stoneCode: code, pcs: 1, weightCt: "1.000", salePrice: "100" });
         await sale({ lines: [{ stoneCode: code, unitPrice: "200" }] });
       }
-      const loops = async (query: string) => {
+      // Probe executions = loops of the node gated by the `pl_price IS NULL` One-Time Filter. Loops of the sale_line scan itself
+      // depend on the join order the planner picks INSIDE one probe (sale outer -> one sale_line index scan per approved sale), so
+      // they are only asserted to be 0 when every card is priced.
+      const probe = async (query: string) => {
         let captured: Prisma.Sql | undefined;
         await readValueCards({ $queryRaw: async (sql: Prisma.Sql) => { captured = sql; return []; } } as never, { page: 1, pageSize: 50, sort: "stoneCode", dir: "asc", q: query });
         const plan = await h.ownerDb.$queryRawUnsafe<{ "QUERY PLAN": any[] }[]>(`EXPLAIN (ANALYZE, FORMAT JSON) ${captured!.text}`, ...captured!.values);
-        const found: number[] = [];
-        const walk = (node: any) => { if (node["Relation Name"] === "sale_line") found.push(node["Actual Loops"] ?? 0); (node.Plans ?? []).forEach(walk); };
+        const touchesSaleLine = (node: any): boolean => node["Relation Name"] === "sale_line" || (node.Plans ?? []).some(touchesSaleLine);
+        let saleLineLoops = 0;
+        const gated: number[] = [];
+        const walk = (node: any) => {
+          if (node["Relation Name"] === "sale_line") saleLineLoops += node["Actual Loops"] ?? 0;
+          if (String(node["One-Time Filter"] ?? "").includes("IS NULL") && touchesSaleLine(node)) {
+            gated.push((node.Plans ?? []).filter(touchesSaleLine).reduce((sum: number, child: any) => sum + (child["Actual Loops"] ?? 0), 0));
+          }
+          (node.Plans ?? []).forEach(walk);
+        };
         walk(plan[0]["QUERY PLAN"][0].Plan);
-        return found;
+        return { saleLineLoops, gated };
       };
-      expect((await loops(`${tag}-`)).reduce((sum, value) => sum + value, 0)).toBe(0);
-      // control: one unpriced card makes the probe run (at most once per such card)
+      const priced = await probe(`${tag}-`);
+      expect(priced.saleLineLoops).toBe(0);
+      // control: one unpriced card makes the probe run exactly once (once per such card), behind the one-time filter
       await seed({ stoneCode: `${tag}-none`, pcs: 1, weightCt: "1.000" });
       await sale({ lines: [{ stoneCode: `${tag}-none`, unitPrice: "300" }] });
-      const withProbe = (await loops(`${tag}-`)).reduce((sum, value) => sum + value, 0);
-      expect(withProbe).toBeGreaterThan(0);
-      expect(withProbe).toBeLessThanOrEqual(1);
+      const withProbe = await probe(`${tag}-`);
+      expect(withProbe.saleLineLoops).toBeGreaterThan(0);
+      expect(withProbe.gated).toHaveLength(1);
+      expect(withProbe.gated[0]).toBe(1);
     });
   });
 

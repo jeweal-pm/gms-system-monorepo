@@ -7,6 +7,9 @@ import {
   purchaseOutstandingListSchema,
 } from "../../src/trade-document/memo-outstanding.schemas";
 import { MemoOutstandingService, REPORT_STATEMENT_TIMEOUT_MS, REPORT_WORK_MEM_MB } from "../../src/trade-document/memo-outstanding.service";
+import { HttpException } from "@nestjs/common";
+import { isStatementTimeout } from "../../src/common/persistence";
+import { prisma } from "../../src/database/prisma-client";
 
 /**
  * UT-MOS-01…04 (INV-20261029-004) with Prisma mocked: the three outstanding reports prune settled documents with an
@@ -116,5 +119,39 @@ describe("Outstanding reports prune before grouping (INV-20261029-004)", () => {
     expect(db.queries[2]).toContain("docs AS MATERIALIZED");
     expect(db.settings[7]).toBe("SET LOCAL enable_nestloop = off");
     for (const sql of db.queries) expect(sql).not.toMatch(/HAVING|bool_or/);
+  });
+});
+
+describe("Report timeout mapping (INV-20261113-001 Part A)", () => {
+  const service = new MemoOutstandingService();
+  service.clock = () => new Date("2026-11-13T03:00:00Z");
+  const timeout = Object.assign(new Error("Raw query failed. Code: `57014`. Message: `canceling statement due to statement timeout`"), { code: "P2010", meta: { code: "57014" } });
+
+  beforeEach(() => {
+    db.settings = [];
+    db.queries = [];
+    db.results = [];
+    db.transactions = 0;
+  });
+
+  it("UT-MOS-05 a statement timeout is 503 PARTNER_UNAVAILABLE with no Prisma / PostgreSQL text; other errors pass through", async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce(timeout);
+    const refused = await service.vendorList(memoOutstandingListSchema.parse({ page: 1, pageSize: 10 })).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(HttpException);
+    const http = refused as HttpException;
+    expect(http.getStatus()).toBe(503);
+    expect(JSON.stringify(http.getResponse())).toContain("PARTNER_UNAVAILABLE");
+    expect(JSON.stringify(http.getResponse())).not.toMatch(/57014|P2010|statement timeout|Raw query/);
+    const other = new Error("boom");
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce(other);
+    await expect(service.vendorList(memoOutstandingListSchema.parse({ page: 1, pageSize: 10 }))).rejects.toBe(other);
+  });
+
+  it("UT-MOS-06 isStatementTimeout: P2010 meta / driver cause / message forms; not other codes", () => {
+    expect(isStatementTimeout(timeout)).toBe(true);
+    expect(isStatementTimeout(Object.assign(new Error("x"), { cause: { code: "57014" } }))).toBe(true);
+    expect(isStatementTimeout(new Error("canceling statement due to statement timeout"))).toBe(true);
+    expect(isStatementTimeout(Object.assign(new Error("Raw query failed. Code: `23505`"), { code: "P2010", meta: { code: "23505" } }))).toBe(false);
+    expect(isStatementTimeout(null)).toBe(false);
   });
 });

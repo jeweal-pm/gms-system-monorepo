@@ -5,7 +5,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review (Part A open, owner to handle later; Part B resolved by design 2026-11-13, ADR-0051)
+- Status: resolved 2026-11-30 (Part A fixed, pass 1, both pre-handoff reviews clear; Part B resolved by design 2026-11-13, ADR-0051)
 - Owner: backend
 - Priority: awaiting user review
 - Auditor / mode / run ID: sec-auditor / focused pre-handoff review (guidance mode, read-only) / no run ID
@@ -42,9 +42,9 @@
 
 ## User selection and approval
 
-- Approved ticket revision:
-- Actual user instruction / approval evidence:
-- Approval date:
+- Approved ticket revision: 1 (Part A)
+- Actual user instruction / approval evidence: owner chat 2026-11-30 "เเก้ 20261113-001 Part A เลย"
+- Approval date: 2026-11-30
 - Separate approved SA bundle/revision, if required:
 
 Do not infer approval from creation of this ticket or approval of a different revision.
@@ -56,9 +56,9 @@ revisions, and sessions for the same cause. Do not allocate a fresh budget on ha
 If the parent treats this as a defect of the INV-20261029-004 fix, the passes count against
 that ticket's existing ledger rather than a new budget.
 
-- Selected work ID / root-cause fingerprint:
+- Selected work ID / root-cause fingerprint: Part A — memo-outstanding.reportRead → P2010(57014) → documentErrors.map passthrough → tRPC errorFormatter domainCode=error.message
 - Corrective pass limit: 3 (initial fix included)
-- Passes allocated: 0
+- Passes allocated: 1
 - Active pass: none
 - User-authorized extension and new limit: none
 - Stop reason / missing prerequisite: none
@@ -66,14 +66,15 @@ that ticket's existing ledger rather than a new budget.
 
 | Pass | Owner(s) / input revision or hash | Causal hypothesis / new evidence | Meaningful change | Authorized verification / result / failure signature | Next fact or terminal decision |
 |---|---|---|---|---|---|
+| 1 | backend / `4abf342` + backend-api-master diff sha256 `32f3ec51057e8f51` | Static trace accepted; IT-MOV-06 confirms a real 57014 from adapter-pg is a P2010 not matched by `isPrismaUnavailable`. | `isStatementTimeout()` in `common/persistence.ts`; `reportRead` maps it to `503 PARTNER_UNAVAILABLE` + warn `memo_outstanding.report_timeout` (event + timeoutMs only); other errors rethrown. | UT-MOS-05/06 + IT-MOV-06 pass; IT-MOV 7/7, IT-MOC + IT-PU 14/14 (disposable DB); master suite 725 passed, 1 environmental failure in untouched IT-MAUTH-DB-U1 (dev container defines MASTER_AUTHZ_DATABASE_URL); tsc + ESLint clean | sec-auditor + security-auditor clear |
 
-- Assigned owner and start date:
-- Changed files / implementation revision:
-- Checks performed, results, and limitations:
-- Follow-up auditor and verification evidence:
-- Remaining risk or reopened validation gap:
+- Assigned owner and start date: backend, 2026-11-30, branch `fix/30-11-26-inv`
+- Changed files / implementation revision: `backend-api-master/src/common/persistence.ts`, `src/trade-document/memo-outstanding.service.ts`; tests `test/trade-document/memo-outstanding.service.test.ts` (UT-MOS-05/06), `memo-outstanding.db.integration.test.ts` (IT-MOV-06).
+- Checks performed, results, and limitations: see pass row. Master DB integrations need `--hookTimeout` > 10 s when run inside the dev container (cold start). No HTTP-level test of the tRPC body; mapping (UT-MOS-05) and real error shape (IT-MOV-06) are tested separately.
+- Follow-up auditor and verification evidence: sec-auditor and security-auditor on diff `32f3ec51057e8f51`, 2026-11-30: clear; all six report reads (vendor/customer/purchase summary + list) go through `reportRead`; acceptance criteria met; no new ticket.
+- Remaining risk or reopened validation gap: advisory — the `\b57014\b` message fallback could classify an unrelated message containing that number (only effect: 503 instead of 500); 57014 from an admin cancel also maps to 503 (acceptable). General errorFormatter passthrough for other unmapped errors stays tracked in INV-20261026-002.
 - Completion report under document/task/done/:
-- Final status / date:
+- Final status / date: resolved, 2026-11-30
 
 ## Review notes (sec-auditor, same revision; no separate tickets)
 

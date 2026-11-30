@@ -4,6 +4,7 @@ import { Prisma, type Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, type Principal } from "../../platform/auth/principal";
 import { nextRunningNo, formatDocNo } from "./repository";
+import { APPLIED_ADJUSTMENT } from "../stock/stock";
 
 /**
  * Load to Stock reads (architecture.md "Read paths", N+1 review NP-LS-02/03):
@@ -21,7 +22,7 @@ type HeaderRow = {
   review_action: string | null; review_note: string | null; reviewed_at: Date | null; reviewed_by: string | null; reviewed_by_name: string | null;
   deleted_at: Date | null; deleted_by: string | null; created_at: Date; created_by: string; updated_at: Date; updated_by: string;
   sync_state: string; provisional: boolean; in_use: boolean; require_approval: boolean | null;
-  holders: { documentType: "reserve" | "memo-out" | "memo-out-return"; documentNo: string | null }[];
+  holders: { documentType: "reserve" | "memo-out" | "memo-out-return" | "stock-adjustment"; documentNo: string | null }[];
 };
 
 export async function getDetail(db: Db, master: MasterApi, id: string, requestId: string) {
@@ -30,11 +31,15 @@ export async function getDetail(db: Db, master: MasterApi, id: string, requestId
       h."currency_code", h."ref", h."document_note", h."mode", h."row_count", h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct", h."total_cost_base"::text AS "total_cost_base",
       h."auto_approved", h."revision_count", h."submitted_at", h."submitted_by", h."submitted_by_name", h."review_action", h."review_note", h."reviewed_at", h."reviewed_by",
       h."reviewed_by_name", h."deleted_at", h."deleted_by", h."created_at", h."created_by", h."updated_at", h."updated_by", h."sync_state", h."provisional",
-      EXISTS (SELECT 1 FROM "inventory"."stock" s WHERE s."load_id" = h."id" AND s."status" = 'ACTIVE' AND (s."on_hand_pcs" <> s."pcs" OR s."on_hand_weight_ct" <> s."weight_ct" OR s."transferred_from_uuid" IS NOT NULL)) AS "in_use",
+      EXISTS (SELECT 1 FROM "inventory"."stock" s WHERE s."load_id" = h."id" AND s."status" = 'ACTIVE' AND (s."on_hand_pcs" <> s."pcs" OR s."on_hand_weight_ct" <> s."weight_ct" OR s."transferred_from_uuid" IS NOT NULL
+        OR ${APPLIED_ADJUSTMENT})) AS "in_use",
       (SELECT a."require_approval" FROM "inventory"."approval_setting" a WHERE a."type" = 'load-to-stock') AS "require_approval",
       COALESCE((SELECT json_agg(json_build_object('documentType', x."document_type", 'documentNo', x."document_no") ORDER BY x."document_type", x."document_no")
-        FROM (SELECT DISTINCT k."document_type", k."document_no" FROM "inventory"."stock_hold" k JOIN "inventory"."stock" s2 ON s2."id" = k."stock_uuid"
-              WHERE s2."load_id" = h."id" ORDER BY 1, 2 LIMIT 5) x), '[]'::json) AS "holders"
+        FROM (SELECT k."document_type", k."document_no" FROM "inventory"."stock_hold" k JOIN "inventory"."stock" s2 ON s2."id" = k."stock_uuid" WHERE s2."load_id" = h."id"
+              UNION
+              SELECT 'stock-adjustment', ad."doc_no" FROM "inventory"."stock_adjustment_line" al2 JOIN "inventory"."stock_adjustment" ad ON ad."id" = al2."adjustment_id"
+                JOIN "inventory"."stock" s3 ON s3."id" = al2."stock_uuid" WHERE s3."load_id" = h."id" AND al2."applied_version" IS NOT NULL
+              ORDER BY 1, 2 LIMIT 5) x), '[]'::json) AS "holders"
     FROM "inventory"."load_to_stock" h WHERE h."id" = ${id}::uuid`;
   if (!header) throw new AppError(404, "LOAD_TO_STOCK_NOT_FOUND");
   const [sources, rows] = await Promise.all([

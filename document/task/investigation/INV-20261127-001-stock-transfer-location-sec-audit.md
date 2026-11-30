@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: resolved 2026-11-30 (pass 1; both pre-handoff reviews met the acceptance criteria)
 - Owner: backend
 - Priority: awaiting user review
 - Auditor / mode / run ID: sec-auditor / focused pre-handoff review (guidance mode, not a full audit) / no run ID
@@ -100,9 +100,9 @@
 
 ## User selection and approval
 
-- Approved ticket revision:
-- Actual user instruction / approval evidence:
-- Approval date:
+- Approved ticket revision: 1
+- Actual user instruction / approval evidence: owner chat 2026-11-30 "frontend backend … ไปทำ INV-20261127-001/-002 ก่อนก็ได้" (direct instruction to fix)
+- Approval date: 2026-11-30
 - Separate approved SA bundle/revision, if required:
 
 Do not infer approval from creation of this ticket or approval of a different revision.
@@ -114,19 +114,20 @@ revisions, and sessions for the same cause. Do not allocate a fresh budget on ha
 
 - Selected work ID / root-cause fingerprint: inventory:lockLoadStocks:transfer-child-invisible-in-statement-snapshot
 - Corrective pass limit: 3 (initial fix included)
-- Passes allocated: 0
-- Active pass: none
+- Passes allocated: 1
+- Active pass: none (pass 1 succeeded)
 - User-authorized extension and new limit: none
 - Stop reason / missing prerequisite: none
 - Reopen evidence and explicit selection: none
 
 | Pass | Owner(s) / input revision or hash | Causal hypothesis / new evidence | Meaningful change | Authorized verification / result / failure signature | Next fact or terminal decision |
 |---|---|---|---|---|---|
+| 1 | backend / `4abf342` + diff sha256 `9dc32e1bce6ffcd5` | Confirmed: IT-STL-15 on the old code returns `inUse = []` when a transfer commits while tx1's lock waits (statement snapshot hides the new row and the EXISTS child). | `lockLoadStocks` = lock statement, then a read statement after the locks (fresh READ COMMITTED snapshot); an ACTIVE row of the load that was not locked, or a transferred row, is in use. +1 bounded statement. | IT-STL-15 fail → pass (3/3 reruns); full inventory suite 275 passed / 0 failed; tsc + ESLint clean | Two reviews on the same revision |
 
-- Assigned owner and start date:
-- Changed files / implementation revision:
-- Checks performed, results, and limitations:
-- Follow-up auditor and verification evidence:
-- Remaining risk or reopened validation gap:
+- Assigned owner and start date: backend, 2026-11-30 (branch `fix/30-11-26-inv` from `origin/dev` `4abf342`)
+- Changed files / implementation revision: `backend-api-inventory/src/modules/stock/stock.ts` (`lockLoadStocks`); test `test/stock-transfer-location/stock-transfer.db.integration.test.ts` IT-STL-15 (two sessions, lock-wait detected through `pg_stat_activity`).
+- Checks performed, results, and limitations: disposable PostgreSQL 18.6 (tmpfs, 127.0.0.1:5433), master + inventory migrations; owner URL only (app-role grants test skipped).
+- Follow-up auditor and verification evidence: sec-auditor and security-auditor, same source revision (diff sha256 `9dc32e1bce6ffcd5`), 2026-11-30: no new finding in the diff; acceptance criteria of INV-20261127-001 and -002 met. sec-auditor advisory: the union predicate `= ANY(..) OR IN (subquery) OR IN (subquery)` in `lockTransferEdit` cannot use `stock_pkey` as an index condition (EXPLAIN with seqscan off: full `stock_pkey` walk). Applied in the same pass: one `= ANY(new || ARRAY(applied sources) || ARRAY(applied new rows))` -> `Index Cond` on `stock_pkey`; final diff sha256 `b876e7ae7645b83c`; transfer/load/merge-split/adjustment/phase2/sale suites 158/158, tsc + ESLint clean. sec-auditor also filed the separate pre-existing INV-20261130-001 (an applied adjustment does not make a Load in use).
+- Remaining risk or reopened validation gap: none for this cause; IT-STL-15 asserts `lockLoadStocks`, the saga 409 follows from `lockUnused` by code trace.
 - Completion report under document/task/done/:
-- Final status / date:
+- Final status / date: resolved, 2026-11-30

@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: resolved 2026-11-30 (closed by owner; pins already in place since 2026-11-17)
 - Owner: infra (finding); implementation role: backend (package pin, BE-LS-006)
 - Priority: awaiting user review
 - Auditor / mode / run ID: infra / version-specific research for INF-LS-001 / none
@@ -30,9 +30,9 @@
 
 ## User selection and approval
 
-- Approved ticket revision:
-- Actual user instruction / approval evidence:
-- Approval date:
+- Approved ticket revision: 1
+- Actual user instruction / approval evidence: owner chat 2026-11-30 "ปิด 20261117-001"
+- Approval date: 2026-11-30
 
 ## Implementation and resolution
 
@@ -42,4 +42,4 @@
 
 - `backend-api-inventory/package.json` pins `hono` **4.13.18** and `@hono/node-server` **2.1.7** (2.x because the advisory database marks every 1.x ≥ 1.19.10 as affected by GHSA-rmxm-3fg6-px4f, patched only in 2.1.3+; 2.1.7 includes the backslash-path and serveStatic fixes). `pnpm-lock.yaml` resolves exactly these; `pnpm audit --prod` shows no Hono / node-server advisory.
 - No `serveStatic`; `hono/body-limit` caps JSON at 256 KiB and photo uploads at 5 MiB + 64 KiB. Test `body caps: JSON > 256 KiB → 413 even when chunked` (`backend-api-inventory/test/load-to-stock/http-photos-sse.db.integration.test.ts`) passes.
-- Remaining for this ticket's owner: user review / closure; no further backend change planned.
+- Remaining for this ticket's owner: closed by owner 2026-11-30 on the 2026-11-17 backend pin evidence above; no further change.

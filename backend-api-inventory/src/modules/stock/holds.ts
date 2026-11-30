@@ -235,9 +235,13 @@ export async function readHolds(client: Client, documentType: HoldDocumentType, 
 }
 
 /** Who holds stock of a load (≤ 5, for `holders` on the load detail and LOAD_TO_STOCK_IN_USE). One statement. */
-export async function loadHolders(client: Client, loadId: string): Promise<{ documentType: HoldDocumentType; documentNo: string | null }[]> {
-  const rows = await client.$queryRaw<{ document_type: HoldDocumentType; document_no: string | null }[]>`
-    SELECT DISTINCT h."document_type", h."document_no" FROM "inventory"."stock_hold" h JOIN "inventory"."stock" s ON s."id" = h."stock_uuid"
-    WHERE s."load_id" = ${loadId}::uuid ORDER BY 1, 2 LIMIT 5`;
+export async function loadHolders(client: Client, loadId: string): Promise<{ documentType: HoldDocumentType | "stock-adjustment"; documentNo: string | null }[]> {
+  // INV-20261130-001: applied Stock Adjustments make the Load used too, so they are named with the holds.
+  const rows = await client.$queryRaw<{ document_type: HoldDocumentType | "stock-adjustment"; document_no: string | null }[]>`
+    SELECT h."document_type", h."document_no" FROM "inventory"."stock_hold" h JOIN "inventory"."stock" s ON s."id" = h."stock_uuid" WHERE s."load_id" = ${loadId}::uuid
+    UNION
+    SELECT 'stock-adjustment', ad."doc_no" FROM "inventory"."stock_adjustment_line" al JOIN "inventory"."stock_adjustment" ad ON ad."id" = al."adjustment_id"
+      JOIN "inventory"."stock" s ON s."id" = al."stock_uuid" WHERE s."load_id" = ${loadId}::uuid AND al."applied_version" IS NOT NULL
+    ORDER BY 1, 2 LIMIT 5`;
   return rows.map((row) => ({ documentType: row.document_type, documentNo: row.document_no }));
 }

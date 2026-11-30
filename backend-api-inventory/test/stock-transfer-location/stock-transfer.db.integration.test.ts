@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- JSON bodies */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applyTransfer } from "../../src/modules/stock/transfer";
+import { applyTransfer, lockTransferEdit } from "../../src/modules/stock/transfer";
 import { lockLoadStocks } from "../../src/modules/stock/stock";
 import { canRun, masterModule, startHarness, type Harness } from "../support/harness";
 import { internalApi, seedLoad, w } from "../stock-card/support";
@@ -337,6 +337,75 @@ describe.runIf(canRun)("IT-STL stock transfer location on PostgreSQL", () => {
     const reversalOne = await h.measured(() => maker.call("POST", `/stock-transfer-location/${one.result.body.id}/delete`, { expectedVersion: 1 }));
     expect(reversal.queries).toBe(reversalOne.queries);
     console.info(`NP-STL create(1 line)=${one.queries} create(3 lines)=${three.queries} detail=${detailRead.queries} list=${list.queries} picker=${picker.queries} pending=${pending.queries} delete+reverse=${reversal.queries}`);
+  });
+
+  /** Resolves once another backend of this database waits on a row lock (the second session is parked on our lock). */
+  async function untilLockWait() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const [{ waiting }] = await h.ownerDb.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS "waiting" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if (waiting > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("the second session never waited on the lock");
+  }
+
+  it("IT-STL-15 INV-20261127-001: a transfer that commits while the Load lock waits makes the Load in use (statement-snapshot race)", async () => {
+    const s = await stock();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let applied!: () => void;
+    const appliedSignal = new Promise<void>((resolve) => { applied = resolve; });
+    const line = { lineId: randomUUID(), fromStockUuid: s.id, fromLocation: "Safe A", toLocation: "Safe B", pcs: 4, weightCt: "2.000" };
+    // Session A: the transfer has reduced S and inserted its new row (same load), not committed yet.
+    const transfer = h.ownerDb.$transaction(async (tx) => {
+      await applyTransfer(tx, { transferId: randomUUID(), revision: 1, actorId: "it" }, [line], [`R${randomUUID().replace(/-/g, "").slice(0, 9)}`]);
+      applied();
+      await gate;
+    }, { timeout: 20_000 });
+    await appliedSignal;
+    // Session B: the Load saga's tx1 lock starts now (its statement snapshot predates A's commit) and waits on S.
+    const load = h.db.$transaction((tx) => lockLoadStocks(tx, s.loadId), { timeout: 20_000 });
+    await untilLockWait();
+    release();
+    await transfer;
+    const result = await load;
+    const fresh = await h.ownerDb.stock.findFirstOrThrow({ where: { transferred_from_uuid: s.id } });
+    expect(result.inUse.sort()).toEqual([s.stockId, fresh.stock_id].sort());
+    expect(result.stocks.map((stock) => stock.id)).toEqual([s.id]);
+  });
+
+  it("IT-STL-16 INV-20261127-002: an edit after effect locks old sources, old new rows and new sources in one id-ordered statement; swapping edits never 500", async () => {
+    const s1 = await stock();
+    const s2 = await stock();
+    const a = await create([lineOf(s1)]);
+    const b = await create([lineOf(s2)]);
+    const aNew = await h.ownerDb.stock.findFirstOrThrow({ where: { transferred_from_uuid: s1.id, status: "ACTIVE" } });
+    // While one session holds lockTransferEdit(A → s2), every row of the union is locked (NOWAIT fails for each).
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let held!: () => void;
+    const heldSignal = new Promise<void>((resolve) => { held = resolve; });
+    const holder = h.ownerDb.$transaction(async (tx) => { await lockTransferEdit(tx, a.body.id, [s2.id]); held(); await gate; }, { timeout: 20_000 });
+    await heldSignal;
+    try {
+      for (const id of [s1.id, aNew.id, s2.id]) {
+        await expect(h.db.$transaction((tx) => tx.$queryRaw`SELECT 1 FROM "inventory"."stock" WHERE "id" = ${id}::uuid FOR UPDATE NOWAIT`)).rejects.toThrow();
+      }
+    } finally {
+      release();
+      await holder;
+    }
+    // Concurrent swaps: A moves to s2, B moves to s1. Each either applies or is refused with a 409; none is an unmapped 500.
+    const lineA = (await detail(a.body.id)).lines[0].id;
+    const lineB = (await detail(b.body.id)).lines[0].id;
+    const small = { onHandPcs: 6, onHandWeightCt: "3.000", pcs: 1, weightCt: "0.500" };
+    const [editA, editB] = await Promise.all([
+      maker.call("PUT", `/stock-transfer-location/${a.body.id}`, { docDate: "2026-11-24", ref: "IT", lines: [lineOf(s2, { id: lineA, ...small })], expectedVersion: 1 }),
+      maker.call("PUT", `/stock-transfer-location/${b.body.id}`, { docDate: "2026-11-24", ref: "IT", lines: [lineOf(s1, { id: lineB, ...small })], expectedVersion: 1 }),
+    ]);
+    for (const edit of [editA, editB]) expect([200, 409]).toContain(edit.status);
+    expect([editA.status, editB.status]).toContain(200);
   });
 });
 
