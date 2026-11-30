@@ -33,9 +33,37 @@ export function movePhoto(photos: readonly PhotoRef[], id: string, to: number): 
  * photo route (SA-QT-10) and are kept permanently; removing only unlinks a photo from the row.
  */
 export function LinePhotosField({ index, readOnly }: { index: number; readOnly: boolean }) {
-  const { control, setValue, getValues } = useFormContext<QuotationFormValues>();
+  const { control, setValue } = useFormContext<QuotationFormValues>();
   const { uploadPhoto } = useDocumentKind();
   const photos = useWatch({ control, name: `lines.${index}.photos` }) ?? [];
+  // The document kind's photo route (Quotation, Memo Receive rev 4), or none yet on memo out / memo out return.
+  const upload = useLinePhotoTarget().upload ? uploadPhoto : null;
+  return (
+    <PhotoGrid
+      photos={photos}
+      readOnly={readOnly}
+      rowKey={index}
+      upload={upload}
+      onChange={(next) => setValue(`lines.${index}.photos`, next, { shouldDirty: true })}
+    />
+  );
+}
+
+/**
+ * The row panel photo grid shared by every transaction's More panel (owner 2026-11-30: Load to Stock and Merge/Split use
+ * the same tiles as the other pages). `upload` null shows the "later update" note and disables adding.
+ */
+export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
+  photos: readonly PhotoRef[];
+  readOnly: boolean;
+  /** Changes when the panel moves to another row (resets the tile motion). */
+  rowKey: unknown;
+  upload: ((file: File) => Promise<PhotoRef>) | null;
+  onChange: (next: PhotoRef[]) => void;
+}) {
+  // The latest list, so a removal finishing after its animation never drops a change made meanwhile.
+  const latest = useRef(photos);
+  latest.current = photos;
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +72,10 @@ export function LinePhotosField({ index, readOnly }: { index: number; readOnly: 
   // The photo being dragged: lifted for one frame (the browser's drag image), then faded while it moves.
   const [drag, setDrag] = useState<{ id: string; lifted: boolean } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  usePhotoMotion(gridRef, photos.map((photo) => photo.id), photos[0]?.id, index);
-  // The document kind's photo route (Quotation, Memo Receive rev 4), or none yet on memo out / memo out return.
-  const upload = useLinePhotoTarget().upload ? uploadPhoto : null;
+  usePhotoMotion(gridRef, photos.map((photo) => photo.id), photos[0]?.id, rowKey);
   const canAdd = Boolean(upload) && !readOnly && !uploading && photos.length < MAX_LINE_PHOTOS;
 
-  const setPhotos = (next: PhotoRef[]) => setValue(`lines.${index}.photos`, next, { shouldDirty: true });
+  const setPhotos = onChange;
 
   const addFiles = async (files: File[]) => {
     const picked = files.slice(0, MAX_LINE_PHOTOS - photos.length);
@@ -67,7 +93,7 @@ export function LinePhotosField({ index, readOnly }: { index: number; readOnly: 
     } finally {
       setUploading(false);
     }
-    if (added.length > 0) setPhotos([...photos, ...added]);
+    if (added.length > 0) setPhotos([...latest.current, ...added]);
   };
 
   const setMain = (id: string) => {
@@ -77,7 +103,7 @@ export function LinePhotosField({ index, readOnly }: { index: number; readOnly: 
 
   // The tile zooms out first; the list is read again afterwards so nothing changed meanwhile is lost.
   const remove = (id: string) =>
-    animateRemoval(gridRef.current, id, () => setPhotos((getValues(`lines.${index}.photos`) ?? []).filter((photo) => photo.id !== id)));
+    animateRemoval(gridRef.current, id, () => setPhotos(latest.current.filter((photo) => photo.id !== id)));
   const startDrag = (id: string) => {
     setDrag({ id, lifted: true });
     requestAnimationFrame(() => setDrag((current) => (current?.id === id ? { id, lifted: false } : current)));
@@ -125,14 +151,20 @@ export function LinePhotosField({ index, readOnly }: { index: number; readOnly: 
   // Absolutely placed in its two-row area, so neither it nor its photo can change the row height.
   const mainTile = cx(tileBase, "absolute inset-0");
   const [main, ...rest] = photos;
-  const emptySlots = Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
+  // View mode shows only the photos (owner design 2026-11-30): no add tiles.
+  const emptySlots = readOnly ? 0 : Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
 
+  if (readOnly && photos.length === 0) {
+    return <div className={cx("flex h-24 items-center justify-center rounded-lg border border-dotted text-xs text-[#6B7480]", DOTTED)}>No photos</div>;
+  }
   return (
-    <div>
+    // Owner 2026-11-30: a narrow panel (< 360 px of content) puts the main tile on its own row over 4 small tiles,
+    // so its button and text never squeeze.
+    <div className="@container">
       {/* minmax(0, …): a large photo can't widen its column past the panel (owner 2026-11-10: photos overflowed). */}
-      <div ref={gridRef} className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
+      <div ref={gridRef} className="grid grid-cols-4 gap-2.5 @[360px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)]">
         {/* Large first tile: the main photo, or the drop zone while there are no photos. */}
-        <div className="relative row-span-2 min-w-0" {...dropProps(0)}>
+        <div className="relative col-span-4 aspect-[2/1] min-w-0 @[360px]:col-span-1 @[360px]:row-span-2 @[360px]:aspect-auto" {...dropProps(0)}>
           {main ? (
             <PhotoTile
               // Keyed by photo: a new main photo gets its own element, never the removed one (still faded out).

@@ -1,13 +1,13 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { EditorSection, ItemEditorShell } from "@/features/quotation/components/items/ItemEditorPanel";
+import { PhotoGrid } from "@/features/quotation/components/items/LinePhotosField";
+import type { PhotoRef } from "@/features/quotation/schema";
 import { Field, NumberInput, ReadonlyBox, SelectMenu, TextInput, type Option } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { CER_TYPES } from "@/features/quotation/lib/options";
-import { loadPhotoUrl, PhotoUploadError, uploadLoadPhoto } from "../api";
+import { loadPhotoUrl, uploadLoadPhoto } from "../api";
 import { ITEM_NOTE_MAX, LOT_MAX, PHOTO_MAX, rowCost, unitLabel, UNIT_COST_PLACES, type LoadFormValues, type LoadRowValues } from "../form";
 import type { LoadOptions, PurchaseLineRef, StoneAttrs } from "../types";
 import { rowLocationOptions } from "./load-table";
@@ -139,85 +139,70 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
         </EditorSection>
         <EditorSection title={`Photos ${row.photoIds.length} / ${PHOTO_MAX}`}>
           <div className="col-span-2">
-            <RowPhotos photoIds={row.photoIds} readOnly={readOnly} onChange={(photoIds) => onChange({ photoIds })} hideTitle />
+            <RowPhotos photoIds={row.photoIds} readOnly={readOnly} rowKey={row.key} onChange={(photoIds) => onChange({ photoIds })} />
           </div>
         </EditorSection>
         <EditorSection title="Item Note">
-          <label className="col-span-2 block text-sm">
-            <span className="sr-only">Note</span>
-            <textarea
-              rows={3}
-              maxLength={ITEM_NOTE_MAX}
-              value={row.itemNote}
-              onChange={(event) => onChange({ itemNote: event.target.value })}
-              className="w-full resize-none rounded-lg border border-[#E3E6EA] px-3 py-2 text-sm outline-none focus:border-[#0E5E63] disabled:bg-[#F6F7F8]"
-            />
-            <span className="block text-right text-xs text-[#6B7480]">{row.itemNote.length} / {ITEM_NOTE_MAX}</span>
-          </label>
+          <RowNoteField value={row.itemNote} readOnly={readOnly} onChange={(itemNote) => onChange({ itemNote })} />
         </EditorSection>
       </div>
     </ItemEditorShell>
   );
 }
 
-/** M-12 / L-02: ≤ 5 photos, upload one at a time (JPEG/PNG ≤ 5 MB), remove keeps the file (ADR-0030). */
-export function RowPhotos({ photoIds, readOnly, onChange, upload = uploadLoadPhoto, hideTitle, photoUrl = loadPhotoUrl }: {
+/**
+ * M-12 / L-02: ≤ 5 photos (JPEG/PNG ≤ 5 MB), remove keeps the file (ADR-0030). Owner 2026-11-30: the same photo grid as the
+ * other pages' More panel (add files / drag and drop, main photo first, reorder).
+ */
+export function RowPhotos({ photoIds, readOnly, onChange, upload = uploadLoadPhoto, rowKey, photoUrl = loadPhotoUrl }: {
   photoIds: readonly string[];
   readOnly: boolean;
-  /** The row panel shows the count in its section title instead. */
-  hideTitle?: boolean;
   onChange: (photoIds: string[]) => void;
   upload?: (file: File) => Promise<string>;
+  /** Changes when the panel moves to another row. */
+  rowKey?: unknown;
   /** Photo read link (merge-split reuses these tiles with its own photo route). */
   photoUrl?: (id: string) => string;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const id = await upload(file);
-      onChange([...photoIds, id].slice(0, PHOTO_MAX));
-    } catch (caught) {
-      setError(caught instanceof PhotoUploadError ? caught.message : "Couldn't upload the photo. Try again.");
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  };
-  let addTile: ReactNode = null;
-  if (!readOnly && photoIds.length < PHOTO_MAX) {
-    addTile = (
-      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex size-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#D5DADF] text-xs text-[#6B7480] hover:bg-[#F6F7F8]">
-        <ImagePlus className="size-5" /> {busy ? "Uploading…" : "Add photo"}
-      </button>
-    );
-  }
+  const photos: PhotoRef[] = photoIds.map((id, position) => ({ id, name: `Photo ${position + 1}`, url: photoUrl(id) }));
   return (
-    <div>
-      {!hideTitle && <p className="mb-2 text-sm font-medium text-[#1C252E]">Photos <span className="font-normal text-[#6B7480]">({photoIds.length} / {PHOTO_MAX})</span></p>}
-      <div className="flex flex-wrap gap-2">
-        {photoIds.map((id, position) => (
-          <div key={id} className="relative size-20 overflow-hidden rounded-lg border border-[#E3E6EA] bg-[#F9F9F9]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route, resized at upload */}
-            <img src={photoUrl(id)} alt={`Photo ${position + 1}`} className="size-full object-cover" />
-            {!readOnly && (
-              <button type="button" aria-label={`Remove photo ${position + 1}`} onClick={() => onChange(photoIds.filter((photo) => photo !== id))} className="absolute top-1 right-1 rounded-full bg-white/90 p-0.5 text-[#1C252E] shadow">
-                <X className="size-3" />
-              </button>
-            )}
-          </div>
-        ))}
-        {addTile}
-      </div>
-      <input ref={input} type="file" accept="image/jpeg,image/png" className="hidden" aria-label="Add a photo" onChange={(event) => void onFile(event.target.files?.[0])} />
-      {error && <p role="alert" className="mt-2 text-xs text-[#E5484D]">{error}</p>}
-    </div>
+    <PhotoGrid
+      photos={photos}
+      readOnly={readOnly}
+      rowKey={rowKey}
+      upload={async (file) => {
+        const id = await upload(file);
+        return { id, name: file.name, url: photoUrl(id) };
+      }}
+      onChange={(next) => onChange(next.map((photo) => photo.id).slice(0, PHOTO_MAX))}
+    />
   );
 }
+
+/**
+ * Item Note in the row panel: the same field frame as the other inputs (border, hover, focus ring, spacing).
+ */
+export function RowNoteField({ value, readOnly, onChange }: { value: string; readOnly: boolean; onChange: (value: string) => void }) {
+  return (
+    <Field label="Note" className="col-span-2">
+      <textarea
+        rows={3}
+        aria-label="Note"
+        maxLength={ITEM_NOTE_MAX}
+        value={value}
+        readOnly={readOnly}
+        placeholder={readOnly ? "-" : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        className={NOTE_CLASS}
+      />
+      {!readOnly && <span className="mt-1 block text-right text-xs text-[#6B7480]">{value.length} / {ITEM_NOTE_MAX}</span>}
+    </Field>
+  );
+}
+
+/** TextInput's frame (ui.tsx controlClass, compact) for a multi-line note. */
+const NOTE_CLASS =
+  "block w-full resize-none rounded-gms-md border border-gms-border bg-gms-surface px-3 py-2 text-sm text-gms-text transition-colors placeholder:text-gms-text-placeholder hover:border-gms-text-placeholder outline-none focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:cursor-default read-only:bg-gms-field-disabled read-only:hover:border-gms-border read-only:focus:border-gms-border read-only:focus:ring-0";
 
 /** L-02 photo box beside the Load table: the selected row's first photo, count and note. */
 export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pick<LoadRowValues, "photoIds" | "itemNote"> | null; index: number | null; photoUrl?: (id: string) => string }) {

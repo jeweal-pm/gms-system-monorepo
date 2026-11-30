@@ -53,6 +53,7 @@ import {
 } from "../api";
 import { emptyPurchaseOrder, PURCHASE_ORDER_KIND } from "../defaults";
 import { MAX_PURCHASE_ORDER_LINES, purchaseOrderSchema, type PurchaseOrderFormValues } from "../schema";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 export const PURCHASE_ORDER_HREF = "/purchase/purchase-order";
 const APPROVAL_TYPE = "purchase-order";
@@ -334,7 +335,9 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               />
 
               <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
-                <VendorDocumentInfoForm options={options.data} />
+                <ViewDetails view={readOnly} title="Purchase Order Details" inset>
+                  <VendorDocumentInfoForm options={options.data} />
+                </ViewDetails>
                 {options.error && <p role="alert" className="-mt-3 px-10 pb-4 text-xs text-[#E5484D]">{purchaseOrderLoadError(options.error, "vendors")}</p>}
               </fieldset>
 

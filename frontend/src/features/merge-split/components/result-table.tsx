@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight, CircleMinus, Merge, MoreHorizontal, Plus, Split, Trash2, X } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { Button, cx, IconButton, NumberInput, SelectMenu } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
@@ -22,7 +22,7 @@ import {
   type SplitGroup,
 } from "../form";
 import type { MsMode } from "../types";
-import { rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 
 export const EMPTY_RESULT_TEXT = "Use From Stock to pick stocks";
 export const STOCK_ID_ON_SAVE = "Stock ID on save";
@@ -145,6 +145,8 @@ const COLUMNS = 13;
  * select; Price / Amount are read-only costs (C-01/C-02); Totals are computed.
  */
 export function MergeSplitResultTable(props: ResultTableProps) {
+  const tableRef = useRef<HTMLTableElement>(null);
+  useStickyEnd(tableRef);
   const { values, readOnly, checkedKeys, onToggleAll, onPickEmpty, onRemoveSource } = props;
   const nf = useNumberFormat();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -218,7 +220,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Result rows">
+      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Result rows">
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
@@ -234,8 +236,8 @@ export function MergeSplitResultTable(props: ResultTableProps) {
             <HeaderCell title="Pcs" right className="w-[90px]" />
             <HeaderCell title="Weight (ct)" right className="w-[120px]" />
             <HeaderCell title="Price" sub="Unit" right />
-            <HeaderCell title="Amount" right />
-            <th scope="col" className="w-14 px-3 py-3 font-medium">More</th>
+            <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
+            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
           </tr>
         </thead>
         <tbody>{body}</tbody>
@@ -246,8 +248,8 @@ export function MergeSplitResultTable(props: ResultTableProps) {
               <td className="px-3 py-3 text-right tabular-nums">{totals.pcs}</td>
               <td className="px-3 py-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
-              <td className="px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
-              <td />
+              <td className="gms-end2 bg-[#F6F7F8] px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
+              <td className="gms-end bg-[#F6F7F8]" />
             </tr>
           </tfoot>
         )}
@@ -313,8 +315,8 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
           {nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}
           <div className="mt-1 text-xs text-[#6B7480]">{merge ? `average of ${values.sources.length} stocks · ${unitLabel(cost.unit)}` : unitLabel(cost.unit)}</div>
         </td>
-        <td className="px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
-        <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+        <td className="gms-end2 px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
+        <td className="gms-end px-3 py-3" onClick={(event) => event.stopPropagation()}>
           <button type="button" aria-label={`More details of result row ${index + 1}`} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
             <MoreHorizontal className="size-5" />
           </button>

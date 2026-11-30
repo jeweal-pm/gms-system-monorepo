@@ -33,7 +33,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
   const places = nf.weightPlaces;
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">
-      <table className="w-full min-w-[1500px] border-collapse text-sm text-gms-text-heading">
+      <table className="w-full min-w-[1500px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock value transactions with running balance and current value</caption>
         <thead className={pickerHead}>
           <tr>

@@ -58,7 +58,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
   const labelSpan = 3 + (showLocation ? 1 : 0) + (showLot ? 1 : 0);
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">
-      <table className="w-full min-w-[1200px] border-collapse text-sm text-gms-text-heading">
+      <table className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock value: balance valued at the current price, by stone code, location and lot</caption>
         <thead className={pickerHead}>
           <tr>

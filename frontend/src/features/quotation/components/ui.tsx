@@ -141,12 +141,23 @@ const controlClass = cx(
  * Read-only look for inputs only: a <button> always matches :read-only, so this must not be in controlClass
  * (it made every enabled dropdown look disabled grey).
  */
+/**
+ * View mode (owner 2026-11-30): set by the read-only row panel and the "<Doc> Details" card. Empty values read as "-"
+ * (numbers as "0") instead of a blank or an edit hint.
+ */
+const ViewModeContext = createContext(false);
+export const ViewModeProvider = ViewModeContext.Provider;
+export const useViewMode = () => useContext(ViewModeContext);
+/** The text an empty field shows in view mode. */
+export const viewEmpty = (inputMode?: string) => (inputMode === "decimal" || inputMode === "numeric" ? "0" : "-");
+
 const readOnlyInputClass = "read-only:cursor-default read-only:bg-gms-field-disabled read-only:hover:border-gms-border read-only:focus:border-gms-border read-only:focus:ring-0";
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }>(
   function TextInput({ className, compact, ...props }, ref) {
     const invalid = useFieldInvalid(props["aria-invalid"]);
-    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, compact && "h-10 px-3 text-sm", className)} {...props} aria-invalid={invalid} />;
+    const view = useViewMode();
+    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, compact && "h-10 px-3 text-sm", className)} {...props} placeholder={view ? viewEmpty(props.inputMode) : props.placeholder} aria-invalid={invalid} />;
   },
 );
 
@@ -183,12 +194,15 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
 
 /** กล่องสีเทาแสดงค่าอย่างเดียว (กรอกไม่ได้) */
 export function ReadonlyBox({ value, placeholder = "—", compact }: { value?: string; placeholder?: string; compact?: boolean }) {
+  const view = useViewMode();
+  if (view) placeholder = "-";
   return (
     <div
       aria-readonly="true"
       className={cx(
         "flex w-full cursor-not-allowed items-center rounded-gms-md border border-gms-border bg-gms-field-disabled px-4 text-[15px]",
-        compact ? "h-10 px-3 text-sm" : "h-12",
+        // Same height as the compact inputs beside it (their h-12 base wins over h-10; owner 2026-11-30).
+        compact ? "h-12 px-3 text-sm" : "h-12",
         value ? "text-gms-text" : "text-gms-text-placeholder",
       )}
     >
@@ -228,6 +242,7 @@ export function SelectMenu({
    */
   portal?: boolean;
 }) {
+  const view = useViewMode();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -310,7 +325,7 @@ export function SelectMenu({
           isInvalid && open && "ring-2 ring-gms-danger/20",
         )}
       >
-        <span className={cx("truncate", !selected && "text-gms-text-placeholder")}>{selected?.label ?? placeholder}</span>
+        <span className={cx("truncate", !selected && !view && "text-gms-text-placeholder")}>{selected?.label ?? (view ? "-" : placeholder)}</span>
         <ChevronDown className={cx("size-4 shrink-0 transition-transform", open && "rotate-180", disabled ? "text-gms-checkbox-readonly" : "text-gms-text")} />
       </button>
       {open && (!portal || place) && (() => {
@@ -409,6 +424,7 @@ export function AutocompleteInput({
   onOpen?: () => void;
   className?: string;
 }) {
+  const view = useViewMode();
   const [open, setOpen] = useState(false);
   /** null = list everything (just opened); text = filter by what was typed. */
   const [query, setQuery] = useState<string | null>(null);
@@ -472,7 +488,7 @@ export function AutocompleteInput({
         disabled={disabled}
         readOnly={readOnly}
         maxLength={maxLength}
-        placeholder={placeholder}
+        placeholder={view ? "-" : placeholder}
         value={value}
         onClick={openList}
         onChange={(e) => {

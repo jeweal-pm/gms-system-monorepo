@@ -51,6 +51,7 @@ import {
 } from "../form";
 import type { StockLot } from "../types";
 import { TransferTable } from "./transfer-table";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -352,6 +353,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
           />
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
+            <ViewDetails view={readOnly} title="Stock Transfer Location Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[200px_1fr]">
               <Field label="Doc Date" required error={formState.errors.docDate?.message}>
                 <FormDateInput<TransferFormValues> name="docDate" />
@@ -360,6 +362,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
+            </ViewDetails>
           </fieldset>
 
           <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">

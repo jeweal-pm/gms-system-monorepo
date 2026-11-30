@@ -19,6 +19,7 @@ import { mapAdjustmentWriteError } from "../errors";
 import { stockAdjustmentApi, useAdjustmentDetail, useAdjustmentInvalidation, useAdjustmentList, useAdjustmentNumber, useAdjustmentOptions, type AdjustmentOut, type StockLot } from "../api";
 import { adjustmentTotals, emptyAdjustment, lineFromStock, adjustmentSchema, ROW_MAX, type AdjustmentForm } from "../form";
 import { AdjustmentTable, type PhysicalField } from "./adjustment-table";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -196,6 +197,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
       <QuotationHeader docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
 
       <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
+        <ViewDetails view={readOnly} title="Stock Adjustment Details">
         <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[200px_1fr_1fr]">
           <Field label="Doc Date" required>
             <DateBox aria-label="Doc Date" value={values.docDate} onChange={(value) => patch("docDate", value)} />
@@ -207,6 +209,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
             <TextInput aria-label="Ref." maxLength={100} value={values.ref} onChange={(event) => patch("ref", event.target.value)} />
           </Field>
         </div>
+        </ViewDetails>
       </fieldset>
 
       <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">

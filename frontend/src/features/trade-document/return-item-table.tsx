@@ -122,7 +122,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                   </span>
                 </th>
-                <th rowSpan={2} className="w-[130px] px-3 py-3 text-right font-medium">Amount</th>
+                <th rowSpan={2} className="gms-end gms-end-solo w-[130px] bg-[#E9EDED] px-3 py-3 text-right font-medium">Amount</th>
               </tr>
               <tr>
                 <th className={cx("py-2.5 font-medium", QTY, DIVIDER, COLUMN_TONE.neutral.sub)}>Pcs</th>
@@ -187,7 +187,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                       )}
                     </td>
                     {/* Owner 2026-11-13: the line amount is medium (500), as in the item table. */}
-                    <td data-line-amount className="px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>
+                    <td data-line-amount className="gms-end gms-end-solo px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>
                   </tr>
                 );
               })}
@@ -201,7 +201,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                 <td className={cx("py-3", QTY, DIVIDER)}>{toFixed(totals.totalPcs, 0)}</td>
                 <td className={cx("py-3", QTY)}>{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
                 <td className={DIVIDER} />
-                <td className="px-3 py-3 text-right">
+                <td className="gms-end gms-end-solo bg-[#F6F7F8] px-3 py-3 text-right">
                   {formatMoney(totals.subtotal, nf.pricePlaces)} {currency}
                 </td>
               </tr>

@@ -55,6 +55,7 @@ import {
 import { emptyMemoReceive, MEMO_RECEIVE_KIND } from "../defaults";
 import { MAX_MEMO_LINES, memoReceiveSchema, type MemoReceiveFormValues } from "../schema";
 import { MemoReceiveInfoForm } from "./MemoReceiveInfoForm";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 export const MEMO_RECEIVE_HREF = "/memo/memo-receive";
 const APPROVAL_TYPE = "memo-receive";
@@ -333,7 +334,9 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               />
 
               <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
-                <MemoReceiveInfoForm options={options.data} optionsError={options.error} />
+                <ViewDetails view={readOnly} title="Memo Receive Details" inset>
+                  <MemoReceiveInfoForm options={options.data} optionsError={options.error} />
+                </ViewDetails>
               </fieldset>
 
 

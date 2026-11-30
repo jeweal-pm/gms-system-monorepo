@@ -1,3 +1,5 @@
+import { useEffect, type RefObject } from "react";
+
 /**
  * Transaction table look (owner table guide 2026-11-27); the CSS lives in globals.css (`.gms-row`, `.gms-head`).
  * Header #E9EDED (neutral group 30%); rows white, 56px; states come from data attributes.
@@ -24,3 +26,20 @@ export const COLUMN_TONE = {
   blue: { head: "bg-[#C5D7F4]", sub: "bg-[#DCE7F8]", body: "bg-[#F0F4FC]" },
   teal: { head: "bg-[#B7CDCF]", sub: "bg-[#D4E1E2]", body: "bg-[#ECF2F2]" },
 } as const;
+
+/**
+ * Owner 2026-11-30: keeps `--gms-end-w` on the table equal to the width of its last header cell (More), so the
+ * sticky Amount column (`gms-end2`) sits right next to the sticky More column (`gms-end`).
+ */
+export function useStickyEnd(tableRef: RefObject<HTMLTableElement | null>) {
+  useEffect(() => {
+    const table = tableRef.current;
+    const last = table?.querySelector<HTMLElement>("thead tr:first-child > :last-child");
+    if (!table || !last || typeof ResizeObserver === "undefined") return;
+    const apply = () => table.style.setProperty("--gms-end-w", `${last.offsetWidth}px`);
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(last);
+    return () => observer.disconnect();
+  }, [tableRef]);
+}

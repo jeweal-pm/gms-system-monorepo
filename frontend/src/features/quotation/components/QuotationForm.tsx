@@ -38,6 +38,7 @@ import { DocumentNote } from "./note/DocumentNote";
 import { RailButtons, RailPanelView, type RailPanel } from "./rail/RightRail";
 import { SummaryValue } from "./summary/SummaryValue";
 import { Button, IconButton, Toast } from "./ui";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 /**
  * One quotation document (ADR-0025 layout, data from SA quotation rev 1). A saved quotation is remounted
@@ -324,7 +325,9 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
           />
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
-            <QuotationInfoForm />
+            <ViewDetails view={readOnly} title="Quotation Details" inset>
+              <QuotationInfoForm />
+            </ViewDetails>
           </fieldset>
 
 

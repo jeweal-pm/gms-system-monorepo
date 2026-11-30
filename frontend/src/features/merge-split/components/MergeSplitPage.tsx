@@ -63,6 +63,7 @@ import { MergeSplitModeDialog } from "./mode-dialog";
 import { MergeSplitResultTable, MergeSplitModeChip } from "./result-table";
 import { MergeSplitPhotoBox, MergeSplitRowPanel } from "./result-row-panel";
 import { MergeSplitSourceTable } from "./source-table";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -421,6 +422,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
           />
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
+            <ViewDetails view={readOnly} title="Merge/Split Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[150px_1fr]">
               <Field label="Doc Date" required error={formState.errors.docDate?.message}>
                 <FormDateInput<MsFormValues> name="docDate" />
@@ -429,6 +431,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
+            </ViewDetails>
           </fieldset>
 
           <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">

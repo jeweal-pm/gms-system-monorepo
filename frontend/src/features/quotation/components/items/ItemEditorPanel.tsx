@@ -14,7 +14,7 @@ import { useLineOptions, useRefreshLineOptions } from "../../options-context";
 import { isFilledLine, MAX_LINE_PHOTOS, type QuotationFormValues } from "../../schema";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { LinePhotosField } from "./LinePhotosField";
-import { AutocompleteInput, Button, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
+import { AutocompleteInput, Button, cx, ViewModeProvider, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
 
 const PRICE_UNITS = [
   { value: "PER_CT", label: "per cts" },
@@ -281,15 +281,18 @@ export function ItemEditorShell({
         <h2 className="mt-2 flex items-center gap-2 text-lg font-medium text-[#1C252E]">{title}</h2>
       </header>
 
-      <fieldset disabled={readOnly} className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-5">
-        {children}
+      {/* View mode (owner design 2026-11-30): fields read as label / value text (globals.css .gms-view-panel). */}
+      <fieldset disabled={readOnly} className={cx("min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-5", readOnly && "gms-view-panel")}>
+        <ViewModeProvider value={readOnly}>{children}</ViewModeProvider>
       </fieldset>
 
       {/* Owner 2026-11-30: labels never break; a narrow panel wraps the buttons to a second line instead. */}
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E6EA] px-5 py-4 [&_button]:whitespace-nowrap [&_button]:px-4">
-        <Button variant="danger-outline" onClick={onRemove} disabled={readOnly}>
-          Remove row
-        </Button>
+        {!readOnly && (
+          <Button variant="danger-outline" onClick={onRemove}>
+            Remove row
+          </Button>
+        )}
         <div className="ml-auto flex gap-2">
           <Button onClick={onClose}>Close</Button>
           <Button variant="primary" onClick={onNextRow} disabled={nextRowDisabled}>

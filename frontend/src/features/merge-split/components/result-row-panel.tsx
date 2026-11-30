@@ -5,10 +5,10 @@ import { EditorSection, ItemEditorShell } from "@/features/quotation/components/
 import { Field, NumberInput, ReadonlyBox, SelectMenu, TextInput, type Option } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { CER_TYPES } from "@/features/quotation/lib/options";
-import { LoadPhotoBox, RowPhotos } from "@/features/load-to-stock/components/load-row-panel";
+import { LoadPhotoBox, RowNoteField, RowPhotos } from "@/features/load-to-stock/components/load-row-panel";
 import { rowLocationOptions } from "@/features/load-to-stock/components/load-table";
 import { mergeSplitPhotoUrl, uploadMergeSplitPhoto } from "../api";
-import { ITEM_NOTE_MAX, LOT_MAX, PHOTO_MAX, rowCost, unitLabel, UNIT_COST_PLACES, type MsFormValues, type MsRowValues } from "../form";
+import { LOT_MAX, PHOTO_MAX, rowCost, unitLabel, UNIT_COST_PLACES, type MsFormValues, type MsRowValues } from "../form";
 import type { MsAttrs } from "../types";
 
 const withCurrent = (names: readonly string[], current: string): Option[] => {
@@ -113,21 +113,11 @@ export function MergeSplitRowPanel({ row, index, total, values, locations, curre
         </EditorSection>
         <EditorSection title={`Photos ${row.photoIds.length} / ${PHOTO_MAX}`}>
           <div className="col-span-2">
-            <RowPhotos photoIds={row.photoIds} readOnly={readOnly} onChange={(photoIds) => onChange({ photoIds })} upload={(file) => uploadMergeSplitPhoto(file)} photoUrl={mergeSplitPhotoUrl} hideTitle />
+            <RowPhotos photoIds={row.photoIds} readOnly={readOnly} rowKey={row.key} onChange={(photoIds) => onChange({ photoIds })} upload={(file) => uploadMergeSplitPhoto(file)} photoUrl={mergeSplitPhotoUrl} />
           </div>
         </EditorSection>
         <EditorSection title="Item Note">
-          <label className="col-span-2 block text-sm">
-            <span className="sr-only">Note</span>
-            <textarea
-              rows={3}
-              maxLength={ITEM_NOTE_MAX}
-              value={row.itemNote}
-              onChange={(event) => onChange({ itemNote: event.target.value })}
-              className="w-full resize-none rounded-lg border border-[#E3E6EA] px-3 py-2 text-sm outline-none focus:border-[#0E5E63] disabled:bg-[#F6F7F8]"
-            />
-            <span className="block text-right text-xs text-[#6B7480]">{row.itemNote.length} / {ITEM_NOTE_MAX}</span>
-          </label>
+          <RowNoteField value={row.itemNote} readOnly={readOnly} onChange={(itemNote) => onChange({ itemNote })} />
         </EditorSection>
       </div>
     </ItemEditorShell>

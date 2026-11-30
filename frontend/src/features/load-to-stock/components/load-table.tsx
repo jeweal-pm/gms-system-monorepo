@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleMinus, Merge, Minus, MoreHorizontal, Split } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { cx, NumberInput, SelectMenu, type Option } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
@@ -9,7 +9,7 @@ import { loadTotals, refsById, rowCost, splitGroups, unitLabel, UNIT_COST_PLACES
 import type { LoadMode, PurchaseLineRef } from "../types";
 import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
 import { SplitGroupRow } from "./split-group-row";
-import { rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 
 export const EMPTY_LOAD_TEXT = "No load rows yet · click here or use From Purchase to pick PU lines";
 
@@ -74,6 +74,8 @@ const COLUMNS = 13;
  * computed (DV-05). No empty rows (Q-LS-15): the empty table opens the picker.
  */
 export function LoadTable(props: LoadTableProps) {
+  const tableRef = useRef<HTMLTableElement>(null);
+  useStickyEnd(tableRef);
   const { values, currency, readOnly, checkedKeys, onToggleAll, onPickEmpty } = props;
   const nf = useNumberFormat();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -126,7 +128,7 @@ export function LoadTable(props: LoadTableProps) {
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Load rows">
+      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Load rows">
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
@@ -142,11 +144,12 @@ export function LoadTable(props: LoadTableProps) {
             <HeaderCell title="Pcs" right className="w-[90px]" />
             <HeaderCell title="Weight (ct)" right className="w-[120px]" />
             <HeaderCell title="Price" sub="Unit" right />
-            <HeaderCell title="Amount" right />
-            <th scope="col" className="w-14 px-3 py-3 font-medium">More</th>
+            <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
+            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
           </tr>
         </thead>
-        <tbody>{body}</tbody>
+        {/* Owner 2026-11-30: cells keep one line each (value, then its sub line); the table scrolls sideways. */}
+        <tbody className="whitespace-nowrap">{body}</tbody>
         {values.rows.length > 0 && (
           <tfoot>
             <tr className="bg-[#F6F7F8] font-medium">
@@ -154,8 +157,8 @@ export function LoadTable(props: LoadTableProps) {
               <td className="px-3 py-3 text-right tabular-nums">{totals.pcs}</td>
               <td className="px-3 py-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
-              <td className="px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
-              <td />
+              <td className="gms-end2 bg-[#F6F7F8] px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
+              <td className="gms-end bg-[#F6F7F8]" />
             </tr>
           </tfoot>
         )}
@@ -220,8 +223,8 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
           {nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}
           <div className="mt-1 text-xs text-[#6B7480]">{merge ? `average ${unitLabel(cost.unit)}` : unitLabel(cost.unit)}</div>
         </td>
-        <td className="px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
-        <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+        <td className="gms-end2 px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
+        <td className="gms-end px-3 py-3" onClick={(event) => event.stopPropagation()}>
           <button type="button" aria-label={`More details of load row ${index + 1}`} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
             <MoreHorizontal className="size-5" />
           </button>

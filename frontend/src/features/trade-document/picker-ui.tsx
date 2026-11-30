@@ -140,7 +140,8 @@ export function PickerFrame({ children, footer, minWidth = "min-w-[1200px]" }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-gms-md border border-gms-border">
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className={cx("w-full border-collapse text-sm text-[#1C252E]", minWidth)}>{children}</table>
+        {/* Owner 2026-11-30: one line per cell; the modal table scrolls sideways. */}
+        <table className={cx("w-full border-collapse whitespace-nowrap text-sm text-[#1C252E]", minWidth)}>{children}</table>
       </div>
       {footer}
     </div>

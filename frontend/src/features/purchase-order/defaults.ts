@@ -8,7 +8,7 @@ import type { PurchaseOrderFormValues } from "./schema";
 export function emptyPurchaseOrder(): PurchaseOrderFormValues {
   return {
     docDate: todayIso(),
-    dueDate: "",
+    dueDate: todayIso(),
     vendorId: "",
     addressId: "",
     currency: "",

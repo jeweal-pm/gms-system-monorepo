@@ -42,7 +42,7 @@ export function emptyQuotation(): QuotationFormValues {
     status: "DRAFT",
     docDate: today,
     // Owner 2026-10-26 (Q-QT-08): the user picks the due date.
-    dueDate: "",
+    dueDate: today,
     customerId: "",
     shippingAddressId: "",
     invoiceAddressId: "",

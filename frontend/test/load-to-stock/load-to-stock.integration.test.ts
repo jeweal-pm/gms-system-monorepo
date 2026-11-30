@@ -309,7 +309,10 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
     expect(html.match(/<button[^>]*>/g)?.find((tag) => tag.includes('aria-label="Previous row"'))).toContain('disabled=""');
     expect(button(panel(2), "Next row")).toContain('disabled=""');
     expect(button(html, "Next row")).not.toContain('disabled=""');
-    expect(button(panel(0, { readOnly: true }), "Remove row")).toContain('disabled=""');
+    // View mode (owner design 2026-11-30): no Remove row; fields read as text.
+    const view = panel(0, { readOnly: true });
+    expect(view).not.toContain(">Remove row<");
+    expect(view).toContain("gms-view-panel");
   });
 
   it("the page docks the row panel like Quotation (ItemEditorDock) inside the Item card", () => {
@@ -408,3 +411,44 @@ describe("FE-LS-012 navigation", () => {
 function loadOutValues() {
   return { ...emptyLoad("2026-11-17"), vendorId: VENDOR.id, mode: "NONE" as const, sources: [LINE1], rows: [] };
 }
+
+describe("UT-LS-UI-1130 Load page polish (owner 2026-11-30)", () => {
+  const qc = () => seeded(ALL);
+  it("Item table: fixed 200 px; empty shows the No data box", () => {
+    const empty = render(qc(), createElement(LoadSourceTable, { sources: [], companyCurrency: "THB" }));
+    expect(empty).toContain("h-[200px]");
+    expect(empty).toContain(">No data</p>");
+    expect(empty).toContain("Use the PU button above to add items.");
+    expect(empty).not.toContain("<table");
+    const filled = render(qc(), createElement(LoadSourceTable, { sources: [LINE1], companyCurrency: "THB" }));
+    expect(filled).toContain('class="h-[200px] overflow-auto rounded-lg"');
+    expect(filled).toMatch(/<thead class="sticky top-0/);
+  });
+  it("row panel: the shared photo grid and a Note field framed like the other inputs", () => {
+    const source = readFileSync("src/features/load-to-stock/components/load-row-panel.tsx", "utf8");
+    expect(source).toContain("<PhotoGrid");
+    expect(source).toContain("focus:ring-2 focus:ring-gms-primary/20");
+    expect(source).not.toContain("focus:border-[#0E5E63]");
+    const ms = readFileSync("src/features/merge-split/components/result-row-panel.tsx", "utf8");
+    expect(ms).toContain("<RowNoteField");
+  });
+});
+
+describe("UT-LS-UI-1130b Load headers and row click (owner 2026-11-30)", () => {
+  it("header cells stay on one line in both tables", () => {
+    const html = render(seeded(ALL), createElement(LoadSourceTable, { sources: [LINE1], companyCurrency: "THB" }));
+    expect(html).toMatch(/<th scope="col" class="whitespace-nowrap px-3 py-3 font-medium">/);
+  });
+  it("clicking a load row opens its edit panel", () => {
+    const source = readFileSync("src/features/load-to-stock/components/LoadToStockPage.tsx", "utf8").replace(/\r\n/g, "\n");
+    expect(source).toMatch(/onSelect=\{\(index\) => \{\n\s+setSelectedKey\(rows\[index\]\?\.key \?\? null\);\n\s+setPanelOpen\(true\);/);
+  });
+});
+
+describe("UT-LS-UI-1130c Load cells on one line (owner 2026-11-30)", () => {
+  it("both tables keep each cell's text on one line", () => {
+    const html = render(seeded(ALL), createElement(LoadSourceTable, { sources: [LINE1], companyCurrency: "THB" }));
+    expect(html).toContain('<tbody class="whitespace-nowrap">');
+    expect(readFileSync("src/features/load-to-stock/components/load-table.tsx", "utf8")).toContain('<tbody className="whitespace-nowrap">{body}</tbody>');
+  });
+});

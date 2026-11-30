@@ -67,7 +67,8 @@ export function QuotationInfoForm() {
     // Columns follow the form's own width (the row panel narrows it), not the window (INV-20261102-005).
     <div className="@container px-6 py-6">
     <div className="grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 @4xl:grid-cols-[200px_1fr_1fr_1fr]">
-      <Field label="Doc Date" required error={errors.docDate?.message}>
+      {/* View mode lists Doc Date, Due Date first (owner design 2026-11-30). */}
+      <Field label="Doc Date" required error={errors.docDate?.message} className="[.gms-view-body_&]:order-[-2]">
         <FormDateInput<QuotationFormValues> name="docDate" />
       </Field>
       <Field label="Customer" required error={errors.customerId?.message}>
@@ -80,7 +81,7 @@ export function QuotationInfoForm() {
         <FormSelect<QuotationFormValues> name="invoiceAddressId" options={invoiceOptions} />
       </Field>
 
-      <Field label="Due Date" required error={errors.dueDate?.message}>
+      <Field label="Due Date" required error={errors.dueDate?.message} className="[.gms-view-body_&]:order-[-1]">
         <FormDateInput<QuotationFormValues> name="dueDate" notBefore="docDate" />
       </Field>
       <Field label="Currency" required error={errors.currency?.message}>

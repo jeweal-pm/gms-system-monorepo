@@ -9,7 +9,8 @@ import type { StoneAttrs } from "../types";
 
 export function HeaderCell({ title, sub, right, className }: { title: string; sub?: string; right?: boolean; className?: string }) {
   return (
-    <th scope="col" className={cx("px-3 py-3 font-medium", right && "text-right", className)}>
+    // Owner 2026-11-30: headings stay on one line (56 px header); the table already scrolls sideways.
+    <th scope="col" className={cx("whitespace-nowrap px-3 py-3 font-medium", right && "text-right", className)}>
       <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
           <span className="block">{title}</span>
