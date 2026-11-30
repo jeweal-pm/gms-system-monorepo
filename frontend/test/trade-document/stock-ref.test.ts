@@ -59,7 +59,7 @@ describe("UT-SR-04 From Stock first column", () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8");
     const fromStockPicker = source.split("function StockAdjustmentStockPicker")[0];
-    expect(fromStockPicker).toContain('title="Lot / Stone Code" />');
+    expect(fromStockPicker).toContain('title="Lot" sub="Stone Code" plainSub />');
     expect(fromStockPicker).not.toContain("{item.stockId}");
     expect(fromStockPicker).not.toContain("Stock ID ·");
     expect(fromStockPicker).toContain("<LotCell lot={item.lot} stoneCode={item.stoneCode}");

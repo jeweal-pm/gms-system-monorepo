@@ -82,7 +82,7 @@ describe("navigation and access (UT-MRT-01)", () => {
 describe("item table (UT-MRT-02, design)", () => {
   it("edit mode: checkbox, remove, Lot / Stone Code, Outstanding / Return, Memo Price, Add row; only Return Pcs / Weight are inputs", () => {
     const html = renderTable([picked(), blank()]);
-    for (const title of ["Lot / Stone Code", "Location", "Color · Clarity", "Cer Type", "Memo Price", "Unit", "Amount", "Totals"]) expect(html).toContain(`>${title}<`);
+    for (const title of ["Lot", "Location", "Color · Clarity", "Cer Type", "Memo Price", "Unit", "Amount", "Totals"]) expect(html).toContain(`>${title}<`);
     expect(html).toMatch(/colSpan="2"[^>]*>Outstanding<\/th>/);
     expect(html).toMatch(/colSpan="2"[^>]*>Return<\/th>/);
     expect(html).toContain('aria-label="Select all rows"');
@@ -105,7 +105,7 @@ describe("item table (UT-MRT-02, design)", () => {
   it("view mode: the Lot leads (no Stock ID), Return as text, no checkbox, remove, inputs or Add row", () => {
     const html = renderTable([picked()], true);
     expect(html).not.toContain("Stock ID");
-    expect(html).toContain(">Lot / Stone Code<");
+    expect(html).toContain(">Lot<");
     expect(html).toContain("L-2608-003");
     expect(html).not.toContain("260001");
     expect(html).not.toMatch(/<input|Remove row|Add row/);

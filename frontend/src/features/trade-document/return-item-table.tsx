@@ -60,7 +60,7 @@ export function returnItemTable(options: ReturnTableOptions) {
     const controls = options.rowControls && !readOnly;
     const stoneCodeFirst = options.viewStoneCode && readOnly;
     const lotView = options.lotView === true;
-    const first: Column = lotView ? { title: "Lot / Stone Code", className: "w-[200px]" } : stoneCodeFirst ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[180px]" };
+    const first: Column = lotView ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCodeFirst ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[180px]" };
     const left = [first, ...REST];
     const allChecked = returnLines.length > 0 && returnLines.every((line) => checkedKeys.has(line.key));
     const lead = controls ? 3 : 1;
@@ -101,7 +101,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                 )}
                 <th rowSpan={2} className="w-10 px-3 text-center font-normal text-[#6B7480]">#</th>
                 {left.map((c) => (
-                  <th key={c.title} rowSpan={2} className={cx("px-3 py-3 font-medium", c.className)}>
+                  <th key={c.title} rowSpan={2} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className)}>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="leading-tight">
                         <span className="block">{c.title}</span>
@@ -287,7 +287,7 @@ function FilledCells({ line, stoneCodeFirst, lotView }: { line: QuotationLine; s
         {lotView ? (
           <div className="flex flex-wrap items-center gap-2">
             {line.lot ? <Badge variant="lot">{line.lot}</Badge> : <span className="text-[#A9B1B9]">—</span>}
-            <span className="font-medium">{line.stoneCode || "—"}</span>
+            <span className="mt-1 basis-full text-xs text-[#6B7480]">{line.stoneCode || "—"}</span>
           </div>
         ) : stoneCodeFirst ? (
           <>

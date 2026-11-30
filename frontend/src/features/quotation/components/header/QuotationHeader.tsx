@@ -115,7 +115,7 @@ export function QuotationHeader({
 }) {
   const editing = mode === "edit";
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-6 pb-2">
+    <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-5 pb-2">
       <div>
         <p className="text-xs text-[#6B7480]">{noLabel}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">

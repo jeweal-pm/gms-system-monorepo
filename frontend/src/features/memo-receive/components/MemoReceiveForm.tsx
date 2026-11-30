@@ -337,11 +337,11 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 py-6">
+              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                    <span className="text-xs text-[#6B7480]">{lines.length} rows</span>
+                    <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
                       <ScanIcon />
                     </IconButton>
@@ -380,7 +380,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                     <DocumentNote />
                     <div className="w-full shrink-0 lg:w-[440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>

@@ -272,10 +272,8 @@ export function PickerNote({ text }: { text: string | null | undefined }) {
 export function LotCell({ lot, stoneCode, note, detail }: { lot: string | null | undefined; stoneCode: string | null | undefined; note?: string | null; detail?: ReactNode }) {
   return (
     <td className={pickerCell}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {lot ? <PickerLot>{lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}
-        <span className="font-medium">{stoneCode || "—"}</span>
-      </div>
+      <div>{lot ? <PickerLot>{lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}</div>
+      <div className={pickerSub}>{stoneCode || "—"}</div>
       {detail && <div className={pickerSub}>{detail}</div>}
       <PickerNote text={note} />
     </td>

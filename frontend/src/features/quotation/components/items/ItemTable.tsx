@@ -16,7 +16,7 @@ type Column = { title: string; sub?: string; align?: "right"; className?: string
 
 /** `stockId`: true = Stock ID column text, false = none (Purchase Order), "lot" = the Lot replaces the Stock ID (lot-based-stock round 1). */
 export const itemColumns = (stoneCode: boolean, location = true, stockId: boolean | "lot" = true, priceTitle = DEFAULT_PRICE_TITLE): Column[] => [
-  stockId === "lot" ? { title: "Lot / Stone Code", className: "w-[200px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[200px]" },
+  stockId === "lot" ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[200px]" },
   ...(location ? [{ title: "Location", className: "w-[96px]" }] : []),
   { title: "Stone", sub: "Shape · Size", className: "w-[150px]" },
   { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[150px]" },
@@ -113,7 +113,7 @@ export function ItemTable({
               <th className="w-9" />
               <th className="w-8 px-2 text-center font-normal text-[#6B7480]">#</th>
               {COLUMNS.map((c) => (
-                <th key={c.title} className={cx("px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
+                <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
                     <span className="leading-tight">
                       <span className="block">{c.title}</span>
@@ -235,9 +235,9 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
       <td className="px-3 py-4">
         {lotView ? (
           // lot-based-stock (UI notes § Lot cell): the Lot chip, then the Stone Code; "—" without a lot. No Stock ID.
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2">
             {line.lot ? <Badge variant="lot">{line.lot}</Badge> : <span className="text-[#A9B1B9]">—</span>}
-            <span className="font-medium">{line.stoneCode || "—"}</span>
+            <span className="mt-1 basis-full text-xs text-[#6B7480]">{line.stoneCode || "—"}</span>
             {/* Display tag under the lot (Purchase: "Sold", "In stock", "from PO No."); empty on every other lot document. */}
             {line.stockId && <span className="basis-full text-xs text-[#6B7480]">{line.stockId}</span>}
           </div>

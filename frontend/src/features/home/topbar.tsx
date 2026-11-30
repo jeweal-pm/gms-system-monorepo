@@ -103,7 +103,7 @@ export function Topbar({
 }>) {
   return (
     // Owner 2026-11-12: no hamburger; on every width the sidebar's own expand / collapse toggle opens the menu.
-    <header className="flex h-gms-topbar shrink-0 items-stretch gap-3 border-b border-gms-border-header bg-gms-page pl-2 pr-4 md:pr-6">
+    <header className="flex h-gms-topbar shrink-0 items-stretch gap-3 border-b border-gms-border-header bg-gms-page pr-4 md:pr-6">
       {tabs}
       <div className="flex shrink-0 items-center gap-2 border-l border-gms-border-header pl-3">
         <HeaderClock />

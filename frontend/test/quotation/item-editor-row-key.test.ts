@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 describe("row editor fields follow the selected row", () => {
   it("UT-ITEM-ROWKEY-01 the fields sit in a box keyed by the row inside the unkeyed scroll box", () => {
     const source = readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8");
-    const scroll = source.indexOf('<fieldset disabled={readOnly} className="min-h-0 flex-1 overflow-y-auto px-5 py-2">');
+    const scroll = source.indexOf('<fieldset disabled={readOnly} className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-5">');
     const keyed = source.indexOf('<div key={line?.key ?? index} data-editor-row={index} className="space-y-1">');
     const firstField = source.indexOf('register(name("pcs")');
     expect(scroll).toBeGreaterThan(0);

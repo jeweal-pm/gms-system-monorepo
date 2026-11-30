@@ -328,11 +328,11 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
           </fieldset>
 
 
-          <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 py-6">
+          <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex items-center gap-3">
+              <div className="mb-4 flex items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                <span className="text-xs text-[#6B7480]">{lines.length} rows</span>
+                <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                 {/* quotation rev 2 (ADR-0038) / Revision 3: Memo Stock and our stock in one list; it only copies the item's details. */}
                 <span title="Pick stones from stock (Memo Stock and our stock)">
                   <Button variant="dark" size="sm" disabled={readOnly} onClick={() => setFromStockOpen(true)}>
@@ -382,7 +382,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
               {/* Same column as the table, so Summary Value ends exactly where the table ends (owner 2026-10-23),
                   with or without the right rail. */}
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                 <DocumentNote />
                 <div className="w-full shrink-0 lg:w-[440px]">
                   <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>

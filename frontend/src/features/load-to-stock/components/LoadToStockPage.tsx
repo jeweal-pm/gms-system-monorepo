@@ -451,9 +451,9 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
             </div>
           </fieldset>
 
-          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 py-6">
+          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex flex-wrap items-center gap-3">
+              <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
                 <span className="text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromPurchaseRef} title={readOnly ? undefined : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST}>
@@ -469,7 +469,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
-              <div className="mb-4 flex flex-wrap items-center gap-3">
+              <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Load</h2>
                 <span className="text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <LoadModeChip mode={values.mode ?? ""} />
@@ -515,7 +515,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                 <DocumentNote placeholder="e.g. Loaded into the safe on arrival." hint={LOAD_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

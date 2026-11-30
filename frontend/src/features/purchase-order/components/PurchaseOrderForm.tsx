@@ -339,11 +339,11 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 py-6">
+              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                    <span className="text-xs text-[#6B7480]">{lines.length} rows</span>
+                    <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     {checkedKeys.size > 0 && !readOnly && (
                       <Button size="sm" variant="danger-outline" onClick={removeChecked}>
                         <Trash2 className="size-4" /> Remove {checkedKeys.size} selected
@@ -379,7 +379,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                     <DocumentNote />
                     <div className="w-full shrink-0 lg:w-[440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>

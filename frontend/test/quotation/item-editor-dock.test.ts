@@ -13,7 +13,7 @@ describe("item editor dock", () => {
     const html = renderToStaticMarkup(createElement(ItemEditorDock, null, createElement("aside", null, "editor")));
     expect(html).toContain("data-item-editor-dock");
     // The dock doesn't clip (the resize grip sits half outside the border); the editor keeps the rounded corner.
-    expect(html).toContain('class="sticky top-0 -my-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"');
+    expect(html).toContain('class="sticky top-0 -mt-4 -mb-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"');
     expect(readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8")).toContain("flex-col overflow-hidden rounded-r-gms-md border-l");
     expect(html).toContain("<aside>editor</aside>");
   });
@@ -26,7 +26,7 @@ describe("item editor dock", () => {
       "src/features/purchase-order/components/PurchaseOrderForm.tsx",
     ]) {
       const source = readFileSync(file, "utf8");
-      const card = source.indexOf("rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 py-6");
+      const card = source.indexOf("rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6");
       const dock = source.indexOf("<ItemEditorDock>");
       expect(card, file).toBeGreaterThan(0);
       expect(dock, file).toBeGreaterThan(card);

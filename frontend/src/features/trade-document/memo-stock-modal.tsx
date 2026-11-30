@@ -269,7 +269,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
               />
             </th>
             <th scope="col" rowSpan={rows} className="w-8 text-sm font-medium">#</th>
-            <PickerTh rowSpan={rows} title="Lot / Stone Code" />
+            <PickerTh rowSpan={rows} title="Lot" sub="Stone Code" plainSub />
             <PickerTh rowSpan={rows} title="Location" upper />
             <PickerTh rowSpan={rows} title="Ref." sub="Doc Date" plainSub />
             <PickerTh rowSpan={rows} title="Stone" sub="Shape · Size" upper />

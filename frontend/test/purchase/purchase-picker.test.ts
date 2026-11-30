@@ -136,8 +136,8 @@ describe("UT-PU-07 picker shell view (R2-MS layout and states)", () => {
     expect(html.match(/lucide-chevrons-up-down/g)).toHaveLength(MEMO_STOCK_COLUMNS.length);
     expect(button(html, "OK")).toContain("disabled:bg-gms-surface-sunken");
     expect(html.match(/<th /g)).toHaveLength(MEMO_STOCK_COLUMNS.length + 2);
-    expect(MEMO_STOCK_COLUMNS.map((column) => column.title)).toEqual(["Lot / Stone Code", "Location", "Stone", "Color · Clarity", "Cer Type", "Status", "Pcs", "Memo Price", "Amount"]);
-    expect(MEMO_STOCK_COLUMNS[0]!.sub).toBe("Memo No.");
+    expect(MEMO_STOCK_COLUMNS.map((column) => column.title)).toEqual(["Lot", "Location", "Stone", "Color · Clarity", "Cer Type", "Status", "Pcs", "Memo Price", "Amount"]);
+    expect(MEMO_STOCK_COLUMNS[0]!.sub).toBe("Stone Code · Memo No.");
     const soldHeader = button(html, SOLD_GROUP_LABEL);
     expect(soldHeader).toContain('aria-expanded="true"');
     const controls = /aria-controls="([^"]+)"/.exec(soldHeader)![1];
@@ -208,12 +208,12 @@ describe("UT-PU-08 Memo Stock view model", () => {
     expect(html).toContain('aria-label="Sold, 0"');
   });
 
-  it("cells (design 144, lot-based-stock): Lot chip then Stone Code, Memo No. and the note under it, Location, badges with AA text colours, Pcs over cts, price per unit, amount; no Stock ID", () => {
+  it("cells (design 144, lot-based-stock; owner 2026-11-30): Lot chip, then 'Stone Code · Memo No.' and the note under it, Location, badges with AA text colours, Pcs over cts, price per unit, amount; no Stock ID", () => {
     const html = view(memoProps(), state("ALL", data([...sold, ...inStock])));
     expect(html).toContain(">LT-232</span>");
-    expect(html.match(/>MR-1001<\/div>/g)).toHaveLength(5);
-    expect(html.indexOf(">LT-231</span>")).toBeLessThan(html.indexOf(">MR-1001</div>"));
-    expect(html).toContain('<span class="font-medium">—</span>');
+    expect(html.match(/ · MR-1001<\/div>/g)).toHaveLength(5);
+    expect(html.indexOf(">LT-231</span>")).toBeLessThan(html.indexOf(" · MR-1001</div>"));
+    expect(html).toContain(">— · MR-");
     expect(html).not.toMatch(/Stock ID/);
     expect(html.match(/lucide-message-square/g)).toHaveLength(4);
     expect(html).toContain(">Memo</td>");
@@ -236,7 +236,7 @@ describe("UT-PU-08 Memo Stock view model", () => {
 
   it("rows are keyed by lot and part (the same lot's Sold and In-stock rows are distinct); lot columns and search text", () => {
     expect(key(memoRow({ lotKey: lot(1), memoGroup: "SOLD" }))).not.toBe(key(memoRow({ lotKey: lot(1), memoGroup: "IN_STOCK" })));
-    expect(memoProps().columns[0]).toMatchObject({ title: "Lot / Stone Code", sub: "Memo No." });
+    expect(memoProps().columns[0]).toMatchObject({ title: "Lot", sub: "Stone Code · Memo No." });
     expect(memoProps().searchPlaceholder).toBe("Search Lot, Stone, Stone Code, Cer No., Doc No.");
   });
 

@@ -16,7 +16,7 @@ describe("UT-TX-BG-01 transaction page surface", () => {
     expect(source).toContain('relative flex h-full bg-gms-page"');
     expect(source).not.toContain('relative flex h-full bg-white"');
     expect(source).toContain(`<fieldset disabled={readOnly} className="${CARD}">`);
-    expect(source).toContain(`className="${CARD} mt-4 mb-6 flex gap-4 px-6 py-6"`);
+    expect(source).toContain(`className="${CARD} mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6"`);
     expect(source).not.toContain('<hr className="border-[#E3E6EA]" />');
   });
 
