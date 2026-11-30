@@ -131,7 +131,7 @@ describe("UT-PU-07 picker shell view (R2-MS layout and states)", () => {
     expect(html.match(/<tr class="h-14">/g)).toHaveLength(1);
     // Design 136: grey #E9EDED header, attribute titles in capitals, sort glyphs, OK greyed until something is ticked.
     expect(html).toContain('<thead class="sticky top-0 z-10 bg-gms-table-head text-left">');
-    expect(html).toContain('<span class="block text-sm uppercase">Location</span>');
+    expect(html).toContain('<span class="block text-sm">Location</span>');
     expect(html).toContain('<span class="block text-sm">Amount</span>');
     expect(html.match(/lucide-chevrons-up-down/g)).toHaveLength(MEMO_STOCK_COLUMNS.length);
     expect(button(html, "OK")).toContain("disabled:bg-gms-surface-sunken");

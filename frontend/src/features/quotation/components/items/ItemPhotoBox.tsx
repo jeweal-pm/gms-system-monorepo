@@ -76,7 +76,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
         )}
 
         <div className="px-1 pt-3 pb-1">
-          <p className="text-sm font-medium text-[#1C252E]">Item Note</p>
+          <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
           <p className="mt-1 text-sm break-words text-[#A9B1B9]">{line?.itemNote || "-"}</p>
         </div>
       </div>

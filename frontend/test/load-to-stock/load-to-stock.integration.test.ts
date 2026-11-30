@@ -10,7 +10,7 @@ import { inventoryApprovalKeys } from "@/features/inventory/approval";
 import { applyPick, emptyLoad, loadKeys, loadToStockCalls, toLoadInput, type LoadFormValues } from "@/features/load-to-stock/api";
 import { copyLinePhotos, EditLoadToStockPage, IN_USE_NOTE, loadFlow, LOAD_DENIED, photoLines } from "@/features/load-to-stock/components/LoadToStockPage";
 import { LoadModeDialog } from "@/features/load-to-stock/components/load-mode-dialog";
-import { EMPTY_LOAD_TEXT, LoadModeChip, LoadTable, rowLocationOptions, type LoadTableProps } from "@/features/load-to-stock/components/load-table";
+import { EMPTY_ROW_TEXT, EMPTY_ROWS, LoadModeChip, LoadTable, rowLocationOptions, type LoadTableProps } from "@/features/load-to-stock/components/load-table";
 import { LoadRowPanel } from "@/features/load-to-stock/components/load-row-panel";
 import { PICKER_EMPTY_TEXT, PICKER_SEARCH_PLACEHOLDER, PurchaseLinePicker } from "@/features/load-to-stock/components/purchase-line-picker";
 import { LoadSourceTable } from "@/features/load-to-stock/components/load-source-table";
@@ -64,7 +64,10 @@ describe("IT-LS-05 page shell, access and approval flow (FE-LS-002, FE-LS-009, F
     expect(html).toMatch(/aria-readonly="true"[^>]*><span class="truncate">THB<\/span>/);
     expect(button(html, "From Purchase")).not.toContain('disabled=""');
     expect(html).toContain("0 items");
-    expect(html).toContain(EMPTY_LOAD_TEXT);
+    // Owner design 2026-11-30: five empty rows and the Totals row; no Add row (owner 2026-11-30).
+    expect(html.split(EMPTY_ROW_TEXT).length - 1).toBe(EMPTY_ROWS);
+    expect(html).toContain(">Totals</td>");
+    expect(html).not.toContain("Add row");
     expect(iconButton(html, "Duplicate")).toContain('disabled=""');
     expect(iconButton(html, "Scan to add")).toContain('disabled=""');
     expect(html).not.toContain("Send to approve");
@@ -150,7 +153,7 @@ describe("IT-LS-01 Add From Purchase picker (FE-LS-004)", () => {
     expect(html).toContain('<thead class="sticky top-0 z-10 bg-gms-table-head text-left">');
     expect(html).toContain("<span>New on load</span>");
     expect(html).not.toContain(">Auto</span>");
-    expect(html.indexOf("PU No.")).toBeLessThan(html.indexOf("Stone Code"));
+    expect(html.indexOf("PU no.")).toBeLessThan(html.indexOf("Stone code"));
     expect(html).toContain('<tr class="cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover">');
   });
 

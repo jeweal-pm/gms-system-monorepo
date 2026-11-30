@@ -27,10 +27,10 @@ export const cx = (...classes: (string | false | null | undefined)[]) => classes
 type ButtonVariant = "primary" | "secondary" | "dark" | "danger" | "danger-outline" | "ghost";
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: "bg-[#0E5E63] text-white hover:bg-[#0B4D51] disabled:bg-[#7FB3B5]",
-  secondary: "border border-[#E3E6EA] bg-white text-[#1C252E] hover:bg-[#F6F7F8] disabled:text-[#B5BCC3]",
+  primary: "bg-[#006A70] text-white hover:bg-[#00585D] disabled:bg-[#7AB2B5] disabled:text-[#A3C9CC]",
+  secondary: "border border-[#EDEDED] bg-white text-[#1C252E] hover:bg-[#F6F7F8] disabled:border-transparent disabled:bg-[#F8F8F8] disabled:text-[#A2A39E]",
   dark: "bg-[#1C252E] text-white hover:bg-black",
-  danger: "bg-[#E5484D] text-white hover:bg-[#CE3B40] disabled:bg-[#F3A5A7]",
+  danger: "bg-[#E5484D] text-white hover:bg-[#CE3B40] disabled:bg-[#F8F8F8] disabled:text-[#A9A9A9]",
   "danger-outline": "border border-[#E5484D] bg-white text-[#E5484D] hover:bg-[#FFF1F1]",
   ghost: "text-[#1C252E] hover:bg-[#F3F4F5]",
 };
@@ -130,7 +130,7 @@ export function Field({
 
 /** Shared field colors (fieldBoxClass / fieldFocusClass in components/ui/outlined-field.tsx); sizes stay as designed. */
 const controlClass = cx(
-  "h-12 w-full rounded-gms-md border border-gms-border bg-gms-surface px-4 text-[15px] text-gms-text transition-colors placeholder:text-gms-text-placeholder hover:border-gms-text-placeholder",
+  "w-full border border-gms-border bg-gms-surface text-gms-text transition-colors placeholder:text-gms-text-placeholder hover:border-gms-text-placeholder",
   "outline-none focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20",
   "disabled:cursor-not-allowed disabled:bg-gms-field-disabled disabled:text-gms-checkbox-readonly disabled:hover:border-gms-border",
   // Error look of the shared fields (fieldBoxClass): red border, light red fill; the Field label reads the same state.
@@ -146,6 +146,8 @@ const controlClass = cx(
  * (numbers as "0") instead of a blank or an edit hint.
  */
 const ViewModeContext = createContext(false);
+/** QA 2026-11-30 (TC-13): field size — 52 px / radius 12 / padding 16 in forms; 48 px / radius 8 in compact panels. */
+const controlSize = (compact?: boolean) => (compact ? "h-12 rounded-gms-md px-3 text-sm" : "h-[52px] rounded-[12px] px-4 text-sm");
 export const ViewModeProvider = ViewModeContext.Provider;
 export const useViewMode = () => useContext(ViewModeContext);
 /** The text an empty field shows in view mode. */
@@ -157,7 +159,7 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   function TextInput({ className, compact, ...props }, ref) {
     const invalid = useFieldInvalid(props["aria-invalid"]);
     const view = useViewMode();
-    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, compact && "h-10 px-3 text-sm", className)} {...props} placeholder={view ? viewEmpty(props.inputMode) : props.placeholder} aria-invalid={invalid} />;
+    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, controlSize(compact), className)} {...props} placeholder={view ? viewEmpty(props.inputMode) : props.placeholder} aria-invalid={invalid} />;
   },
 );
 
@@ -200,9 +202,9 @@ export function ReadonlyBox({ value, placeholder = "—", compact }: { value?: s
     <div
       aria-readonly="true"
       className={cx(
-        "flex w-full cursor-not-allowed items-center rounded-gms-md border border-gms-border bg-gms-field-disabled px-4 text-[15px]",
-        // Same height as the compact inputs beside it (their h-12 base wins over h-10; owner 2026-11-30).
-        compact ? "h-12 px-3 text-sm" : "h-12",
+        "flex w-full cursor-not-allowed items-center border border-gms-border bg-gms-field-disabled",
+        // Same size as the inputs beside it (owner 2026-11-30, QA TC-13).
+        controlSize(compact),
         value ? "text-gms-text" : "text-gms-text-placeholder",
       )}
     >
@@ -319,7 +321,7 @@ export function SelectMenu({
         className={cx(
           controlClass,
           "flex items-center justify-between gap-2 text-left",
-          compact && "h-10 px-3 text-sm",
+          controlSize(compact),
           open && !isInvalid && "border-gms-primary ring-2 ring-gms-primary/20",
           isInvalid && "border-gms-danger bg-gms-danger-subtle",
           isInvalid && open && "ring-2 ring-gms-danger/20",
@@ -504,8 +506,8 @@ export function AutocompleteInput({
         className={cx(
           controlClass,
           readOnlyInputClass,
+          controlSize(compact),
           "pr-10",
-          compact && "h-10 px-3 pr-10 text-sm",
           open && (isInvalid ? "ring-2 ring-gms-danger/20" : "border-gms-primary ring-2 ring-gms-primary/20"),
         )}
       />
@@ -592,7 +594,7 @@ export function FormDateInput<T extends FieldValues = FieldValues>({ name, compa
       onChange={field.onChange}
       onBlur={field.onBlur}
       aria-invalid={invalid}
-      className={cx(controlClass, readOnlyInputClass, compact && "h-10 px-3 text-sm")}
+      className={cx(controlClass, readOnlyInputClass, controlSize(compact))}
     />
   );
 }
@@ -603,7 +605,7 @@ export function FormDateInput<T extends FieldValues = FieldValues>({ name, compa
  */
 export const DateBox = forwardRef<HTMLInputElement, DateInputProps & { compact?: boolean }>(function DateBox({ compact, className, ...props }, ref) {
   const invalid = useFieldInvalid(props["aria-invalid"]);
-  return <DateInput ref={ref} {...props} aria-invalid={invalid} className={cx(controlClass, readOnlyInputClass, compact && "h-10 px-3 text-sm", className)} />;
+  return <DateInput ref={ref} {...props} aria-invalid={invalid} className={cx(controlClass, readOnlyInputClass, controlSize(compact), className)} />;
 });
 
 /** SelectMenu ที่ผูกกับ react-hook-form ผ่าน name */

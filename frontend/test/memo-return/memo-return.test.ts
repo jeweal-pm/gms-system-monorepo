@@ -82,7 +82,7 @@ describe("navigation and access (UT-MRT-01)", () => {
 describe("item table (UT-MRT-02, design)", () => {
   it("edit mode: checkbox, remove, Lot / Stone Code, Outstanding / Return, Memo Price, Add row; only Return Pcs / Weight are inputs", () => {
     const html = renderTable([picked(), blank()]);
-    for (const title of ["Lot", "Location", "Color · Clarity", "Cer Type", "Memo Price", "Unit", "Amount", "Totals"]) expect(html).toContain(`>${title}<`);
+    for (const title of ["Lot", "Location", "Color · clarity", "Cer type", "Memo price", "Unit", "Amount", "Totals"]) expect(html).toContain(`>${title}<`);
     expect(html).toMatch(/colSpan="2"[^>]*>Outstanding<\/th>/);
     expect(html).toMatch(/colSpan="2"[^>]*>Return<\/th>/);
     expect(html).toContain('aria-label="Select all rows"');

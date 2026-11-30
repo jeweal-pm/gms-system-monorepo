@@ -6,7 +6,7 @@ import type { QuotationFormValues } from "../../schema";
 
 /** Wording comes from the document kind (Quotation, Memo Receive); memo-out passes its own. */
 export function DocumentNote({
-  placeholder = "e.g. Prices valid for 30 days. 50% deposit, balance before delivery.",
+  placeholder = "",
   hint,
   max,
 }: { placeholder?: string; hint?: string; max?: number }) {
@@ -17,7 +17,7 @@ export function DocumentNote({
 
   return (
     <div className="min-w-0 flex-1">
-      <h2 className="mb-4 text-lg font-medium text-[#1C252E]">Document Note</h2>
+      <h2 className="mb-4 text-sm font-medium text-[#1C252E]">Document Note</h2>
       <textarea
         rows={4}
         maxLength={noteMax}

@@ -6,7 +6,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { cx, NumberInput, SelectMenu } from "@/features/quotation/components/ui";
 import { formatUnitPrice } from "@/features/quotation/lib/format";
 import { emptyRowCount, newLocationOptions, nextSort, sortedRows, unitText, type SortKey, type SortState, type TransferRow } from "../form";
-import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 
 export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 
@@ -38,8 +38,8 @@ function SortTh({ title, sub, sortKey, sort, onSort, right, className }: { title
     <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={cx("px-3 py-3 font-medium", right && "text-right", className)}>
       <button type="button" onClick={() => onSort(sortKey)} className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
-          <span className="block">{title}</span>
-          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{sub}</span>}
+          <span className="block">{headCase(title)}</span>
+          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(sub)}</span>}
         </span>
         <ChevronsUpDown aria-hidden className={cx("size-3", active ? "text-[#1C252E]" : "text-[#95A0A9]")} />
       </button>
@@ -78,9 +78,9 @@ export function TransferTable(props: TransferTableProps) {
             <SortTh title="PCS" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
             <SortTh title="WEIGHT" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
             <SortTh title="PRICE" sub="UNIT" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
-            <th scope="col" className={cx("min-w-[260px] px-6 py-3 font-medium", TEAL_HEAD, DIVIDER)}>NEW LOCATION</th>
-            <th scope="col" className={cx("w-[110px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>PCS</th>
-            <th scope="col" className={cx("w-[150px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>WEIGHT</th>
+            <th scope="col" className={cx("min-w-[260px] px-6 py-3 font-medium", TEAL_HEAD, DIVIDER)}>New location</th>
+            <th scope="col" className={cx("w-[110px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>Pcs</th>
+            <th scope="col" className={cx("w-[150px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>Weight</th>
           </tr>
         </thead>
         <tbody>

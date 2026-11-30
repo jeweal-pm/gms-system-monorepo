@@ -60,8 +60,8 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C252E]/30 p-4">
-      <form role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} className="flex max-h-[92vh] w-full max-w-[468px] flex-col rounded-lg bg-white shadow-2xl">
+    <div className="gms-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-[#1C252E]/30 p-4">
+      <form role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} className="gms-modal-in flex max-h-[92vh] w-full max-w-[468px] flex-col rounded-lg bg-white shadow-2xl">
         <h2 id={titleId} className="border-b border-[#E3E6EA] px-5 py-4 text-base font-medium text-[#1C252E]">How should these stocks be converted?</h2>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-[#1C252E]">
           <p>

@@ -4,6 +4,7 @@ import { ArrowRight, ChevronsUpDown, MessageSquare, Search, X } from "lucide-rea
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { DateInput } from "@/components/ui/date-input";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
+import { headCase } from "./table-row";
 
 /**
  * Shared look of every item-picker dialog (owner 2026-11-20, designs 135–148 on the table design system 136): the
@@ -77,14 +78,14 @@ export function PickerDialog({
   children?: ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-gms-scrim" onClick={onBackdrop}>
+    <div className="gms-scrim-in fixed inset-0 z-40 flex items-center justify-center bg-gms-scrim" onClick={onBackdrop}>
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="flex h-[min(1000px,calc(100vh_-_48px))] w-[min(1632px,calc(100vw_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
+        className="gms-modal-in flex h-[min(1000px,calc(100vh_-_48px))] w-[min(1632px,calc(100vw_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">
@@ -212,13 +213,14 @@ export type PickerHeaderCell = {
 };
 
 /** Two-line header: main label (14 px medium) with the small sub-label under it and the sort glyph (DV-12: not sorting). */
-export function PickerTh({ title, sub, right, className, rowSpan, upper, plainSub }: PickerHeaderCell) {
+export function PickerTh({ title, sub, right, className, rowSpan }: PickerHeaderCell) {
   return (
     <th scope="col" rowSpan={rowSpan} className={cx("px-3 py-2 align-middle font-medium whitespace-nowrap", right && "text-right", className)}>
       <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
-          <span className={cx("block text-sm", upper && "uppercase")}>{title}</span>
-          {sub && <span className={cx("mt-0.5 block text-xs font-normal text-gms-text-muted", !plainSub && "uppercase")}>{sub}</span>}
+          {/* Owner 2026-11-30 (QA TC-26): sentence case, no capitals (upper / plainSub are now no-ops). */}
+          <span className="block text-sm">{headCase(title)}</span>
+          {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{headCase(sub)}</span>}
         </span>
         <ChevronsUpDown className="size-3 shrink-0 text-gms-text-subtle" aria-hidden />
       </span>
@@ -229,8 +231,8 @@ export function PickerTh({ title, sub, right, className, rowSpan, upper, plainSu
 /** A column group's title over its sub-columns (design: PENDING orange, OUTSTANDING green). */
 export function PickerGroupTh({ title, span, tone }: { title: string; span: number; tone: PickerGroupTone }) {
   return (
-    <th scope="colgroup" colSpan={span} className={cx("h-9 px-3 text-center text-sm font-medium uppercase", pickerGroupTone[tone].head)}>
-      {title}
+    <th scope="colgroup" colSpan={span} className={cx("h-9 px-3 text-center text-sm font-medium", pickerGroupTone[tone].head)}>
+      {headCase(title)}
     </th>
   );
 }
@@ -238,7 +240,7 @@ export function PickerGroupTh({ title, span, tone }: { title: string; span: numb
 export function PickerGroupSubTh({ title, tone, className }: { title: string; tone: PickerGroupTone; className?: string }) {
   return (
     <th scope="col" className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub, className)}>
-      {title}
+      {headCase(title)}
     </th>
   );
 }

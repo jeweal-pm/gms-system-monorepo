@@ -73,7 +73,7 @@ describe("navigation and access (UT-MOR-01)", () => {
 describe("return item table (UT-MOR-02/03, design rev 3)", () => {
   it("has the design headers (Stock ID · Lot, Outstanding and Return, Memo Price) in Title Case and no More, checkbox or remove", () => {
     const html = renderTable(undefined, "Empty row · click to pick from Memo Stock");
-    for (const title of ["Stock ID", "Lot", "Location", "Shape · Size", "Color · Clarity", "Cutting · Quality", "Cer Type", "Cer No.", "Memo Price", "Unit", "Amount"]) expect(html).toContain(`>${title}<`);
+    for (const title of ["Stock ID", "Lot", "Location", "Shape · size", "Color · clarity", "Cutting · quality", "Cer type", "Cer no.", "Memo price", "Unit", "Amount"]) expect(html).toContain(`>${title}<`);
     expect(html).toMatch(/colSpan="2"[^>]*>Outstanding<\/th>/i);
     expect(html).toMatch(/colSpan="2"[^>]*>Return<\/th>/i);
     expect(html).not.toMatch(/>More<|>Pending<|>Sale Price<|Stone Code|type="checkbox"|Remove row|#E3F0F0|Add row/);

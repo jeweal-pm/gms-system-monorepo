@@ -11,7 +11,10 @@ import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cell
 import { SplitGroupRow } from "./split-group-row";
 import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 
-export const EMPTY_LOAD_TEXT = "No load rows yet · click here or use From Purchase to pick PU lines";
+/** Owner design 2026-11-30: the hint on each empty row of a new Load table. */
+export const EMPTY_ROW_TEXT = "Empty row · click to pick a PU line, or use Load in PU Items";
+/** Empty rows a new Load table starts with. */
+export const EMPTY_ROWS = 5;
 
 /** Location choices (ADR-0053): active names, plus the row's stored name when it is no longer active (FE-LS-017). */
 export function rowLocationOptions(names: readonly string[], current: string): Option[] {
@@ -82,18 +85,36 @@ export function LoadTable(props: LoadTableProps) {
   const totals = loadTotals(values);
   const allChecked = values.rows.length > 0 && values.rows.every((row) => checkedKeys.has(row.key));
   const refs = refsById(values.sources);
+  // Empty rows only stand in until PU lines are picked (rows come from PU lines): each opens the picker.
+  const [emptyRows, setEmptyRows] = useState(EMPTY_ROWS);
+  const empty = values.rows.length === 0;
 
   let body: ReactNode;
-  if (values.rows.length === 0) {
+  if (empty && readOnly) {
     body = (
       <tr>
-        <td colSpan={COLUMNS} className="p-0">
-          <button type="button" disabled={readOnly} onClick={onPickEmpty} className="w-full py-12 text-center text-sm text-[#6B7480] enabled:hover:bg-[#FAFBFB] disabled:cursor-default">
-            {readOnly ? "No load rows." : EMPTY_LOAD_TEXT}
-          </button>
-        </td>
+        <td colSpan={COLUMNS} className="py-12 text-center text-sm text-[#6B7480]">No load rows.</td>
       </tr>
     );
+  } else if (empty) {
+    body = Array.from({ length: emptyRows }, (_, i) => (
+      <tr key={`empty-${i}`} onClick={onPickEmpty} className={cx(TABLE_ROW, "cursor-pointer")}>
+        <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
+          <input type="checkbox" aria-label={`Select empty row ${i + 1}`} className="size-4 accent-[#0E5E63]" disabled />
+        </td>
+        <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
+          <button type="button" aria-label={`Remove empty row ${i + 1}`} onClick={() => setEmptyRows((n) => Math.max(1, n - 1))} className="text-[#E74C50]">
+            <CircleMinus className="size-5" />
+          </button>
+        </td>
+        <td className="px-2 py-4 text-[#6B7480]">{i + 1}</td>
+        <td colSpan={8} className="px-3 py-4 text-[#A9B1B9]">{EMPTY_ROW_TEXT}</td>
+        <td className="gms-end2" />
+        <td className="gms-end px-3 py-3">
+          <span aria-hidden className="inline-flex rounded p-1 text-[#1C252E]"><MoreHorizontal className="size-5" /></span>
+        </td>
+      </tr>
+    ));
   } else if (values.mode === "SPLIT") {
     body = splitGroups(values).map((group, groupIndex) => {
       const id = group.ref.purchaseLineId;
@@ -150,15 +171,16 @@ export function LoadTable(props: LoadTableProps) {
         </thead>
         {/* Owner 2026-11-30: cells keep one line each (value, then its sub line); the table scrolls sideways. */}
         <tbody className="whitespace-nowrap">{body}</tbody>
-        {values.rows.length > 0 && (
+        {/* Owner design 2026-11-30 (as the Quotation Totals, QA TC-31): 40 px, #F9F9F9, 600; Weight and Amount. */}
+        {(!empty || !readOnly) && (
           <tfoot>
-            <tr className="bg-[#F6F7F8] font-medium">
-              <td colSpan={8} className="px-3 py-3">Totals</td>
-              <td className="px-3 py-3 text-right tabular-nums">{totals.pcs}</td>
-              <td className="px-3 py-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
+            <tr className="h-10 bg-[#F9F9F9] font-semibold">
+              <td colSpan={8} className="px-3">Totals</td>
               <td />
-              <td className="gms-end2 bg-[#F6F7F8] px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
-              <td className="gms-end bg-[#F6F7F8]" />
+              <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
+              <td />
+              <td className="gms-end2 bg-[#F9F9F9] px-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
+              <td className="gms-end bg-[#F9F9F9]" />
             </tr>
           </tfoot>
         )}

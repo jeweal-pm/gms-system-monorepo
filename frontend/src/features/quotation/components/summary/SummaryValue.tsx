@@ -11,15 +11,18 @@ import type { QuotationFormValues } from "../../schema";
 import { DiscountPair } from "../DiscountPair";
 import { Checkbox, cx, NumberInput, TextInput } from "../ui";
 
+/** QA 2026-11-30 (Figma): labels 14 / 400, amounts 16 / 500; the currency shows only on Total after Discount (TC-40…42). */
+
 const numberInput = "h-10";
 
 export function SummaryValue({ totals, currency }: { totals: QuotationTotals; currency: string }) {
   const { register, control, setValue } = useFormContext<QuotationFormValues>();
   const nf = useNumberFormat();
   /** A money value followed by the document currency (owner 2026-10-27). */
-  const money = (value: Parameters<typeof formatMoney>[0]) => (
+  const money = (value: Parameters<typeof formatMoney>[0]) => <>{formatMoney(value, nf.pricePlaces)}</>;
+  const moneyWithUnit = (value: Parameters<typeof formatMoney>[0]) => (
     <>
-      {formatMoney(value, nf.pricePlaces)} {currency && <span className="text-xs text-[#6B7480]">{currency}</span>}
+      {formatMoney(value, nf.pricePlaces)} {currency && <span className="align-super text-xs font-normal text-[#6B7480]">{currency}</span>}
     </>
   );
   const discount = useWatch({ control, name: "discount" });
@@ -27,14 +30,14 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
   const labor = useWatch({ control, name: "labor" });
 
   return (
-    <div className="text-[15px] text-[#1C252E]">
+    <div className="text-sm text-[#1C252E]">
       <Row label="Subtotal" value={money(totals.subtotal)} />
 
       {/* Discount */}
       <div className="border-b border-[#E3E6EA] pb-4">
         <div className="flex items-center justify-between py-3">
           <Checkbox label="Discount" {...register("discount.enabled")} />
-          <span className="text-[#E5484D]">{money(totals.discountAmount)}</span>
+          <span className="text-base font-medium tabular-nums text-[#DF1016]">{money(totals.discountAmount)}</span>
         </div>
         {/* Owner 2026-10-27: Discount (%) and Discount Amt side by side; typing either fills the other. */}
         {discount.enabled && (
@@ -61,7 +64,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
           label={<span className="font-medium">Total after Discount</span>}
           value={
             <>
-              {money(totals.totalAfterDiscount)}
+              {moneyWithUnit(totals.totalAfterDiscount)}
             </>
           }
         />
@@ -99,7 +102,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
       {/* Other charge */}
       <div className="border-b border-[#E3E6EA] py-4">
         <h3 className="mb-3 font-medium">Other Charge</h3>
-        <ServiceCharges totalLabel={`${formatMoney(totals.serviceChargeTotal, nf.pricePlaces)}${currency ? ` ${currency}` : ""}`} currency={currency} />
+        <ServiceCharges totalLabel={formatMoney(totals.serviceChargeTotal, nf.pricePlaces)} currency={currency} />
         <Checkbox label="Labor" className="mt-3" {...register("labor.enabled")} />
         {labor.enabled && (
           <div className="mt-3 ml-8 space-y-3 rounded-xl bg-[#F6F7F8] p-4 text-sm">
@@ -151,11 +154,10 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
         )}
       </div>
 
-      <div className="mt-8 flex items-center justify-between rounded-xl bg-[#1F2530] px-6 py-6 text-white">
-        <span className="text-lg font-medium">Grand Total</span>
-        <span className="text-3xl font-semibold tabular-nums">
-          {formatMoney(totals.grandTotal, nf.pricePlaces)} {currency && <span className="text-base font-medium text-white/70">{currency}</span>}
-        </span>
+      {/* QA 2026-11-30 (TC-47, Figma): 80 px, radius 8, #1C252E; label 16 / 500, amount 32 / 600 without unit. */}
+      <div className="mt-8 flex h-20 items-center justify-between rounded-lg bg-[#1C252E] px-6 text-white">
+        <span className="text-base font-medium">Grand Total</span>
+        <span className="text-[32px] leading-10 font-semibold tabular-nums">{formatMoney(totals.grandTotal, nf.pricePlaces)}</span>
       </div>
     </div>
   );
@@ -167,6 +169,8 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
   const nf = useNumberFormat();
   const fields = useWatch({ control, name: "serviceCharges" });
   const [open, setOpen] = useState(false);
+  const [enabled, setEnabled] = useState(fields.length > 0);
+  const on = enabled || fields.length > 0;
   const selectedIds = fields.map((f) => f.chargeId);
 
   const remove = (index: number) =>
@@ -180,17 +184,28 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
   return (
     <div>
       <div className="flex items-center justify-between gap-4">
-        <span>Service Charge</span>
+        <Checkbox
+          label="Service Charge"
+          checked={on}
+          onChange={(e) => {
+            setEnabled(e.target.checked);
+            if (!e.target.checked) {
+              setOpen(false);
+              setValue("serviceCharges", [], { shouldDirty: true });
+            }
+          }}
+        />
         <div className="relative w-52" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
           <button
             type="button"
+            disabled={!on}
             onClick={() => setOpen((o) => !o)}
             className={cx(
-              "flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3 text-sm",
+              "flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3 text-sm disabled:cursor-not-allowed disabled:border-[#EDEDED] disabled:bg-[#F8F8F8] disabled:text-[#A2A39E]",
               open || fields.length ? "border-[#1C252E]" : "border-[#E3E6EA]",
             )}
           >
-            {fields.length ? `${fields.length} charge${fields.length > 1 ? "s" : ""} selected` : "Select charges"}
+            {fields.length ? `${fields.length} charge${fields.length > 1 ? "s" : ""} selected` : "Select"}
             <ChevronDown className="size-4" />
           </button>
           {open && (
@@ -244,7 +259,7 @@ function Row({ label, value, compact }: { label: ReactNode; value: ReactNode; co
   return (
     <div className={cx("flex items-center justify-between", !compact && "py-3")}>
       <span>{label}</span>
-      <span className="tabular-nums">{value}</span>
+      <span className={cx("tabular-nums", !compact && "text-base font-medium")}>{value}</span>
     </div>
   );
 }

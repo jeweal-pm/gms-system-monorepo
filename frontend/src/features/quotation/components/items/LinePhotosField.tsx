@@ -2,7 +2,7 @@
 
 import { GripVertical, Plus, X } from "lucide-react";
 import { CrownIcon } from "@/components/ui/crown-icon";
-import { useRef, useState, type DragEvent } from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { PhotoUploadError, PHOTO_TYPES } from "../../api";
 import { useDocumentKind } from "../../document-kind";
@@ -63,7 +63,9 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
 }) {
   // The latest list, so a removal finishing after its animation never drops a change made meanwhile.
   const latest = useRef(photos);
-  latest.current = photos;
+  useLayoutEffect(() => {
+    latest.current = photos;
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
     } finally {
       setUploading(false);
     }
-    if (added.length > 0) setPhotos([...latest.current, ...added]);
+    if (added.length > 0) setPhotos([...photos, ...added]);
   };
 
   const setMain = (id: string) => {

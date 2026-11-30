@@ -12,7 +12,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { sanitizeQuantity } from "@/features/quotation/lib/number";
 import { visibleRowsHeight } from "@/features/quotation/lib/table-scroll";
 import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
-import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 
 /** Same props as the Quotation item table, so the shared document form can use either. */
 export type ReturnItemTableProps = Parameters<typeof ItemTable>[0];
@@ -104,8 +104,8 @@ export function returnItemTable(options: ReturnTableOptions) {
                   <th key={c.title} rowSpan={2} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className)}>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="leading-tight">
-                        <span className="block">{c.title}</span>
-                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{c.sub}</span>}
+                        <span className="block">{headCase(c.title)}</span>
+                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
                       </span>
                       <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                     </span>
@@ -116,7 +116,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                 <th rowSpan={2} className={cx("w-[130px] px-3 py-3 text-right font-medium", DIVIDER)}>
                   <span className="inline-flex flex-row-reverse items-center gap-1.5">
                     <span className="leading-tight">
-                      <span className="block whitespace-nowrap">Memo Price</span>
+                      <span className="block whitespace-nowrap">Memo price</span>
                       <span className="block text-[11px] font-normal text-[#6B7480]">Unit</span>
                     </span>
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />

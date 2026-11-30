@@ -14,9 +14,9 @@ function render(overrides: Partial<AdjustmentTableProps> = {}) {
 describe("IT-SAJ-01 adjustment grouped table (owner images 01–03)", () => {
   it("shows the Stone Code sort header, Stock / Physical / Diff groups with Price in all three, REMARK and five empty rows", () => {
     const html = render();
-    expect(html).toContain("Stone Code"); expect(html).toContain("STOCK ID · LOT"); expect(html).toContain('aria-sort="none"');
+    expect(html).toContain("Stone code"); expect(html).toContain("Stock ID · lot"); expect(html).toContain('aria-sort="none"');
     for (const [group, label] of [["stock", "Stock"], ["physical", "Physical"], ["diff", "Diff"]] as const) { expect(html).toContain(">" + label + "<"); expect(html).toContain(GROUP_TONE[group].head); expect(html).toContain(GROUP_TONE[group].sub); }
-    expect(html.match(/>Price</g)).toHaveLength(3); expect(html).toContain("REMARK");
+    expect(html.match(/>Price</g)).toHaveLength(3); expect(html).toContain("Remark");
     expect(html.match(new RegExp(EMPTY_ROW_TEXT, "g"))).toHaveLength(5);
     expect(html.match(/aria-label="Select empty row \d"[^>]*disabled=""/g)).toHaveLength(5);
     expect(html).not.toContain("Remove selected");

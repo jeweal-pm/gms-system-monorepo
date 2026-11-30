@@ -3,14 +3,14 @@
 import { ChevronsUpDown, CircleMinus, Ellipsis, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { lineAmount, lineDiscount, type QuotationTotals } from "../../lib/calculate";
-import { dec, toFixed, ZERO } from "../../lib/decimal";
+import { dec, ZERO } from "../../lib/decimal";
 import { formatMoney, formatMoneyText, formatWeight } from "../../lib/format";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { visibleRowsHeight } from "../../lib/table-scroll";
 import { DEFAULT_PRICE_TITLE, useDocumentKind } from "../../document-kind";
 import { isFilledLine, type QuotationLine } from "../../schema";
 import { Badge, Button, cx } from "../ui";
-import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
+import { headCase, rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 
 type Column = { title: string; sub?: string; align?: "right"; className?: string };
 
@@ -122,8 +122,8 @@ export function ItemTable({
                 <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
                     <span className="leading-tight">
-                      <span className="block">{c.title}</span>
-                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{c.sub}</span>}
+                      <span className="block">{headCase(c.title)}</span>
+                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
                     </span>
                     {/* TODO: sorting */}
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
@@ -200,24 +200,24 @@ export function ItemTable({
               );
             })}
           <tfoot className="sticky bottom-0 z-10">
-            <tr className="bg-[#F6F7F8] font-medium">
+            {/* QA 2026-11-30 (TC-31, Figma): 40 px, #F9F9F9, 14 / 600; Weight and Amount totals only, no unit. */}
+            <tr className="h-10 bg-[#F9F9F9] font-semibold">
               <td colSpan={readOnly ? 1 : 3} />
-              <td className="px-3 py-3">Totals</td>
+              <td className="px-3">Totals</td>
               <td colSpan={kind.location ? 4 : 3} />
-              <td className="px-3 py-3 text-right">{toFixed(totals.totalPcs, 0)}</td>
-              <td className="px-3 py-3 text-right">{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
               <td />
-              <td className="gms-end2 bg-[#F6F7F8] px-3 py-3 text-right">
-                {formatMoney(totals.subtotal, nf.pricePlaces)} {currency}
-              </td>
-              <td className="gms-end bg-[#F6F7F8]" />
+              <td className="px-3 text-right">{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
+              <td />
+              <td className="gms-end2 bg-[#F9F9F9] px-3 text-right">{formatMoney(totals.subtotal, nf.pricePlaces)}</td>
+              <td className="gms-end bg-[#F9F9F9]" />
             </tr>
           </tfoot>
         </table>
       </div>
       {!readOnly && !kind.pickOnly && (
-        <Button size="sm" className="mt-3 bg-[#F6F7F8]" onClick={addRow}>
-          <Plus className="size-4" /> Add row
+        // QA 2026-11-30 (TC-33, Figma): 32 px, #F3F3F3 with a #EDEDED border, 12 / 400.
+        <Button size="sm" className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal" onClick={addRow}>
+          <Plus className="size-3.5" /> Add row
         </Button>
       )}
     </div>

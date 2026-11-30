@@ -222,7 +222,7 @@ describe("page setting and menu (UT-MR-06, rev 3)", () => {
     expect(MEMO_RECEIVE_KIND).toMatchObject({ stockId: "auto", stoneCode: false, location: false, locations: null });
     expect(MEMO_RECEIVE_KIND.documentNote.max).toBe(250);
     expect(QUOTATION_KIND).toMatchObject({ stockId: "from-stock", stoneCode: true, location: true, locations: null });
-    expect(QUOTATION_KIND.documentNote.max).toBe(500);
+    expect(QUOTATION_KIND.documentNote.max).toBe(250);
     expect(navigationHref({ label: "Memo Receive", slug: "memo-receive" })).toBe("/memo/memo-receive");
     expect(MEMO_RECEIVE_HREF).toBe("/memo/memo-receive");
     expect(memoReceiveHref(ID)).toBe(`/memo/memo-receive/${ID}`);
