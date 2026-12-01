@@ -99,7 +99,7 @@ automatic renewal on the VPS.
 
 ## UAT deployment workflow (branch `uat`)
 
-`.github/workflows/deploy-uat.yml` has four manual operations. It is intended to live and run
+`.github/workflows/deploy-uat.yml` has five manual operations. It is intended to live and run
 from branch `uat`, and only accepts `source_ref=uat`. GitHub also requires the workflow file
 to exist on default branch (`master`) before the manual dispatch control appears. Once that
 copy exists, select workflow branch `uat`; the selected commit is pinned through CI, image
@@ -113,21 +113,30 @@ build, and deployment.
    refuses unsupported operating systems or conflicting Docker packages. It does not run
    migrations, create roles, or start app containers, and uses no DB connection URLs. SSH
    must log in as root.
-3. `bootstrap-tls` installs Certbot on the Ubuntu/Debian VPS, serves the HTTP-01 challenge
+3. `bootstrap-db-roles` is a separate, explicit database-owner operation. It accepts only the
+   documented `gms_*` usernames and URL schemas, extracts their passwords only into a
+   short-lived SSH bundle, and runs the existing reviewed Master/Inventory role SQL plus the
+   partner schema-owner bootstrap in one transaction. It creates roles/schemas only when
+   absent, aborts if any target role or schema already exists, and does not rotate or alter
+   existing roles. Auth authorization views must already exist. No role password or URL is
+   printed to the Actions log; the transient files are removed on exit.
+4. `bootstrap-tls` installs Certbot on the Ubuntu/Debian VPS, serves the HTTP-01 challenge
    temporarily on port 80, installs the certificate under `/srv/gms/tls`, and enables the
    Certbot renewal timer. A deploy hook copies renewed files with Nginx-readable permissions
    and reloads the running GMS Nginx container. It keeps Cloudflare Proxy enabled; issuance
    succeeds only if the HTTP-01 request reaches the VPS. No email is registered, so renewal
    depends on the enabled timer and there are no expiry notices by email.
-4. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
-   them as repository secrets. `deploy` fails closed until all required values exist. The
-   current inventory/master SQL scripts deliberately stop when roles already exist, and the
-   partner role instructions still mention the prior `f1_system` naming. Resolve that role
-   contract before provisioning; this workflow does not guess or alter database grants.
 5. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
    the job-scoped `GITHUB_TOKEN`, and deploys by immutable digest over SSH. It never sends
    runtime credentials to image builds. No separate `GHCR_PULL_TOKEN` is required when the
    GHCR packages grant this repository's Actions token read access.
+
+For the current first UAT setup, the initial deploy started Auth and applied its schema but
+stopped because `gms_partner` did not exist. Run `bootstrap-db-roles` after Auth's
+authorization views are present, then rerun `deploy`. The operation is guarded by the
+reviewed SQL scripts and runs all role/schema DDL in one transaction, so any guard failure
+rolls back the whole bootstrap. If the database already has any target role or schema, stop
+and inspect it manually; this operation never changes or rotates an existing role.
 
 ### UAT variables
 

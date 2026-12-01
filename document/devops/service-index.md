@@ -80,19 +80,24 @@ source branch `uat`, pins its source commit, runs reusable CI, publishes four li
 images to GHCR, and deploys by the resulting digests after the `uat` environment gate. Its
 first operation, `bootstrap-postgres`, uses the production Compose file to start only
 PostgreSQL; if needed, it installs Docker Engine/Compose from Docker's signed Ubuntu/Debian
-apt repository first. It does not run migrations or create/alter roles. The app deploy operation requires all five
-application DB URL secrets and four dedicated service-token secrets before building.
+apt repository first. A separate `bootstrap-db-roles` operation provisions the contracted
+partner, master authorization-reader and inventory roles as a one-time database-owner action;
+it aborts if target roles/schemas already exist and applies its DDL transactionally. It does
+not rotate or alter existing roles. The app deploy operation requires all five application DB
+URL secrets and four dedicated service-token secrets before building.
 
 The workflow is integrated into branch `uat`. GitHub requires a copy on default branch
 `master` before manual dispatch becomes available; select workflow branch `uat` when running
-it. GitHub variables/secrets, the `uat` environment, GHCR package access, VPS Docker
-installation, DNS, TLS and firewall were not changed by this preparation. The role URL
-secrets cannot be created by PostgreSQL
-from their names: approved role provisioning and the stale `f1_` partner-role contract need
-to be resolved after PostgreSQL starts. Current files do not automate that DB owner action.
+it. GitHub variables/secrets, the `uat` environment, GHCR package access, DNS and firewall
+were not changed by this preparation. On 2026-12-01, the TLS workflow issued the certificate
+for `uat.gms-stone.com`, passed renewal dry-run and enabled Certbot's timer while Cloudflare
+Proxy remained enabled. Image publication and CI passed, but the first app deployment stopped
+at `api-master`: PostgreSQL reported P1000 because role `gms_partner` is absent. A sanitized
+read-only DB check confirmed that absence. Next: run `bootstrap-db-roles`, then rerun `deploy`.
 
 Local static checks on this revision: both workflow YAML files parse; all workflow shell
 blocks pass `bash -n`; synthetic-value `docker compose config --quiet` passes for the base,
 dev, GMS preview and UAT profiles; `git diff --check` passes. `actionlint` was unavailable
-in this environment. No application tests, image builds, GitHub Actions run, SSH deployment
-or live UAT verification were performed.
+in this environment. The remote TLS, CI, image publication and sanitized host/DB diagnostics
+ran through GitHub Actions; the application deployment is not yet successful and the public
+HTTPS smoke check has not passed.

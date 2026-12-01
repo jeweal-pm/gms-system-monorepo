@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Diagnose the host, start PostgreSQL, obtain TLS, or deploy the application
+        description: Diagnose the host, start PostgreSQL, provision DB roles, obtain TLS, or deploy the application
         type: choice
         required: true
         default: bootstrap-postgres
         options:
           - diagnose-host
           - bootstrap-postgres
+          - bootstrap-db-roles
           - bootstrap-tls
           - deploy
       source_ref:
@@ -92,7 +93,7 @@ jobs:
           [[ "$SOURCE_REF" == "uat" ]] || {
             echo "::error::Deploy UAT only from the uat branch."; exit 1;
           }
-          [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "bootstrap-tls" || "$OPERATION" == "deploy" ]] || {
+          [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "bootstrap-db-roles" || "$OPERATION" == "bootstrap-tls" || "$OPERATION" == "deploy" ]] || {
             echo "::error::Unknown operation."; exit 1;
           }
           [[ "$GMS_PUBLIC_HOST" == "uat.gms-stone.com" ]] || {
@@ -120,6 +121,16 @@ jobs:
           [[ -n "$POSTGRES_USER" && -n "$POSTGRES_PASSWORD" ]] || {
             echo "::error::Set POSTGRES_USER and POSTGRES_PASSWORD repository secrets."; exit 1;
           }
+          if [[ "$OPERATION" == "bootstrap-db-roles" ]]; then
+            missing=()
+            for name in AUTH_DATABASE_URL PARTNER_CONTAINER_DATABASE_URL MASTER_AUTHZ_DATABASE_URL INVENTORY_DATABASE_URL \
+              INVENTORY_MIGRATE_DATABASE_URL INVENTORY_AUTHZ_DATABASE_URL; do
+              [[ -n "${!name:-}" ]] || missing+=("$name secret")
+            done
+            if (( ${#missing[@]} )); then
+              printf '::error::Missing DB role configuration: %s\n' "${missing[*]}"; exit 1;
+            fi
+          fi
           namespace="${IMAGE_NAMESPACE,,}"
           [[ "$namespace" =~ ^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]] || {
             echo "::error::IMAGE_NAMESPACE must be a GHCR owner/project path."; exit 1;
@@ -155,7 +166,7 @@ jobs:
           printf 'deploy_port=%s\n' "$port" >> "$GITHUB_OUTPUT"
 
       - name: Validate application database URL targets
-        if: ${{ inputs.operation == 'deploy' }}
+        if: ${{ inputs.operation == 'bootstrap-db-roles' || inputs.operation == 'deploy' }}
         env:
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
           AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
@@ -167,17 +178,17 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, sys
-          from urllib.parse import parse_qs, urlsplit
+          from urllib.parse import parse_qs, unquote, urlsplit
 
           requirements = {
-              "AUTH_DATABASE_URL": "auth",
-              "PARTNER_CONTAINER_DATABASE_URL": "partner",
-              "MASTER_AUTHZ_DATABASE_URL": "auth",
-              "INVENTORY_DATABASE_URL": "inventory",
-              "INVENTORY_MIGRATE_DATABASE_URL": "inventory",
-              "INVENTORY_AUTHZ_DATABASE_URL": "auth",
+              "AUTH_DATABASE_URL": ("auth", None),
+              "PARTNER_CONTAINER_DATABASE_URL": ("partner", "gms_partner"),
+              "MASTER_AUTHZ_DATABASE_URL": ("auth", "gms_master_authz_reader"),
+              "INVENTORY_DATABASE_URL": ("inventory", "gms_inventory_app"),
+              "INVENTORY_MIGRATE_DATABASE_URL": ("inventory", "gms_inventory_migrator"),
+              "INVENTORY_AUTHZ_DATABASE_URL": ("auth", "gms_inventory_authz_reader"),
           }
-          for name, schema in requirements.items():
+          for name, (schema, expected_user) in requirements.items():
               try:
                   url = urlsplit(os.environ[name])
                   query = parse_qs(url.query)
@@ -187,11 +198,12 @@ jobs:
                       and (url.port or 5432) == 5432
                       and url.path.lstrip("/") == os.environ["POSTGRES_DB"]
                       and query.get("schema", [None])[0] == schema
+                      and (expected_user is None or unquote(url.username or "") == expected_user)
                   )
-              except (KeyError, ValueError):
+              except (KeyError, ValueError, TypeError):
                   valid = False
               if not valid:
-                  sys.exit(f"::error::{name} must use host postgres, the configured database, and schema={schema}.")
+                  sys.exit(f"::error::{name} must use host postgres, the configured database, schema={schema}, and the documented DB role.")
           PY
 
   diagnose-host:
@@ -445,6 +457,112 @@ jobs:
           target="$DEPLOY_USER@$DEPLOY_HOST"
           remote_cmd="set -eu; deploy_path='$DEPLOY_PATH'; trap 'rm -f \"\$deploy_path/.bootstrap.env\" \"\$deploy_path/ensure-docker-engine.sh\"' EXIT; if [ \"\$(id -u)\" -ne 0 ]; then echo 'DEPLOY_USER must log in as root.' >&2; exit 20; fi; mkdir -p \"\$deploy_path\"; tar -xzf - -C \"\$deploy_path\"; chmod 600 \"\$deploy_path/.bootstrap.env\"; chmod 700 \"\$deploy_path/ensure-docker-engine.sh\"; \"\$deploy_path/ensure-docker-engine.sh\"; cd \"\$deploy_path\"; docker compose -p gms --env-file .bootstrap.env up -d --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .bootstrap.env exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"select 1\" >/dev/null'; echo 'PostgreSQL is healthy; no app services or DB roles were started/created.'"
           tar -C "$bundle" -czf - docker-compose.yml .bootstrap.env ensure-docker-engine.sh | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
+
+  bootstrap-db-roles:
+    name: Provision approved UAT database roles
+    needs: preflight
+    if: ${{ inputs.operation == 'bootstrap-db-roles' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out selected DB role contracts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Prepare a short-lived role bootstrap bundle
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+          PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
+          MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
+          INVENTORY_DATABASE_URL: ${{ secrets.INVENTORY_DATABASE_URL }}
+          INVENTORY_MIGRATE_DATABASE_URL: ${{ secrets.INVENTORY_MIGRATE_DATABASE_URL }}
+          INVENTORY_AUTHZ_DATABASE_URL: ${{ secrets.INVENTORY_AUTHZ_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/gms-uat-role-bootstrap-key"
+          known_hosts="$RUNNER_TEMP/gms-uat-role-bootstrap-known-hosts"
+          bundle="$RUNNER_TEMP/gms-uat-role-bootstrap"
+          trap 'rm -rf "$bundle" "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$key" "$known_hosts"
+          python3 - "$bundle" <<'PY'
+          import os, pathlib, shlex, sys
+          from urllib.parse import parse_qs, unquote, urlsplit
+
+          expected = {
+              "PARTNER_CONTAINER_DATABASE_URL": ("gms_partner", "partner", "PARTNER_ROLE_PASSWORD"),
+              "MASTER_AUTHZ_DATABASE_URL": ("gms_master_authz_reader", "auth", "MASTER_AUTHZ_READER_PASSWORD"),
+              "INVENTORY_DATABASE_URL": ("gms_inventory_app", "inventory", "INVENTORY_APP_PASSWORD"),
+              "INVENTORY_MIGRATE_DATABASE_URL": ("gms_inventory_migrator", "inventory", "INVENTORY_MIGRATOR_PASSWORD"),
+              "INVENTORY_AUTHZ_DATABASE_URL": ("gms_inventory_authz_reader", "auth", "INVENTORY_AUTHZ_READER_PASSWORD"),
+          }
+          values = {
+              "POSTGRES_USER": os.environ["POSTGRES_USER"],
+              "POSTGRES_DB": os.environ["POSTGRES_DB"],
+          }
+          for name, (username, schema, password_name) in expected.items():
+              try:
+                  url = urlsplit(os.environ[name])
+                  password = unquote(url.password or "")
+                  valid = (
+                      url.scheme in ("postgres", "postgresql")
+                      and url.hostname == "postgres"
+                      and (url.port or 5432) == 5432
+                      and url.path.lstrip("/") == os.environ["POSTGRES_DB"]
+                      and unquote(url.username or "") == username
+                      and parse_qs(url.query).get("schema", [None])[0] == schema
+                      and bool(password)
+                      and not any(ord(char) < 32 or ord(char) == 127 for char in password)
+                  )
+              except (KeyError, ValueError, TypeError):
+                  valid = False
+              if not valid:
+                  raise SystemExit(f"{name} does not match its approved role/database/schema contract")
+              values[password_name] = password
+
+          stage = pathlib.Path(sys.argv[1]) / "db-role-bootstrap"
+          stage.mkdir(parents=True, mode=0o700)
+          scripts = [
+              pathlib.Path("docker/bootstrap/provision-partner-role.sql"),
+              pathlib.Path("backend-api-master/prisma/roles/provision-master-authz-reader.sql"),
+              pathlib.Path("backend-api-inventory/prisma/roles/provision-inventory-roles.sql"),
+              pathlib.Path("backend-api-auth/prisma/roles/provision-inventory-authz-reader.sql"),
+          ]
+          sql = "BEGIN;\n" + "\n".join(path.read_text(encoding="utf-8") for path in scripts) + "\nCOMMIT;\n"
+          (stage / "provision-roles.sql").write_text(sql, encoding="utf-8")
+          (stage / "docker-compose.yml").write_text(pathlib.Path("docker-compose.yml").read_text(encoding="utf-8"), encoding="utf-8")
+          runner = pathlib.Path("docker/bootstrap/run-uat-db-role-bootstrap.sh")
+          (stage / runner.name).write_text(runner.read_text(encoding="utf-8"), encoding="utf-8")
+          (stage / runner.name).chmod(0o700)
+          env_lines = [f"{name}={shlex.quote(value)}" for name, value in values.items()]
+          (stage / "role-bootstrap.env").write_text("\n".join(env_lines) + "\n", encoding="utf-8")
+          (stage / "role-bootstrap.env").chmod(0o600)
+          compose_values = {
+              "POSTGRES_USER": values["POSTGRES_USER"],
+              "POSTGRES_DB": values["POSTGRES_DB"],
+              "POSTGRES_PASSWORD": "bootstrap-config-only-placeholder",
+              "GMS_PUBLIC_HOST": os.environ["GMS_PUBLIC_HOST"],
+              "PARTNER_SERVICE_TOKEN": "bootstrap-config-only-placeholder-not-a-secret",
+          }
+          (stage / "compose.env").write_text(
+              "\n".join(f"{name}={shlex.quote(value)}" for name, value in compose_values.items()) + "\n",
+              encoding="utf-8",
+          )
+          (stage / "compose.env").chmod(0o600)
+          PY
+          ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          tar -C "$RUNNER_TEMP/gms-uat-role-bootstrap" -czf - db-role-bootstrap | ssh "${ssh_opts[@]}" "$target" 'set -eu; test "$(id -u)" -eq 0; mkdir -p /srv/gms; rm -rf /srv/gms/db-role-bootstrap; tar -xzf - -C /srv/gms; chmod 700 /srv/gms/db-role-bootstrap; /srv/gms/db-role-bootstrap/run-uat-db-role-bootstrap.sh'
 
   bootstrap-tls:
     name: Obtain UAT TLS certificate

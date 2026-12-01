@@ -109,7 +109,7 @@
       <div class="badges" aria-label="สถานะ">
         <span class="badge">รวม feature ทั้งชุดไว้ที่ branch uat</span>
         <span class="badge">มี workflow บน branch uat</span>
-        <span class="badge">TLS bootstrap รอรัน</span>
+        <span class="badge">TLS พร้อม · Cloudflare Proxy เปิดอยู่</span>
       </div>
     </div>
   </header>
@@ -117,7 +117,7 @@
   <main>
     <section aria-labelledby="overview">
       <h2 id="overview">สรุปสำหรับทีม</h2>
-      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจาก deploy, ออก certificate และ deploy จาก image digest หลัง CI ผ่าน</p>
+      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจาก deploy, ตั้ง DB roles แบบ one-time, ออก certificate และ deploy จาก image digest หลัง CI ผ่าน</p>
       <p class="muted">ถ้าเว็บเข้าไม่ได้หรือพอร์ต timeout ให้เลือก <code>diagnose-host</code>; โหมดนี้รายงาน UFW, listener และ Docker port โดยไม่เปลี่ยนค่าบน VPS</p>
       <div class="callout">
         <strong>ไม่ต้องใส่ URL ทั้งห้าก่อน bootstrap PostgreSQL</strong>
@@ -127,7 +127,7 @@
         <article class="step"><span class="step-num">1</span><strong>Workflow เข้า uat และ master</strong><p>นำ feature เข้า uat ก่อน; ต้องมีสำเนา workflow ใน default branch master จึงจะสั่ง Run workflow ได้</p></article>
         <article class="step"><span class="step-num">2</span><strong>Bootstrap PostgreSQL</strong><p>รันเฉพาะ service <code>postgres</code> ด้วยฐานข้อมูลเริ่มต้น <code>gms_system</code></p></article>
         <article class="step"><span class="step-num">3</span><strong>ออก TLS certificate</strong><p>ใช้ HTTP-01 ทาง port 80 และตั้ง Certbot ต่ออายุอัตโนมัติ</p></article>
-        <article class="step"><span class="step-num">4</span><strong>เตรียม DB roles/URLs</strong><p>ทบทวน role grants แล้วเพิ่ม URL ทั้งห้าใน GitHub Secrets</p></article>
+        <article class="step"><span class="step-num">4</span><strong>Bootstrap DB roles</strong><p>หลัง Auth สร้าง authorization views แล้ว รัน <code>bootstrap-db-roles</code> หนึ่งครั้ง</p></article>
         <article class="step"><span class="step-num">5</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
       </div>
     </section>
@@ -135,13 +135,14 @@
     <section aria-labelledby="changes">
       <h2 id="changes">ไฟล์ที่เตรียม</h2>
       <div class="file-list">
-        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>diagnose-host</code>, <code>bootstrap-postgres</code>, <code>bootstrap-tls</code> และ <code>deploy</code></span></div>
+        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow manual: diagnostics, PostgreSQL, DB role bootstrap, TLS และ deploy</span></div>
+        <div class="file"><a href="../../docker/bootstrap/provision-partner-role.sql"><code>docker/bootstrap/provision-partner-role.sql</code></a><span>ตั้ง role <code>gms_partner</code> และ owner schemas partner/stone ตามสัญญา</span></div>
         <div class="file"><a href="../../docker-compose.uat.yml"><code>docker-compose.uat.yml</code></a><span>ตั้งค่า auth/master/inventory และ file-backed service tokens สำหรับ UAT</span></div>
         <div class="file"><a href="../../.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a><span>รองรับ reusable CI ที่ checkout source commit ที่เลือก และตรวจ UAT Compose</span></div>
         <div class="file"><a href="github-configuration.md"><code>document/devops/github-configuration.md</code></a><span>รายการ variables, secrets และขั้นตอนเตรียม VPS</span></div>
         <div class="file"><a href="service-index.md"><code>document/devops/service-index.md</code></a><span>บันทึกสถานะและผลตรวจ delivery workflow</span></div>
       </div>
-      <p class="muted">ไม่มีการแก้ frontend/backend application code หรือเปลี่ยนสิทธิ์ DB roles ในงานนี้</p>
+      <p class="muted">ไม่มีการแก้ frontend/backend application code; role bootstrap เป็น operation แยกและหยุดหากพบ role/schema เดิม</p>
     </section>
 
     <section aria-labelledby="workflow">
@@ -159,6 +160,16 @@
           </ul>
         </article>
         <article class="panel">
+          <h3><span class="tag ready">one-time · DB owner</span> <code>bootstrap-db-roles</code></h3>
+          <ul>
+            <li>รับเฉพาะ username/schema ที่กำหนดไว้ใน contract และอ่าน password จาก URL secrets</li>
+            <li>สร้าง <code>gms_partner</code>, master/inventory authz readers และ inventory app/migrator roles</li>
+            <li>ทำ DDL ใน transaction เดียว; ถ้าพบ role/schema เดิมหรือ auth PUBLIC grants ที่เสี่ยง จะหยุดและ rollback</li>
+            <li>ส่ง credentials ผ่าน SSH ในไฟล์ชั่วคราว mode 0600 และลบทิ้งหลังจบ; ไม่พิมพ์ค่า URL/password ลง Actions logs</li>
+            <li>ไม่แก้รหัสผ่านหรือสิทธิ์ของ role ที่มีอยู่แล้ว</li>
+          </ul>
+        </article>
+        <article class="panel">
           <h3><span class="tag wait">หลัง DB พร้อม</span> <code>deploy</code></h3>
           <ul>
             <li>ตรวจ configuration และ URL ให้ใช้ host <code>postgres</code>, DB ที่ตั้งไว้ และ schema ที่ตรงกับบริการ</li>
@@ -170,14 +181,14 @@
         </article>
       </div>
       <div class="callout warn">
-        <strong>การตั้ง role ยังไม่อัตโนมัติ</strong>
-        <div>สคริปต์ role ของ Master/Inventory มี guard ให้หยุดเมื่อพบ role เดิม ส่วนเอกสาร role ของ partner ยังมีชื่อ <code>f1_</code> รุ่นเก่า จึงต้องตรวจให้ตรงกับฐาน <code>gms_system</code> ก่อนสร้างหรือแก้สิทธิ์ใด ๆ</div>
+        <strong>UAT deployment ปัจจุบันหยุดเพราะไม่มี role <code>gms_partner</code></strong>
+        <div>ตั้ง secret URL อย่างเดียวไม่ได้สร้าง DB role ให้แล้ว; Auth เริ่มทำงานแล้วจาก deploy รอบก่อน ให้รัน <code>bootstrap-db-roles</code> (ระบบตรวจ authorization views ให้อีกครั้ง) แล้วค่อยรัน <code>deploy</code></div>
       </div>
     </section>
 
     <section aria-labelledby="urls">
       <h2 id="urls">Connection URLs ที่ต้องใส่หลัง PostgreSQL พร้อม</h2>
-      <p>ค่าพวกนี้เป็น URL สำหรับ role ของบริการ PostgreSQL ไม่ได้สร้าง role หรือ password ให้เอง Workflow ตรวจรูปแบบ host/database/schema แต่การเชื่อมต่อจริงจะยืนยันตอน migration และ service startup</p>
+      <p>URL ทั้งห้าเป็นตัวกำหนด username/password ของ role ที่จะ provision หนึ่งครั้งด้วย operation <code>bootstrap-db-roles</code>; workflow ตรวจ host/database/schema/username ให้ตรง contract ก่อนเริ่ม</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>GitHub Secret</th><th>Schema ที่ workflow คาดไว้</th><th>ใช้โดย</th></tr></thead>
@@ -247,8 +258,9 @@
         <li>ถ้าพอร์ตเข้าไม่ได้ ให้เลือก <code>diagnose-host</code> ก่อน; ผลตรวจไม่เปลี่ยน firewall หรือ start service</li>
         <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
         <li>เลือก operation <code>bootstrap-tls</code> เพื่อออก certificate และเปิด auto-renewal</li>
-        <li>ทบทวน role/permissions และสร้าง connection URLs จาก credentials ของแต่ละ role จากนั้นเพิ่มเป็น GitHub Secrets</li>
-        <li>เมื่อ secrets และ GHCR package access พร้อม ให้รันอีกครั้งโดยเลือก <code>deploy</code></li>
+        <li>ตั้ง URL ทั้งห้าเป็น GitHub Secrets; Auth ต้องมี migration ที่สร้าง <code>auth.current_authorization</code> และ <code>auth.permission_holders</code> ก่อน</li>
+        <li>รัน <code>bootstrap-db-roles</code> หนึ่งครั้ง เพื่อสร้างเฉพาะ roles/schemas ที่ยังไม่มี</li>
+        <li>เมื่อ secrets และ GHCR package access พร้อม ให้เลือก <code>deploy</code></li>
       </ol>
       <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; CI เริ่มเมื่อ push และ UAT deployment ทำผ่าน workflow แบบ manual</p>
     </section>
