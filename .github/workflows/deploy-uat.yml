@@ -680,8 +680,9 @@ jobs:
           path.chmod(0o600)
           PY
           for name in MASTER_AUTH_SERVICE_TOKEN INVENTORY_MASTER_SERVICE_TOKEN INVENTORY_AUTH_SERVICE_TOKEN MASTER_INVENTORY_SERVICE_TOKEN; do
-            printf '%s' "${!name}" > "$bundle/secrets/$name"
-            chmod 400 "$bundle/secrets/$name"
+            secret_file="${name,,}"
+            printf '%s' "${!name}" > "$bundle/secrets/$secret_file"
+            chmod 400 "$bundle/secrets/$secret_file"
           done
           ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
           target="$DEPLOY_USER@$DEPLOY_HOST"
