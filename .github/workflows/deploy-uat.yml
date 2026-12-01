@@ -248,9 +248,13 @@ jobs:
             docker ps -a --filter label=com.docker.compose.project=gms --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
             postgres_container="$(docker ps -q --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=postgres | head -n 1)"
             if [[ -n "$postgres_container" ]]; then
-              echo '--- gms_partner database role flags and privileges (no password/hash) ---'
+              echo '--- UAT database schema and gms_partner status (no password/hash) ---'
               docker exec -i "$postgres_container" sh -c 'psql -A -t -F "|" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' || true
-          SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner'),
+          SELECT current_database(),
+                 EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth'),
+                 to_regclass('auth.current_authorization') IS NOT NULL,
+                 to_regclass('auth.permission_holders') IS NOT NULL,
+                 EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner'),
                  COALESCE((SELECT rolcanlogin FROM pg_roles WHERE rolname = 'gms_partner'), false),
                  COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname = 'gms_partner'), false),
                  COALESCE((SELECT rolcreatedb FROM pg_roles WHERE rolname = 'gms_partner'), false),
@@ -258,6 +262,16 @@ jobs:
                  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner') THEN has_schema_privilege('gms_partner', 'partner', 'USAGE')::text ELSE 'n/a' END,
                  CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner') THEN has_schema_privilege('gms_partner', 'partner', 'CREATE')::text ELSE 'n/a' END;
           SQL
+            fi
+            auth_container="$(docker ps -aq --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=backend-api-auth | head -n 1)"
+            if [[ -n "$auth_container" ]]; then
+              echo '--- backend-api-auth container state ---'
+              docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}}' "$auth_container" || true
+              echo '--- backend-api-auth recent error lines (database URLs redacted) ---'
+              docker logs --tail=160 "$auth_container" 2>&1 \
+                | grep -Ei 'Prisma|P[0-9]{4}|error|migration|denied|failed|permission|schema' \
+                | tail -n 40 \
+                | sed -E 's#postgres(ql)?://[^[:space:]]+#postgresql://[redacted]#g; s/(password|token|secret)([=: ]+)[^[:space:],;]+/\1\2[redacted]/Ig' || true
             fi
             api_master="$(docker ps -aq --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=api-master | head -n 1)"
             if [[ -n "$api_master" ]]; then
