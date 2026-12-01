@@ -78,8 +78,9 @@ published. Do not replace the existing rows above until each approved service is
 path, separate from the existing `service-images.yml` flow. The manual workflow only accepts
 source branch `uat`, pins its source commit, runs reusable CI, publishes four linux/amd64
 images to GHCR, and deploys by the resulting digests after the `uat` environment gate. Its
-first operation, `bootstrap-postgres`, uses the production Compose profile to start only PostgreSQL; it does
-not run migrations or create/alter roles. The app deploy operation requires all five
+first operation, `bootstrap-postgres`, uses the production Compose file to start only
+PostgreSQL; if needed, it installs Docker Engine/Compose from Docker's signed Ubuntu/Debian
+apt repository first. It does not run migrations or create/alter roles. The app deploy operation requires all five
 application DB URL secrets and four dedicated service-token secrets before building.
 
 The workflow is integrated into branch `uat`. GitHub requires a copy on default branch

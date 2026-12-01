@@ -349,6 +349,7 @@ jobs:
           chmod 600 "$key" "$known_hosts"
           mkdir -p "$bundle"
           cp docker-compose.yml "$bundle/docker-compose.yml"
+          cp docker/bootstrap/ensure-docker-engine.sh "$bundle/ensure-docker-engine.sh"
           export POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD GMS_PUBLIC_HOST
           python3 - "$bundle/.bootstrap.env" <<'PY'
           import os, pathlib, sys
@@ -372,8 +373,8 @@ jobs:
           PY
           ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
           target="$DEPLOY_USER@$DEPLOY_HOST"
-          remote_cmd="set -eu; deploy_path='$DEPLOY_PATH'; trap 'rm -f \"\$deploy_path/.bootstrap.env\"' EXIT; test \"\$(id -u)\" -eq 0; command -v docker >/dev/null; docker compose version >/dev/null; mkdir -p \"\$deploy_path\"; tar -xzf - -C \"\$deploy_path\"; chmod 600 \"\$deploy_path/.bootstrap.env\"; cd \"\$deploy_path\"; docker compose -p gms --env-file .bootstrap.env up -d --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .bootstrap.env exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"select 1\" >/dev/null'; echo 'PostgreSQL is healthy; no app services or DB roles were started/created.'"
-          tar -C "$bundle" -czf - docker-compose.yml .bootstrap.env | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
+          remote_cmd="set -eu; deploy_path='$DEPLOY_PATH'; trap 'rm -f \"\$deploy_path/.bootstrap.env\" \"\$deploy_path/ensure-docker-engine.sh\"' EXIT; if [ \"\$(id -u)\" -ne 0 ]; then echo 'DEPLOY_USER must log in as root.' >&2; exit 20; fi; mkdir -p \"\$deploy_path\"; tar -xzf - -C \"\$deploy_path\"; chmod 600 \"\$deploy_path/.bootstrap.env\"; chmod 700 \"\$deploy_path/ensure-docker-engine.sh\"; \"\$deploy_path/ensure-docker-engine.sh\"; cd \"\$deploy_path\"; docker compose -p gms --env-file .bootstrap.env up -d --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .bootstrap.env exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"select 1\" >/dev/null'; echo 'PostgreSQL is healthy; no app services or DB roles were started/created.'"
+          tar -C "$bundle" -czf - docker-compose.yml .bootstrap.env ensure-docker-engine.sh | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
 
   deploy:
     name: Deploy selected images to UAT

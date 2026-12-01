@@ -106,10 +106,12 @@ to exist on default branch (`master`) before the manual dispatch control appears
 copy exists, select workflow branch `uat`; the selected commit is pinned through CI, image
 build, and deployment.
 
-1. `bootstrap-postgres` uploads the production Compose file and a short-lived bootstrap env,
-   then starts **only** `postgres`. It does not run migrations, create roles, or start app
-   containers. It uses no DB connection URLs. The account currently must SSH as root; Docker
-   Engine and the Compose plugin must already be installed.
+1. `bootstrap-postgres` uploads the production Compose file, a short-lived bootstrap env,
+   and a setup helper, then starts **only** `postgres`. If Docker Engine or the Compose plugin
+   is missing, the helper installs them from Docker's signed Ubuntu/Debian apt repository; it
+   refuses unsupported operating systems or conflicting Docker packages. It does not run
+   migrations, create roles, or start app containers, and uses no DB connection URLs. SSH
+   must log in as root.
 2. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
    them as repository secrets. `deploy` fails closed until all required values exist. The
    current inventory/master SQL scripts deliberately stop when roles already exist, and the
@@ -172,11 +174,14 @@ PostgreSQL owner credentials for application services.
 
 ### Host prerequisites before deploy
 
-The current UAT host was previously observed as a fresh Ubuntu server. Install Docker Engine
-and the Compose plugin; make DNS `uat.gms-stone.com` point to it; allow inbound TCP 80/443 and
+The current UAT host was previously observed as a fresh Ubuntu server. The bootstrap operation
+installs Docker Engine and the Compose plugin from Docker's official apt repository if absent
+([Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/),
+[Debian instructions](https://docs.docker.com/engine/install/debian/)). Make DNS
+`uat.gms-stone.com` point to it; allow inbound TCP 80/443 and
 the configured SSH port; provision readable `/srv/gms/tls/fullchain.pem` and
-`/srv/gms/tls/privkey.pem`. The workflow does not install host packages, change firewall
-rules, request/renew certificates, or change GitHub settings. It preserves Compose volumes
+`/srv/gms/tls/privkey.pem`. The workflow does not change firewall rules, request/renew
+certificates, or change GitHub settings. It preserves Compose volumes
 and does not run `down -v`, prune, or remove existing application data.
 
 The `uat` Environment must exist and have required reviewers configured; set its

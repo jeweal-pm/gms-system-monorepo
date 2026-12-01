@@ -148,7 +148,8 @@
         <article class="panel">
           <h3><span class="tag ready">ช่วงแรก</span> <code>bootstrap-postgres</code></h3>
           <ul>
-            <li>ส่ง Compose production และ bootstrap env ชั่วคราวผ่าน SSH</li>
+            <li>ส่ง Compose production, bootstrap env ชั่วคราว และ helper ผ่าน SSH</li>
+            <li>ถ้ายังไม่มี Docker/Compose จะติดตั้งจาก Docker apt repository ที่มีลายเซ็นบน Ubuntu/Debian; ปฏิเสธ OS อื่นหรือ package ที่ขัดแย้ง</li>
             <li>สั่ง <code>docker compose up ... postgres</code> เท่านั้น</li>
             <li>ตรวจ PostgreSQL health และ query พื้นฐาน</li>
             <li>ไม่เริ่ม app, ไม่ run migration, ไม่สร้างหรือเปลี่ยน role</li>
@@ -225,7 +226,7 @@
     <section aria-labelledby="host">
       <h2 id="host">สิ่งที่ต้องพร้อมบน VPS</h2>
       <ul class="checklist">
-        <li>ติดตั้ง Docker Engine และ Docker Compose plugin; workflow ยังไม่ได้ติดตั้ง package บน host</li>
+        <li>host ต้องเป็น Ubuntu/Debian และ SSH เข้าด้วย root; operation bootstrap ติดตั้ง Docker Engine/Compose หากยังไม่มี</li>
         <li>SSH account ที่ workflow ใช้ต้องเป็น root เพราะจัดการ Compose และ permission ของ secret files</li>
         <li>DNS ของ <code>uat.gms-stone.com</code> ชี้มาที่ VPS และ firewall อนุญาต TCP 80/443 กับ SSH port ที่ตั้งไว้</li>
         <li>มี certificate/key ที่อ่านได้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code></li>
