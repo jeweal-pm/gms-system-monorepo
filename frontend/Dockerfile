@@ -7,6 +7,7 @@ COPY backend-api-auth/package.json backend-api-auth/package.json
 COPY backend-api-master/package.json backend-api-master/package.json
 RUN pnpm install --frozen-lockfile
 COPY . .
+RUN pnpm --filter @gem-crm/backend-api-master db:generate
 RUN pnpm --filter frontend build
 EXPOSE 3000
 CMD ["pnpm", "--filter", "frontend", "start"]
