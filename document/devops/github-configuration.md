@@ -151,7 +151,7 @@ build arguments.
 |---|---|
 | DEPLOY_SSH_PRIVATE_KEY | SSH access to the VPS |
 | POSTGRES_USER, POSTGRES_PASSWORD | Initial PostgreSQL container owner during the first bootstrap |
-| AUTH_DATABASE_URL, AUTH_SECRET, CRM_API_KEY | Auth database and service runtime |
+| AUTH_DATABASE_URL, AUTH_SECRET, CRM_API_KEY | Auth database and service runtime; keep the existing AUTH_SECRET stable because login identity hashes depend on it |
 | LICENSE_INSTANCE_API_KEY | Remote license API |
 | AUTH_ACCESS_JWT_KEYS | Auth access-token signing keys |
 | PARTNER_SERVICE_TOKEN | Master/partner internal API authentication |

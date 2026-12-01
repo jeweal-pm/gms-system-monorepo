@@ -473,9 +473,11 @@ jobs:
           lines = []
           for name in names:
               value = os.environ.get(name, "")
-              if "\n" in value or "\r" in value:
+              if "\r" in value or ("\n" in value and name != "AUTH_SECRET"):
                   raise SystemExit(f"{name} must be a single-line value")
-              escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+              if "\\'" in value:
+                  raise SystemExit(f"{name} contains a backslash-quote sequence unsupported by Compose env files")
+              escaped = value.replace("'", "\\'")
               lines.append(f"{name}='{escaped}'")
           path = pathlib.Path(sys.argv[1])
           path.write_text("\n".join(lines) + "\n", encoding="utf-8")
