@@ -166,6 +166,7 @@
             <li>สร้าง <code>gms_partner</code>, master/inventory authz readers และ inventory app/migrator roles</li>
             <li>ก่อนเริ่มตรวจว่าไม่มี target roles/schemas เดิม; ถ้าพบจะหยุดก่อนเปลี่ยนค่าใด ๆ</li>
             <li>ซิงก์รหัสผ่านของ initial PostgreSQL owner ให้ตรงกับ <code>POSTGRES_PASSWORD</code>; ไม่เปลี่ยนสิทธิ์ของ role นี้</li>
+            <li>อัปเดตเฉพาะ <code>AUTH_DATABASE_URL</code> และ <code>POSTGRES_PASSWORD</code> ใน runtime <code>.env</code> จาก GitHub Secrets ปัจจุบัน</li>
             <li>เริ่ม Auth ให้ migrate schema ก่อน แล้วสร้าง roles/grants ใน transaction เดียว</li>
             <li>ส่ง credentials ผ่าน SSH ในไฟล์ชั่วคราว mode 0600 และลบทิ้งหลังจบ; ไม่พิมพ์ค่า URL/password ลง Actions logs</li>
           </ul>
@@ -183,7 +184,7 @@
       </div>
       <div class="callout warn">
         <strong>UAT deployment ปัจจุบันหยุดเพราะไม่มี role <code>gms_partner</code></strong>
-        <div>Auth ล้มด้วย P1000 เพราะรหัสผ่าน <code>gms_user</code> ที่บันทึกใน PostgreSQL volume เก่าไม่ตรงกับ secret ปัจจุบัน การเปลี่ยน Compose env ไม่ได้หมุนรหัสใน volume ให้รัน <code>bootstrap-db-roles</code> เพื่อซิงก์ owner password, migrate Auth และ provision roles แล้วเลือก <code>deploy</code> อีกครั้ง</div>
+        <div>Auth ล้มด้วย P1000 เพราะรหัสผ่าน <code>gms_user</code> ใน PostgreSQL volume และ <code>AUTH_DATABASE_URL</code> ใน runtime <code>.env</code> เป็นค่าเก่า ให้รัน <code>bootstrap-db-roles</code> เพื่อซิงก์ owner password, อัปเดตสองค่าใน runtime env, migrate Auth และ provision roles แล้วเลือก <code>deploy</code> อีกครั้ง</div>
       </div>
     </section>
 

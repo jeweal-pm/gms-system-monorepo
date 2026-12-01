@@ -53,6 +53,53 @@ docker exec "$postgres_id" sh -c \
 docker exec "$postgres_id" sh -c \
   'set -eu; set -a; . /tmp/gms-role-bootstrap.env; psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/gms-sync-owner-password.sql'
 
+# The first deploy may have left old Auth/owner credentials in the runtime .env.
+# Persist only these two current GitHub secret values before Compose recreates Auth.
+(
+  set -a
+  . "$stage/role-bootstrap.env"
+  set +a
+  python3 - "$app/.env" <<'PY'
+import os
+import pathlib
+import re
+import sys
+import tempfile
+
+path = pathlib.Path(sys.argv[1])
+updates = {
+    "AUTH_DATABASE_URL": os.environ["AUTH_DATABASE_URL"],
+    "POSTGRES_PASSWORD": os.environ["POSTGRES_PASSWORD"],
+}
+for key, value in updates.items():
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise SystemExit(f"{key} contains unsupported control characters")
+
+existing = path.read_text(encoding="utf-8").splitlines(keepends=True)
+keys = "|".join(re.escape(key) for key in updates)
+assignment = re.compile(rf"^\s*(?:export\s+)?(?:{keys})\s*=")
+kept = [line for line in existing if not assignment.match(line)]
+if kept and not kept[-1].endswith(("\n", "\r")):
+    kept[-1] += "\n"
+for key, value in updates.items():
+    # Compose single-quoted .env values are literal; escape embedded apostrophes.
+    kept.append(f"{key}='{value.replace(chr(39), chr(92) + chr(39))}'\n")
+
+fd, temp_name = tempfile.mkstemp(prefix=".gms-env-", dir=path.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as output:
+        os.fchmod(output.fileno(), 0o600)
+        output.writelines(kept)
+        output.flush()
+        os.fsync(output.fileno())
+    os.replace(temp_name, path)
+    os.chmod(path, 0o600)
+finally:
+    if os.path.exists(temp_name):
+        os.unlink(temp_name)
+PY
+)
+
 # Start Auth alone so its image applies the auth migrations before reader grants are made.
 docker compose -p gms --env-file "$app/.env" -f "$app/docker-compose.yml" \
   -f "$app/docker-compose.uat.yml" up -d --no-deps --no-build --pull never backend-api-auth

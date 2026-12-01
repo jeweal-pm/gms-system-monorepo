@@ -99,8 +99,9 @@ at `api-master`: PostgreSQL reported P1000 because role `gms_partner` is absent.
 read-only DB check confirmed that absence. `bootstrap-db-roles` then rolled back safely
 because Auth could not connect with its `gms_user` password, so schema `auth` and its views did
 not exist. The current GitHub `AUTH_DATABASE_URL` password equals `POSTGRES_PASSWORD`, but
-the persisted owner password is stale. The next bootstrap pass syncs that owner password,
-starts Auth migrations and provisions the documented application roles; then rerun `deploy`.
+the persisted owner password and VPS runtime `.env` were stale. The next bootstrap pass syncs
+the owner password, refreshes only those two runtime `.env` values from GitHub Secrets, starts
+Auth migrations and provisions the documented application roles; then rerun `deploy`.
 
 Local static checks on this revision: both workflow YAML files parse; all workflow shell
 blocks pass `bash -n`; synthetic-value `docker compose config --quiet` passes for the base,

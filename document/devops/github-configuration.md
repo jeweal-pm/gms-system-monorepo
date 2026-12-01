@@ -137,12 +137,14 @@ build, and deployment.
 For the current first UAT setup, the initial deploy started Auth and applied its schema but
 stopped because `gms_partner` did not exist. It also showed that the persisted PostgreSQL
 owner password predates the current secret, so Auth could not connect and its schema was not
-created. Run `bootstrap-db-roles` after the first deploy has uploaded the image and runtime
-Compose files; it synchronizes the owner password, starts Auth migrations, and creates the
-roles. Then rerun `deploy`. The operation is guarded by SQL checks and runs application role
-DDL in one transaction, so a guard failure rolls back those role changes. If a target role or
-application schema already exists, inspect it manually; the operation does not modify existing
-application roles or their permissions.
+created. A later diagnostic confirmed that the VPS runtime `.env` also retained an older
+`AUTH_DATABASE_URL`. Run `bootstrap-db-roles` after the first deploy has uploaded the image and
+runtime Compose files; it synchronizes the owner password, updates only `AUTH_DATABASE_URL`
+and `POSTGRES_PASSWORD` in `/srv/gms/app/.env` from the current GitHub Secrets, starts Auth
+migrations, and creates the roles. Then rerun `deploy`. The operation is guarded by SQL checks
+and runs application role DDL in one transaction, so a guard failure rolls back those role
+changes. If a target role or application schema already exists, inspect it manually; the
+operation does not modify existing application roles or their permissions.
 
 ### UAT variables
 

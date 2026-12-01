@@ -535,6 +535,10 @@ jobs:
               "POSTGRES_PASSWORD": os.environ["POSTGRES_PASSWORD"],
               "POSTGRES_DB": os.environ["POSTGRES_DB"],
           }
+          for name in ("POSTGRES_PASSWORD", "AUTH_DATABASE_URL"):
+              value = values[name] if name in values else os.environ[name]
+              if any(ord(char) < 32 or ord(char) == 127 for char in value):
+                  raise SystemExit(f"{name} contains unsupported control characters")
           try:
               auth_url = urlsplit(os.environ["AUTH_DATABASE_URL"])
               auth_user = unquote(auth_url.username or "")
@@ -545,6 +549,7 @@ jobs:
               raise SystemExit("AUTH_DATABASE_URL must include its configured database user and password")
           if any(ord(char) < 32 or ord(char) == 127 for char in auth_password):
               raise SystemExit("AUTH_DATABASE_URL password contains unsupported control characters")
+          values["AUTH_DATABASE_URL"] = os.environ["AUTH_DATABASE_URL"]
           values["AUTH_DATABASE_USER"] = auth_user
           values["AUTH_DATABASE_PASSWORD"] = auth_password
           for name, (username, schema, password_name) in expected.items():
