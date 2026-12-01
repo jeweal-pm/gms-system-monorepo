@@ -3,7 +3,7 @@
 import { ChevronsUpDown, CircleMinus, MessageSquare } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
-import { cx, TextInput } from "@/features/quotation/components/ui";
+import { cx, NumberInput, TextInput } from "@/features/quotation/components/ui";
 import { diff, nextStoneSort, sanitize, sortByStoneCode, type AdjustmentLine, type StoneSort } from "../form";
 import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 
@@ -186,13 +186,13 @@ function AdjustmentRow({
           <div className="mt-1 text-xs text-[#6B7480]">per {unit}</div>
         </td>
         <td className={physical}>
-          <TextInput compact aria-label={`${line.stockId} Physical Pcs`} inputMode="numeric" autoComplete="off" placeholder="0" value={line.physicalPcs} readOnly={!editable} onChange={edit("physicalPcs", 0)} className={cx(cellInput, "text-right tabular-nums")} />
+          <NumberInput compact decimals={0} aria-label={`${line.stockId} Physical Pcs`} placeholder="0" value={line.physicalPcs} readOnly={!editable} onChange={edit("physicalPcs", 0)} className={cellInput} />
         </td>
         <td className={physical}>
-          <TextInput compact aria-label={`${line.stockId} Physical Cts`} inputMode="decimal" autoComplete="off" placeholder="0" value={line.physicalWeightCt} readOnly={!editable} onChange={edit("physicalWeightCt", 3)} className={cx(cellInput, "text-right tabular-nums")} />
+          <NumberInput compact decimals={3} aria-label={`${line.stockId} Physical Cts`} placeholder="0" value={line.physicalWeightCt} readOnly={!editable} onChange={edit("physicalWeightCt", 3)} className={cellInput} />
         </td>
         <td className={physical}>
-          <TextInput compact aria-label={`${line.stockId} Physical Price`} inputMode="decimal" autoComplete="off" placeholder="0" value={line.physicalPrice} readOnly={!editable} onChange={edit("physicalPrice", 2)} className={cx(cellInput, "text-right tabular-nums")} />
+          <NumberInput compact decimals={2} aria-label={`${line.stockId} Physical Price`} placeholder="0" value={line.physicalPrice} readOnly={!editable} onChange={edit("physicalPrice", 2)} className={cellInput} />
         </td>
         {diffCell(dPcs, dPcs ?? "")}
         {diffCell(dCts, dCts === null ? "" : nf.weight(dCts))}

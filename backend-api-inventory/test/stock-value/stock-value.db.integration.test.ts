@@ -86,7 +86,7 @@ async function bulk(rows: Bulk[]) {
     price_unit: row.priceUnit ?? "PER_CT", pcs: row.pcs, weight_ct: row.weightCt, on_hand_pcs: row.onHandPcs ?? row.pcs, on_hand_weight_ct: row.onHandWeightCt ?? row.weightCt,
     reserved_pcs: row.reservedPcs ?? 0, reserved_weight_ct: row.reservedWeightCt ?? "0",
     memo_out_pcs: row.pcs - (row.onHandPcs ?? row.pcs) - (row.reservedPcs ?? 0), memo_out_weight_ct: new Decimal(row.weightCt).minus(row.onHandWeightCt ?? row.weightCt).minus(row.reservedWeightCt ?? 0).toFixed(3), unit_cost_base: row.cost ?? "0", cost_amount_base: "0", stock_price: "0", sale_price: row.salePrice ?? "0",
-    currency_code: "THB", vendor_id: load.vendor_id, vendor_name_snapshot: row.vendor ?? "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no,
+    currency_code: "THB", vendor_id: load.vendor_id, vendor_name_snapshot: row.vendor ?? "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no, aging_start_date: load.doc_date, aging_start_kind: "LOAD",
   }));
   await h.ownerDb.stock.createMany({ data });
   return data;
@@ -666,7 +666,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         data: Array.from({ length: 310 }, (_, index) => ({
           id: randomUUID(), stock_id: `W${String((stockIdBase += 1)).padStart(9, "0")}`, load_id: load.id, status: "ACTIVE", location: "Safe A", stone_code: `${tag}-m${index}`, lot: "L1", price_unit: "PER_CT",
           pcs: 1, weight_ct: "1", on_hand_pcs: 1, on_hand_weight_ct: "1", unit_cost_base: "0", cost_amount_base: "0", stock_price: "0", sale_price: index % 2 ? "0" : "50", currency_code: "THB",
-          vendor_id: load.vendor_id, vendor_name_snapshot: "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no,
+          vendor_id: load.vendor_id, vendor_name_snapshot: "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no, aging_start_date: load.doc_date, aging_start_kind: "LOAD",
         })),
       });
       const many = await counts();

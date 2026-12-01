@@ -97,7 +97,7 @@ describe("UT-MS-B03 registry and availability rules", () => {
   });
   const fact = (patch: Partial<StockFact> = {}): StockFact => ({
     id: U1, stock_id: "S1", status: "ACTIVE", price_unit: "PER_CT", on_hand_pcs: 10, on_hand_weight_ct: "5.000", unit_cost_base: "1", currency_code: "THB", ref_doc_date: "2026-11-01",
-    load_syncing: false, pending_doc_no: null, version: 1, consumed_pcs: 0, consumed_weight_ct: "0", ...patch,
+    load_syncing: false, pending_doc_no: null, version: 1, consumed_pcs: 0, consumed_weight_ct: "0", location: "Safe A", aging_start_date: "2026-11-01", aging_start_kind: "LOAD", ...patch,
   });
   const source = { sourceId: "s1", key: "a", stockUuid: U1, availPcs: 10, availWeightCt: "5" };
   it("unavailable → busy → changed → pending → currency, in that order", () => {

@@ -111,8 +111,16 @@ describe("auth-owned tRPC compatibility router", () => {
     expect(report?.items.map((item) => item.slug)).not.toContain("stock-movement-primary");
   });
 
+  it("UT-AG-MENU (aging-stock ADR-0061 D9) the Report list has Aging Stock gated by aging-stock:VIEW; no Closing Stock entry", () => {
+    expect(titlesAndSlugs(["aging-stock:VIEW"])).toEqual([["Report", ["aging-stock"]]]);
+    expect(titlesAndSlugs(["aging-stock:PRINT", "closing-stock-primary:VIEW", "closing-stock-consignment:VIEW"])).toEqual([]);
+    const report = shortcutGroupsFor({ isSuperAdmin: true, permissions: [] }).find((group) => group.title === "Report");
+    expect(report?.items.slice(0, 3)).toEqual([{ label: "Stock Card", slug: "stock-card" }, { label: "Stock Value", slug: "stock-value" }, { label: "Aging Stock", slug: "aging-stock" }]);
+    expect(report?.items.some((item) => item.slug.startsWith("closing-stock") || /closing/i.test(item.label))).toBe(false);
+  });
+
   it("UT-UP-HS-03 Super Admin sees every shortcut", () => {
-    expect(shortcutGroupsFor({ isSuperAdmin: true, permissions: [] }).flatMap((group) => group.items)).toHaveLength(38);
+    expect(shortcutGroupsFor({ isSuperAdmin: true, permissions: [] }).flatMap((group) => group.items)).toHaveLength(37);
   });
 
   it("serves an auth procedure through the actual Express tRPC HTTP boundary", async () => {

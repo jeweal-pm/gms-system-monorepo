@@ -90,6 +90,8 @@ export function planCosts(mode: ConversionMode, sources: readonly CostSource[], 
 export type StockFact = {
   id: string; stock_id: string; status: string; price_unit: PriceUnit; on_hand_pcs: number; on_hand_weight_ct: string; unit_cost_base: string; currency_code: string;
   ref_doc_date: string; load_syncing: boolean; pending_doc_no: string | null; version: number; consumed_pcs: number; consumed_weight_ct: string;
+  /** aging-stock ADR-0061 D3: the source's location and stored aging start (YYYY-MM-DD) / kind, for the result's inheritance. */
+  location: string; aging_start_date: string; aging_start_kind: AgingStartKind;
 };
 
 /** One statement: the picked stocks with their load sync state and another PENDING Merge/Split (excluding `documentId`). */
@@ -98,6 +100,7 @@ export async function readStockFacts(client: Client, stockUuids: readonly string
   const rows = await client.$queryRaw<StockFact[]>(Prisma.sql`
     SELECT s."id", s."stock_id", s."status", s."price_unit", s."on_hand_pcs", s."on_hand_weight_ct"::text AS "on_hand_weight_ct", s."unit_cost_base"::text AS "unit_cost_base",
       s."currency_code", to_char(s."ref_doc_date", 'YYYY-MM-DD') AS "ref_doc_date", s."version", s."consumed_pcs", s."consumed_weight_ct"::text AS "consumed_weight_ct",
+      s."location", to_char(s."aging_start_date", 'YYYY-MM-DD') AS "aging_start_date", s."aging_start_kind",
       COALESCE((SELECT l."sync_state" = 'SYNCING' FROM "inventory"."load_to_stock" l WHERE l."id" = s."load_id"), false) AS "load_syncing",
       (SELECT m."doc_no" FROM "inventory"."merge_split_source" ps JOIN "inventory"."merge_split" m ON m."id" = ps."merge_split_id"
         WHERE ps."stock_uuid" = s."id" AND m."status" = 'PENDING_APPROVAL' AND m."deleted_at" IS NULL AND m."id" IS DISTINCT FROM ${documentId}::uuid
@@ -147,6 +150,26 @@ export function inheritFrom(mode: ConversionMode, sources: readonly ConversionSo
   return oldest.stockUuid;
 }
 
+/**
+ * aging-stock ADR-0061 D3/D5 (SQ-AG-02): a result whose location equals (trimmed, case-insensitive) the location of at least one
+ * of its sources (SPLIT: its one source; MERGE: every source) inherits the EARLIEST aging start among those same-location sources
+ * (ties by Stock ID), with that source's kind: the stones did not move. Otherwise `null`: the stones moved, and the writer restarts
+ * aging on the document date (`greatest(ref_doc_date, doc_date)`, kind MERGE_SPLIT, LOAD when that equals the Load date). Pure.
+ */
+export type AgingStartKind = "LOAD" | "TRANSFER" | "MERGE_SPLIT";
+export function inheritAging(
+  mode: ConversionMode, sources: readonly ConversionSource[], facts: ReadonlyMap<string, Pick<StockFact, "stock_id" | "location" | "aging_start_date" | "aging_start_kind">>,
+  result: Pick<ConversionResult, "sourceId" | "location">,
+): { date: string; kind: AgingStartKind } | null {
+  const place = result.location.trim().toUpperCase();
+  const candidates = sources
+    .filter((source) => mode === "MERGE" || source.sourceId === result.sourceId)
+    .map((source) => facts.get(source.stockUuid))
+    .filter((fact): fact is NonNullable<typeof fact> => Boolean(fact) && fact!.location.trim().toUpperCase() === place)
+    .sort((a, b) => (a.aging_start_date < b.aging_start_date ? -1 : a.aging_start_date > b.aging_start_date ? 1 : a.stock_id < b.stock_id ? -1 : a.stock_id > b.stock_id ? 1 : 0));
+  return candidates.length > 0 ? { date: candidates[0].aging_start_date, kind: candidates[0].aging_start_kind } : null;
+}
+
 // ---------- apply (SA-MS-08) ----------
 
 export type AppliedConversion = { stockIds: string[]; stockUuids: string[]; plan: CostPlan };
@@ -176,22 +199,32 @@ export async function applyConversion(tx: Tx, context: ConversionContext, source
     WHERE s."id" = v.id`);
 
   // 3. Result stocks: edited details; vendor / currency / load / ref inherited (SA-MS-06). lot_key / card_key / item_key are generated.
-  const values = created.map(({ result, id, stockId, cost }) => Prisma.sql`(${id}::uuid, ${stockId}::varchar, ${inheritFrom(context.mode, sources, facts, result.sourceId)}::uuid,
+  //    aging-stock ADR-0061 D3/D5: inherited aging start (same location) or a restart on the document date; the header is written
+  //    earlier in the same transaction by every apply path (no header: greatest() ignores NULL, the result keeps its Load date).
+  const values = created.map(({ result, id, stockId, cost }) => {
+    const aging = inheritAging(context.mode, sources, facts, result);
+    return Prisma.sql`(${id}::uuid, ${stockId}::varchar, ${inheritFrom(context.mode, sources, facts, result.sourceId)}::uuid,
     ${result.location}::varchar, ${result.parcel}::varchar, ${result.attrs.stoneCodeId}::uuid, ${result.attrs.stoneCode}::varchar, ${result.attrs.stone}::varchar,
     ${result.attrs.shape}::varchar, ${result.attrs.size}::varchar, ${result.attrs.color}::varchar, ${result.attrs.clarity}::varchar, ${result.attrs.cutting}::varchar,
     ${result.attrs.quality}::varchar, ${result.lot}::varchar, ${result.attrs.cerType}::varchar, ${result.attrs.cerNo}::varchar, ${cost.priceUnit}::varchar,
     ${result.pcs}::int, ${new Decimal(result.weightCt).toFixed(3)}::numeric, ${cost.unitCostBase}::numeric, ${cost.cost.toFixed(2)}::numeric,
-    ${new Decimal(result.stockPrice).toFixed(2)}::numeric, ${new Decimal(result.salePrice).toFixed(2)}::numeric, ${result.itemNote}::varchar)`);
+    ${new Decimal(result.stockPrice).toFixed(2)}::numeric, ${new Decimal(result.salePrice).toFixed(2)}::numeric, ${result.itemNote}::varchar,
+    ${aging?.date ?? null}::date, ${aging?.kind ?? null}::varchar)`;
+  });
   await tx.$executeRaw(Prisma.sql`
     INSERT INTO "inventory"."stock" ("id", "stock_id", "load_row_id", "load_id", "status", "location", "parcel", "stone_code_id", "stone_code", "stone", "shape", "size",
       "color", "clarity", "cutting", "quality", "lot", "cer_type", "cer_no", "price_unit", "pcs", "weight_ct", "on_hand_pcs", "on_hand_weight_ct", "unit_cost_base",
-      "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "item_note", "ref_doc_date", "ref_doc_no")
+      "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "item_note", "ref_doc_date", "ref_doc_no",
+      "aging_start_date", "aging_start_kind")
     SELECT v.id, v.stock_id, NULL, s."load_id", 'ACTIVE', v.location, v.parcel, v.code_id, v.code, v.stone, v.shape, v.size,
       v.color, v.clarity, v.cutting, v.quality, v.lot, v.cer_type, v.cer_no, v.price_unit, v.pcs, v.weight, v.pcs, v.weight, v.unit_cost,
-      v.cost, v.stock_price, v.sale_price, s."currency_code", s."vendor_id", s."vendor_name_snapshot", v.note, s."ref_doc_date", s."ref_doc_no"
+      v.cost, v.stock_price, v.sale_price, s."currency_code", s."vendor_id", s."vendor_name_snapshot", v.note, s."ref_doc_date", s."ref_doc_no",
+      COALESCE(v.aging_start, greatest(s."ref_doc_date", md."doc_date")),
+      COALESCE(v.aging_kind, CASE WHEN md."doc_date" > s."ref_doc_date" THEN 'MERGE_SPLIT' ELSE 'LOAD' END)
     FROM (VALUES ${Prisma.join(values)}) AS v(id, stock_id, inherit, location, parcel, code_id, code, stone, shape, size, color, clarity, cutting, quality, lot,
-      cer_type, cer_no, price_unit, pcs, weight, unit_cost, cost, stock_price, sale_price, note)
-    JOIN "inventory"."stock" s ON s."id" = v.inherit`);
+      cer_type, cer_no, price_unit, pcs, weight, unit_cost, cost, stock_price, sale_price, note, aging_start, aging_kind)
+    JOIN "inventory"."stock" s ON s."id" = v.inherit
+    LEFT JOIN "inventory"."merge_split" md ON md."id" = ${context.documentId}::uuid`);
 
   // 4. Photos by reference (the stored file is shared, never copied).
   const photos = created.flatMap(({ result, id }) => result.photoIds.map((fileId, index) => ({ stock_uuid: id, position: index + 1, file_id: fileId })));

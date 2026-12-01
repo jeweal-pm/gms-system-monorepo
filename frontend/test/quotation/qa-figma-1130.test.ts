@@ -46,3 +46,20 @@ describe("UT-QA-1130b owner answers (TC-26, TC-36)", () => {
     expect(MAX_DOCUMENT_NOTE).toBe(250);
   });
 });
+
+describe("UT-QA-1201 Quotation QA fixes carried to the other transaction pages", () => {
+  const read = (f: string) => readFileSync(`src/features/${f}`, "utf8");
+  it("item tool buttons are size md (px-4), not sm", () => {
+    for (const f of ["trade-document/document-form.tsx", "load-to-stock/components/LoadToStockPage.tsx", "merge-split/components/MergeSplitPage.tsx", "stock-adjustment/components/StockAdjustmentPage.tsx", "stock-transfer-location/components/StockTransferLocationPage.tsx"]) {
+      const src = read(f);
+      expect(src, f).not.toContain('variant="dark" size="sm"');
+      expect(src, f).toContain('variant="dark" className="px-4"');
+    }
+  });
+  it("Totals rows 40 px #F9F9F9 semibold; Add row 12 / 400 on #F3F3F3", () => {
+    const ret = read("trade-document/return-item-table.tsx");
+    expect(ret).toContain('<tr className="h-10 bg-[#F9F9F9] font-semibold">');
+    expect(ret).toContain('className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal"');
+    expect(read("merge-split/components/result-table.tsx")).toContain('<tr className="h-10 bg-[#F9F9F9] font-semibold">');
+  });
+});

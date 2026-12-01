@@ -43,7 +43,7 @@ export async function seedLoad(h: Harness, options: SeedOptions): Promise<{ load
       stone: options.stone ?? "Sapphire", shape: options.shape ?? "Oval", color: options.color ?? "Blue", lot: options.lot ?? "L1", price_unit: "PER_CT",
       pcs: options.pcs, weight_ct: options.weightCt, on_hand_pcs: options.pcs, on_hand_weight_ct: options.weightCt, unit_cost_base: "0", cost_amount_base: "0",
       stock_price: "0", sale_price: "0", currency_code: "THB", vendor_id: vendorId, vendor_name_snapshot: options.vendorName ?? "Vendor One",
-      ref_doc_date: docDate, ref_doc_no: docNo,
+      ref_doc_date: docDate, ref_doc_no: docNo, aging_start_date: docDate, aging_start_kind: "LOAD",
     },
   });
   await db.stock_movement.create({

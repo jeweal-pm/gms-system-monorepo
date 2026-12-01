@@ -113,3 +113,11 @@ SA questions SQ-SC-01…14 with recommended defaults are in [decisions](../apps/
 - **D1 / D3 (reuse):** `modules/stock/card.ts` exports its cards, entries and balance SQL helpers (`groupedCardsSql`, `entriesSql`, search and sort fragments) for the Stock Value read functions; the exports change no Stock Card behaviour and its tests must pass unchanged. A Stock Card and a Stock Value row of one stone share the same `cardKey`.
 - **Schema:** an additive migration `20261123110000_stock_value` adds the generated `item_key` on `stock` and `sale_line` and `sale_line_item_key_idx`; `card_key` is untouched.
 - **Measurement note:** the `CURRENT` list target (100 ms) of PF-SC-02 was missed in the first measurement; ADR-0057 D12 states its own looser targets and tries the partial ACTIVE index first.
+
+## Refinement note (2026-12-01, ADR-0061, Proposed)
+
+[ADR-0061](0061-aging-stock-report-and-stored-aging-start.md) renames the Report menu Closing Stock to **Aging Stock** and changes no Stock Card contract:
+
+- **D12:** the remark "add a monthly closing-balance table in the later Closing Stock module" is withdrawn as a Closing Stock commitment (that module no longer exists). A closing-balance table remains only a possible Stock Card / Stock Value scale-out that would need its own ADR if `RANGE` measurements require it.
+- **D8 / D12 (concurrency):** the shared `ReportGuard` also serves Aging Stock, so at most 2 report queries are in flight per process across Stock Card, Stock Value and Aging Stock. Stock Card keeps its codes.
+- **Schema:** `stock` gains `aging_start_date` / `aging_start_kind` and `stock_aging_idx` (migration `20261201100000_aging_stock`); `card_key` and the ledger are untouched. DB fixtures that insert `stock` directly set the new columns.

@@ -296,6 +296,11 @@ model stock {
   item_key             String?            @db.VarChar(34)
   /// stock-transfer-location ADR-0060 D2: the source stock of a row created by a transfer (every transfer creates a new Stock ID).
   transferred_from_uuid String?           @db.Uuid
+  /// aging-stock ADR-0061 D3: the day aging counts from (CHECK >= ref_doc_date). Written by the stock writers only: Load = ref_doc_date,
+  /// transfer = greatest(ref_doc_date, transfer doc_date), Merge/Split = earliest same-location source start, else a restart.
+  aging_start_date     DateTime           @db.Date
+  /// aging-stock ADR-0061 D3: LOAD | TRANSFER | MERGE_SPLIT (CHECK); agingRestarted = kind <> 'LOAD'.
+  aging_start_kind     String             @db.VarChar(12)
   version             Int                @default(1)
   created_at           DateTime           @default(now()) @db.Timestamptz(3)
   updated_at           DateTime           @default(now()) @db.Timestamptz(3)
@@ -317,6 +322,7 @@ model stock {
   @@index([load_id], map: "stock_load_idx")
   @@index([card_key], map: "stock_card_key_idx")
   @@index([lot_key, ref_doc_date, stock_id], map: "stock_lot_open_idx", where: raw("(((status)::text = 'ACTIVE'::text) AND ((on_hand_pcs > 0) OR (on_hand_weight_ct > (0)::numeric)))"))
+  @@index([aging_start_date, stock_id], map: "stock_aging_idx", where: raw("(((status)::text = 'ACTIVE'::text) AND (((on_hand_pcs + reserved_pcs) > 0) OR ((on_hand_weight_ct + reserved_weight_ct) > (0)::numeric)))"))
   @@schema("inventory")
 }
 

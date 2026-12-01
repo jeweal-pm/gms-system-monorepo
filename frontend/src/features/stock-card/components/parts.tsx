@@ -20,6 +20,7 @@ export function SortTh<K extends string>({
   rowSpan,
   className,
   align = "left",
+  iconEnd,
 }: {
   label: string;
   /** Omit for a column the server cannot sort. */
@@ -29,6 +30,8 @@ export function SortTh<K extends string>({
   rowSpan?: number;
   className?: string;
   align?: "left" | "right";
+  /** Keep the sort icon right of the label even in a right-aligned column (Aging Stock, owner 2026-12-01). */
+  iconEnd?: boolean;
 }) {
   const active = sortKey !== undefined && sort.key === sortKey;
   return (
@@ -41,7 +44,7 @@ export function SortTh<K extends string>({
       {sortKey === undefined ? (
         label
       ) : (
-        <button type="button" onClick={() => onSort(sortKey)} aria-label={`Sort by ${label}`} className={cx("inline-flex items-center gap-1.5 rounded", align === "right" && "flex-row-reverse", focusRing)}>
+        <button type="button" onClick={() => onSort(sortKey)} aria-label={`Sort by ${label}`} className={cx("inline-flex items-center gap-1.5 rounded", align === "right" && !iconEnd && "flex-row-reverse", focusRing)}>
           <span>{label}</span>
           <SortIcon direction={active ? sort.dir : undefined} className="shrink-0" />
         </button>

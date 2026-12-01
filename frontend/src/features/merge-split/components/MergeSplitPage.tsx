@@ -438,9 +438,9 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                <span className="text-xs text-[#6B7480]">{sources.length} stock{sources.length === 1 ? "" : "s"}</span>
+                <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} stock{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromStockRef} title={readOnly ? undefined : "Pick our own stock to merge or split"}>
-                  <Button variant="dark" size="sm" disabled={readOnly} onClick={openPicker}>
+                  <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
                     From Stock
                   </Button>
                 </span>
@@ -454,7 +454,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
 
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Result</h2>
-                <span className="text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
+                <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <MergeSplitModeChip mode={mode} />
                 {checked.size > 0 && !readOnly && mode === "SPLIT" && (
                   <Button size="sm" variant="danger-outline" onClick={() => apply(removeRows(getValues(), checked))}>
