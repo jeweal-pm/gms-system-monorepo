@@ -3,6 +3,14 @@ import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 const DEFAULT_AUDIENCE = "f1-system-customer-backend";
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
+function containsAsciiControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export type LicenseConfiguration = {
   mode: "mock" | "remote";
   apiUrl?: URL;
@@ -31,7 +39,7 @@ export function parseLicenseConfiguration(env: NodeJS.ProcessEnv): LicenseConfig
   const audience = env.LICENSE_JWT_AUDIENCE === undefined
     ? DEFAULT_AUDIENCE
     : env.LICENSE_JWT_AUDIENCE.trim();
-  if (!audience || audience.length > 255 || /[\u0000-\u001F\u007F]/.test(audience)) {
+  if (!audience || audience.length > 255 || containsAsciiControlCharacters(audience)) {
     throw new Error("LICENSE_JWT_AUDIENCE must be a non-empty value of at most 255 characters");
   }
   const graceInput = env.LICENSE_OFFLINE_GRACE_DAYS ?? "2";
