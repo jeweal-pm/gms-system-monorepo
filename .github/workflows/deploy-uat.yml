@@ -231,6 +231,24 @@ jobs:
           if command -v iptables >/dev/null 2>&1; then iptables -S INPUT; else echo 'iptables is not installed'; fi
           echo '--- nftables input rules ---'
           if command -v nft >/dev/null 2>&1; then nft list ruleset 2>/dev/null | sed -n '/chain input/,/}/p' || true; else echo 'nft is not installed'; fi
+          echo '--- GMS Compose service status ---'
+          if command -v docker >/dev/null 2>&1; then
+            docker ps -a --filter label=com.docker.compose.project=gms --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+            api_master="$(docker ps -aq --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=api-master | head -n 1)"
+            if [[ -n "$api_master" ]]; then
+              echo '--- api-master health probe results ---'
+              docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{range .State.Health.Log}}{{printf "\nexit=%d output=%s" .ExitCode .Output}}{{end}}{{else}}no-healthcheck{{end}}' "$api_master" || true
+              echo '--- api-master readiness response ---'
+              docker exec "$api_master" node -e "fetch('http://127.0.0.1:3201/health/ready').then(async r => console.log('HTTP ' + r.status + ' ' + (await r.text())), e => console.log('request failed: ' + e.message))" 2>&1 || true
+              echo '--- api-master recent error lines (database URLs redacted) ---'
+              docker logs --tail=160 "$api_master" 2>&1 \
+                | grep -Ei 'Prisma|P[0-9]{4}|error|migration|denied|failed|permission' \
+                | tail -n 30 \
+                | sed -E 's#postgres(ql)?://[^[:space:]]+#postgresql://[redacted]#g; s/(password|token|secret)([=: ]+)[^[:space:],;]+/\1\2[redacted]/Ig' || true
+            fi
+          else
+            echo 'Docker is not installed.'
+          fi
           REMOTE
 
   quality:
