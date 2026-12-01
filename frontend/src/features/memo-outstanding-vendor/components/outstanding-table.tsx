@@ -48,9 +48,13 @@ type TableProps = {
 
 // Frozen left part (expand · Doc · Due · Vendor); the bucket groups scroll sideways on narrow screens.
 // Their left offsets follow the column widths (`stickyOffsets`).
-const sticky = ["sticky", "sticky", "sticky", "sticky border-r border-gms-border"];
+// z-index keeps the frozen cells above the cells scrolling under them (owner 2026-12-01: headers showed through).
+const frozen = ["sticky", "sticky", "sticky", "sticky border-r border-gms-border"];
+const sticky = frozen.map((c) => `${c} z-[1]`);
+/** Frozen header cells sit above the frozen body cells and the scrolling header cells. */
+const stickyTh = frozen.map((c) => `${c} z-[3]`);
 /** Header cells (design 2026-10-31): 14 px semibold labels, grey 12 px sub-labels; each cell sets its own alignment. */
-const headCell = "relative overflow-hidden px-3 py-3 text-gms-body font-semibold text-gms-text";
+const headCell = "overflow-hidden px-3 py-3 text-gms-body font-semibold text-gms-text";
 const numCell = "overflow-hidden px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ellipsis";
 
 /** Column order of the table; the keys name the widths kept by `useColumnWidths`. */
@@ -179,26 +183,26 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
         </colgroup>
         <thead className="bg-gms-surface">
           <tr className="border-b border-gms-border">
-            <th rowSpan={2} style={left[0]} className={cx(sticky[0], "bg-gms-surface")}><span className="sr-only">Expand</span></th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(sticky[1], headCell, "bg-gms-surface text-left")}>
+            <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], "bg-gms-surface")}><span className="sr-only">Expand</span></th>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, "bg-gms-surface text-left")}>
               <SortButton label="Doc Number" sub="Doc Date" sortKey="docNo" sort={sort} onSort={onSort} />
               {handle("docNo", "Doc Number")}
             </th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "dueDate")} style={left[2]} className={cx(sticky[2], headCell, "bg-gms-surface text-left")}>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "dueDate")} style={left[2]} className={cx(stickyTh[2], headCell, "bg-gms-surface text-left")}>
               <SortButton label="Due Date" sub="Overdue" sortKey="dueDate" sort={sort} onSort={onSort} />
               {handle("dueDate", "Due Date")}
             </th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "vendorName")} style={left[3]} className={cx(sticky[3], headCell, "bg-gms-surface text-left")}>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "vendorName")} style={left[3]} className={cx(stickyTh[3], headCell, "bg-gms-surface text-left")}>
               <SortButton label={`${spec.party} Name`} sortKey="vendorName" sort={sort} onSort={onSort} />
               {handle("vendor", `${spec.party} Name`)}
             </th>
             {buckets.map((bucket) => (
-              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx(headCell, "border-l border-gms-border text-center")}>
+              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx("relative", headCell, "border-l border-gms-border text-center")}>
                 <SortButton label={bucketLabel(spec, bucket)} sortKey={BUCKET_SORT[bucket]} sort={sort} onSort={onSort} />
               </th>
             ))}
             {showPrice && (
-              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx(headCell, "border-l border-gms-border text-right")}>
+              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, "border-l border-gms-border text-right")}>
                 <SortButton label="PRICE" sub="UNIT" sortKey="openValue" sort={sort} onSort={onSort} align="right" />
                 {handle("price", "Price")}
               </th>

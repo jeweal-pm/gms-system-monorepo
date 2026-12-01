@@ -2,7 +2,7 @@
 
 // Primitive เฉพาะ feature นี้ — ถ้าโปรเจกต์มี design system กลางอยู่แล้ว ให้เปลี่ยนไปใช้ของกลางแทน
 import { DateInput, isBeforeDate, type DateInputProps } from "@/components/ui/date-input";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
 import {
   createContext,
   forwardRef,
@@ -168,31 +168,76 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
  * @param decimals จำนวนทศนิยมสูงสุด (0 = จำนวนเต็ม)
  */
 export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { compact?: boolean; decimals?: number; suffix?: string }>(
-  function NumberInput({ decimals = 2, onChange, className, suffix, ...props }, ref) {
-    const input = (
-      <TextInput
-        ref={ref}
-        inputMode={decimals === 0 ? "numeric" : "decimal"}
-        autoComplete="off"
-        className={cx("text-right tabular-nums", suffix && "pr-14", className)}
-        onChange={(e) => {
-          const clean = sanitizeDecimal(e.target.value, decimals);
-          if (clean !== e.target.value) e.target.value = clean;
-          onChange?.(e);
-        }}
-        {...props}
-      />
-    );
-    if (!suffix) return input;
-    // Owner 2026-10-27: the unit (%, currency code) sits inside the box.
+  function NumberInput({ decimals = 2, onChange, onKeyDown, className, suffix, ...props }, ref) {
+    const inner = useRef<HTMLInputElement | null>(null);
+    const view = useViewMode();
+    const setRef = (el: HTMLInputElement | null) => {
+      inner.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    };
+    // Owner 2026-12-01: number fields carry ↑ / ↓ arrows inside the box (and the arrow keys step too).
+    const step = (direction: 1 | -1) => {
+      const el = inner.current;
+      if (!el || el.disabled || el.readOnly) return;
+      const next = stepNumber(el.value, direction, { decimals, step: props.step, min: props.min, max: props.max });
+      if (next === el.value) return;
+      // Through the native setter so React (and react-hook-form) see a normal input change.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, next);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
     return (
       <div className="relative w-full">
-        {input}
-        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-[#6B7480]">{suffix}</span>
+        <TextInput
+          ref={setRef}
+          inputMode={decimals === 0 ? "numeric" : "decimal"}
+          autoComplete="off"
+          className={cx("peer text-right tabular-nums", suffix ? "pr-20" : "pr-9", className)}
+          onChange={(e) => {
+            const clean = sanitizeDecimal(e.target.value, decimals);
+            if (clean !== e.target.value) e.target.value = clean;
+            onChange?.(e);
+          }}
+          onKeyDown={(e) => {
+            onKeyDown?.(e);
+            if (e.defaultPrevented || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+            e.preventDefault();
+            step(e.key === "ArrowUp" ? 1 : -1);
+          }}
+          {...props}
+        />
+        {/* Owner 2026-10-27: the unit (%, currency code) sits inside the box, left of the arrows. */}
+        {suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm text-[#6B7480]">{suffix}</span>}
+        {!view && (
+          <span data-number-stepper className="absolute inset-y-0 right-2 flex flex-col items-center justify-center peer-disabled:hidden peer-read-only:hidden">
+            <button type="button" tabIndex={-1} aria-label="Increase" onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
+              <ChevronUp className="size-3.5" />
+            </button>
+            <button type="button" tabIndex={-1} aria-label="Decrease" onMouseDown={(e) => e.preventDefault()} onClick={() => step(-1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
+              <ChevronDown className="size-3.5" />
+            </button>
+          </span>
+        )}
       </div>
     );
   },
 );
+
+const places = (text: string) => (text.includes(".") ? text.split(".")[1].length : 0);
+const asNumber = (value: unknown) => (value === undefined || value === "" || value === "any" ? undefined : Number(value));
+/** One arrow step of a number field: +/- step (1 by default), clamped to min (0 by default) / max, at most `decimals` places. */
+export function stepNumber(current: string, direction: 1 | -1, limits: { decimals: number; step?: unknown; min?: unknown; max?: unknown }): string {
+  const stepBy = asNumber(limits.step) || 1;
+  const min = asNumber(limits.min) ?? 0;
+  const max = asNumber(limits.max);
+  const value = current.replace(/,/g, "");
+  const base = value === "" || Number.isNaN(Number(value)) ? 0 : Number(value);
+  let next = base + direction * stepBy;
+  if (next < min) next = min;
+  if (max !== undefined && next > max) next = max;
+  const digits = Math.min(limits.decimals, Math.max(places(value), places(String(stepBy))));
+  return next.toFixed(digits);
+}
 
 /** กล่องสีเทาแสดงค่าอย่างเดียว (กรอกไม่ได้) */
 export function ReadonlyBox({ value, placeholder = "—", compact }: { value?: string; placeholder?: string; compact?: boolean }) {

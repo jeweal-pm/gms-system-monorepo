@@ -27,6 +27,8 @@ const stockData = (header: StockHeader, row: StockSource, id: string) => ({
   unit_cost_base: row.unitCostBase, cost_amount_base: row.costAmountBase, stock_price: row.stockPrice, sale_price: row.salePrice,
   currency_code: header.currency, vendor_id: header.vendorId, vendor_name_snapshot: header.vendorName, item_note: row.itemNote,
   ref_doc_date: new Date(`${header.refDocDate}T00:00:00Z`), ref_doc_no: header.refDocNo,
+  // aging-stock ADR-0061 D3: a Load row ages from its Load date.
+  aging_start_date: new Date(`${header.refDocDate}T00:00:00Z`), aging_start_kind: "LOAD",
 });
 
 /** New stocks (LOAD_IN): ≤ 3 statements for any number of rows. */
@@ -113,7 +115,9 @@ export async function applyStockEdit(tx: Tx, header: StockHeader, rows: readonly
         "stone" = v.stone, "shape" = v.shape, "size" = v.size, "color" = v.color, "clarity" = v.clarity, "cutting" = v.cutting, "quality" = v.quality, "lot" = v.lot,
         "cer_type" = v.cer_type, "cer_no" = v.cer_no, "price_unit" = v.price_unit, "pcs" = v.pcs, "weight_ct" = v.weight, "on_hand_pcs" = v.pcs, "on_hand_weight_ct" = v.weight,
         "unit_cost_base" = v.unit_cost, "cost_amount_base" = v.cost, "stock_price" = v.stock_price, "sale_price" = v.sale_price, "item_note" = v.note,
-        "ref_doc_date" = ${header.refDocDate}::date, "ref_doc_no" = ${header.refDocNo}, "version" = s."version" + 1, "updated_at" = now()
+        "ref_doc_date" = ${header.refDocDate}::date, "ref_doc_no" = ${header.refDocNo},
+        -- aging-stock ADR-0061 D3 / SQ-AG-03: editing an untouched Load row (also its location) corrects the receipt, not a move.
+        "aging_start_date" = ${header.refDocDate}::date, "aging_start_kind" = 'LOAD', "version" = s."version" + 1, "updated_at" = now()
       FROM (VALUES ${Prisma.join(values)}) AS v(id, row_id, location, parcel, code_id, code, stone, shape, size, color, clarity, cutting, quality, lot, cer_type, cer_no,
         price_unit, pcs, weight, unit_cost, cost, stock_price, sale_price, note)
       WHERE s."id" = v.id`);

@@ -186,10 +186,10 @@ SELECT row_id, source_id, pcs, w, cost FROM seed_lrow;
 -- Applied (APPROVED) loads: one stock per row, all on hand, plus the LOAD_IN ledger row.
 INSERT INTO inventory.stock (id, stock_id, load_row_id, load_id, status, location, parcel, stone_code_id, stone_code, stone, shape, size, color, clarity,
   cutting, quality, lot, cer_type, cer_no, price_unit, pcs, weight_ct, on_hand_pcs, on_hand_weight_ct, unit_cost_base, cost_amount_base, stock_price,
-  sale_price, currency_code, vendor_id, vendor_name_snapshot, item_note, ref_doc_date, ref_doc_no, version, created_at, updated_at)
+  sale_price, currency_code, vendor_id, vendor_name_snapshot, item_note, ref_doc_date, ref_doc_no, aging_start_date, aging_start_kind, version, created_at, updated_at)
 SELECT x.stock_uuid, x.stock_id, r.id, s.id, 'ACTIVE', r.location, r.parcel, r.stone_code_id, r.stone_code, r.stone, r.shape, r.size, r.color, r.clarity,
        r.cutting, r.quality, r.lot, r.cer_type, r.cer_no, r.price_unit, r.pcs, r.weight_ct, r.pcs, r.weight_ct, r.unit_cost_base, r.cost_amount_base,
-       r.stock_price, r.sale_price, c.cc, h.vendor_id, h.vendor_name_snapshot, r.item_note, s.doc_date, s.doc_no, 1,
+       r.stock_price, r.sale_price, c.cc, h.vendor_id, h.vendor_name_snapshot, r.item_note, s.doc_date, s.doc_no, s.doc_date, 'LOAD', 1,
        s.created_at + interval '3 hours', s.created_at + interval '3 hours'
 FROM seed_lrow x JOIN seed_load s ON s.idx = x.idx CROSS JOIN seed_cfg c
 JOIN inventory.load_to_stock h ON h.id = s.id JOIN inventory.load_to_stock_row r ON r.id = x.row_id

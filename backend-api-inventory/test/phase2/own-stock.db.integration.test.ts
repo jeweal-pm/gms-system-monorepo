@@ -461,8 +461,8 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     const own = await ownStocks([{ pcs: 2, weightCt: "2" }]);
     const template = own.stocks[0];
     await h.ownerDb.$executeRawUnsafe(`
-      INSERT INTO "inventory"."stock" (id, stock_id, load_id, status, location, price_unit, pcs, weight_ct, on_hand_pcs, on_hand_weight_ct, unit_cost_base, cost_amount_base, stock_price, sale_price, currency_code, vendor_id, ref_doc_date, ref_doc_no)
-      SELECT gen_random_uuid(), '9' || lpad(n::text, 7, '0'), load_id, 'ACTIVE', location, price_unit, 3, 3, 3, 3, 1, 3, 1, 2, currency_code, vendor_id, ref_doc_date - (n % 300), ref_doc_no
+      INSERT INTO "inventory"."stock" (id, stock_id, load_id, status, location, price_unit, pcs, weight_ct, on_hand_pcs, on_hand_weight_ct, unit_cost_base, cost_amount_base, stock_price, sale_price, currency_code, vendor_id, ref_doc_date, ref_doc_no, aging_start_date, aging_start_kind)
+      SELECT gen_random_uuid(), '9' || lpad(n::text, 7, '0'), load_id, 'ACTIVE', location, price_unit, 3, 3, 3, 3, 1, 3, 1, 2, currency_code, vendor_id, ref_doc_date - (n % 300), ref_doc_no, ref_doc_date - (n % 300), 'LOAD'
       FROM "inventory"."stock", generate_series(1, 5000) AS n WHERE id = $1::uuid`, template.id);
     await h.ownerDb.$executeRawUnsafe(`ANALYZE "inventory"."stock"`);
     const bulk = (await h.ownerDb.stock.findMany({ where: { stock_id: { startsWith: "9" }, load_id: own.loadId }, select: { id: true }, take: 200 })).map((row) => row.id);

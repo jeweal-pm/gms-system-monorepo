@@ -243,13 +243,14 @@ export function MergeSplitResultTable(props: ResultTableProps) {
         <tbody>{body}</tbody>
         {values.rows.length > 0 && (
           <tfoot>
-            <tr className="bg-[#F6F7F8] font-medium">
-              <td colSpan={8} className="px-3 py-3">Totals</td>
-              <td className="px-3 py-3 text-right tabular-nums">{totals.pcs}</td>
-              <td className="px-3 py-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
+            {/* As the Quotation Totals (QA 2026-11-30 TC-31): 40 px, #F9F9F9, 600; Weight and Amount. */}
+            <tr className="h-10 bg-[#F9F9F9] font-semibold">
+              <td colSpan={8} className="px-3">Totals</td>
               <td />
-              <td className="gms-end2 bg-[#F6F7F8] px-3 py-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
-              <td className="gms-end bg-[#F6F7F8]" />
+              <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
+              <td />
+              <td className="gms-end2 bg-[#F9F9F9] px-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
+              <td className="gms-end bg-[#F9F9F9]" />
             </tr>
           </tfoot>
         )}

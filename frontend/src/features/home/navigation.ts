@@ -81,6 +81,8 @@ export const REAL_PAGE_HREFS: Readonly<Record<string, string>> = {
   "stock-card": "/report/stock-movement/stock-card",
   // stock-value UI rev 1 (FE-SV-010, ADR-0057): Report › Stock Movement › Stock Value.
   "stock-value": "/report/stock-movement/stock-value",
+  // aging-stock UI rev 1 (FE-AG-009, ADR-0061): Report › Aging Stock (formerly Closing Stock).
+  "aging-stock": "/report/aging-stock",
   // approve-center UI rev 1 (FE-AP-001): the Approve page.
   approve: APPROVE_HREF,
 };
@@ -181,7 +183,7 @@ const CATALOG_LEAF_KEYS: ReadonlySet<string> = new Set([
   "dashboard", ...SETUP_MENU_KEYS, "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return",
   "memo-outstanding-vendor", "memo-outstanding-customer", "purchase-order", "purchase", "purchase-outstanding", "load-to-stock",
   "merge-split", "stock-transfer-location", "stock-adjustment", "barcode", "sale", "payable", "receivable", "outstanding-payable",
-  "outstanding-receivable", "stock-card", "stock-value", "closing-stock-primary", "closing-stock-consignment",
+  "outstanding-receivable", "stock-card", "stock-value", "aging-stock",
   "sale-report-costing", "sale-report-shareholder", "sale-report-commission",
 ]);
 
@@ -300,8 +302,8 @@ export const sidebarSections: NavSection[] = [
         // stock-value UI rev 1: stays active on /report/stock-movement/stock-value/[cardKey].
         { ...link("stock-value", "Stock Value", undefined, REAL_PAGE_HREFS["stock-value"]), activePrefix: REAL_PAGE_HREFS["stock-value"] },
       ]),
-      // Owner 2026-11-30: Closing Stock is one link (no sub-menu); either catalog grant shows it.
-      { ...link("closing-stock", "Closing Stock", ClosingStockIcon), permission: ["closing-stock-primary", "closing-stock-consignment"] },
+      // aging-stock FE-AG-009 (owner 2026-12-01): Closing Stock renamed Aging Stock, one link gated by the `aging-stock` leaf.
+      { ...link("aging-stock", "Aging Stock", ClosingStockIcon, REAL_PAGE_HREFS["aging-stock"]), activePrefix: REAL_PAGE_HREFS["aging-stock"] },
       disclosure("sale-report", "Sale Report", SaleReportIcon, [
         link("sale-report-compare-with-costing", "Compare With Costing"),
         link("sale-report-shareholder", "Shareholder Report"),
@@ -322,7 +324,7 @@ function sectionCard(id: string, leading: NavLink[] = []): HomeCard {
   const section = sidebarSections.find((entry) => entry.id === id);
   if (!section) throw new Error(`Unknown sidebar section ${id}`);
   // Sidebar order: consecutive links form one untitled block, each disclosure a titled one (Report: Stock Movement,
-  // then Closing Stock, then Sale Report; owner design 2026-11-30).
+  // then Aging Stock, then Sale Report; owner design 2026-11-30).
   const blocks: HomeCardBlock[] = leading.length > 0 ? [{ links: [...leading] }] : [];
   for (const item of section.items) {
     const last = blocks.at(-1);
@@ -564,6 +566,15 @@ const placeholderCatalog: ReadonlyMap<string, PlaceholderEntry> = (() => {
   }
   return catalog;
 })();
+
+/** Retired `/modules/<slug>` placeholders that now have a real page (an old tab or bookmark lands there instead). */
+export const RETIRED_MODULE_HREFS: Readonly<Record<string, string>> = {
+  // aging-stock FE-AG-009: Closing Stock became Aging Stock.
+  "closing-stock": "/report/aging-stock",
+};
+
+/** The real page of a retired placeholder slug, or undefined. */
+export const retiredModuleHref = (slug: string): string | undefined => (Object.hasOwn(RETIRED_MODULE_HREFS, slug) ? RETIRED_MODULE_HREFS[slug] : undefined);
 
 /** Breadcrumbs for a `/modules/<slug>` placeholder; unknown slugs keep `label: null` ("Menu not found"). */
 export function moduleBreadcrumbs(slug: string): { label: string | null; breadcrumbs: Breadcrumb[] } {

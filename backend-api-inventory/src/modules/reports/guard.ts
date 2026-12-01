@@ -17,6 +17,8 @@ export const REPORT_RETRY_AFTER_SECONDS = 2;
 export type ReportCodes = { busy: string; timeout: string };
 export const STOCK_CARD_CODES: ReportCodes = { busy: "STOCK_CARD_BUSY", timeout: "STOCK_CARD_TIMEOUT" };
 export const STOCK_VALUE_CODES: ReportCodes = { busy: "STOCK_VALUE_BUSY", timeout: "STOCK_VALUE_TIMEOUT" };
+/** aging-stock ADR-0061 D8: the third report on the SAME guard instance (2 in flight across Stock Card, Stock Value, Aging Stock). */
+export const AGING_STOCK_CODES: ReportCodes = { busy: "AGING_STOCK_BUSY", timeout: "AGING_STOCK_TIMEOUT" };
 
 type Waiter = { grant: () => void; timer: NodeJS.Timeout };
 
@@ -63,7 +65,11 @@ export function isQueryCanceled(error: unknown, depth = 0): boolean {
   return ["cause", "meta", "driverAdapterError"].some((key) => isQueryCanceled(record[key], depth + 1));
 }
 
-export type ReportOptions = { isolation?: "RepeatableRead"; statementTimeoutMs?: number; codes?: ReportCodes };
+/**
+ * `noJit` (aging-stock ADR-0061 D8, PF-AG-03): turns JIT off for this transaction only (`set_config(..., true)`, in the same round
+ * trip). A statement whose estimate crosses `jit_above_cost` otherwise spends seconds compiling on the 2 vCPU host.
+ */
+export type ReportOptions = { isolation?: "RepeatableRead"; statementTimeoutMs?: number; codes?: ReportCodes; noJit?: boolean };
 
 /**
  * Runs `work` in a bounded read-only transaction under the concurrency guard. The SET (one `set_config` round trip) is the
@@ -75,7 +81,8 @@ export async function runReport<T>(db: Db, guard: ReportGuard, options: ReportOp
   return guard.run(async () => {
     try {
       return await db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true)`;
+        if (options.noJit) await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true), set_config('jit', 'off', true)`;
+        else await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true)`;
         return work(tx);
       }, { timeout: timeoutMs + 3_000, maxWait: 2_000, ...(options.isolation === "RepeatableRead" ? { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead } : {}) });
     } catch (error) {

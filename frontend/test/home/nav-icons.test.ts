@@ -59,7 +59,7 @@ describe("design nav icons", () => {
       Receivable: "split-vertical",
       "Account Outstanding": "file-outstanding",
       "Stock Movement": "file-outstanding",
-      "Closing Stock": "closing-stock",
+      "Aging Stock": "closing-stock",
       "Sale Report": "sale-report",
     });
     expect(railModules.filter((module) => module.kind === "link").map((module) => iconName(module.icon))).toEqual(["rail-home", "rail-dashboard", "rail-setup", "approve"]);

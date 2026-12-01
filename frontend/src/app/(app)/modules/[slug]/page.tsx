@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { use } from "react";
 import { TabPage } from "@/features/home/tabs/tab-host";
-import { moduleBreadcrumbs } from "@/features/home/navigation";
+import { moduleBreadcrumbs, retiredModuleHref } from "@/features/home/navigation";
 
 export default function ModulePlaceholderPage({ params }: Readonly<{ params: Promise<{ slug: string }> }>) {
-  const { label, breadcrumbs } = moduleBreadcrumbs(use(params).slug);
+  const slug = use(params).slug;
+  // aging-stock FE-AG-009: a retired placeholder (e.g. /modules/closing-stock) goes to its real page.
+  const retired = retiredModuleHref(slug);
+  if (retired) redirect(retired);
+  const { label, breadcrumbs } = moduleBreadcrumbs(slug);
 
   return (
     <TabPage breadcrumbs={breadcrumbs}>

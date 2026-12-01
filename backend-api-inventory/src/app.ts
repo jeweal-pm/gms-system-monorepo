@@ -32,6 +32,7 @@ import { approvalPending as mergeSplitPending, approvalSummary as mergeSplitSumm
 import { pendingQuerySchema as mergeSplitPendingQuerySchema } from "./modules/merge-split/schemas";
 import { registerStockCardRoutes } from "./modules/reports/stock-card/routes";
 import { registerStockValueRoutes } from "./modules/reports/stock-value/routes";
+import { registerAgingStockRoutes } from "./modules/reports/aging-stock/routes";
 import { ReportGuard } from "./modules/reports/guard";
 import { pendingQuerySchema as salePendingQuerySchema } from "./modules/sale/schemas";
 import { LoadToStockService } from "./modules/load-to-stock/service";
@@ -73,6 +74,8 @@ export type AppDeps = {
   stockCard?: { guard?: ReportGuard; statementTimeoutMs?: number };
   /** Stock Value report limits (tests lower the statement timeout); the guard is Stock Card's (one limit for both reports). */
   stockValue?: { statementTimeoutMs?: number };
+  /** Aging Stock report limits (tests lower the statement timeout); the guard is Stock Card's (aging-stock ADR-0061 D8). */
+  agingStock?: { statementTimeoutMs?: number };
 };
 
 const uuidParam = (value: string) => {
@@ -345,6 +348,8 @@ export function createApp(deps: AppDeps) {
   const reportGuard = deps.stockCard?.guard ?? new ReportGuard();
   registerStockCardRoutes(api, { db: deps.db, ...deps.stockCard, guard: reportGuard });
   registerStockValueRoutes(api, { db: deps.db, ...deps.stockValue, guard: reportGuard });
+  // aging-stock ADR-0061 D8 (BE-AG-003): third report module on the SAME guard.
+  registerAgingStockRoutes(api, { db: deps.db, ...deps.agingStock, guard: reportGuard });
 
   app.route("/api/inventory/v1", api);
   // api-master → inventory (not routed by nginx).

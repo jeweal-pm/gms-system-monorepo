@@ -53,9 +53,9 @@ describe.runIf(canRun)("PF-SC stock card measurements", () => {
     // 50,000 active stocks in 20,000 cards (2.5 per card): pcs 2 = on_hand 1 + memo_out 1; the card balance is the on-hand piece.
     await db.$executeRawUnsafe(`
       INSERT INTO "inventory"."stock" ("id", "stock_id", "load_id", "status", "location", "stone_code", "stone", "lot", "price_unit", "pcs", "weight_ct", "on_hand_pcs", "on_hand_weight_ct", "memo_out_pcs", "memo_out_weight_ct",
-        "unit_cost_base", "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "ref_doc_date", "ref_doc_no", "created_at")
+        "unit_cost_base", "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "ref_doc_date", "ref_doc_no", "aging_start_date", "aging_start_kind", "created_at")
       SELECT gen_random_uuid(), 'P' || lpad(g::text, 9, '0'), l."id", 'ACTIVE', 'Safe ' || (g % 5), 'PF' || (g % 20000), 'Sapphire', CASE WHEN g % 3 = 0 THEN 'L' || (g % 7) ELSE '' END, 'PER_CT', 2, 1.000, 1, 0.500, 1, 0.500,
-        0, 0, 0, 0, 'THB', l."vendor_id", 'Vendor ' || (g % 40), l."doc_date", l."doc_no", now() - (g % 900) * interval '1 hour'
+        0, 0, 0, 0, 'THB', l."vendor_id", 'Vendor ' || (g % 40), l."doc_date", l."doc_no", l."doc_date", 'LOAD', now() - (g % 900) * interval '1 hour'
       FROM generate_series(1, 50000) g JOIN "inventory"."load_to_stock" l ON l."running_no" = 1 + (g % 1000)`);
     // Ledger: per stock LOAD_IN +2, MEMO_OUT -1, MEMO_OUT_RETURN +1, MEMO_OUT -1 (= 200,000 rows, net +1 = on hand 1); one hold document per hold row.
     await db.$executeRawUnsafe(`
@@ -74,8 +74,8 @@ describe.runIf(canRun)("PF-SC stock card measurements", () => {
     // One card with 4,999 entries (the largest card the report serves).
     await db.$executeRawUnsafe(`
       INSERT INTO "inventory"."stock" ("id", "stock_id", "load_id", "status", "location", "stone_code", "stone", "lot", "price_unit", "pcs", "weight_ct", "on_hand_pcs", "on_hand_weight_ct",
-        "unit_cost_base", "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "ref_doc_date", "ref_doc_no")
-      SELECT gen_random_uuid(), 'PBIG000001', l."id", 'ACTIVE', 'Safe 0', '${BIG_STONE}', 'Ruby', '', 'PER_CT', 4999, 2499.5, 4999, 2499.5, 0, 0, 0, 0, 'THB', l."vendor_id", 'Vendor Big', l."doc_date", l."doc_no"
+        "unit_cost_base", "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "ref_doc_date", "ref_doc_no", "aging_start_date", "aging_start_kind")
+      SELECT gen_random_uuid(), 'PBIG000001', l."id", 'ACTIVE', 'Safe 0', '${BIG_STONE}', 'Ruby', '', 'PER_CT', 4999, 2499.5, 4999, 2499.5, 0, 0, 0, 0, 'THB', l."vendor_id", 'Vendor Big', l."doc_date", l."doc_no", l."doc_date", 'LOAD'
       FROM "inventory"."load_to_stock" l WHERE l."running_no" = 1`);
     await db.$executeRawUnsafe(`
       INSERT INTO "inventory"."stock_movement" ("id", "stock_uuid", "kind", "document_type", "document_id", "revision", "pcs_delta", "weight_delta", "cost_delta_base", "created_at", "created_by")
