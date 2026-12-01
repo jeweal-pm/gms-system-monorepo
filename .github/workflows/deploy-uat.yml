@@ -1,0 +1,501 @@
+name: Deploy UAT
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Start PostgreSQL first, or build and deploy the application
+        type: choice
+        required: true
+        default: bootstrap-postgres
+        options:
+          - bootstrap-postgres
+          - deploy
+      source_ref:
+        description: UAT branch to validate/build (run the workflow from uat)
+        type: choice
+        required: true
+        default: uat
+        options:
+          - uat
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gms-uat-deployment
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate UAT request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source_sha: ${{ steps.validate.outputs.source_sha }}
+      image_namespace: ${{ steps.validate.outputs.image_namespace }}
+      deploy_port: ${{ steps.validate.outputs.deploy_port }}
+    steps:
+      - name: Check out selected source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Validate source and deployment settings
+        id: validate
+        env:
+          OPERATION: ${{ inputs.operation }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          WORKFLOW_REF: ${{ github.ref }}
+          ENABLE_IMAGE_PUBLISH: ${{ vars.ENABLE_IMAGE_PUBLISH }}
+          IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE || github.repository }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+          LICENSE_MODE: ${{ vars.LICENSE_MODE }}
+          LICENSE_API_URL: ${{ vars.LICENSE_API_URL }}
+          LICENSE_INSTANCE_ID: ${{ vars.LICENSE_INSTANCE_ID }}
+          LICENSE_JWT_ISSUER: ${{ vars.LICENSE_JWT_ISSUER }}
+          LICENSE_JWT_AUDIENCE: ${{ vars.LICENSE_JWT_AUDIENCE }}
+          LICENSE_PUBLIC_KEYS_JSON: ${{ vars.LICENSE_PUBLIC_KEYS_JSON }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          PARTNER_SERVICE_TOKEN: ${{ secrets.PARTNER_SERVICE_TOKEN }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          CRM_API_KEY: ${{ secrets.CRM_API_KEY }}
+          LICENSE_INSTANCE_API_KEY: ${{ secrets.LICENSE_INSTANCE_API_KEY }}
+          AUTH_ACCESS_JWT_KEYS: ${{ secrets.AUTH_ACCESS_JWT_KEYS }}
+          PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
+          MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
+          INVENTORY_DATABASE_URL: ${{ secrets.INVENTORY_DATABASE_URL }}
+          INVENTORY_MIGRATE_DATABASE_URL: ${{ secrets.INVENTORY_MIGRATE_DATABASE_URL }}
+          INVENTORY_AUTHZ_DATABASE_URL: ${{ secrets.INVENTORY_AUTHZ_DATABASE_URL }}
+          MASTER_AUTH_SERVICE_TOKEN: ${{ secrets.MASTER_AUTH_SERVICE_TOKEN }}
+          INVENTORY_MASTER_SERVICE_TOKEN: ${{ secrets.INVENTORY_MASTER_SERVICE_TOKEN }}
+          INVENTORY_AUTH_SERVICE_TOKEN: ${{ secrets.INVENTORY_AUTH_SERVICE_TOKEN }}
+          MASTER_INVENTORY_SERVICE_TOKEN: ${{ secrets.MASTER_INVENTORY_SERVICE_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_REF" == "refs/heads/uat" ]] || {
+            echo "::error::Run this workflow from uat; select the source branch separately."; exit 1;
+          }
+          [[ "$SOURCE_REF" == "uat" ]] || {
+            echo "::error::Deploy UAT only from the uat branch."; exit 1;
+          }
+          [[ "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "deploy" ]] || {
+            echo "::error::Unknown operation."; exit 1;
+          }
+          [[ "$GMS_PUBLIC_HOST" == "uat.gms-stone.com" ]] || {
+            echo "::error::Set repository variable GMS_PUBLIC_HOST=uat.gms-stone.com."; exit 1;
+          }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ && -n "$DEPLOY_USER" && -n "$DEPLOY_KNOWN_HOSTS" ]] || {
+            echo "::error::Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_KNOWN_HOSTS repository variables."; exit 1;
+          }
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::DEPLOY_USER has invalid characters."; exit 1; }
+          [[ "$DEPLOY_PATH" == "/srv/gms/app" ]] || {
+            echo "::error::DEPLOY_PATH must be /srv/gms/app for this UAT workflow."; exit 1;
+          }
+          port="${DEPLOY_PORT:-22}"
+          [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( port > 0 && port < 65536 )) || {
+            echo "::error::DEPLOY_PORT must be a TCP port from 1 to 65535."; exit 1;
+          }
+          known_hosts="$RUNNER_TEMP/gms-uat-known-hosts"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          host_alias="$DEPLOY_HOST"
+          [[ "$port" == "22" ]] || host_alias="[$DEPLOY_HOST]:$port"
+          ssh-keygen -F "$host_alias" -f "$known_hosts" >/dev/null || {
+            echo "::error::DEPLOY_KNOWN_HOSTS has no entry for DEPLOY_HOST and DEPLOY_PORT."; exit 1;
+          }
+          [[ -n "$DEPLOY_SSH_PRIVATE_KEY" ]] || { echo "::error::Set DEPLOY_SSH_PRIVATE_KEY repository secret."; exit 1; }
+          [[ -n "$POSTGRES_USER" && -n "$POSTGRES_PASSWORD" ]] || {
+            echo "::error::Set POSTGRES_USER and POSTGRES_PASSWORD repository secrets."; exit 1;
+          }
+          namespace="${IMAGE_NAMESPACE,,}"
+          [[ "$namespace" =~ ^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]] || {
+            echo "::error::IMAGE_NAMESPACE must be a GHCR owner/project path."; exit 1;
+          }
+          if [[ "$OPERATION" == "deploy" ]]; then
+            [[ "$ENABLE_IMAGE_PUBLISH" == "true" ]] || {
+              echo "::error::Set repository variable ENABLE_IMAGE_PUBLISH=true before building/publishing UAT images."; exit 1;
+            }
+            [[ "$LICENSE_MODE" == "remote" ]] || { echo "::error::UAT requires LICENSE_MODE=remote."; exit 1; }
+            missing=()
+            for name in LICENSE_API_URL LICENSE_INSTANCE_ID LICENSE_JWT_ISSUER LICENSE_JWT_AUDIENCE LICENSE_PUBLIC_KEYS_JSON; do
+              [[ -n "${!name:-}" ]] || missing+=("$name variable")
+            done
+            for name in AUTH_DATABASE_URL AUTH_SECRET CRM_API_KEY LICENSE_INSTANCE_API_KEY AUTH_ACCESS_JWT_KEYS PARTNER_SERVICE_TOKEN \
+              PARTNER_CONTAINER_DATABASE_URL MASTER_AUTHZ_DATABASE_URL INVENTORY_DATABASE_URL INVENTORY_MIGRATE_DATABASE_URL \
+              INVENTORY_AUTHZ_DATABASE_URL MASTER_AUTH_SERVICE_TOKEN INVENTORY_MASTER_SERVICE_TOKEN INVENTORY_AUTH_SERVICE_TOKEN \
+              MASTER_INVENTORY_SERVICE_TOKEN; do
+              [[ -n "${!name:-}" ]] || missing+=("$name secret")
+            done
+            if (( ${#missing[@]} )); then
+              printf '::error::Missing UAT configuration: %s\n' "${missing[*]}"; exit 1;
+            fi
+            for name in MASTER_AUTH_SERVICE_TOKEN INVENTORY_MASTER_SERVICE_TOKEN INVENTORY_AUTH_SERVICE_TOKEN MASTER_INVENTORY_SERVICE_TOKEN; do
+              [[ "${!name}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "::error::$name must be at least 32 URL-safe characters."; exit 1; }
+            done
+            [[ ${#PARTNER_SERVICE_TOKEN} -ge 32 ]] || { echo "::error::PARTNER_SERVICE_TOKEN must be at least 32 characters."; exit 1; }
+          fi
+          printf 'source_sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'image_namespace=%s\n' "$namespace" >> "$GITHUB_OUTPUT"
+          printf 'deploy_port=%s\n' "$port" >> "$GITHUB_OUTPUT"
+
+      - name: Validate application database URL targets
+        if: ${{ inputs.operation == 'deploy' }}
+        env:
+          POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
+          PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
+          MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
+          INVENTORY_DATABASE_URL: ${{ secrets.INVENTORY_DATABASE_URL }}
+          INVENTORY_MIGRATE_DATABASE_URL: ${{ secrets.INVENTORY_MIGRATE_DATABASE_URL }}
+          INVENTORY_AUTHZ_DATABASE_URL: ${{ secrets.INVENTORY_AUTHZ_DATABASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from urllib.parse import parse_qs, urlsplit
+
+          requirements = {
+              "AUTH_DATABASE_URL": "auth",
+              "PARTNER_CONTAINER_DATABASE_URL": "partner",
+              "MASTER_AUTHZ_DATABASE_URL": "auth",
+              "INVENTORY_DATABASE_URL": "inventory",
+              "INVENTORY_MIGRATE_DATABASE_URL": "inventory",
+              "INVENTORY_AUTHZ_DATABASE_URL": "auth",
+          }
+          for name, schema in requirements.items():
+              try:
+                  url = urlsplit(os.environ[name])
+                  query = parse_qs(url.query)
+                  valid = (
+                      url.scheme in ("postgres", "postgresql")
+                      and url.hostname == "postgres"
+                      and (url.port or 5432) == 5432
+                      and url.path.lstrip("/") == os.environ["POSTGRES_DB"]
+                      and query.get("schema", [None])[0] == schema
+                  )
+              except (KeyError, ValueError):
+                  valid = False
+              if not valid:
+                  sys.exit(f"::error::{name} must use host postgres, the configured database, and schema={schema}.")
+          PY
+
+  quality:
+    name: Validate selected source
+    needs: preflight
+    if: ${{ inputs.operation == 'deploy' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      source_ref: ${{ needs.preflight.outputs.source_sha }}
+    permissions:
+      contents: read
+
+  publish-images:
+    name: Build and publish UAT images
+    needs: [preflight, quality]
+    if: ${{ inputs.operation == 'deploy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    environment:
+      name: uat
+      url: https://uat.gms-stone.com
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      auth_digest: ${{ steps.auth.outputs.digest }}
+      master_digest: ${{ steps.master.outputs.digest }}
+      inventory_digest: ${{ steps.inventory.outputs.digest }}
+      frontend_digest: ${{ steps.frontend.outputs.digest }}
+    steps:
+      - name: Check out validated source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish auth
+        id: auth
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: .
+          file: backend-api-auth/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ needs.preflight.outputs.image_namespace }}/backend-api-auth:sha-${{ needs.preflight.outputs.source_sha }}
+          cache-from: type=gha,scope=gms-uat-backend-api-auth
+          cache-to: type=gha,mode=max,scope=gms-uat-backend-api-auth
+          provenance: mode=min
+
+      - name: Build and publish master
+        id: master
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: .
+          file: backend-api-master/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ needs.preflight.outputs.image_namespace }}/api-master:sha-${{ needs.preflight.outputs.source_sha }}
+          cache-from: type=gha,scope=gms-uat-api-master
+          cache-to: type=gha,mode=max,scope=gms-uat-api-master
+          provenance: mode=min
+
+      - name: Build and publish inventory
+        id: inventory
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: .
+          file: backend-api-inventory/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ needs.preflight.outputs.image_namespace }}/backend-api-inventory:sha-${{ needs.preflight.outputs.source_sha }}
+          cache-from: type=gha,scope=gms-uat-backend-api-inventory
+          cache-to: type=gha,mode=max,scope=gms-uat-backend-api-inventory
+          provenance: mode=min
+
+      - name: Build and publish frontend
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: .
+          file: frontend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ needs.preflight.outputs.image_namespace }}/frontend:sha-${{ needs.preflight.outputs.source_sha }}
+          cache-from: type=gha,scope=gms-uat-frontend
+          cache-to: type=gha,mode=max,scope=gms-uat-frontend
+          provenance: mode=min
+
+      - name: Record immutable image identities
+        env:
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          NAMESPACE: ${{ needs.preflight.outputs.image_namespace }}
+          AUTH_DIGEST: ${{ steps.auth.outputs.digest }}
+          MASTER_DIGEST: ${{ steps.master.outputs.digest }}
+          INVENTORY_DIGEST: ${{ steps.inventory.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          {
+            printf 'Source commit: `%s`\n\n' "$SOURCE_SHA"
+            printf '| Image | Digest |\n|---|---|\n'
+            printf '| backend-api-auth | `ghcr.io/%s/backend-api-auth@%s` |\n' "$NAMESPACE" "$AUTH_DIGEST"
+            printf '| api-master | `ghcr.io/%s/api-master@%s` |\n' "$NAMESPACE" "$MASTER_DIGEST"
+            printf '| backend-api-inventory | `ghcr.io/%s/backend-api-inventory@%s` |\n' "$NAMESPACE" "$INVENTORY_DIGEST"
+            printf '| frontend | `ghcr.io/%s/frontend@%s` |\n' "$NAMESPACE" "$FRONTEND_DIGEST"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  bootstrap-postgres:
+    name: Start PostgreSQL only
+    needs: preflight
+    if: ${{ inputs.operation == 'bootstrap-postgres' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: uat
+      url: https://uat.gms-stone.com
+    steps:
+      - name: Check out selected Compose source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Start PostgreSQL without starting app services
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/gms-uat-deploy-key"
+          known_hosts="$RUNNER_TEMP/gms-uat-known-hosts"
+          bundle="$RUNNER_TEMP/gms-uat-bootstrap"
+          trap 'rm -rf "$bundle" "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$key" "$known_hosts"
+          mkdir -p "$bundle"
+          cp docker-compose.yml "$bundle/docker-compose.yml"
+          export POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD GMS_PUBLIC_HOST
+          python3 - "$bundle/.bootstrap.env" <<'PY'
+          import os, pathlib, sys
+          values = {
+              "POSTGRES_DB": os.environ["POSTGRES_DB"],
+              "POSTGRES_USER": os.environ["POSTGRES_USER"],
+              "POSTGRES_PASSWORD": os.environ["POSTGRES_PASSWORD"],
+              "GMS_PUBLIC_HOST": os.environ["GMS_PUBLIC_HOST"],
+              # Compose parses the whole file even when only postgres is selected. This is a config-only value;
+              # no application container starts with it.
+              "PARTNER_SERVICE_TOKEN": "bootstrap-config-only-placeholder-not-a-secret",
+          }
+          lines = []
+          for name, value in values.items():
+              if "\n" in value or "\r" in value:
+                  raise SystemExit(f"{name} must be a single-line value")
+              lines.append(f"{name}='{value.replace(chr(92), chr(92)*2).replace(chr(39), chr(92)+chr(39))}'")
+          path = pathlib.Path(sys.argv[1])
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          path.chmod(0o600)
+          PY
+          ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          remote_cmd="set -eu; deploy_path='$DEPLOY_PATH'; trap 'rm -f \"\$deploy_path/.bootstrap.env\"' EXIT; test \"\$(id -u)\" -eq 0; command -v docker >/dev/null; docker compose version >/dev/null; mkdir -p \"\$deploy_path\"; tar -xzf - -C \"\$deploy_path\"; chmod 600 \"\$deploy_path/.bootstrap.env\"; cd \"\$deploy_path\"; docker compose -p gms --env-file .bootstrap.env up -d --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .bootstrap.env exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"select 1\" >/dev/null'; echo 'PostgreSQL is healthy; no app services or DB roles were started/created.'"
+          tar -C "$bundle" -czf - docker-compose.yml .bootstrap.env | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
+
+  deploy:
+    name: Deploy selected images to UAT
+    needs: [preflight, publish-images]
+    if: ${{ inputs.operation == 'deploy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: uat
+      url: https://uat.gms-stone.com
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out validated Compose source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Prepare runtime bundle and deploy
+        env:
+          UAT_DEPLOYMENT_ENABLED: ${{ vars.UAT_DEPLOYMENT_ENABLED }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          CRM_API_KEY: ${{ secrets.CRM_API_KEY }}
+          LICENSE_MODE: ${{ vars.LICENSE_MODE }}
+          LICENSE_API_URL: ${{ vars.LICENSE_API_URL }}
+          LICENSE_INSTANCE_ID: ${{ vars.LICENSE_INSTANCE_ID }}
+          LICENSE_INSTANCE_API_KEY: ${{ secrets.LICENSE_INSTANCE_API_KEY }}
+          LICENSE_JWT_ISSUER: ${{ vars.LICENSE_JWT_ISSUER }}
+          LICENSE_JWT_AUDIENCE: ${{ vars.LICENSE_JWT_AUDIENCE }}
+          LICENSE_PUBLIC_KEYS_JSON: ${{ vars.LICENSE_PUBLIC_KEYS_JSON }}
+          PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
+          MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
+          INVENTORY_DATABASE_URL: ${{ secrets.INVENTORY_DATABASE_URL }}
+          INVENTORY_MIGRATE_DATABASE_URL: ${{ secrets.INVENTORY_MIGRATE_DATABASE_URL }}
+          INVENTORY_AUTHZ_DATABASE_URL: ${{ secrets.INVENTORY_AUTHZ_DATABASE_URL }}
+          PARTNER_SERVICE_TOKEN: ${{ secrets.PARTNER_SERVICE_TOKEN }}
+          AUTH_ACCESS_JWT_KEYS: ${{ secrets.AUTH_ACCESS_JWT_KEYS }}
+          MASTER_AUTH_SERVICE_TOKEN: ${{ secrets.MASTER_AUTH_SERVICE_TOKEN }}
+          INVENTORY_MASTER_SERVICE_TOKEN: ${{ secrets.INVENTORY_MASTER_SERVICE_TOKEN }}
+          INVENTORY_AUTH_SERVICE_TOKEN: ${{ secrets.INVENTORY_AUTH_SERVICE_TOKEN }}
+          MASTER_INVENTORY_SERVICE_TOKEN: ${{ secrets.MASTER_INVENTORY_SERVICE_TOKEN }}
+          AUTH_IMAGE: ${{ format('ghcr.io/{0}/backend-api-auth@{1}', needs.preflight.outputs.image_namespace, needs.publish-images.outputs.auth_digest) }}
+          MASTER_IMAGE: ${{ format('ghcr.io/{0}/api-master@{1}', needs.preflight.outputs.image_namespace, needs.publish-images.outputs.master_digest) }}
+          INVENTORY_IMAGE: ${{ format('ghcr.io/{0}/backend-api-inventory@{1}', needs.preflight.outputs.image_namespace, needs.publish-images.outputs.inventory_digest) }}
+          FRONTEND_IMAGE: ${{ format('ghcr.io/{0}/frontend@{1}', needs.preflight.outputs.image_namespace, needs.publish-images.outputs.frontend_digest) }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          [[ "$UAT_DEPLOYMENT_ENABLED" == "true" ]] || {
+            echo "::error::Set UAT_DEPLOYMENT_ENABLED=true in the protected uat environment."; exit 1;
+          }
+          [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]] || { echo "::error::Invalid GHCR username."; exit 1; }
+          key="$RUNNER_TEMP/gms-uat-deploy-key"
+          known_hosts="$RUNNER_TEMP/gms-uat-known-hosts"
+          bundle="$RUNNER_TEMP/gms-uat-release"
+          trap 'rm -rf "$bundle" "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$key" "$known_hosts"
+          mkdir -p "$bundle/app/docker/nginx" "$bundle/secrets"
+          cp docker-compose.yml docker-compose.uat.yml "$bundle/app/"
+          cp docker/nginx/gms-prod.conf.template docker/nginx/validate-gms-host.sh "$bundle/app/docker/nginx/"
+          export POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD AUTH_DATABASE_URL AUTH_SECRET CRM_API_KEY
+          export GMS_PUBLIC_HOST LICENSE_MODE LICENSE_API_URL LICENSE_INSTANCE_ID LICENSE_INSTANCE_API_KEY
+          export LICENSE_JWT_ISSUER LICENSE_JWT_AUDIENCE LICENSE_PUBLIC_KEYS_JSON
+          export PARTNER_CONTAINER_DATABASE_URL MASTER_AUTHZ_DATABASE_URL INVENTORY_DATABASE_URL
+          export INVENTORY_MIGRATE_DATABASE_URL INVENTORY_AUTHZ_DATABASE_URL PARTNER_SERVICE_TOKEN
+          export AUTH_ACCESS_JWT_KEYS AUTH_IMAGE MASTER_IMAGE INVENTORY_IMAGE FRONTEND_IMAGE
+          export AUTH_ACCESS_JWT_ISSUER="https://$GMS_PUBLIC_HOST"
+          export MASTER_AUTH_SERVICE_TOKEN_SOURCE=/srv/gms/secrets/master_auth_service_token
+          export INVENTORY_MASTER_SERVICE_TOKEN_SOURCE=/srv/gms/secrets/inventory_master_service_token
+          export INVENTORY_AUTH_SERVICE_TOKEN_SOURCE=/srv/gms/secrets/inventory_auth_service_token
+          export MASTER_INVENTORY_SERVICE_TOKEN_SOURCE=/srv/gms/secrets/master_inventory_service_token
+          export GMS_TLS_HOST_PATH=/srv/gms/tls GMS_ACME_WEBROOT_HOST_PATH=/srv/gms/acme-webroot
+          export GMS_STORAGE_HOST_PATH=/srv/gms/storage GMS_INVENTORY_STORAGE_HOST_PATH=/srv/gms/inventory-storage
+          export IMAGE_PULL_POLICY=always
+          python3 - "$bundle/app/.env" <<'PY'
+          import os, pathlib, sys
+          names = [
+              "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "AUTH_DATABASE_URL", "AUTH_SECRET", "CRM_API_KEY",
+              "GMS_PUBLIC_HOST", "GMS_TLS_HOST_PATH", "GMS_ACME_WEBROOT_HOST_PATH", "GMS_STORAGE_HOST_PATH",
+              "GMS_INVENTORY_STORAGE_HOST_PATH", "LICENSE_MODE", "LICENSE_API_URL", "LICENSE_INSTANCE_ID",
+              "LICENSE_INSTANCE_API_KEY", "LICENSE_JWT_ISSUER", "LICENSE_JWT_AUDIENCE", "LICENSE_PUBLIC_KEYS_JSON",
+              "PARTNER_CONTAINER_DATABASE_URL", "MASTER_AUTHZ_DATABASE_URL", "INVENTORY_DATABASE_URL",
+              "INVENTORY_MIGRATE_DATABASE_URL", "INVENTORY_AUTHZ_DATABASE_URL", "PARTNER_SERVICE_TOKEN",
+              "AUTH_ACCESS_JWT_KEYS", "AUTH_ACCESS_JWT_ISSUER", "MASTER_AUTH_SERVICE_TOKEN_SOURCE",
+              "INVENTORY_MASTER_SERVICE_TOKEN_SOURCE", "INVENTORY_AUTH_SERVICE_TOKEN_SOURCE",
+              "MASTER_INVENTORY_SERVICE_TOKEN_SOURCE", "AUTH_IMAGE", "MASTER_IMAGE", "INVENTORY_IMAGE",
+              "FRONTEND_IMAGE", "IMAGE_PULL_POLICY",
+          ]
+          lines = []
+          for name in names:
+              value = os.environ.get(name, "")
+              if "\n" in value or "\r" in value:
+                  raise SystemExit(f"{name} must be a single-line value")
+              escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+              lines.append(f"{name}='{escaped}'")
+          path = pathlib.Path(sys.argv[1])
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          path.chmod(0o600)
+          PY
+          for name in MASTER_AUTH_SERVICE_TOKEN INVENTORY_MASTER_SERVICE_TOKEN INVENTORY_AUTH_SERVICE_TOKEN MASTER_INVENTORY_SERVICE_TOKEN; do
+            printf '%s' "${!name}" > "$bundle/secrets/$name"
+            chmod 400 "$bundle/secrets/$name"
+          done
+          ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          remote_cmd="set -eu; test \"\$(id -u)\" -eq 0; command -v docker >/dev/null; docker compose version >/dev/null; test -s /srv/gms/tls/fullchain.pem; test -s /srv/gms/tls/privkey.pem; mkdir -p /srv/gms/secrets '$DEPLOY_PATH' /srv/gms/acme-webroot; tar -xzf - -C /srv/gms; chmod 600 '$DEPLOY_PATH/.env'; chown root:1000 /srv/gms/secrets/master_auth_service_token /srv/gms/secrets/inventory_master_service_token /srv/gms/secrets/inventory_auth_service_token /srv/gms/secrets/master_inventory_service_token; chmod 440 /srv/gms/secrets/master_auth_service_token /srv/gms/secrets/inventory_master_service_token /srv/gms/secrets/inventory_auth_service_token /srv/gms/secrets/master_inventory_service_token; if [ ! -e /srv/gms/storage ]; then install -d -o 1000 -g 1000 -m 0750 /srv/gms/storage; fi; if [ ! -e /srv/gms/inventory-storage ]; then install -d -o 1000 -g 1000 -m 0750 /srv/gms/inventory-storage; fi"
+          tar -C "$bundle" -czf - app secrets | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
+          deploy_cmd="set -eu; deploy_path='$DEPLOY_PATH'; ghcr_user='$GHCR_USERNAME'; docker login ghcr.io --username \"\$ghcr_user\" --password-stdin >/dev/null; trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT; cd \"\$deploy_path\"; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml config --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml pull --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-build --pull never --wait --wait-timeout 180 postgres backend-api-auth api-master; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml run --rm backend-api-inventory-migrate; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --wait --wait-timeout 300 backend-api-inventory frontend; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --wait --wait-timeout 120 nginx; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml ps"
+          printf '%s' "$GHCR_TOKEN" | ssh "${ssh_opts[@]}" "$target" "$deploy_cmd"

@@ -71,3 +71,27 @@ remain authoritative until a remote run. Target source,
 Dockerfiles, image digests, registry settings, one-off migration commands and approved
 runtime profiles are not present or configured; no target images have been built or
 published. Do not replace the existing rows above until each approved service is real.
+
+## UAT deployment workflow (branch `uat`, 2026-12-01)
+
+`.github/workflows/deploy-uat.yml` and `docker-compose.uat.yml` add a UAT-only delivery
+path, separate from the existing `service-images.yml` flow. The manual workflow only accepts
+source branch `uat`, pins its source commit, runs reusable CI, publishes four linux/amd64
+images to GHCR, and deploys by the resulting digests after the `uat` environment gate. Its
+first operation, `bootstrap-postgres`, uses the production Compose profile to start only PostgreSQL; it does
+not run migrations or create/alter roles. The app deploy operation requires all five
+application DB URL secrets and four dedicated service-token secrets before building.
+
+The workflow is integrated into branch `uat`. GitHub requires a copy on default branch
+`master` before manual dispatch becomes available; select workflow branch `uat` when running
+it. GitHub variables/secrets, the `uat` environment, GHCR package access, VPS Docker
+installation, DNS, TLS and firewall were not changed by this preparation. The role URL
+secrets cannot be created by PostgreSQL
+from their names: approved role provisioning and the stale `f1_` partner-role contract need
+to be resolved after PostgreSQL starts. Current files do not automate that DB owner action.
+
+Local static checks on this revision: both workflow YAML files parse; all workflow shell
+blocks pass `bash -n`; synthetic-value `docker compose config --quiet` passes for the base,
+dev, GMS preview and UAT profiles; `git diff --check` passes. `actionlint` was unavailable
+in this environment. No application tests, image builds, GitHub Actions run, SSH deployment
+or live UAT verification were performed.

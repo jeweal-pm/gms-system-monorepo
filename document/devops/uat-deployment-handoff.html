@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="สรุป workflow สำหรับ bootstrap PostgreSQL และ deploy GMS ไปยัง UAT ด้วย GitHub Actions">
+  <title>GMS UAT Deployment — Team Handoff</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b3a;
+      --muted: #536b7b;
+      --line: #d6e1e8;
+      --paper: #fff;
+      --canvas: #f2f6f8;
+      --navy: #14364b;
+      --teal: #087f78;
+      --teal-soft: #e3f4f1;
+      --blue-soft: #e9f2fb;
+      --amber: #8a5a08;
+      --amber-soft: #fff3d7;
+      --red: #8d3434;
+      --red-soft: #fff0ef;
+      --shadow: 0 12px 32px rgb(26 54 73 / 8%);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    a { color: #075e8d; text-underline-offset: 3px; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    code {
+      overflow-wrap: anywhere;
+      background: #eef3f6;
+      border-radius: 5px;
+      padding: .1em .35em;
+      font-size: .91em;
+    }
+    .hero {
+      padding: 52px 24px 36px;
+      color: #fff;
+      background: linear-gradient(125deg, #12344a 0%, #145467 62%, #087f78 100%);
+    }
+    .hero-inner, main, footer { width: min(1080px, calc(100% - 40px)); margin-inline: auto; }
+    .eyebrow { margin: 0 0 8px; color: #b8e8e1; font-size: .84rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+    h1 { max-width: 800px; margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.12; letter-spacing: -.035em; }
+    .lede { max-width: 790px; margin: 18px 0 0; color: #e4f0f4; font-size: 1.08rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+    .badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 999px; background: rgb(255 255 255 / 10%); font-size: .84rem; font-weight: 700; }
+    .badge::before { width: 8px; height: 8px; border-radius: 50%; background: #ffcc6b; content: ""; }
+    main { padding: 28px 0 48px; }
+    section { margin: 18px 0; padding: 25px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow); }
+    h2 { margin: 0 0 13px; font-size: 1.42rem; letter-spacing: -.02em; }
+    h3 { margin: 20px 0 7px; font-size: 1.05rem; }
+    p { margin: 9px 0; }
+    .muted { color: var(--muted); }
+    .callout { margin: 17px 0 3px; padding: 15px 17px; border-left: 4px solid var(--teal); border-radius: 9px; background: var(--teal-soft); }
+    .callout.warn { border-left-color: #c2871e; background: var(--amber-soft); }
+    .callout.stop { border-left-color: #b64848; background: var(--red-soft); }
+    .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .step { position: relative; min-height: 150px; padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfe; }
+    .step-num { display: grid; width: 30px; height: 30px; place-items: center; margin-bottom: 9px; border-radius: 50%; color: #fff; background: var(--teal); font-weight: 800; }
+    .step strong { display: block; margin-bottom: 4px; }
+    .step p { margin: 0; color: var(--muted); font-size: .93rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .panel { padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfe; }
+    .panel h3 { margin-top: 0; }
+    ul, ol { padding-left: 1.3rem; }
+    li { margin: 6px 0; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 10px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: #385365; background: #f4f8fa; font-size: .9rem; }
+    td:first-child { min-width: 245px; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: #29527a; font-size: .8rem; font-weight: 750; white-space: nowrap; }
+    .tag.ready { background: var(--teal-soft); color: #08645f; }
+    .tag.wait { background: var(--amber-soft); color: var(--amber); }
+    .file-list { display: grid; gap: 9px; margin-top: 12px; }
+    .file { display: flex; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; }
+    .file span { color: var(--muted); font-size: .91rem; text-align: right; }
+    .checklist { list-style: none; padding: 0; }
+    .checklist li { position: relative; padding-left: 28px; }
+    .checklist li::before { position: absolute; left: 0; top: 1px; color: var(--teal); font-weight: 900; content: "✓"; }
+    footer { padding: 0 0 34px; color: var(--muted); font-size: .88rem; }
+    @media (max-width: 780px) {
+      .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .hero { padding: 36px 20px 28px; }
+      .hero-inner, main, footer { width: min(100% - 24px, 1080px); }
+      section { padding: 18px; border-radius: 12px; }
+      .flow { grid-template-columns: 1fr; }
+      .step { min-height: 0; }
+      .file { display: block; }
+      .file span { display: block; margin-top: 3px; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">GMS · UAT · DevOps handoff</p>
+      <h1>Workflow สำหรับ bootstrap ฐานข้อมูลและ deploy UAT</h1>
+      <p class="lede">สรุปสิ่งที่เตรียมไว้ ลำดับที่ระบบจะทำ และสิ่งที่ทีมต้องตั้งค่าก่อนนำ workflow ไปรันที่ <strong>uat.gms-stone.com</strong></p>
+      <div class="badges" aria-label="สถานะ">
+        <span class="badge">รวม feature ทั้งชุดไว้ที่ branch uat</span>
+        <span class="badge">ยังไม่เพิ่ม workflow ใน master</span>
+        <span class="badge">ยังไม่ deploy</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="overview">
+      <h2 id="overview">สรุปสำหรับทีม</h2>
+      <p>เพิ่ม GitHub Actions workflow สำหรับ UAT โดยแยกการเปิด PostgreSQL ออกจากการ deploy แอป เพื่อให้เริ่มฐานข้อมูลได้ก่อนสร้าง role และ connection URL ของบริการ</p>
+      <div class="callout">
+        <strong>ไม่ต้องใส่ URL ทั้งห้าก่อน bootstrap PostgreSQL</strong>
+        <div>Workflow จะใช้ <code>bootstrap-postgres</code> เปิดเฉพาะ PostgreSQL ก่อน เมื่อฐานข้อมูลพร้อมแล้วจึงจัดการ roles/URLs และเก็บ URL เป็น GitHub Secrets ก่อนเลือก <code>deploy</code></div>
+      </div>
+      <div class="flow" aria-label="ลำดับ deploy">
+        <article class="step"><span class="step-num">1</span><strong>Workflow เข้า uat และ master</strong><p>นำ feature เข้า uat ก่อน; ต้องมีสำเนา workflow ใน default branch master จึงจะสั่ง Run workflow ได้</p></article>
+        <article class="step"><span class="step-num">2</span><strong>Bootstrap PostgreSQL</strong><p>รันเฉพาะ service <code>postgres</code> ด้วยฐานข้อมูลเริ่มต้น <code>gms_system</code></p></article>
+        <article class="step"><span class="step-num">3</span><strong>เตรียม DB roles/URLs</strong><p>ทบทวน role grants แล้วเพิ่ม URL ทั้งห้าใน GitHub Secrets</p></article>
+        <article class="step"><span class="step-num">4</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
+      </div>
+    </section>
+
+    <section aria-labelledby="changes">
+      <h2 id="changes">ไฟล์ที่เตรียม</h2>
+      <div class="file-list">
+        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>bootstrap-postgres</code> และ <code>deploy</code></span></div>
+        <div class="file"><a href="../../docker-compose.uat.yml"><code>docker-compose.uat.yml</code></a><span>ตั้งค่า auth/master/inventory และ file-backed service tokens สำหรับ UAT</span></div>
+        <div class="file"><a href="../../.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a><span>รองรับ reusable CI ที่ checkout source commit ที่เลือก และตรวจ UAT Compose</span></div>
+        <div class="file"><a href="github-configuration.md"><code>document/devops/github-configuration.md</code></a><span>รายการ variables, secrets และขั้นตอนเตรียม VPS</span></div>
+        <div class="file"><a href="service-index.md"><code>document/devops/service-index.md</code></a><span>บันทึกสถานะและผลตรวจ delivery workflow</span></div>
+      </div>
+      <p class="muted">ไม่มีการแก้ frontend/backend application code หรือเปลี่ยนสิทธิ์ DB roles ในงานนี้</p>
+    </section>
+
+    <section aria-labelledby="workflow">
+      <h2 id="workflow">Workflow ทำอะไร</h2>
+      <div class="grid-2">
+        <article class="panel">
+          <h3><span class="tag ready">ช่วงแรก</span> <code>bootstrap-postgres</code></h3>
+          <ul>
+            <li>ส่ง Compose production และ bootstrap env ชั่วคราวผ่าน SSH</li>
+            <li>สั่ง <code>docker compose up ... postgres</code> เท่านั้น</li>
+            <li>ตรวจ PostgreSQL health และ query พื้นฐาน</li>
+            <li>ไม่เริ่ม app, ไม่ run migration, ไม่สร้างหรือเปลี่ยน role</li>
+            <li>ยังไม่ต้องมี connection URL ของ app</li>
+          </ul>
+        </article>
+        <article class="panel">
+          <h3><span class="tag wait">หลัง DB พร้อม</span> <code>deploy</code></h3>
+          <ul>
+            <li>ตรวจ configuration และ URL ให้ใช้ host <code>postgres</code>, DB ที่ตั้งไว้ และ schema ที่ตรงกับบริการ</li>
+            <li>รัน reusable CI จาก source commit ที่ pin ไว้</li>
+            <li>Build/publish <code>backend-api-auth</code>, <code>api-master</code>, <code>backend-api-inventory</code>, <code>frontend</code> ไป GHCR</li>
+            <li>Deploy image ด้วย immutable digest; GHCR login ใช้ job-scoped <code>GITHUB_TOKEN</code></li>
+            <li>เริ่ม PostgreSQL/Auth/Master, run inventory migration แยก, แล้วเริ่ม Inventory/Frontend/Nginx</li>
+          </ul>
+        </article>
+      </div>
+      <div class="callout warn">
+        <strong>การตั้ง role ยังไม่อัตโนมัติ</strong>
+        <div>สคริปต์ role ของ Master/Inventory มี guard ให้หยุดเมื่อพบ role เดิม ส่วนเอกสาร role ของ partner ยังมีชื่อ <code>f1_</code> รุ่นเก่า จึงต้องตรวจให้ตรงกับฐาน <code>gms_system</code> ก่อนสร้างหรือแก้สิทธิ์ใด ๆ</div>
+      </div>
+    </section>
+
+    <section aria-labelledby="urls">
+      <h2 id="urls">Connection URLs ที่ต้องใส่หลัง PostgreSQL พร้อม</h2>
+      <p>ค่าพวกนี้เป็น URL สำหรับ role ของบริการ PostgreSQL ไม่ได้สร้าง role หรือ password ให้เอง Workflow ตรวจรูปแบบ host/database/schema แต่การเชื่อมต่อจริงจะยืนยันตอน migration และ service startup</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>GitHub Secret</th><th>Schema ที่ workflow คาดไว้</th><th>ใช้โดย</th></tr></thead>
+          <tbody>
+            <tr><td><code>PARTNER_CONTAINER_DATABASE_URL</code></td><td><code>partner</code></td><td>Master ที่ดูแลข้อมูล partner</td></tr>
+            <tr><td><code>MASTER_AUTHZ_DATABASE_URL</code></td><td><code>auth</code></td><td>Master อ่านข้อมูล authorization</td></tr>
+            <tr><td><code>INVENTORY_DATABASE_URL</code></td><td><code>inventory</code></td><td>Inventory runtime</td></tr>
+            <tr><td><code>INVENTORY_MIGRATE_DATABASE_URL</code></td><td><code>inventory</code></td><td>Inventory migration role</td></tr>
+            <tr><td><code>INVENTORY_AUTHZ_DATABASE_URL</code></td><td><code>auth</code></td><td>Inventory อ่านข้อมูล authorization</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>ค่าเริ่มต้นของ DB คือ <code>gms_system</code>; ใช้ hostname <code>postgres</code> จากภายใน Docker network อย่าใช้ <code>localhost</code> และอย่าใช้ owner credential ของ PostgreSQL เป็น account ของ app</p>
+      <p><code>AUTH_DATABASE_URL</code> เป็น Secret เพิ่มเติมที่ workflow ใช้ตรวจ schema <code>auth</code> และ deploy ให้ Auth ด้วย</p>
+    </section>
+
+    <section aria-labelledby="github">
+      <h2 id="github">ค่าที่ต้องเตรียมใน GitHub</h2>
+      <div class="grid-2">
+        <article class="panel">
+          <h3>Repository Variables</h3>
+          <ul>
+            <li><code>DEPLOY_HOST</code>, <code>DEPLOY_USER=root</code>, <code>DEPLOY_PATH=/srv/gms/app</code></li>
+            <li><code>DEPLOY_PORT</code> ไม่บังคับ; ค่าเริ่มต้นคือ <code>22</code></li>
+            <li><code>DEPLOY_KNOWN_HOSTS</code> ใช้ host-key line ที่ fingerprint ตรงกับที่ยืนยันแล้ว</li>
+            <li><code>GMS_PUBLIC_HOST=uat.gms-stone.com</code></li>
+            <li><code>ENABLE_IMAGE_PUBLISH=true</code></li>
+            <li><code>LICENSE_MODE=remote</code> และค่า <code>LICENSE_*</code> ที่ได้รับจาก license service</li>
+            <li><code>POSTGRES_DB</code> เว้นได้ ใช้ <code>gms_system</code></li>
+          </ul>
+        </article>
+        <article class="panel">
+          <h3>Environment: <code>uat</code></h3>
+          <ul>
+            <li>สร้าง Environment ชื่อ <code>uat</code></li>
+            <li>เพิ่ม required reviewer ก่อนเปิด deploy</li>
+            <li>ตั้ง Environment variable <code>UAT_DEPLOYMENT_ENABLED=true</code></li>
+            <li>อนุญาต package access ให้ Actions token อ่าน/เขียน GHCR ตาม job</li>
+            <li>ไม่ต้องสร้าง <code>GHCR_PULL_TOKEN</code> ถ้า package ให้สิทธิ์ repository token ครบ</li>
+          </ul>
+        </article>
+      </div>
+      <h3>Secrets ที่ deploy ต้องใช้</h3>
+      <p><code>DEPLOY_SSH_PRIVATE_KEY</code>, <code>POSTGRES_USER</code>, <code>POSTGRES_PASSWORD</code>, <code>AUTH_DATABASE_URL</code>, <code>AUTH_SECRET</code>, <code>CRM_API_KEY</code>, <code>LICENSE_INSTANCE_API_KEY</code>, <code>AUTH_ACCESS_JWT_KEYS</code>, <code>PARTNER_SERVICE_TOKEN</code>, URL ทั้งห้าด้านบน และ service tokens ด้านล่าง</p>
+      <p><code>MASTER_AUTH_SERVICE_TOKEN</code>, <code>INVENTORY_MASTER_SERVICE_TOKEN</code>, <code>INVENTORY_AUTH_SERVICE_TOKEN</code>, <code>MASTER_INVENTORY_SERVICE_TOKEN</code> ต้องเป็น secret แยกกัน แต่ละค่าอย่างน้อย 32 ตัวอักษร</p>
+    </section>
+
+    <section aria-labelledby="host">
+      <h2 id="host">สิ่งที่ต้องพร้อมบน VPS</h2>
+      <ul class="checklist">
+        <li>ติดตั้ง Docker Engine และ Docker Compose plugin; workflow ยังไม่ได้ติดตั้ง package บน host</li>
+        <li>SSH account ที่ workflow ใช้ต้องเป็น root เพราะจัดการ Compose และ permission ของ secret files</li>
+        <li>DNS ของ <code>uat.gms-stone.com</code> ชี้มาที่ VPS และ firewall อนุญาต TCP 80/443 กับ SSH port ที่ตั้งไว้</li>
+        <li>มี certificate/key ที่อ่านได้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code></li>
+      </ul>
+      <div class="callout stop">
+        <strong>ยังไม่มีการเปลี่ยนค่า VPS หรือ GitHub</strong>
+        <div>จากการตรวจครั้งก่อน VPS ยังเป็น Ubuntu เครื่องใหม่ที่ไม่มี Docker/Nginx app stack และ workflow ไม่ได้เปิด DB port สู่ public, เปลี่ยน firewall, ขอ/ต่ออายุ TLS หรือจัดการ GitHub settings</div>
+      </div>
+    </section>
+
+    <section aria-labelledby="run">
+      <h2 id="run">วิธีเริ่มเมื่อ prerequisites พร้อม</h2>
+      <ol>
+        <li>หลังจาก UAT ผ่านการตรวจ ให้เพิ่ม workflow file ไปที่ default branch <code>master</code> เพื่อให้ GitHub แสดง <code>workflow_dispatch</code></li>
+        <li>ไปที่ Actions → <strong>Deploy UAT</strong> → Run workflow; เลือก workflow branch <code>uat</code> และ source <code>uat</code></li>
+        <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
+        <li>ทบทวน role/permissions และสร้าง connection URLs จาก credentials ของแต่ละ role จากนั้นเพิ่มเป็น GitHub Secrets</li>
+        <li>เมื่อ secrets และ GHCR package access พร้อม ให้รันอีกครั้งโดยเลือก <code>deploy</code></li>
+      </ol>
+      <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; เมื่อ push จะเริ่ม CI อัตโนมัติ แต่ UAT deployment ยังเป็น manual และยังไม่ได้รัน</p>
+    </section>
+
+    <section aria-labelledby="checks">
+      <h2 id="checks">ผลตรวจไฟล์ที่เตรียม</h2>
+      <ul>
+        <li><strong>ผ่าน:</strong> parse YAML ของ workflow ทั้งสองไฟล์ และตรวจ shell blocks ด้วย <code>bash -n</code></li>
+        <li><strong>ผ่าน:</strong> Compose config สำหรับ production, dev, GMS preview และ UAT ด้วยค่า synthetic</li>
+        <li><strong>ผ่าน:</strong> <code>git diff --check</code></li>
+        <li><strong>ยังไม่ได้ทำ:</strong> <code>actionlint</code> ไม่มีติดตั้งใน environment รอบนี้</li>
+        <li><strong>ยังไม่ได้ทำ:</strong> application tests, image build/publish, GitHub run, SSH deploy, TLS/DNS/firewall check หรือ live UAT login</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="references">
+      <h2 id="references">ไฟล์อ้างอิงใน repository</h2>
+      <ul>
+        <li><a href="../../.github/workflows/deploy-uat.yml">UAT deployment workflow</a></li>
+        <li><a href="../../docker-compose.yml">Production Compose</a> และ <a href="../../docker-compose.uat.yml">UAT overlay</a></li>
+        <li><a href="github-configuration.md">คู่มือ GitHub variables/secrets</a></li>
+        <li><a href="service-index.md">DevOps delivery service index</a></li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    GMS team handoff · สถานะ ณ 1 ธันวาคม 2026 · เอกสารนี้อธิบาย workflow ที่เตรียมไว้ ไม่ใช่หลักฐานว่า deploy สำเร็จ
+  </footer>
+</body>
+</html>

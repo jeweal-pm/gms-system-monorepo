@@ -2,10 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [dev, master, feat/license-indegration]
+    branches: [dev, master, uat, feat/license-indegration]
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      source_ref:
+        description: Source branch to validate when called by a release workflow
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.source_ref || github.ref }}
           persist-credentials: false
       - name: Set up pnpm from packageManager
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -59,6 +65,22 @@ jobs:
         # No service is started; do not reuse any value here at runtime.
         env:
           PARTNER_SERVICE_TOKEN: ci-compose-config-validation-only-not-a-secret
+          POSTGRES_DB: gms_system
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          AUTH_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=auth
+          AUTH_SECRET: ci-compose-validation-only
+          CRM_API_KEY: ci-compose-validation-only
+          LICENSE_MODE: remote
+          LICENSE_API_URL: https://license.invalid
+          LICENSE_INSTANCE_ID: ci
+          LICENSE_INSTANCE_API_KEY: ci
+          LICENSE_JWT_ISSUER: https://license.invalid
+          LICENSE_JWT_AUDIENCE: ci
+          LICENSE_PUBLIC_KEYS_JSON: '{}'
+          PARTNER_CONTAINER_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=partner
+          INVENTORY_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=inventory
+          INVENTORY_MIGRATE_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=inventory
           GMS_PUBLIC_HOST: gms-ci.invalid
           MASTER_AUTHZ_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=auth
           INVENTORY_AUTHZ_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=auth
@@ -68,7 +90,20 @@ jobs:
           INVENTORY_MASTER_SERVICE_TOKEN_SOURCE: /tmp/ci-inventory-master-token
           INVENTORY_AUTH_SERVICE_TOKEN_SOURCE: /tmp/ci-inventory-auth-token
           MASTER_INVENTORY_SERVICE_TOKEN_SOURCE: /tmp/ci-master-inventory-token
+          GMS_TLS_HOST_PATH: /tmp
+          GMS_ACME_WEBROOT_HOST_PATH: /tmp
+          GMS_STORAGE_HOST_PATH: /tmp
+          GMS_INVENTORY_STORAGE_HOST_PATH: /tmp
+          AUTH_IMAGE: ghcr.io/example/gms/backend-api-auth:ci
+          MASTER_IMAGE: ghcr.io/example/gms/api-master:ci
+          INVENTORY_IMAGE: ghcr.io/example/gms/backend-api-inventory:ci
+          FRONTEND_IMAGE: ghcr.io/example/gms/frontend:ci
         run: |
+          printf 'ci-only-token' > /tmp/ci-master-auth-token
+          printf 'ci-only-token' > /tmp/ci-inventory-master-token
+          printf 'ci-only-token' > /tmp/ci-inventory-auth-token
+          printf 'ci-only-token' > /tmp/ci-master-inventory-token
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.gms.dev.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.uat.yml config --quiet

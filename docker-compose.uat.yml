@@ -1,0 +1,59 @@
+# UAT-only GMS service wiring. Inherits production ports, networks, resource bounds,
+# Nginx TLS and PostgreSQL from docker-compose.yml; never use with local dev overrides.
+services:
+  backend-api-auth:
+    environment:
+      AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:?AUTH_ACCESS_JWT_ISSUER must be set}
+      AUTH_ACCESS_JWT_KEYS: ${AUTH_ACCESS_JWT_KEYS:?AUTH_ACCESS_JWT_KEYS must be set}
+      MASTER_AUTH_SERVICE_TOKEN_FILE: /run/secrets/master_auth_service_token
+      INVENTORY_AUTH_SERVICE_TOKEN_FILE: /run/secrets/inventory_auth_service_token
+    secrets:
+      - master_auth_service_token
+      - inventory_auth_service_token
+
+  api-master:
+    environment:
+      AUTH_SERVICE_URL: http://backend-api-auth:3101
+      AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:?AUTH_ACCESS_JWT_ISSUER must be set}
+      FRONTEND_URL: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set}
+      MASTER_TRUSTED_ORIGINS: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set}
+      MASTER_AUTH_SERVICE_TOKEN_FILE: /run/secrets/master_auth_service_token
+      MASTER_AUTHZ_DATABASE_URL: ${MASTER_AUTHZ_DATABASE_URL:?MASTER_AUTHZ_DATABASE_URL must be set}
+      INVENTORY_MASTER_SERVICE_TOKEN_FILE: /run/secrets/inventory_master_service_token
+      INVENTORY_INTERNAL_URL: http://backend-api-inventory:3301
+      MASTER_INVENTORY_SERVICE_TOKEN_FILE: /run/secrets/master_inventory_service_token
+    secrets:
+      - master_auth_service_token
+      - inventory_master_service_token
+      - master_inventory_service_token
+
+  backend-api-inventory:
+    environment:
+      AUTH_SERVICE_URL: http://backend-api-auth:3101
+      AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:?AUTH_ACCESS_JWT_ISSUER must be set}
+      MASTER_INTERNAL_URL: http://api-master:3201
+      FRONTEND_URL: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set}
+      INVENTORY_TRUSTED_ORIGINS: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set}
+      INVENTORY_AUTHZ_DATABASE_URL: ${INVENTORY_AUTHZ_DATABASE_URL:?INVENTORY_AUTHZ_DATABASE_URL must be set}
+      INVENTORY_MASTER_SERVICE_TOKEN_FILE: /run/secrets/inventory_master_service_token
+      INVENTORY_AUTH_SERVICE_TOKEN_FILE: /run/secrets/inventory_auth_service_token
+      MASTER_INVENTORY_SERVICE_TOKEN_FILE: /run/secrets/master_inventory_service_token
+    secrets:
+      - inventory_master_service_token
+      - inventory_auth_service_token
+      - master_inventory_service_token
+    depends_on:
+      backend-api-auth:
+        condition: service_started
+      api-master:
+        condition: service_healthy
+
+secrets:
+  master_auth_service_token:
+    file: ${MASTER_AUTH_SERVICE_TOKEN_SOURCE:?MASTER_AUTH_SERVICE_TOKEN_SOURCE must be set}
+  inventory_master_service_token:
+    file: ${INVENTORY_MASTER_SERVICE_TOKEN_SOURCE:?INVENTORY_MASTER_SERVICE_TOKEN_SOURCE must be set}
+  inventory_auth_service_token:
+    file: ${INVENTORY_AUTH_SERVICE_TOKEN_SOURCE:?INVENTORY_AUTH_SERVICE_TOKEN_SOURCE must be set}
+  master_inventory_service_token:
+    file: ${MASTER_INVENTORY_SERVICE_TOKEN_SOURCE:?MASTER_INVENTORY_SERVICE_TOKEN_SOURCE must be set}

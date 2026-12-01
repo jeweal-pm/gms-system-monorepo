@@ -44,12 +44,13 @@ and tags can build without publication but cannot publish through this baseline.
 does not create GitHub environment reviewers/protection: configure those settings before
 enabling the publication variable. Future branch-policy changes update both code and docs.
 
-## Run
+## Existing image workflow
 
-1. Publish the reviewed workflow files to GitHub using an authorized commit/push process.
-   GitHub workflow_dispatch requires the workflow to exist on the default branch before
-   manual discovery/execution; the local branches are dev/master, but the remote default
-   branch has not been inspected or changed.
+1. GitHub workflow_dispatch requires the workflow to exist on the default branch (`master`)
+   before manual discovery/execution. This UAT workflow is intended to run with workflow ref
+   `uat`; select `source_ref=uat` to use the UAT-integrated application revision. Pushing it
+   to `uat` alone does not make the manual workflow button available until the workflow is
+   also present on `master`.
    [workflow_dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
 2. CI runs on dev/master pushes, pull requests, and pushes to `feat/license-indegration`
    (the branch-scoped start trigger); it also supports manual and reusable calls. It uses
@@ -73,19 +74,23 @@ capacity. Before deployment infra confirms platform/config and appropriate runti
 
 ## GitHub readiness checked 2026-12-01
 
-Read-only repository settings check: the default branch is `master`; the current workflow
-files are not present there yet, so manual **Service images** discovery requires merging
-them to `master` first. This branch's explicit CI push trigger can run when
-`feat/license-indegration` is pushed. No GitHub Environment exists yet, and the repository
+Read-only repository settings check: the default branch is `master`. The deployment
+workflow is being integrated into `uat` first; GitHub requires it to also exist on `master`
+before the manual workflow control appears. When it is copied to `master`, run it using
+workflow branch `uat` so the preflight and source remain on UAT. No GitHub Environment
+exists yet, and the repository
 variable `ENABLE_IMAGE_PUBLISH` is absent, so image publication is currently blocked by the
-workflow preflight. Create `container-publish`, set its branch restrictions/reviewer rules,
-enable the variable only when intentionally publishing, and confirm package access before
-using `publish=true`. No production deploy workflow exists in this repository revision.
+workflow preflight. The deploy workflow is integrated into branch `uat` but is not yet on
+`master` and has not been run. It expects a protected `uat` environment and
+`ENABLE_IMAGE_PUBLISH=true`. The existing `container-publish` environment remains relevant
+only to `service-images.yml`. Confirm package access before publishing and keep UAT
+configuration separate from production.
 
 ## Production Nginx runtime inputs
 
 The production Compose ingress reads these non-secret host settings from the VPS `.env` file.
-They are not read or provisioned by a deploy workflow; no production deploy job exists yet.
+The prepared UAT workflow writes these values into that file but does not issue, renew or
+install certificates.
 
 | Name | Kind / scope | Required when | Value | Notes |
 |---|---|---|---|---|
@@ -93,29 +98,91 @@ They are not read or provisioned by a deploy workflow; no production deploy job 
 | GMS_TLS_HOST_PATH | Host environment variable | Starting production Nginx | Directory containing `fullchain.pem` and `privkey.pem`; defaults to `/srv/gms/tls` | Read-only mount; private key must be readable by container UID/GID 101; certificate issuance/renewal is host-managed |
 | GMS_ACME_WEBROOT_HOST_PATH | Host environment variable | Starting production Nginx | ACME HTTP-01 webroot; defaults to `/srv/gms/acme-webroot` | Read-only Nginx mount; a host ACME client may write challenge files here |
 
-## Future deployment placeholders
+## UAT deployment workflow (branch `uat`)
 
-Reserve names only; **current workflows do not read these**. They are not a ready deploy
-contract. Resolve the actual target/transport/infra rollout before enabling a deploy job.
+`.github/workflows/deploy-uat.yml` has two manual operations. It is intended to live and run
+from branch `uat`, and only accepts `source_ref=uat`. GitHub also requires the workflow file
+to exist on default branch (`master`) before the manual dispatch control appears. Once that
+copy exists, select workflow branch `uat`; the selected commit is pinned through CI, image
+build, and deployment.
 
-| Proposed name | Proposed kind | Purpose |
+1. `bootstrap-postgres` uploads the production Compose file and a short-lived bootstrap env,
+   then starts **only** `postgres`. It does not run migrations, create roles, or start app
+   containers. It uses no DB connection URLs. The account currently must SSH as root; Docker
+   Engine and the Compose plugin must already be installed.
+2. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
+   them as repository secrets. `deploy` fails closed until all required values exist. The
+   current inventory/master SQL scripts deliberately stop when roles already exist, and the
+   partner role instructions still mention the prior `f1_system` naming. Resolve that role
+   contract before provisioning; this workflow does not guess or alter database grants.
+3. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
+   the job-scoped `GITHUB_TOKEN`, and deploys by immutable digest over SSH. It never sends
+   runtime credentials to image builds. No separate `GHCR_PULL_TOKEN` is required when the
+   GHCR packages grant this repository's Actions token read access.
+
+### UAT variables
+
+Create these as repository variables unless a row says `uat` environment. `DEPLOY_PORT`
+defaults to 22; `POSTGRES_DB` defaults to `gms_system`.
+
+| Name | Scope | Value / purpose |
 |---|---|---|
-| DEPLOY_HOST | Environment variable | Real authorized target hostname |
-| DEPLOY_PORT | Environment variable | Selected secure transport port |
-| DEPLOY_USER | Environment variable | Scoped deployment identity |
-| DEPLOY_PATH | Environment variable | Authorized host application directory |
-| DEPLOY_SSH_PRIVATE_KEY | Environment secret, if SSH selected | Scoped key; never a committed placeholder |
-| DEPLOY_KNOWN_HOSTS | Environment secret/config, if SSH selected | Verified host key; never disable host-key checking |
-| GHCR_PULL_TOKEN | Environment/host secret, if needed | Read-only private-image pull access; do not reuse publish permissions |
+| DEPLOY_HOST | Repository variable | VPS address or hostname |
+| DEPLOY_PORT | Repository variable | SSH port; optional, defaults to `22` |
+| DEPLOY_USER | Repository variable | SSH login must be `root` (the workflow checks UID 0 for Compose and secret-file ownership) |
+| DEPLOY_PATH | Repository variable | `/srv/gms/app` |
+| DEPLOY_KNOWN_HOSTS | Repository variable | Public SSH host-key line for this host/port, checked against the fingerprint confirmed by the owner; never use `ssh-keyscan` output without that comparison |
+| GMS_PUBLIC_HOST | Repository variable | `uat.gms-stone.com` |
+| IMAGE_NAMESPACE | Repository variable | Optional GHCR owner/project namespace, lowercased; defaults to `github.repository` |
+| ENABLE_IMAGE_PUBLISH | Repository variable | Must be exactly `true` to build and publish images |
+| POSTGRES_DB | Repository variable | Optional; defaults to `gms_system` |
+| LICENSE_MODE | Repository variable | `remote` |
+| LICENSE_API_URL, LICENSE_INSTANCE_ID, LICENSE_JWT_ISSUER, LICENSE_JWT_AUDIENCE, LICENSE_PUBLIC_KEYS_JSON | Repository variables | Values supplied by the license service; public keys JSON must be one line |
+| UAT_DEPLOYMENT_ENABLED | `uat` environment variable | Must be `true`; configure the `uat` environment with required reviewers before enabling |
 
-Application AUTH_SECRET, CRM_API_KEY and database credentials stay in the eventual
-infra-approved runtime secret contract. The same applies to backend-api-partner
-(infra bundle backend-api-partner/1): `PARTNER_DATABASE_URL` (must include
-`?schema=partner`), `PARTNER_SERVICE_TOKEN` (>= 32 chars, identical in gateway and partner;
-production rejects the .env.example value) and gateway `PARTNER_SERVICE_URL`
-(http://api-master:3201). They are runtime-only, never Docker build args, and
-current workflows do not read them. Do not inject production secrets into image build
-steps. All build context excludes .env variants and project skill/audit documents.
+### UAT secrets
+
+Keep these as repository secrets because the preflight job checks them before it enters the
+protected `uat` environment. Do not put values in Compose YAML, workflow logs, or image
+build arguments.
+
+| Name | Used for |
+|---|---|
+| DEPLOY_SSH_PRIVATE_KEY | SSH access to the VPS |
+| POSTGRES_USER, POSTGRES_PASSWORD | Initial PostgreSQL container owner during the first bootstrap |
+| AUTH_DATABASE_URL, AUTH_SECRET, CRM_API_KEY | Auth database and service runtime |
+| LICENSE_INSTANCE_API_KEY | Remote license API |
+| AUTH_ACCESS_JWT_KEYS | Auth access-token signing keys |
+| PARTNER_SERVICE_TOKEN | Master/partner internal API authentication |
+| PARTNER_CONTAINER_DATABASE_URL | Master partner-schema access |
+| MASTER_AUTHZ_DATABASE_URL | Master read-only auth authorization view |
+| INVENTORY_DATABASE_URL, INVENTORY_MIGRATE_DATABASE_URL | Inventory app and one-off migration roles |
+| INVENTORY_AUTHZ_DATABASE_URL | Inventory read-only auth authorization view |
+| MASTER_AUTH_SERVICE_TOKEN | Auth ↔ master private endpoint |
+| INVENTORY_MASTER_SERVICE_TOKEN | Inventory → master private API |
+| INVENTORY_AUTH_SERVICE_TOKEN | Inventory → auth private endpoint |
+| MASTER_INVENTORY_SERVICE_TOKEN | Master → inventory private API |
+
+The five database URLs asked about are application-role connection strings, not credentials
+PostgreSQL creates from their names. Do not set them before the database exists. After the
+first bootstrap, provision the agreed roles, construct the URLs using host `postgres` and
+database `gms_system`, and then add those five values as secrets. Keep schema query parameters
+consistent with the reviewed roles (`partner`, `inventory`, or `auth`). Do not reuse the
+PostgreSQL owner credentials for application services.
+
+### Host prerequisites before deploy
+
+The current UAT host was previously observed as a fresh Ubuntu server. Install Docker Engine
+and the Compose plugin; make DNS `uat.gms-stone.com` point to it; allow inbound TCP 80/443 and
+the configured SSH port; provision readable `/srv/gms/tls/fullchain.pem` and
+`/srv/gms/tls/privkey.pem`. The workflow does not install host packages, change firewall
+rules, request/renew certificates, or change GitHub settings. It preserves Compose volumes
+and does not run `down -v`, prune, or remove existing application data.
+
+The `uat` Environment must exist and have required reviewers configured; set its
+`UAT_DEPLOYMENT_ENABLED=true` variable only after those protections are in place. Also grant
+the repository's Actions token access to the private GHCR packages. These GitHub settings
+were not changed by preparing this workflow.
 
 ## Verified action pins
 
