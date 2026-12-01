@@ -11,7 +11,8 @@ configuration under Variables; actual credentials under Secrets, never committed
 
 | Name | Kind / scope | Required when | Value / default | Notes |
 |---|---|---|---|---|
-| ENABLE_IMAGE_PUBLISH | Repository variable | Requesting publish=true | Set exactly true; unset means disabled | Preflight reads repository scope before the publish environment is entered |
+| ENABLE_IMAGE_PUBLISH | Repository variable | UAT deploy operation | Set exactly true; unset means disabled | Preflight validates this before image publication |
+| UAT_DEPLOYMENT_ENABLED | Repository variable | UAT deploy operation | Set exactly true; unset means disabled | Preflight reads this alongside ENABLE_IMAGE_PUBLISH; workflow itself restricts dispatch/source to `uat` |
 | IMAGE_NAMESPACE | Repository or container-publish environment variable | Optional | Defaults to github.repository, lowercased; example your-owner/f1-system | Must be owner/project; token must have access to resulting GHCR packages |
 | GITHUB_TOKEN | Automatic GitHub job token | Explicit publication | Created by GitHub; no manual secret required | Only publish jobs request packages:write; CI/build-only have contents:read |
 
@@ -75,16 +76,14 @@ capacity. Before deployment infra confirms platform/config and appropriate runti
 ## GitHub readiness checked 2026-12-01
 
 Read-only repository settings check: the default branch is `master`. The deployment
-workflow is being integrated into `uat` first; GitHub requires it to also exist on `master`
-before the manual workflow control appears. When it is copied to `master`, run it using
-workflow branch `uat` so the preflight and source remain on UAT. No GitHub Environment
-exists yet, and the repository
-variable `ENABLE_IMAGE_PUBLISH` is absent, so image publication is currently blocked by the
-workflow preflight. The deploy workflow is integrated into branch `uat` but is not yet on
-`master` and has not been run. It expects a protected `uat` environment and
-`ENABLE_IMAGE_PUBLISH=true`. The existing `container-publish` environment remains relevant
-only to `service-images.yml`. Confirm package access before publishing and keep UAT
-configuration separate from production.
+workflow is integrated into `uat`; GitHub may require the workflow file to also exist on
+the default branch before it appears in the Actions UI. Run it from branch `uat` so the
+preflight and source remain on UAT. The UAT deploy workflow uses repository variables and
+repository secrets directly and does not require a GitHub Environment. Its preflight
+requires both `ENABLE_IMAGE_PUBLISH=true` and `UAT_DEPLOYMENT_ENABLED=true`; dispatch and
+source are restricted to `uat`. The `container-publish` environment remains relevant only
+to `service-images.yml`. Confirm package access before publishing and keep UAT configuration
+separate from production.
 
 ## Production Nginx runtime inputs
 
@@ -140,12 +139,12 @@ defaults to 22; `POSTGRES_DB` defaults to `gms_system`.
 | POSTGRES_DB | Repository variable | Optional; defaults to `gms_system` |
 | LICENSE_MODE | Repository variable | `remote` |
 | LICENSE_API_URL, LICENSE_INSTANCE_ID, LICENSE_JWT_ISSUER, LICENSE_JWT_AUDIENCE, LICENSE_PUBLIC_KEYS_JSON | Repository variables | Values supplied by the license service; public keys JSON must be one line |
-| UAT_DEPLOYMENT_ENABLED | `uat` environment variable | Must be `true`; configure the `uat` environment with required reviewers before enabling |
+| UAT_DEPLOYMENT_ENABLED | Repository variable | Must be exactly `true` to allow the UAT deploy operation; unset or another value blocks it |
 
 ### UAT secrets
 
-Keep these as repository secrets because the preflight job checks them before it enters the
-protected `uat` environment. Do not put values in Compose YAML, workflow logs, or image
+Keep these as repository secrets because the preflight job checks them before any image
+publication or deployment step. Do not put values in Compose YAML, workflow logs, or image
 build arguments.
 
 | Name | Used for |
@@ -184,10 +183,9 @@ the configured SSH port; provision readable `/srv/gms/tls/fullchain.pem` and
 certificates, or change GitHub settings. It preserves Compose volumes
 and does not run `down -v`, prune, or remove existing application data.
 
-The `uat` Environment must exist and have required reviewers configured; set its
-`UAT_DEPLOYMENT_ENABLED=true` variable only after those protections are in place. Also grant
-the repository's Actions token access to the private GHCR packages. These GitHub settings
-were not changed by preparing this workflow.
+Set repository variable `UAT_DEPLOYMENT_ENABLED=true` to allow UAT deployments; set it to
+`false` or remove it to stop them. Also grant the repository's Actions token access to the
+private GHCR packages. The workflow does not create or modify GitHub settings.
 
 ## Verified action pins
 

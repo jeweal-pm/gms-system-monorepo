@@ -203,18 +203,18 @@
             <li><code>DEPLOY_KNOWN_HOSTS</code> ใช้ host-key line ที่ fingerprint ตรงกับที่ยืนยันแล้ว</li>
             <li><code>GMS_PUBLIC_HOST=uat.gms-stone.com</code></li>
             <li><code>ENABLE_IMAGE_PUBLISH=true</code></li>
+            <li><code>UAT_DEPLOYMENT_ENABLED=true</code> เพื่อเปิด deploy ไป UAT</li>
             <li><code>LICENSE_MODE=remote</code> และค่า <code>LICENSE_*</code> ที่ได้รับจาก license service</li>
             <li><code>POSTGRES_DB</code> เว้นได้ ใช้ <code>gms_system</code></li>
           </ul>
         </article>
         <article class="panel">
-          <h3>Environment: <code>uat</code></h3>
+          <h3>สิทธิ์ Registry</h3>
           <ul>
-            <li>สร้าง Environment ชื่อ <code>uat</code></li>
-            <li>เพิ่ม required reviewer ก่อนเปิด deploy</li>
-            <li>ตั้ง Environment variable <code>UAT_DEPLOYMENT_ENABLED=true</code></li>
+            <li>ไม่ต้องสร้าง GitHub Environment สำหรับ workflow นี้</li>
             <li>อนุญาต package access ให้ Actions token อ่าน/เขียน GHCR ตาม job</li>
             <li>ไม่ต้องสร้าง <code>GHCR_PULL_TOKEN</code> ถ้า package ให้สิทธิ์ repository token ครบ</li>
+            <li>workflow รับคำสั่งจาก branch <code>uat</code> เท่านั้น</li>
           </ul>
         </article>
       </div>
