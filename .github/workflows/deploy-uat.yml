@@ -169,6 +169,8 @@ jobs:
         if: ${{ inputs.operation == 'bootstrap-db-roles' || inputs.operation == 'deploy' }}
         env:
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
           PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
           MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
@@ -204,6 +206,12 @@ jobs:
                   valid = False
               if not valid:
                   sys.exit(f"::error::{name} must use host postgres, the configured database, schema={schema}, and the documented DB role.")
+          auth_url = urlsplit(os.environ["AUTH_DATABASE_URL"])
+          if (
+              unquote(auth_url.username or "") == os.environ["POSTGRES_USER"]
+              and unquote(auth_url.password or "") != os.environ["POSTGRES_PASSWORD"]
+          ):
+              sys.exit("::error::AUTH_DATABASE_URL reuses POSTGRES_USER with a different password. Set it to the actual stored owner password; changing POSTGRES_PASSWORD does not rotate a password on an existing PostgreSQL volume.")
           PY
 
   diagnose-host:
