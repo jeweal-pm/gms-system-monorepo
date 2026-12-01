@@ -88,18 +88,18 @@ separate from production.
 ## Production Nginx runtime inputs
 
 The production Compose ingress reads these non-secret host settings from the VPS `.env` file.
-The prepared UAT workflow writes these values into that file but does not issue, renew or
-install certificates.
+The UAT workflow's `bootstrap-tls` operation provisions the Let's Encrypt certificate and
+automatic renewal on the VPS.
 
 | Name | Kind / scope | Required when | Value | Notes |
 |---|---|---|---|---|
 | GMS_PUBLIC_HOST | Host environment variable | Starting base production Compose | Actual public DNS hostname, without scheme | Used for TLS virtual host, HTTP-to-HTTPS redirect, `AUTH_BASE_URL`, and `FRONTEND_URL`; DNS must point to the VPS |
-| GMS_TLS_HOST_PATH | Host environment variable | Starting production Nginx | Directory containing `fullchain.pem` and `privkey.pem`; defaults to `/srv/gms/tls` | Read-only mount; private key must be readable by container UID/GID 101; certificate issuance/renewal is host-managed |
+| GMS_TLS_HOST_PATH | Host environment variable | Starting production Nginx | Directory containing `fullchain.pem` and `privkey.pem`; defaults to `/srv/gms/tls` | Read-only mount; `bootstrap-tls` installs files with group 101 and mode 0640 |
 | GMS_ACME_WEBROOT_HOST_PATH | Host environment variable | Starting production Nginx | ACME HTTP-01 webroot; defaults to `/srv/gms/acme-webroot` | Read-only Nginx mount; a host ACME client may write challenge files here |
 
 ## UAT deployment workflow (branch `uat`)
 
-`.github/workflows/deploy-uat.yml` has three manual operations. It is intended to live and run
+`.github/workflows/deploy-uat.yml` has four manual operations. It is intended to live and run
 from branch `uat`, and only accepts `source_ref=uat`. GitHub also requires the workflow file
 to exist on default branch (`master`) before the manual dispatch control appears. Once that
 copy exists, select workflow branch `uat`; the selected commit is pinned through CI, image
@@ -113,12 +113,18 @@ build, and deployment.
    refuses unsupported operating systems or conflicting Docker packages. It does not run
    migrations, create roles, or start app containers, and uses no DB connection URLs. SSH
    must log in as root.
-3. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
+3. `bootstrap-tls` installs Certbot on the Ubuntu/Debian VPS, serves the HTTP-01 challenge
+   temporarily on port 80, installs the certificate under `/srv/gms/tls`, and enables the
+   Certbot renewal timer. A deploy hook copies renewed files with Nginx-readable permissions
+   and reloads the running GMS Nginx container. It keeps Cloudflare Proxy enabled; issuance
+   succeeds only if the HTTP-01 request reaches the VPS. No email is registered, so renewal
+   depends on the enabled timer and there are no expiry notices by email.
+4. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
    them as repository secrets. `deploy` fails closed until all required values exist. The
    current inventory/master SQL scripts deliberately stop when roles already exist, and the
    partner role instructions still mention the prior `f1_system` naming. Resolve that role
    contract before provisioning; this workflow does not guess or alter database grants.
-4. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
+5. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
    the job-scoped `GITHUB_TOKEN`, and deploys by immutable digest over SSH. It never sends
    runtime credentials to image builds. No separate `GHCR_PULL_TOKEN` is required when the
    GHCR packages grant this repository's Actions token read access.

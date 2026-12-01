@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Diagnose the host, start PostgreSQL, or build and deploy the application
+        description: Diagnose the host, start PostgreSQL, obtain TLS, or deploy the application
         type: choice
         required: true
         default: bootstrap-postgres
         options:
           - diagnose-host
           - bootstrap-postgres
+          - bootstrap-tls
           - deploy
       source_ref:
         description: UAT branch to validate/build (run the workflow from uat)
@@ -91,7 +92,7 @@ jobs:
           [[ "$SOURCE_REF" == "uat" ]] || {
             echo "::error::Deploy UAT only from the uat branch."; exit 1;
           }
-          [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "deploy" ]] || {
+          [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "bootstrap-tls" || "$OPERATION" == "deploy" ]] || {
             echo "::error::Unknown operation."; exit 1;
           }
           [[ "$GMS_PUBLIC_HOST" == "uat.gms-stone.com" ]] || {
@@ -414,6 +415,161 @@ jobs:
           remote_cmd="set -eu; deploy_path='$DEPLOY_PATH'; trap 'rm -f \"\$deploy_path/.bootstrap.env\" \"\$deploy_path/ensure-docker-engine.sh\"' EXIT; if [ \"\$(id -u)\" -ne 0 ]; then echo 'DEPLOY_USER must log in as root.' >&2; exit 20; fi; mkdir -p \"\$deploy_path\"; tar -xzf - -C \"\$deploy_path\"; chmod 600 \"\$deploy_path/.bootstrap.env\"; chmod 700 \"\$deploy_path/ensure-docker-engine.sh\"; \"\$deploy_path/ensure-docker-engine.sh\"; cd \"\$deploy_path\"; docker compose -p gms --env-file .bootstrap.env up -d --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .bootstrap.env exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"select 1\" >/dev/null'; echo 'PostgreSQL is healthy; no app services or DB roles were started/created.'"
           tar -C "$bundle" -czf - docker-compose.yml .bootstrap.env ensure-docker-engine.sh | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
 
+  bootstrap-tls:
+    name: Obtain UAT TLS certificate
+    needs: preflight
+    if: ${{ inputs.operation == 'bootstrap-tls' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Issue Let's Encrypt certificate and configure renewal
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/gms-uat-tls-key"
+          known_hosts="$RUNNER_TEMP/gms-uat-tls-known-hosts"
+          trap 'rm -f "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$key" "$known_hosts"
+          ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
+          ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "GMS_PUBLIC_HOST='$GMS_PUBLIC_HOST' bash -s" <<'REMOTE'
+          set -euo pipefail
+          if [[ "$(id -u)" -ne 0 ]]; then
+            echo 'TLS bootstrap requires DEPLOY_USER=root.' >&2
+            exit 20
+          fi
+          [[ "$GMS_PUBLIC_HOST" == 'uat.gms-stone.com' ]] || {
+            echo 'Refusing to issue a certificate for an unexpected hostname.' >&2
+            exit 21
+          }
+          [[ -r /etc/os-release ]] || { echo 'Cannot identify the VPS operating system.' >&2; exit 22; }
+          . /etc/os-release
+          case "${ID:-}" in
+            ubuntu|debian) ;;
+            *) echo "Certbot bootstrap supports Ubuntu/Debian; found ${ID:-unknown}." >&2; exit 23 ;;
+          esac
+          command -v apt-get >/dev/null 2>&1 || { echo 'apt-get is required.' >&2; exit 24; }
+          command -v docker >/dev/null 2>&1 || { echo 'Docker must be installed first; run bootstrap-postgres.' >&2; exit 25; }
+          docker compose version >/dev/null
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y certbot python3 curl openssl
+
+          webroot=/srv/gms/acme-webroot
+          tls_dir=/srv/gms/tls
+          cert_dir="/etc/letsencrypt/live/$GMS_PUBLIC_HOST"
+          install -d -o root -g root -m 0755 "$webroot/.well-known/acme-challenge"
+          install -d -o root -g 101 -m 0750 "$tls_dir"
+
+          if ! ss -H -lntp 2>/dev/null | awk '$4 ~ /:80$/ { found=1 } END { exit !found }'; then
+            if docker ps --filter publish=80 --format '{{.ID}}' | grep -q .; then
+              echo 'Port 80 is already published by a Docker container; refusing to interrupt it.' >&2
+              exit 26
+            fi
+            probe="gms-acme-probe-$$"
+            printf 'acme-webroot-ready\n' > "$webroot/.well-known/acme-challenge/$probe"
+            python3 -m http.server 80 --bind 0.0.0.0 --directory "$webroot" >/var/log/gms-acme-bootstrap.log 2>&1 &
+            server_pid=$!
+            cleanup() {
+              rm -f "$webroot/.well-known/acme-challenge/$probe"
+              kill "$server_pid" 2>/dev/null || true
+              wait "$server_pid" 2>/dev/null || true
+            }
+            trap cleanup EXIT
+            ready=0
+            for _ in $(seq 1 30); do
+              if curl --fail --silent --show-error --max-time 2 "http://127.0.0.1/.well-known/acme-challenge/$probe" | grep -qx 'acme-webroot-ready'; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [[ "$ready" != 1 ]]; then
+              echo 'Temporary HTTP-01 webroot listener did not become ready on port 80.' >&2
+              exit 27
+            fi
+
+            issued=0
+            if [[ ! -s "$cert_dir/fullchain.pem" || ! -s "$cert_dir/privkey.pem" ]]; then
+              certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+                --webroot --webroot-path "$webroot" --preferred-challenges http \
+                --cert-name "$GMS_PUBLIC_HOST" -d "$GMS_PUBLIC_HOST"
+              issued=1
+            fi
+            if [[ "$issued" == 1 ]]; then
+              certbot renew --cert-name "$GMS_PUBLIC_HOST" --dry-run
+            fi
+          elif [[ ! -s "$cert_dir/fullchain.pem" || ! -s "$cert_dir/privkey.pem" ]]; then
+            echo 'Port 80 is busy and no usable certificate exists; cannot safely complete HTTP-01 bootstrap.' >&2
+            exit 28
+          fi
+
+          hook=/etc/letsencrypt/renewal-hooks/deploy/40-gms-install-nginx-tls
+          install -d -o root -g root -m 0755 "$(dirname "$hook")"
+          cat > "$hook" <<'HOOK'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          expected=/etc/letsencrypt/live/uat.gms-stone.com
+          [[ "${RENEWED_LINEAGE:-}" == "$expected" ]] || exit 0
+          destination=/srv/gms/tls
+          install -d -o root -g 101 -m 0750 "$destination"
+          install -o root -g 101 -m 0640 "$RENEWED_LINEAGE/fullchain.pem" "$destination/fullchain.pem.next"
+          install -o root -g 101 -m 0640 "$RENEWED_LINEAGE/privkey.pem" "$destination/privkey.pem.next"
+          mv -f "$destination/fullchain.pem.next" "$destination/fullchain.pem"
+          mv -f "$destination/privkey.pem.next" "$destination/privkey.pem"
+          container="$(docker ps -q --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=nginx | head -n 1)"
+          if [[ -n "$container" ]]; then
+            docker exec "$container" nginx -s reload
+          fi
+          HOOK
+          chown root:root "$hook"
+          chmod 0750 "$hook"
+
+          RENEWED_LINEAGE="$cert_dir" "$hook"
+          if systemctl cat certbot.timer >/dev/null 2>&1; then
+            systemctl enable --now certbot.timer
+            timer=certbot.timer
+          else
+            cat > /etc/systemd/system/gms-certbot-renew.service <<'UNIT'
+          [Unit]
+          Description=Renew GMS UAT TLS certificate
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/certbot renew --quiet
+          UNIT
+            cat > /etc/systemd/system/gms-certbot-renew.timer <<'UNIT'
+          [Unit]
+          Description=Check GMS UAT TLS renewal twice daily
+
+          [Timer]
+          OnCalendar=*-*-* 03,15:00:00
+          RandomizedDelaySec=45m
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+          UNIT
+            systemctl daemon-reload
+            systemctl enable --now gms-certbot-renew.timer
+            timer=gms-certbot-renew.timer
+          fi
+
+          test -s "$tls_dir/fullchain.pem"
+          test -s "$tls_dir/privkey.pem"
+          openssl x509 -in "$tls_dir/fullchain.pem" -noout -checkend 86400
+          echo "Certificate installed at $tls_dir for $GMS_PUBLIC_HOST."
+          systemctl is-active "$timer"
+          systemctl list-timers "$timer" --no-pager
+          openssl x509 -in "$tls_dir/fullchain.pem" -noout -dates
+          REMOTE
+
   deploy:
     name: Deploy selected images to UAT
     needs: [preflight, publish-images]
@@ -533,3 +689,15 @@ jobs:
           tar -C "$bundle" -czf - app secrets | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
           deploy_cmd="set -eu; deploy_path='$DEPLOY_PATH'; ghcr_user='$GHCR_USERNAME'; docker login ghcr.io --username \"\$ghcr_user\" --password-stdin >/dev/null; trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT; cd \"\$deploy_path\"; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml config --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml pull --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-build --pull never --wait --wait-timeout 180 postgres backend-api-auth api-master; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml run --rm backend-api-inventory-migrate; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --wait --wait-timeout 300 backend-api-inventory frontend; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --wait --wait-timeout 120 nginx; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml ps"
           printf '%s' "$GHCR_TOKEN" | ssh "${ssh_opts[@]}" "$target" "$deploy_cmd"
+
+      - name: Verify public HTTPS ingress
+        env:
+          GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --retry 6 --retry-all-errors --retry-delay 5 "https://$GMS_PUBLIC_HOST/")"
+          case "$status" in
+            2??|3??) echo "Public HTTPS ingress returned HTTP $status." ;;
+            *) echo "::error::Public HTTPS ingress returned HTTP $status."; exit 1 ;;
+          esac

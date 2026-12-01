@@ -104,12 +104,12 @@
   <header class="hero">
     <div class="hero-inner">
       <p class="eyebrow">GMS · UAT · DevOps handoff</p>
-      <h1>Workflow สำหรับ bootstrap ฐานข้อมูลและ deploy UAT</h1>
+      <h1>Workflow สำหรับเตรียม TLS และ deploy UAT</h1>
       <p class="lede">สรุปสิ่งที่เตรียมไว้ ลำดับที่ระบบจะทำ และสิ่งที่ทีมต้องตั้งค่าก่อนนำ workflow ไปรันที่ <strong>uat.gms-stone.com</strong></p>
       <div class="badges" aria-label="สถานะ">
         <span class="badge">รวม feature ทั้งชุดไว้ที่ branch uat</span>
-        <span class="badge">ยังไม่เพิ่ม workflow ใน master</span>
-        <span class="badge">ยังไม่ deploy</span>
+        <span class="badge">มี workflow บน branch uat</span>
+        <span class="badge">TLS bootstrap รอรัน</span>
       </div>
     </div>
   </header>
@@ -117,7 +117,7 @@
   <main>
     <section aria-labelledby="overview">
       <h2 id="overview">สรุปสำหรับทีม</h2>
-      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจากการ deploy แอป และ deploy จาก image digest หลัง CI ผ่าน</p>
+      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจาก deploy, ออก certificate และ deploy จาก image digest หลัง CI ผ่าน</p>
       <p class="muted">ถ้าเว็บเข้าไม่ได้หรือพอร์ต timeout ให้เลือก <code>diagnose-host</code>; โหมดนี้รายงาน UFW, listener และ Docker port โดยไม่เปลี่ยนค่าบน VPS</p>
       <div class="callout">
         <strong>ไม่ต้องใส่ URL ทั้งห้าก่อน bootstrap PostgreSQL</strong>
@@ -126,15 +126,16 @@
       <div class="flow" aria-label="ลำดับ deploy">
         <article class="step"><span class="step-num">1</span><strong>Workflow เข้า uat และ master</strong><p>นำ feature เข้า uat ก่อน; ต้องมีสำเนา workflow ใน default branch master จึงจะสั่ง Run workflow ได้</p></article>
         <article class="step"><span class="step-num">2</span><strong>Bootstrap PostgreSQL</strong><p>รันเฉพาะ service <code>postgres</code> ด้วยฐานข้อมูลเริ่มต้น <code>gms_system</code></p></article>
-        <article class="step"><span class="step-num">3</span><strong>เตรียม DB roles/URLs</strong><p>ทบทวน role grants แล้วเพิ่ม URL ทั้งห้าใน GitHub Secrets</p></article>
-        <article class="step"><span class="step-num">4</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
+        <article class="step"><span class="step-num">3</span><strong>ออก TLS certificate</strong><p>ใช้ HTTP-01 ทาง port 80 และตั้ง Certbot ต่ออายุอัตโนมัติ</p></article>
+        <article class="step"><span class="step-num">4</span><strong>เตรียม DB roles/URLs</strong><p>ทบทวน role grants แล้วเพิ่ม URL ทั้งห้าใน GitHub Secrets</p></article>
+        <article class="step"><span class="step-num">5</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
       </div>
     </section>
 
     <section aria-labelledby="changes">
       <h2 id="changes">ไฟล์ที่เตรียม</h2>
       <div class="file-list">
-        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>diagnose-host</code>, <code>bootstrap-postgres</code> และ <code>deploy</code></span></div>
+        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>diagnose-host</code>, <code>bootstrap-postgres</code>, <code>bootstrap-tls</code> และ <code>deploy</code></span></div>
         <div class="file"><a href="../../docker-compose.uat.yml"><code>docker-compose.uat.yml</code></a><span>ตั้งค่า auth/master/inventory และ file-backed service tokens สำหรับ UAT</span></div>
         <div class="file"><a href="../../.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a><span>รองรับ reusable CI ที่ checkout source commit ที่เลือก และตรวจ UAT Compose</span></div>
         <div class="file"><a href="github-configuration.md"><code>document/devops/github-configuration.md</code></a><span>รายการ variables, secrets และขั้นตอนเตรียม VPS</span></div>
@@ -230,11 +231,11 @@
         <li>host ต้องเป็น Ubuntu/Debian และ SSH เข้าด้วย root; operation bootstrap ติดตั้ง Docker Engine/Compose หากยังไม่มี</li>
         <li>SSH account ที่ workflow ใช้ต้องเป็น root เพราะจัดการ Compose และ permission ของ secret files</li>
         <li>DNS ของ <code>uat.gms-stone.com</code> ชี้มาที่ VPS และ firewall อนุญาต TCP 80/443 กับ SSH port ที่ตั้งไว้</li>
-        <li>มี certificate/key ที่อ่านได้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code></li>
+        <li>ใช้ <code>bootstrap-tls</code> ออก certificate และตั้ง timer ต่ออายุอัตโนมัติ โดยไม่ต้องปิด Cloudflare Proxy ถ้า HTTP-01 วิ่งถึง VPS ได้</li>
       </ul>
       <div class="callout stop">
-        <strong>สถานะ VPS ล่าสุด</strong>
-        <div>Bootstrap ติดตั้ง Docker และเริ่ม PostgreSQL แล้ว แต่ยังไม่ได้ deploy app และยังไม่มี TLS files ที่ <code>/srv/gms/tls/fullchain.pem</code> กับ <code>/srv/gms/tls/privkey.pem</code>; การตรวจจากภายนอกยัง timeout ที่ HTTP/HTTPS จึงยังออก certificate ไม่ได้</div>
+        <strong>สิ่งที่ workflow จะทำ</strong>
+        <div>เริ่ม HTTP server ชั่วคราวเฉพาะ port 80 เพื่อออก certificate จาก Let's Encrypt ด้วย HTTP-01 แล้วติดตั้งไว้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code>; Certbot timer จะต่ออายุและ reload Nginx หลังต่ออายุสำเร็จ</div>
       </div>
     </section>
 
@@ -245,10 +246,11 @@
         <li>ไปที่ Actions → <strong>Deploy UAT</strong> → Run workflow; เลือก workflow branch <code>uat</code> และ source <code>uat</code></li>
         <li>ถ้าพอร์ตเข้าไม่ได้ ให้เลือก <code>diagnose-host</code> ก่อน; ผลตรวจไม่เปลี่ยน firewall หรือ start service</li>
         <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
+        <li>เลือก operation <code>bootstrap-tls</code> เพื่อออก certificate และเปิด auto-renewal</li>
         <li>ทบทวน role/permissions และสร้าง connection URLs จาก credentials ของแต่ละ role จากนั้นเพิ่มเป็น GitHub Secrets</li>
         <li>เมื่อ secrets และ GHCR package access พร้อม ให้รันอีกครั้งโดยเลือก <code>deploy</code></li>
       </ol>
-      <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; เมื่อ push จะเริ่ม CI อัตโนมัติ แต่ UAT deployment ยังเป็น manual และยังไม่ได้รัน</p>
+      <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; CI เริ่มเมื่อ push และ UAT deployment ทำผ่าน workflow แบบ manual</p>
     </section>
 
     <section aria-labelledby="checks">

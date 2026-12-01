@@ -23,9 +23,9 @@ PostgreSQL is attached only to internal `auth-db`, `partner-db`, and `inventory-
 
 The production template preserves the existing GMS route map: `/api/auth/` to Auth, `/api/master/` and master photo routes to `api-master`, `/api/inventory/` to Inventory, and remaining page/static routes to Frontend. It denies `/internal/` and `/_storage/`, bounds login attempts, limits upload bodies, and disables proxy buffering/cache for both SSE streams. HTTP serves the ACME webroot and redirects the configured public host to HTTPS; unknown hosts are rejected. TLS uses TLS 1.2/1.3 and a host-mounted certificate. `X-Forwarded-For` is replaced with Nginx's observed client address rather than trusting an incoming value.
 
-## Host prerequisites and operational gap
+## Host prerequisites and certificate lifecycle
 
-Set `GMS_PUBLIC_HOST` to the actual DNS hostname. DNS must resolve to this server. Provision a valid certificate before starting Compose, with readable `fullchain.pem` and `privkey.pem` under `GMS_TLS_HOST_PATH` (default `/srv/gms/tls`); the unprivileged process must be able to read the key, for example mode `0440` with group 101. The ACME HTTP-01 webroot is `GMS_ACME_WEBROOT_HOST_PATH` (default `/srv/gms/acme-webroot`). Both bind sources use `create_host_path: false`, so a missing directory fails closed. Nginx does not issue or renew certificates. The host certificate process must update these files and reload Nginx after renewal. No renewal timer or deploy hook was added.
+Set `GMS_PUBLIC_HOST` to the actual DNS hostname. DNS must resolve to this server. UAT operation `bootstrap-tls` uses Certbot's HTTP-01 webroot flow on port 80, installs readable `fullchain.pem` and `privkey.pem` under `/srv/gms/tls`, and configures a host renewal timer/deploy hook. The hook copies renewed files as root:101 mode 0640, then reloads the running GMS Nginx container. The ACME webroot is `/srv/gms/acme-webroot`, also mounted read-only by Nginx; the HTTP virtual host serves `/.well-known/acme-challenge/` from this path. Cloudflare Proxy can remain enabled when requests for that HTTP challenge reach the origin. HTTP-01 requires inbound TCP 80. Both bind sources use `create_host_path: false`, so missing directories fail closed. The current workflow registers without an email address; the timer renews automatically, but no expiration email is sent.
 
 Production URLs are configured from `GMS_PUBLIC_HOST` (`AUTH_BASE_URL` and `FRONTEND_URL` use HTTPS). The production ingress is part of the base Compose by default. Local plain watch mode marks it with the inactive `production-ingress` profile; local GMS preview resets the profile and supplies its own Nginx config and loopback ports. Local host DB/Auth/Frontend ports are explicitly bound to `127.0.0.1` in `docker-compose.dev.yml`.
 
@@ -44,3 +44,6 @@ Production URLs are configured from `GMS_PUBLIC_HOST` (`AUTH_BASE_URL` and `FRON
 - [Official Docker Hub image tag](https://hub.docker.com/layers/nginx/nginx-unprivileged/1.30.8-alpine3.24)
 - [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 - [Docker Compose services](https://docs.docker.com/reference/compose-file/services/)
+- [Certbot webroot and automated renewal](https://eff-certbot.readthedocs.io/en/stable/using.html)
+- [Let's Encrypt HTTP-01 challenge](https://letsencrypt.org/docs/challenge-types/)
+- [Cloudflare proxy status](https://developers.cloudflare.com/dns/proxy-status/)
