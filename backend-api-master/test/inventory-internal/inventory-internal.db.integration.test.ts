@@ -14,7 +14,7 @@ import { setApproval } from "../partner-shared/approval";
  * Receive and Load at the New Year), IT-LS-B10 (PURCHASE_IN_USE), IT-LS-B11 (numbering + Document Setup), IT-LS-B19
  * (Location Master resolve), photos, the service-token boundary, and the N+1 budgets NP-LS-01/02/05.
  *
- * Opt-in like the other DB integrations: `PARTNER_TEST_DATABASE_URL` → disposable `f1_system` on 127.0.0.1 (port ≠ 5432),
+ * Opt-in like the other DB integrations: `PARTNER_TEST_DATABASE_URL` → disposable `gms_system` on 127.0.0.1 (port ≠ 5432),
  * migrated. Rows are scoped to vendors created here; Stock ID years 77–79 (clocks faked); everything is removed in afterAll.
  */
 
@@ -24,7 +24,7 @@ type PgClient = { connect(): Promise<void>; end(): Promise<void>; query(sql: str
 const { Client } = require("pg") as { Client: new (options: { connectionString?: string }) => PgClient };
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `ls-it-${randomUUID().slice(0, 8)}`;
 const TOKEN = randomBytes(32).toString("base64url");
 const PARTNER_TOKEN = `partner-${randomBytes(24).toString("base64url")}`;

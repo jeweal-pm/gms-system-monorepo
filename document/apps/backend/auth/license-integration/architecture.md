@@ -114,8 +114,10 @@ Read [API contract](api-contract.md), [authorization](authorization.md), [sequen
 QL3 and QL5 for revision 2: licensed account emails are immutable; create a new account and
 issue a separate license for a new email. QL6 is interpreted as one active session per user
 plus an activation lock after
-3 failed attempts for 1 minute. The owner approved deployment-configured issuer,
-`f1-system-customer-backend` audience, and `{error:{code,message}}` envelope for revision 2.
+3 failed attempts for 1 minute. The owner approved deployment-configured issuer and
+`{error:{code,message}}` envelope for revision 2. On 2026-11-29 the owner selected
+`GMS-LICENSE-CUSTOMER` as the configured GMS license audience; the License server must issue
+this exact value.
 QL1/QL4 and trial duration stay in external product scope.
 `license.list` is deferred and out of this feature.
 

@@ -110,7 +110,7 @@ Payload:
 |---|---|---|
 | `sub` | `superadmin@demo.com` | email |
 | `iss` | configured per license-server deployment | Expected issuer is read from backend deployment configuration; owner approved this policy |
-| `aud` | `f1-system-customer-backend` | approved customer backend audience |
+| `aud` | configured by the GMS deployment | Must exactly match GMS `LICENSE_JWT_AUDIENCE`. The owner-selected value for this integration is `GMS-LICENSE-CUSTOMER`. |
 | `instance` | `inst_acme_01` | ต้องตรงกับ `LICENSE_INSTANCE_ID` ของ `backend-api-auth` |
 | `type` | `trial` / `paid` | |
 | `status` | `active` / `suspended` / `revoked` | |

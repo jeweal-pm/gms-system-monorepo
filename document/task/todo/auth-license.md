@@ -53,3 +53,22 @@ contract in [API contract](../../apps/backend/auth/license-integration/api-contr
 frontend TODO is selected.
 `LICENSE_MODE=mock` configuration parsing passed with one matching local Ed25519 key; private
 key material remains only in ignored `.env` and was not printed.
+
+## Local token interoperability correction — 2026-11-30
+
+- Authorization: user's direct instruction to fix the GMS-side license verification failure.
+- Root cause: local GMS expected a different JWT issuer from the one emitted by the local
+  License service; its signed `license_expires_at` claim was a Unix-seconds number although
+  the accepted License API contract specifies an ISO-8601 string.
+- Corrective ledger: one initial pass, limit three; no retries. The GMS verifier now accepts
+  ISO strings and safe integer Unix seconds after signature verification and continues to
+  enforce all identity/status/time claims. Local ignored `.env` issuer was aligned; no role,
+  module permission, schema, or migration changes were made.
+- Verification: auth suite 112 passed / 22 database-dependent skipped; TypeScript and scoped
+  ESLint passed. Local `resolveStatus` returned `VALID` (`trial`, 31 days remaining). See
+  [verification details](../../apps/backend/auth/license-integration/testing.md) and the
+  [completion record](../done/2026-11-30-license-token-compatibility.md).
+- License service follow-up is assigned through the existing
+  [handoff](../../coordination/handoffs/auth-license.md): set explicit issuer, emit expiry in
+  contract format, rotate the affected instance API key. Production configuration was not
+  changed; browser flow was not verified.

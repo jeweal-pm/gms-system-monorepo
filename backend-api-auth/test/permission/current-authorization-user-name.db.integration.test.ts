@@ -12,12 +12,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * grant survives the replacement.
  *
  * Opt-in like the other auth DB integrations: runs only with `AUTH_TEST_DATABASE_URL` pointing at a disposable
- * `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate deploy`.
+ * `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate deploy`.
  * Only the user created here is touched and removed.
  */
 
 const testUrl = process.env.AUTH_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const MIGRATION = path.resolve(__dirname, "../../prisma/migrations/20261107090000_current_authorization_user_name/migration.sql");
 const EXPECTED_COLUMNS = ["session_id", "user_id", "session_expires_at", "account_active", "account_role", "last_license_state", "permissions", "location_keys", "user_name"];
 

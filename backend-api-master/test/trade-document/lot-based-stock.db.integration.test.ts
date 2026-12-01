@@ -11,7 +11,7 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  * Opt-in like the other DB integrations: PARTNER_TEST_DATABASE_URL on 127.0.0.1 (not 5432). Stock ID year 64.
  */
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `lot-it-${randomUUID().slice(0, 8)}`;
 const YEAR = 64;
 const LOT = `LT-${ACTOR.slice(-4)}`;

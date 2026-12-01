@@ -243,12 +243,12 @@ describe("UT-LS-B06 ported auth", () => {
 
 describe("config, errors, hub, notifications", () => {
   const env = {
-    INVENTORY_DATABASE_URL: "postgresql://app:pw@db:5432/f1_system?schema=inventory", INVENTORY_AUTHZ_DATABASE_URL: "postgresql://reader:pw@db:5432/f1_system",
+    INVENTORY_DATABASE_URL: "postgresql://app:pw@db:5432/gms_system?schema=inventory", INVENTORY_AUTHZ_DATABASE_URL: "postgresql://reader:pw@db:5432/gms_system",
     AUTH_SERVICE_URL: "http://backend-api-auth:3101", AUTH_ACCESS_JWT_ISSUER: "https://auth", FRONTEND_URL: "http://localhost:3000", MASTER_INTERNAL_URL: "http://api-master:3201",
   };
   it("refuses to start without the required settings; strips ?schema; port 3301 by default", () => {
     const config = loadConfig(env);
-    expect(config).toMatchObject({ port: 3301, databaseUrl: "postgresql://app:pw@db:5432/f1_system", masterInternalUrl: "http://api-master:3201" });
+    expect(config).toMatchObject({ port: 3301, databaseUrl: "postgresql://app:pw@db:5432/gms_system", masterInternalUrl: "http://api-master:3201" });
     expect(() => loadConfig({ ...env, INVENTORY_DATABASE_URL: "" })).toThrow(/INVENTORY_DATABASE_URL/);
     expect(() => loadConfig({ ...env, MASTER_INTERNAL_URL: "ftp://x" })).toThrow();
     expect(() => postgresUrl({ X: "mysql://a:b@c/d" }, "X")).toThrow();

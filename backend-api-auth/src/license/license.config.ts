@@ -3,6 +3,14 @@ import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 const DEFAULT_AUDIENCE = "f1-system-customer-backend";
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
+function containsAsciiControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export type LicenseConfiguration = {
   mode: "mock" | "remote";
   apiUrl?: URL;
@@ -28,8 +36,12 @@ export function parseLicenseConfiguration(env: NodeJS.ProcessEnv): LicenseConfig
 
   const instanceId = required(env, "LICENSE_INSTANCE_ID");
   const issuer = required(env, "LICENSE_JWT_ISSUER");
-  const audience = env.LICENSE_JWT_AUDIENCE ?? DEFAULT_AUDIENCE;
-  if (audience !== DEFAULT_AUDIENCE) throw new Error("LICENSE_JWT_AUDIENCE must match the approved audience");
+  const audience = env.LICENSE_JWT_AUDIENCE === undefined
+    ? DEFAULT_AUDIENCE
+    : env.LICENSE_JWT_AUDIENCE.trim();
+  if (!audience || audience.length > 255 || containsAsciiControlCharacters(audience)) {
+    throw new Error("LICENSE_JWT_AUDIENCE must be a non-empty value of at most 255 characters");
+  }
   const graceInput = env.LICENSE_OFFLINE_GRACE_DAYS ?? "2";
   if (!/^[012]$/.test(graceInput)) throw new Error("LICENSE_OFFLINE_GRACE_DAYS must be 0, 1 or 2");
   const offlineGraceDays = Number(graceInput) as 0 | 1 | 2;
@@ -60,7 +72,9 @@ export function parseLicenseConfiguration(env: NodeJS.ProcessEnv): LicenseConfig
     const rawUrl = required(env, "LICENSE_API_URL");
     let apiUrl: URL;
     try { apiUrl = new URL(rawUrl); } catch { throw new Error("LICENSE_API_URL must be an absolute URL"); }
-    if (apiUrl.protocol !== "https:" && !(env.NODE_ENV !== "production" && apiUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(apiUrl.hostname))) {
+    const localDevelopmentHttpHost = ["localhost", "127.0.0.1"].includes(apiUrl.hostname)
+      || (env.NODE_ENV === "development" && apiUrl.hostname === "license-control-plane");
+    if (apiUrl.protocol !== "https:" && !(env.NODE_ENV !== "production" && apiUrl.protocol === "http:" && localDevelopmentHttpHost)) {
       throw new Error("LICENSE_API_URL must use HTTPS outside local development");
     }
     return {

@@ -7,6 +7,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+# Local actor-assertion keys are per-machine/runtime credentials; never commit either key.
+gms-actor-assertion-*.pem
 playwright-report/
 test-results/
 .turbo/

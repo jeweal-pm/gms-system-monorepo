@@ -4,16 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LicenseClientError } from "../../src/license/license.types";
 
 const mocks = vi.hoisted(() => ({
-  refreshCurrent: vi.fn(), queryRaw: vi.fn(), userFindUnique: vi.fn(),
+  refreshCurrent: vi.fn(), lookup: vi.fn(), refresh: vi.fn(),
+  licenseCacheFindUnique: vi.fn(), licenseCacheUpsert: vi.fn(), licenseCacheDeleteMany: vi.fn(),
+  queryRaw: vi.fn(), userFindUnique: vi.fn(),
   offlineRow: null as null | { state: string; signed_token: string | null; successful_at: Date | null; db_now: Date },
   staleWrite: false, order: 0n,
   newerRow: null as null | { last_check_order: unknown; state: string },
 }));
 vi.mock("../../src/license/license.client", () => ({
-  createLicenseClient: () => ({ refreshCurrent: mocks.refreshCurrent }),
+  createLicenseClient: () => ({ refreshCurrent: mocks.refreshCurrent, lookup: mocks.lookup, refresh: mocks.refresh, activate: vi.fn() }),
 }));
 vi.mock("../../src/database/prisma-client", () => ({
-  prisma: { $queryRaw: mocks.queryRaw, user: { findUnique: mocks.userFindUnique } },
+  prisma: {
+    $queryRaw: mocks.queryRaw,
+    user: { findUnique: mocks.userFindUnique },
+    licenseCache: {
+      findUnique: mocks.licenseCacheFindUnique,
+      upsert: mocks.licenseCacheUpsert,
+      deleteMany: mocks.licenseCacheDeleteMany,
+    },
+  },
 }));
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -21,10 +31,11 @@ const issuer = "license-test";
 const audience = "f1-system-customer-backend";
 const subject = "a@example.com";
 
-async function token(status: "active" | "revoked" = "active", version = 2, expiresInDays = 90) {
+async function token(status: "active" | "revoked" = "active", version = 2, expiresInDays = 90, expiryFormat: "iso" | "unix" = "iso") {
   const now = Math.floor(Date.now() / 1_000);
+  const licenseExpiry = now + expiresInDays * 86_400;
   return new SignJWT({ instance: "instance-test", type: "paid", status,
-    license_expires_at: new Date((now + expiresInDays * 86_400) * 1_000).toISOString(),
+    license_expires_at: expiryFormat === "unix" ? licenseExpiry : new Date(licenseExpiry * 1_000).toISOString(),
     ...(version === 2 ? { contract_version: 2 } : {}),
   }).setProtectedHeader({ alg: "EdDSA", kid: "test" }).setIssuer(issuer).setAudience(audience)
     .setSubject(subject).setIssuedAt(now).setExpirationTime(now + (version === 2 ? 3 : 1) * 86_400)
@@ -47,6 +58,10 @@ describe("GP-LIC-04 ordered v2 service boundary", () => {
     mocks.order = 0n;
     mocks.newerRow = null;
     mocks.userFindUnique.mockResolvedValue({ username: subject, active: true });
+    mocks.lookup.mockResolvedValue({ state: "none" });
+    mocks.licenseCacheFindUnique.mockResolvedValue(null);
+    mocks.licenseCacheUpsert.mockResolvedValue({});
+    mocks.licenseCacheDeleteMany.mockResolvedValue({ count: 0 });
     mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join("?");
       if (sql.includes("nextval")) return [{ check_order: ++mocks.order }];
@@ -71,6 +86,26 @@ describe("GP-LIC-04 ordered v2 service boundary", () => {
     expect(mocks.refreshCurrent).toHaveBeenCalledTimes(2);
     expect(mocks.refreshCurrent).toHaveBeenCalledWith(subject);
     expect(mocks.order).toBe(2n);
+  });
+
+  it("accepts a signed legacy lookup token with Unix-second expiry and returns a normalized timestamp", async () => {
+    const licenseExpiry = Math.floor(Date.now() / 1_000) + 90 * 86_400;
+    mocks.lookup.mockResolvedValue({ state: "active", token: await token("active", 2, 90, "unix") });
+    const license = await service();
+
+    await expect(license.resolveStatus("user-1", subject)).resolves.toMatchObject({
+      state: "VALID",
+      expiresAt: new Date(licenseExpiry * 1_000).toISOString(),
+    });
+    expect(mocks.licenseCacheUpsert).toHaveBeenCalledOnce();
+  });
+
+  it("continues to accept the approved ISO expiry claim on the legacy status path", async () => {
+    mocks.lookup.mockResolvedValue({ state: "active", token: await token() });
+    const license = await service();
+
+    await expect(license.resolveStatus("user-1", subject)).resolves.toMatchObject({ state: "VALID" });
+    expect(mocks.licenseCacheUpsert).toHaveBeenCalledOnce();
   });
 
   it("denies disabled user or mismatched signed subject before eligibility", async () => {

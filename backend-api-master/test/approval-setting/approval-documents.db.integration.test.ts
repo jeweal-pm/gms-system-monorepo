@@ -15,12 +15,12 @@ import { sendAndApprove, setApproval, submitted } from "../partner-shared/approv
  * - IT-AS-B13: Quotation ON / OFF; IT-AS-B14: list Daybook fields and DRAFT filter; G3 restore.
  * - IT-AP-B03 / B05 / B06 / B07: reject / revise move no stock; rejected / revised sources are not offered; approve vs
  *   reject race; soft delete of REVISION_REQUESTED / REJECTED.
- * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `f1_system`.
+ * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `gms_system`.
  * Rows are scoped to the vendor / customer created here and Stock ID year 88; settings are restored to the seed.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `ad-it-${randomUUID().slice(0, 8)}`;
 const APPROVER = { id: `${ACTOR}-ap`, name: "Approver" };
 const YEAR = 88;
@@ -441,7 +441,7 @@ describe.runIf(canRun)("approval documents (ADR-0050 stage 2) on PostgreSQL", ()
 });
 
 describe("approval documents guard", () => {
-  it("runs only against an explicit loopback, non-5432 f1_system URL", () => {
+  it("runs only against an explicit loopback, non-5432 gms_system URL", () => {
     expect(typeof canRun).toBe("boolean");
   });
 });

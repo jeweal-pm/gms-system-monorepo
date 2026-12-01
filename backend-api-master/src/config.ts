@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 export const EXAMPLE_SERVICE_TOKEN = "local-development-partner-token-change-before-deploy-0000";
 export const MIN_SERVICE_TOKEN_LENGTH = 32;
 
-const DEV_DATABASE_URL = "postgresql://f1_user:f1_dev_password@localhost:5432/f1_system?schema=partner";
+const DEV_DATABASE_URL = "postgresql://gms_user:gms_dev_password@localhost:5432/gms_system?schema=partner";
 
 /**
  * Fail-fast startup validation (ADR-0018 §1, infra D3). Returns the SHA-256 digest of the

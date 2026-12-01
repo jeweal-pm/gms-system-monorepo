@@ -22,3 +22,28 @@
 - Changed evidence, contract, or prerequisite justifying this handoff: Owner corrected QL2: no license transfer; licensed account email is immutable, and another email requires a new account with a separately issued license. Removed proposed rebind API, saga, transfer table, and related infrastructure dependency. Previously stale ADR numbering and `core-api` references were aligned with current auth/gateway services and links.
 - Concrete receiving-role output / next fact needed: Backend implementation of BE-LIC-001 through BE-LIC-011 is recorded in the central TODO. Frontend may create/select its own TODO for license status/activation UX and consume the API contract.
 - Stop reason / terminal outcome / explicit extension evidence, if any: Approved backend scope complete; runtime and end-to-end checks remain unperformed.
+
+## Follow-up from local integration check — 30 November 2026
+
+This is a focused handoff to the License service team for the same `auth-license` boundary. No credential values or JWTs are included.
+
+### Observed locally
+
+- The GMS auth container reached the configured License API and `POST /v1/licenses/lookup` returned HTTP 200 with `state: active` for `superadmin@demo.com`.
+- The returned token's signature verified with the configured public key. Its key ID, audience, instance ID, and subject matched GMS configuration and the signed claim.
+- The emitted `iss` was `http://localhost:8050`, while GMS had expected `http://license-control-plane`. The parent aligned the ignored, local-only GMS `.env` issuer setting to the observed issuer for this local stack.
+- The emitted `license_expires_at` JSON value is a Unix-seconds number. The GMS contract and current verifier require an ISO-8601 date-time string. Either mismatch makes the GMS verifier reject the token; lookup then surfaces as `UNVERIFIABLE` and no verified token is cached.
+
+### Requested License service changes
+
+A standalone, self-contained implementation brief for the License backend team is available
+in [license-service-token-fix.md](license-service-token-fix.md). That file is intended to
+be shared by itself and contains no links to other project documents.
+
+1. Configure `LICENSE_TOKEN_ISSUER` explicitly for each environment. Do not derive the token issuer from `APP_URL`; share the exact canonical issuer with GMS. For the currently connected local stack the observed issuer is `http://localhost:8050`.
+2. Emit `license_expires_at` as an ISO-8601 UTC string, for example `2026-12-30T22:15:00Z`, in lookup, refresh, and activation tokens. Keep JWT `exp` as the separate integer token-lifetime claim. Add a contract test that asserts the JSON type and UTC value.
+3. Rotate the affected `LICENSE_INSTANCE_API_KEY`. Its value was inadvertently displayed in a local diagnostic output during investigation. Do not put the old or replacement credential in this handoff, Git, or chat; deliver the replacement through the approved secret channel so GMS can update its ignored local `.env`.
+
+### GMS-side action
+
+GMS now accepts both the agreed ISO-8601 string and the currently emitted integer Unix-seconds value during migration, while retaining signature, issuer, audience, instance, subject, status, and expiry validation. The string form remains the contract target. The ignored local GMS `.env` issuer was aligned to the issuer observed from this local CRM. Runtime status now resolves as `VALID`; details and verification are in the [completion record](../../task/done/2026-11-30-license-token-compatibility.md). No role or module permission behavior changed. Production configuration was not changed.

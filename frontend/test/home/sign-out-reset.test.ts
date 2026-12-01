@@ -42,9 +42,11 @@ describe("sign-out reset", () => {
 
   it("the shell resets both on sign-out, and the provider stops saving or opening tabs meanwhile", () => {
     const shell = readFileSync("src/features/home/app-shell.tsx", "utf8");
-    const signOut = shell.slice(shell.indexOf("async function handleSignOut"), shell.indexOf('router.replace("/login");', shell.indexOf("async function handleSignOut")));
-    expect(signOut).toContain("forgetTabsOnSignOut(session.user.id)");
-    expect(signOut).toContain("resetSidebarPreference()");
+    expect(shell).toContain("clearLocalState: () => {");
+    expect(shell).toContain("forgetTabsOnSignOut(session.user.id)");
+    expect(shell).toContain("resetSidebarPreference()");
+    expect(shell).toContain("redirectToLogin: () => router.replace(\"/login\")");
+    expect(shell).not.toContain('router.refresh();');
     const host = readFileSync("src/features/home/tabs/tab-host.tsx", "utf8");
     expect(host).toContain("if (signingOut || syncedPath.current === pathname) return;");
     expect(host).toMatch(/useEffect\(\(\) => \{\s*if \(signingOut\) return;\s*try \{\s*window\.localStorage\.setItem\(tabsStorageKey/);

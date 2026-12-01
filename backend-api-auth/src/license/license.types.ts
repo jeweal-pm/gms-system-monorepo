@@ -24,7 +24,8 @@ export type LicenseClaims = {
   instance: string;
   type: "trial" | "paid";
   status: "active" | "suspended" | "revoked";
-  license_expires_at: string;
+  /** RFC 3339 string per contract; numeric Unix seconds are accepted for legacy issuer compatibility. */
+  license_expires_at: string | number;
   iat: number;
   exp: number;
   contract_version?: number;

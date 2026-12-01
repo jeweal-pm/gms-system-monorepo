@@ -3,14 +3,16 @@
 # database schemas are retained through route parity.
 services:
   nginx:
-    image: nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:e2a8fca8aa356d66159aaf8a877a9c126773635adf210503eefaaeaffeed6ad7
+    profiles: !reset []
+    image: nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c
     init: true
     read_only: true
+    entrypoint: !reset []
     cap_drop:
       - ALL
-    security_opt:
+    security_opt: !override
       - no-new-privileges:true
-    tmpfs:
+    tmpfs: !override
       - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
     deploy:
       resources:
@@ -18,11 +20,11 @@ services:
           cpus: "0.1"
           memory: 64M
           pids: 64
-    ports:
-      - "127.0.0.1:8080:8080"
+    ports: !override
+      - "127.0.0.1:${DEV_GMS_NGINX_PORT:-8080}:8080"
       # Dev LAN preview (owner 2026-10-28): loopback-only unless .env sets DEV_LAN_NGINX_BIND=0.0.0.0.
       - "${DEV_LAN_NGINX_BIND:-127.0.0.1}:${DEV_LAN_NGINX_PORT:-80}:8080"
-    volumes:
+    volumes: !override
       - ./docker/nginx/gms-dev.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       frontend:
@@ -35,8 +37,10 @@ services:
       backend-api-inventory:
         condition: service_started
         required: false
-    networks:
-      - default
+    environment: !reset {}
+    networks: !override
+      - frontend-web
+      - auth-web
       - master-web
       - inventory-web
     healthcheck:
@@ -57,8 +61,8 @@ services:
 
   backend-api-auth:
     environment:
-      AUTH_BASE_URL: http://localhost:8080
-      FRONTEND_URL: http://localhost:8080
+      AUTH_BASE_URL: http://localhost:${DEV_GMS_NGINX_PORT:-8080}
+      FRONTEND_URL: http://localhost:${DEV_GMS_NGINX_PORT:-8080}
       AUTH_EXTRA_TRUSTED_ORIGINS: ${DEV_LAN_ORIGINS:-}
       AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:?AUTH_ACCESS_JWT_ISSUER must be set for GMS access-token signing}
       AUTH_ACCESS_JWT_KEYS: ${AUTH_ACCESS_JWT_KEYS:?AUTH_ACCESS_JWT_KEYS must be set for GMS access-token signing}
@@ -78,7 +82,7 @@ services:
     environment:
       AUTH_SERVICE_URL: http://backend-api-auth:3101
       AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:?AUTH_ACCESS_JWT_ISSUER must be set for GMS master authorization}
-      FRONTEND_URL: http://localhost:8080
+      FRONTEND_URL: http://localhost:${DEV_GMS_NGINX_PORT:-8080}
       MASTER_TRUSTED_ORIGINS: ${DEV_LAN_ORIGINS:-}
       MASTER_AUTH_SERVICE_TOKEN_FILE: /run/secrets/master_auth_service_token
       MASTER_AUTHZ_DATABASE_URL: ${MASTER_AUTHZ_DATABASE_URL:?MASTER_AUTHZ_DATABASE_URL must be set for the dedicated auth-view reader}

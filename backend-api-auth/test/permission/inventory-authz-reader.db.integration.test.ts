@@ -6,13 +6,13 @@ import { Client } from "pg";
  * can read only `auth.current_authorization` and `auth.permission_holders` — nothing else in auth, no other schema, no
  * writes, no membership, not a superuser.
  *
- * Opt-in like the other auth DB integrations: needs `AUTH_TEST_DATABASE_URL` (disposable `f1_system` on 127.0.0.1, port
+ * Opt-in like the other auth DB integrations: needs `AUTH_TEST_DATABASE_URL` (disposable `gms_system` on 127.0.0.1, port
  * other than 5432, migrated) and `INVENTORY_AUTHZ_TEST_DATABASE_URL` (the same database as gms_inventory_authz_reader,
  * after the provisioning script ran as the owner).
  */
 const ownerUrl = process.env.AUTH_TEST_DATABASE_URL;
 const readerUrl = process.env.INVENTORY_AUTHZ_TEST_DATABASE_URL;
-const local = (url: string | undefined) => Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(url));
+const local = (url: string | undefined) => Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(url));
 const canRun = local(ownerUrl) && local(readerUrl);
 
 describe.runIf(canRun)("IT-LS-AUTH-03 gms_inventory_authz_reader privileges", () => {

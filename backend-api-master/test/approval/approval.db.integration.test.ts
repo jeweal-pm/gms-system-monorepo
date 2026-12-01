@@ -14,11 +14,11 @@ import { sendAndApprove, setApproval, submitted } from "../partner-shared/approv
  *   `%` / `_` literal; drafts / deleted / non-pending excluded.
  * - IT-AP-B11: EXPLAIN of `summary` and the default `pending` uses `<t>_pending_idx` (with sequential scans disabled,
  *   as the planner prefers a scan on tiny tables).
- * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `f1_system`.
+ * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `gms_system`.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `ac-it-${randomUUID().slice(0, 8)}`;
 const APPROVER = { id: `${ACTOR}-ap`, name: "Approver" };
 const YEAR = 87;

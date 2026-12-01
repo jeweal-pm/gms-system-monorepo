@@ -4,7 +4,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const testUrl = process.env.LICENSE_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const userId = `license-v2-it-${randomUUID()}`;
 const subject = `license-v2-it-${randomUUID().slice(0, 8)}@example.test`;

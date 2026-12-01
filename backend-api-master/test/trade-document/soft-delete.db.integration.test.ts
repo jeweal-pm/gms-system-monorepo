@@ -10,12 +10,12 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  * rolled-back transaction, unchanged readers (D11) and a delete-vs-approve race.
  *
  * Opt-in like the other DB integrations (INV-20261021-007): runs only with `PARTNER_TEST_DATABASE_URL` pointing at a
- * disposable `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate
+ * disposable `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate
  * deploy`. Rows are scoped to the vendors / customer created here; all are removed in `afterAll`.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `sd-it-${randomUUID().slice(0, 8)}`;
 const DELETER = `${ACTOR}-del`;
 const YEAR = 77;

@@ -294,7 +294,7 @@ error code ที่ gateway license enforcement อาจตอบ:
 | QL5 | Super Admin ต้องมี license ด้วยไหม หรือได้รับยกเว้น | Resolved by owner 2026-10-11: every user, including Super Admin, requires license; `license.list` deferred |
 | QL6 | grace, session concurrency, activation lock | Approved 2026-10-11: 7-day grace; one active session per user; lock activation for one minute after 3 failed keys. Trial duration 14 days remains external product proposal. |
 | QL7 | Expected JWT issuer source/value | Approved 2026-10-11: read the expected issuer from deployment configuration |
-| QL8 | JWT audience | Approved 2026-10-11: `f1-system-customer-backend` |
+| QL8 | JWT audience | Amended 2026-11-29: read `LICENSE_JWT_AUDIENCE` from GMS deployment configuration; current selected value is `GMS-LICENSE-CUSTOMER`, which must match the License server. The 2026-10-11 fixed value was `f1-system-customer-backend`. |
 | QL9 | Upstream error envelope | Approved 2026-10-11: `{error:{code,message}}` |
 
 ## 14. ประวัติการแก้ไข
@@ -304,3 +304,4 @@ error code ที่ gateway license enforcement อาจตอบ:
 | 2026-10-11 | ผู้เขียนไม่ได้ระบุในต้นฉบับ | สร้างเอกสาร |
 | 2026-10-11 | Project owner / SA | Approved SA rev1 and answered QL2, QL3, QL5, QL6; revision 2 updates backend contract. |
 | 2026-10-11 | Project owner | Corrected QL2: do not transfer licenses; licensed email is immutable; create a new account and issue a separate license for another email. Approved SA revision 2 and confirmed QL6-Q9. |
+| 2026-11-29 | Project owner | Amended QL8 for deployment configuration: GMS now reads the expected audience from `LICENSE_JWT_AUDIENCE`; the selected GMS integration value is `GMS-LICENSE-CUSTOMER`, and the License server must issue the same audience. |

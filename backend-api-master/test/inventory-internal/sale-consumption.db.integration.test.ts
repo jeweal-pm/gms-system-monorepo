@@ -13,7 +13,7 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  * (idempotency / stale), M06 (concurrent consumption), M07 (Memo Out hold safety), M08 (unavailable), M09 (release /
  * IN_USE), M10 (Reserve used), M11 (reads + query budgets), M12 (internal token), M13 (numbering), M14 (reserve.get).
  *
- * Opt-in: `PARTNER_TEST_DATABASE_URL` → disposable `f1_system` on 127.0.0.1 (port ≠ 5432), migrated. Rows are scoped
+ * Opt-in: `PARTNER_TEST_DATABASE_URL` → disposable `gms_system` on 127.0.0.1 (port ≠ 5432), migrated. Rows are scoped
  * to the vendor and customer created here; Stock ID year 83 (clock faked); everything is removed in afterAll.
  */
 type PgClient = { connect(): Promise<void>; end(): Promise<void>; query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
@@ -21,7 +21,7 @@ type PgClient = { connect(): Promise<void>; end(): Promise<void>; query(sql: str
 const { Client } = require("pg") as { Client: new (options: { connectionString?: string }) => PgClient };
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `sl-it-${randomUUID().slice(0, 8)}`;
 const YEAR = 83;
 const TOKEN = randomBytes(32).toString("base64url");

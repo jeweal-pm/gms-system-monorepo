@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="อธิบายความสัมพันธ์ระหว่างบริษัท ผู้ใช้ license key การเข้าสู่ระบบ และสิทธิ์ใช้งาน GMS">
+  <title>User License, Key และ Login Flow</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17212b;
+      --muted: #5e6b76;
+      --line: #d9e1e7;
+      --paper: #ffffff;
+      --canvas: #f2f6f8;
+      --blue: #155eef;
+      --blue-soft: #edf4ff;
+      --green: #087443;
+      --green-soft: #e9f8f0;
+      --amber: #8a4b00;
+      --amber-soft: #fff5df;
+      --purple: #6941c6;
+      --purple-soft: #f3efff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); line-height: 1.65; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    .wrap { width: min(1080px, calc(100% - 32px)); margin: 32px auto 64px; }
+    header, section, footer { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; }
+    header { padding: clamp(24px, 5vw, 48px); background: linear-gradient(135deg, #fff 45%, #edf4ff); }
+    .eyebrow { color: var(--blue); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3.15rem); line-height: 1.12; letter-spacing: -.04em; }
+    h2 { margin: 0 0 16px; font-size: clamp(1.35rem, 3vw, 1.8rem); line-height: 1.25; }
+    h3 { margin: 0 0 8px; font-size: 1.07rem; }
+    p { margin: 8px 0 14px; }
+    .lede { max-width: 760px; color: var(--muted); font-size: 1.08rem; }
+    .meta { margin-top: 20px; color: var(--muted); font-size: .9rem; }
+    .status-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .pill { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; font-size: .78rem; font-weight: 750; }
+    .pill.current { background: var(--green-soft); color: var(--green); }
+    .pill.proposed { background: var(--amber-soft); color: var(--amber); }
+    .pill.separate { background: var(--purple-soft); color: var(--purple); }
+    section { padding: clamp(20px, 4vw, 32px); margin-top: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .card { border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: #fff; }
+    .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+    .tint-blue { background: var(--blue-soft); border-color: #c9dcff; }
+    .tint-green { background: var(--green-soft); border-color: #b7e4cb; }
+    .tint-amber { background: var(--amber-soft); border-color: #f3d99d; }
+    .tint-purple { background: var(--purple-soft); border-color: #d9ccff; }
+    .label { display: block; margin-bottom: 6px; font-size: .75rem; font-weight: 800; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+    .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin: 22px 0 8px; }
+    .step { position: relative; min-height: 154px; border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: #fff; }
+    .step:not(:last-child)::after { content: "→"; position: absolute; right: -21px; top: 46%; color: #7b8a97; font-size: 1.2rem; font-weight: 800; }
+    .number { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 10px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 800; }
+    .step p { color: var(--muted); font-size: .91rem; }
+    .callout { border-left: 4px solid var(--blue); border-radius: 8px; padding: 14px 16px; margin: 14px 0; background: var(--blue-soft); }
+    .callout.warn { border-color: #d58a00; background: var(--amber-soft); }
+    .callout.ok { border-color: #16945a; background: var(--green-soft); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 620px; }
+    th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    th { background: #f7f9fb; font-size: .88rem; }
+    td { font-size: .94rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0f3f6; border-radius: 5px; padding: 1px 5px; font-size: .9em; }
+    ul, ol { padding-left: 1.25rem; }
+    li { margin: 5px 0; }
+    .small { color: var(--muted); font-size: .9rem; }
+    footer { padding: 22px; margin-top: 18px; color: var(--muted); font-size: .9rem; }
+    @media (max-width: 820px) {
+      .flow { grid-template-columns: 1fr; gap: 22px; }
+      .step { min-height: 0; }
+      .step:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -25px; }
+      .grid.three { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 620px) {
+      .wrap { width: min(100% - 20px, 1080px); margin-top: 10px; }
+      header, section, footer { border-radius: 13px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      .wrap { width: 100%; margin: 0; }
+      header, section, footer { break-inside: avoid; box-shadow: none; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="eyebrow">GMS · User licensing</div>
+      <h1>User License, Key<br>และ Login ทำงานอย่างไร</h1>
+      <p class="lede">เอกสารนี้สรุปว่า license key ผูกกับใคร, ตอน login มีการตรวจอะไรบ้าง, และสิทธิ์เข้าเมนู GMS แยกจาก license อย่างไร</p>
+      <div class="status-row">
+        <span class="pill current">มี integration ฝั่ง GMS auth แล้ว</span>
+        <span class="pill proposed">Laravel 13 license portal: ข้อกำหนดยืนยันแล้ว รออนุมัติแบบและแผนทำงาน</span>
+        <span class="pill separate">Module permission แยกจาก license</span>
+      </div>
+      <p class="meta">ปรับปรุง 28 พฤศจิกายน 2026 · อ่านได้โดยไม่ต้องเปิดเอกสารอื่น</p>
+    </header>
+
+    <section>
+      <h2>สรุปสั้นๆ</h2>
+      <div class="grid three">
+        <article class="card tint-blue">
+          <span class="label">License</span>
+          <h3>หนึ่ง license ต่ออีเมล login ต่อ GMS instance</h3>
+          <p>ผูกกับ <code>instance_id + canonical login email</code> โดยระบบ GMS ปัจจุบันเก็บอีเมล login ไว้ใน <code>User.username</code></p>
+        </article>
+        <article class="card tint-green">
+          <span class="label">Key</span>
+          <h3>Key ใช้ activate หนึ่งครั้ง</h3>
+          <p>Key เป็นรหัสเปิดใช้งาน license ไม่ใช่รหัสผ่าน และไม่ต้องกรอกทุกครั้งที่ login</p>
+        </article>
+        <article class="card tint-purple">
+          <span class="label">Login</span>
+          <h3>ตรวจบัญชีและ license คนละเรื่อง</h3>
+          <p>GMS ตรวจข้อมูล login ใน auth ของตัวเอง แล้วตรวจ license ก่อนอนุญาตให้ใช้ API และข้อมูลของระบบ</p>
+        </article>
+      </div>
+      <div class="callout warn"><strong>สถานะ implementation:</strong> GMS auth มี client และ flow ตรวจ/activate license อยู่แล้ว แต่ central Laravel license service ตามเอกสารยังเป็นระบบที่จะให้ทีมแยกพัฒนาต่อ การ login ผ่านฐานข้อมูลหรือ mock license จึงยังไม่ยืนยันว่า central service ทำงาน end-to-end แล้ว</div>
+    </section>
+
+    <section>
+      <h2>ความสัมพันธ์ของบริษัท ผู้ใช้ และ license</h2>
+      <div class="flow" aria-label="ความสัมพันธ์บริษัทและ license">
+        <article class="step"><div class="number">1</div><h3>บริษัท</h3><p>มี quota/จำนวน seat ที่ platform owner อนุมัติหรือได้จากการชำระเงินที่ตรวจสอบแล้ว</p></article>
+        <article class="step"><div class="number">2</div><h3>GMS instance</h3><p>บริษัทใช้ seat pool ร่วมกันใน managed instances ที่ลงทะเบียนไว้ ส่วน installation ที่ลูกค้านำไปให้ลูกค้าของตนเองใช้ไม่เชื่อม licensing service นี้</p></article>
+        <article class="step"><div class="number">3</div><h3>ผู้ใช้ GMS</h3><p>บัญชีอยู่ในฐานข้อมูล auth ของ GMS; license ใช้อีเมล login ซึ่งปัจจุบันอยู่ใน field <code>User.username</code></p></article>
+        <article class="step"><div class="number">4</div><h3>License</h3><p>ผูกกับผู้ใช้คนนั้นบน instance นั้น และใช้ seat หนึ่งที่นั่ง</p></article>
+        <article class="step"><div class="number">5</div><h3>Activation key</h3><p>ออกให้ license นั้นเพื่อ activate ครั้งเดียว หลังเปิดใช้แล้วใช้ signed token/status ต่อ</p></article>
+      </div>
+      <div class="callout"><strong>ข้อควรจำ:</strong> key เป็นของ license record ซึ่งผูกกับ <code>canonical login email + instance_id</code> อีเมลนี้คืออีเมลที่ผู้ใช้ใช้ login ไม่ใช่อีเมลติดต่อแยก</div>
+    </section>
+
+    <section>
+      <h2>Flow ตั้งแต่ออก license จนผู้ใช้เข้าใช้งาน</h2>
+      <ol>
+        <li><strong>กำหนด quota ให้บริษัท:</strong> ทีมเจ้าของระบบเพิ่ม/ปรับจำนวน seat หรือระบบเพิ่มหลังตรวจ settlement จริงแล้ว การแจ้งโอนหรืออัปโหลดสลิปอย่างเดียวยังไม่เพิ่ม quota</li>
+        <li><strong>Super Admin เพิ่ม license ให้ user:</strong> เลือก managed GMS instance และกรอกอีเมล login ของผู้ใช้ ระบบล็อกยอด seat แล้วตรวจว่ามีที่ว่าง ก่อนสร้าง license แบบ <code>pending</code> และจอง seat ใน transaction เดียวกัน</li>
+        <li><strong>ส่ง activation key:</strong> ระบบส่ง key ไปยังอีเมล login ของผู้ใช้ เก็บเฉพาะ hash/HMAC และ masked key ID; root เห็นผู้ใช้ สถานะ และประวัติส่ง แต่เปิดดู key เต็มไม่ได้ ถ้าส่งไม่ถึง ให้ revoke key เดิมแล้วออก key ใหม่</li>
+        <li><strong>สร้างบัญชี GMS:</strong> CRM เรียก GMS Auth เพื่อ provision user; GMS Auth เช็กกับ license service ว่ามี license ที่ eligible ก่อนสร้าง local user ระบบกลางไม่สร้างบัญชีหรือเก็บ password GMS</li>
+        <li><strong>ผู้ใช้ login:</strong> กรอกข้อมูล login/password ที่หน้า GMS; GMS Auth ตรวจ credential กับบัญชี local ของ GMS</li>
+        <li><strong>Activate key:</strong> ผู้ใช้ใช้ key ที่ได้รับทางอีเมลใน flow ของ GMS; GMS Auth ส่งคำขอยืนยัน key, canonical login email และ instance จากนั้น key ใช้ได้ครั้งเดียวและ license เปลี่ยนเป็น active</li>
+        <li><strong>เข้าใช้หน้าระบบ:</strong> GMS Auth ตรวจสถานะ license และออก/ยอมรับ session หรือ access token ตามเงื่อนไข จากนั้น API ของแต่ละ service ตรวจสิทธิ์ของ user อีกชั้นก่อนทำงาน</li>
+      </ol>
+      <div class="callout ok"><strong>รหัสผ่านไม่ถูกส่งไป Laravel license service</strong> ระบบกลางรับเฉพาะคำขอ license ที่ระบุตัวตนผู้ใช้และ instance ตาม contract; การตรวจรหัสผ่านเป็นหน้าที่ GMS Auth</div>
+    </section>
+
+    <section>
+      <h2>รองรับทั้งการสร้างบัญชีก่อนและหลังออก license</h2>
+      <div class="grid">
+        <article class="card tint-blue">
+          <span class="label">License first</span>
+          <h3>ออก license ก่อนสร้างบัญชี GMS</h3>
+          <p>ผู้ดูแลออก license ให้ canonical login email ระบบจอง seat และส่ง key ทางอีเมล จากนั้น CRM ขอสร้างบัญชีกับ GMS Auth ซึ่งตรวจ license ก่อน provision ผู้ใช้ ผู้ใช้ยังเข้า protected API ไม่ได้จนกว่า activate สำเร็จ</p>
+        </article>
+        <article class="card tint-amber">
+          <span class="label">Account first</span>
+          <h3>มีบัญชี GMS ก่อน แต่ยังใช้งานไม่ได้</h3>
+          <p>บัญชีที่ยังไม่มี license หรือ license ยังไม่ active จะถูกบล็อกจาก protected features/API เมื่อบริษัทเพิ่ม license และผู้ใช้ activate key แล้วจึงเริ่มใช้งานตามปกติ</p>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>การย้าย license เมื่อเปลี่ยนอีเมลผู้ใช้</h2>
+      <div class="callout"><strong>ตั้งต้นปิดไว้:</strong> root เป็นผู้เปิดหรือปิด global setting นี้ หากเปิด บริษัทสามารถย้าย license ไปยังอีเมลใหม่ โดยใช้ seat เดิมและวันหมดอายุเดิมแบบตรงเวลา ระบบ revoke license/key เก่า สร้าง binding ใหม่ และส่ง key ใหม่ให้ผู้ใช้ใหม่ การย้ายไม่เพิ่ม quota และไม่เปิดเผย key เก่า</div>
+      <p>Root และผู้ดูแลบริษัทตรวจดูผู้ใช้ สถานะ ประวัติส่ง และ masked key ID ได้ แต่ดู activation key เต็มไม่ได้ หากอีเมลส่งไม่ถึง ต้อง revoke key ที่ส่งไม่สำเร็จแล้วออก key ใหม่</p>
+    </section>
+
+    <section>
+      <h2>ตอน login ตรวจอะไร ตามลำดับ</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ขั้น</th><th>ใครตรวจ</th><th>ตรวจอะไร</th><th>ถ้าไม่ผ่าน</th></tr></thead>
+          <tbody>
+            <tr><td>1. Credential</td><td>GMS Auth / Better Auth</td><td>ข้อมูล login และ password เทียบกับบัญชี local; inactive/locked account ถูกปฏิเสธ</td><td>แจ้ง login ไม่สำเร็จ หรือ account ถูกปิด/ล็อก</td></tr>
+            <tr><td>2. License eligibility</td><td>GMS Auth กับ license client</td><td>license ของอีเมล login นี้บน instance นี้ยัง valid, expiring หรืออยู่ในช่วง outage grace ที่อนุญาตหรือไม่</td><td>อาจสร้าง session สำหรับหน้า license/activate ได้ แต่ไม่ได้สิทธิ์ใช้ protected API</td></tr>
+            <tr><td>3. Module permission</td><td>GMS Auth และ API ของ NestJS/Hono</td><td>user มี grant ของเมนู/action เช่น <code>purchase-order:VIEW</code> หรือไม่</td><td>ปฏิเสธ action นั้น แม้ license ยัง valid</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">หน้า login ปัจจุบันใช้ field <code>username</code> กับ Better Auth แต่ business identity ของ license คือ canonical email ที่อยู่ใน field นี้ใน GMS schema ปัจจุบัน ไม่ส่งรหัสผ่านไป Laravel license service</p>
+    </section>
+
+    <section>
+      <h2>License กับ role/permission ไม่ใช่ตัวเดียวกัน</h2>
+      <div class="grid">
+        <article class="card tint-blue">
+          <span class="label">License ตอบคำถาม</span>
+          <h3>“บัญชีนี้มีสิทธิ์ใช้ระบบหรือไม่?”</h3>
+          <ul>
+            <li>license ยังอยู่ในช่วงใช้งานหรือไม่</li>
+            <li>ถูกออกให้ canonical login email และ instance นี้หรือไม่</li>
+            <li>หมดอายุ ถูกพัก หรือถูก revoke หรือไม่</li>
+            <li>บริษัทมี seat พอให้ออก license เพิ่มหรือไม่</li>
+          </ul>
+        </article>
+        <article class="card tint-purple">
+          <span class="label">GMS permission ตอบคำถาม</span>
+          <h3>“ผู้ใช้นี้ทำอะไรในระบบได้?”</h3>
+          <ul>
+            <li>เปิดดู module ไหนได้</li>
+            <li>เพิ่ม แก้ไข ลบ อนุมัติ หรือดูราคาได้หรือไม่</li>
+            <li>GMS Auth เก็บ grant ราย user</li>
+            <li>NestJS/Hono ต้องตรวจ permission ที่ API; ซ่อนเมนูบนหน้าเว็บอย่างเดียวไม่พอ</li>
+          </ul>
+        </article>
+      </div>
+      <div class="callout"><strong>Super Admin:</strong> ตามแบบ GMS มีสิทธิ์ module แบบ ALL แต่ยังต้องมี license เหมือนผู้ใช้ทั่วไป ส่วน Super Admin ใน Laravel portal เป็นบทบาทจัดการ license ของบริษัท ไม่ได้กลายเป็นสิทธิ์เข้า module ของ GMS</div>
+    </section>
+
+    <section>
+      <h2>สถานะ license ที่ควรรู้</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>สถานะ/เหตุการณ์</th><th>ความหมาย</th><th>ผลต่อการใช้งาน</th></tr></thead>
+          <tbody>
+            <tr><td><code>pending</code></td><td>license/key ถูกออกและจอง seat แล้ว แต่ยังไม่ activate</td><td>ใช้ทำ provisioning ได้ตามเงื่อนไข แต่ยังใช้ protected features ไม่ได้</td></tr>
+            <tr><td><code>active</code> / valid</td><td>key activate แล้วและ license อยู่ในช่วงเวลา</td><td>ใช้ระบบได้เมื่อผ่าน module permission ด้วย</td></tr>
+            <tr><td><code>expiring</code></td><td>ยังใช้ได้แต่ใกล้วันหมดอายุ</td><td>ยังเข้าได้ตามกติกา พร้อมแจ้งเตือน/เตรียมต่ออายุ</td></tr>
+            <tr><td><code>expired</code> / <code>revoked</code> / <code>suspended</code></td><td>หมดอายุ ถูกยกเลิก หรือพักใช้</td><td>ไม่ผ่าน protected API; Super Admin ก็ไม่มี bypass ด้าน license</td></tr>
+            <tr><td><code>grace</code></td><td>license service ติดต่อไม่ได้ชั่วคราว แต่มี token ที่ตรวจสอบได้และยังอยู่ในช่วง grace ที่กำหนด</td><td>เข้าได้ชั่วคราวเท่าที่ token/license/grace ยังไม่หมด; denial ชัดเจนไม่ใช่ outage</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>ตอนนี้ทำแล้ว กับส่วนที่ยังเป็นแบบออกแบบ</h2>
+      <div class="grid">
+        <article class="card tint-green">
+          <span class="label">มีใน GMS code</span>
+          <ul>
+            <li>หน้า login ใช้ username/password กับ Better Auth</li>
+            <li>GMS Auth มี LicenseService/client สำหรับ lookup, activate, verify signed token, cache และตรวจสถานะ</li>
+            <li>protected tRPC procedures ตรวจสถานะ license ก่อนทำงาน</li>
+            <li>user permission แยกเก็บใน auth และ API domain อ่าน authorization context</li>
+          </ul>
+        </article>
+        <article class="card tint-amber">
+          <span class="label">ยังต้องทำตามเอกสาร Laravel</span>
+          <ul>
+            <li>central Laravel portal สำหรับบริษัท, quota, payment, license และ key</li>
+            <li>tenant Super Admin เพิ่ม license และส่ง key ทางอีเมลตาม seat ที่เหลือ</li>
+            <li>root เห็น delivery history กับ masked key ID; การส่งไม่สำเร็จต้อง revoke และออก key ใหม่</li>
+            <li>root เปิด/ปิดการย้าย license ได้; เมื่อเปิดจะย้าย seat เดิมและวันหมดอายุที่เหลือไปยังอีเมลใหม่ พร้อม revoke key เก่าและออก key ใหม่</li>
+            <li>เชื่อม SSO/ยืนยันตัวตน Super Admin ระหว่าง GMS กับ portal อย่างปลอดภัย</li>
+            <li>production integration และตรวจ end-to-end กับ central service จริง</li>
+          </ul>
+        </article>
+      </div>
+      <p class="small">ดังนั้นการ login ด้วยบัญชีใน DB สำเร็จไม่ได้แปลว่า key ถูกออกหรือ activate จาก central Laravel service แล้ว ต้องตรวจ config ว่าใช้ mock หรือ remote mode และทดสอบ flow กับ service จริงก่อนสรุป</p>
+    </section>
+
+    <section>
+      <h2>ฐานข้อมูลที่ Hostinger</h2>
+      <div class="callout"><strong>รองรับ Hostinger โดยยึด InnoDB:</strong> phpMyAdmin ของ Hostinger บัญชีเป้าหมายแสดง <code>11.8.9-MariaDB-log</code> และ <code>MariaDB Server</code>; InnoDB เป็นค่าเริ่มต้นและรองรับ transactions, row-level locking, foreign keys และ savepoints ส่วน VPS อาจต่างกันได้ ก่อน deploy ให้เช็กซ้ำด้วย <code>SELECT VERSION(), @@version_comment;</code> และ <code>SHOW ENGINES;</code></div>
+      <p class="small">ข้อมูลเวอร์ชันนี้ยืนยันจากภาพ phpMyAdmin ที่เจ้าของส่งมา; ให้ตรวจซ้ำบนฐานข้อมูล production ก่อนทำ DDL</p>
+    </section>
+
+    <section>
+      <h2>เอกสารรายละเอียด</h2>
+      <ul>
+        <li><a href="software-spec.md">Software specification</a> — requirements และ flow ของ product</li>
+        <li><a href="database-diagram.md">Database design</a> — entities, constraints, quota และ transaction</li>
+        <li><a href="ADR-0060-laravel-license-control-plane.md">ADR-0060</a> — ขอบเขตบริการและ architectural decisions</li>
+      </ul>
+    </section>
+
+    <footer>
+      <strong>ข้อสรุป:</strong> GMS ตรวจข้อมูล login/password ในระบบ auth ของ GMS; license ผูกกับ canonical login email และ instance; key ส่งทางอีเมลและใช้ activate ครั้งเดียว ส่วนสิทธิ์ทำงานในแต่ละ module คุมด้วย GMS role/permission แยกกัน
+    </footer>
+  </main>
+</body>
+</html>

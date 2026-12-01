@@ -23,14 +23,28 @@ x-dev-limits: &dev-limits
       memory: 1536M
 
 services:
+  # The production TLS ingress is excluded from the plain local watch stack.
+  # docker-compose.gms.dev.yml resets this profile and supplies the local HTTP ingress.
+  nginx:
+    profiles: [production-ingress]
+
+  # Host-only access for development tools; the production base publishes no database port.
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+
   backend-api-auth:
     image: f1-system-dev:local
     build: *dev-build
     command: ["sh", "-c", "pnpm --filter @gem-crm/backend-api-auth db:generate && pnpm --filter @gem-crm/backend-api-auth db:migrate && pnpm --filter @gem-crm/backend-api-auth dev"]
     deploy: *dev-limits
+    ports:
+      - "127.0.0.1:${AUTH_HOST_PORT:-3101}:3101"
     environment:
       NODE_ENV: development
       NODE_OPTIONS: ""
+      AUTH_BASE_URL: http://localhost:${F1_FRONTEND_HOST_PORT:-3000}
+      FRONTEND_URL: http://localhost:${F1_FRONTEND_HOST_PORT:-3000}
       LICENSE_MODE: ${LICENSE_MODE:-mock}
       LICENSE_API_URL: ${LICENSE_API_URL:-}
       LICENSE_INSTANCE_ID: ${LICENSE_INSTANCE_ID:-local-dev}
@@ -47,6 +61,8 @@ services:
     build: *dev-build
     command: ["pnpm", "--filter", "frontend", "dev"]
     deploy: *dev-limits
+    ports:
+      - "127.0.0.1:${F1_FRONTEND_HOST_PORT:-3000}:3000"
     environment:
       NODE_ENV: development
       NODE_OPTIONS: ""
@@ -60,6 +76,10 @@ services:
     command: ["sh", "-c", "pnpm --filter @gem-crm/backend-api-master db:generate && pnpm --filter @gem-crm/backend-api-master db:migrate && exec pnpm --filter @gem-crm/backend-api-master dev"]
     environment:
       NODE_ENV: development
+      AUTH_ACCESS_JWT_ISSUER: ${AUTH_ACCESS_JWT_ISSUER:-http://auth.gms.local}
+      AUTH_SERVICE_URL: http://backend-api-auth:3101
+      FRONTEND_URL: http://localhost:${F1_FRONTEND_HOST_PORT:-3000}
+      MASTER_AUTHZ_DATABASE_URL: ${MASTER_AUTHZ_DATABASE_URL:?MASTER_AUTHZ_DATABASE_URL must be set for the dedicated auth-view reader}
       # Dev only (stone-master, 2026-10-19): `nest start --watch` type-checks the larger generated
       # Prisma client (schema "stone") and ran out of heap at the 512M base limit. Production compiles
       # at image build and keeps the base 512M / --max-old-space-size=320.

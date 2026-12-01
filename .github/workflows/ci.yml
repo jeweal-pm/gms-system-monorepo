@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [dev, master]
+    branches: [dev, master, feat/license-indegration]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -53,11 +53,22 @@ jobs:
           pnpm --filter frontend test
           pnpm --filter @gem-crm/backend-api-auth test
           pnpm --filter @gem-crm/backend-api-master test
-      - name: Validate base and development Compose syntax
-        # Compose requires PARTNER_SERVICE_TOKEN (`:?`). This fixed, non-secret literal only
-        # satisfies interpolation for `config`; nothing is started or deployed with it.
+          pnpm --filter @gem-crm/backend-api-inventory test
+      - name: Validate production and development Compose syntax
+        # These fixed placeholders satisfy required interpolation for config-only validation.
+        # No service is started; do not reuse any value here at runtime.
         env:
           PARTNER_SERVICE_TOKEN: ci-compose-config-validation-only-not-a-secret
+          GMS_PUBLIC_HOST: gms-ci.invalid
+          MASTER_AUTHZ_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=auth
+          INVENTORY_AUTHZ_DATABASE_URL: postgresql://ci:ci@postgres:5432/gms_system?schema=auth
+          AUTH_ACCESS_JWT_ISSUER: https://gms-ci.invalid
+          AUTH_ACCESS_JWT_KEYS: '{"activeKid":"ci","keys":[]}'
+          MASTER_AUTH_SERVICE_TOKEN_SOURCE: /tmp/ci-master-auth-token
+          INVENTORY_MASTER_SERVICE_TOKEN_SOURCE: /tmp/ci-inventory-master-token
+          INVENTORY_AUTH_SERVICE_TOKEN_SOURCE: /tmp/ci-inventory-auth-token
+          MASTER_INVENTORY_SERVICE_TOKEN_SOURCE: /tmp/ci-master-inventory-token
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.gms.dev.yml config --quiet

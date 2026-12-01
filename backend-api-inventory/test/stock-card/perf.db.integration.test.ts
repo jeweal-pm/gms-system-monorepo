@@ -8,11 +8,11 @@ import { ReportGuard, runReport } from "../../src/modules/reports/stock-card/gua
 /**
  * PF-SC-01…04 (stock-card testing.md, BE-SC-008): measurements on a dedicated disposable database with the inventory schema
  * migrated, seeded with 50,000 stocks, 20,000 cards, 200,000 ledger rows (150,000 hold documents) and one card of 4,999 entries.
- * Opt-in: `INVENTORY_PERF_DATABASE_URL` (loopback, non-5432, database `f1_perf`). Results are printed as `[PF-SC]` lines and the
+ * Opt-in: `INVENTORY_PERF_DATABASE_URL` (loopback, non-5432, database `gms_perf`). Results are printed as `[PF-SC]` lines and the
  * EXPLAIN (ANALYZE, BUFFERS) texts are written to `INVENTORY_PERF_REPORT` when set. No claim is made without a run.
  */
 const url = process.env.INVENTORY_PERF_DATABASE_URL;
-const canRun = Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_perf$/.test(url));
+const canRun = Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_perf$/.test(url));
 
 let db: Db;
 const guard = new ReportGuard();

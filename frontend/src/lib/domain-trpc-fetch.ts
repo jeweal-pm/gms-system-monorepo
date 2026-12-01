@@ -1,6 +1,13 @@
 import { claimLease, newLeaseOwner, releaseLease, sleep, type LeaseStorage } from "./tab-lease";
 
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<AccessRefreshResult> | null = null;
+
+export type AccessRefreshResult = "ready" | "unauthorized" | "license-required" | "unavailable";
+export const AUTH_REFRESH_UNAUTHORIZED_EVENT = "gms:auth-refresh-unauthorized";
+
+function signalUnauthorizedRefresh() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_REFRESH_UNAUTHORIZED_EVENT));
+}
 
 /** Adds same-origin credentials and renews expired access only for safe reads. */
 export function createDomainTrpcFetch(baseFetch: typeof fetch = fetch): typeof fetch {
@@ -10,7 +17,7 @@ export function createDomainTrpcFetch(baseFetch: typeof fetch = fetch): typeof f
     const request = { ...init, credentials: "include" as const, headers };
     const response = await baseFetch(input, request);
     if (response.status !== 401 || !isSafeDomainRead(input, request)) return response;
-    if (!await refreshAccess(baseFetch, headers)) return response;
+    if (await refreshAccess(baseFetch, headers) !== "ready") return response;
     // A single retry only. A second 401 is returned to the caller without a loop.
     return baseFetch(input, request);
   };
@@ -24,12 +31,36 @@ function isSafeDomainRead(input: RequestInfo | URL, init: RequestInit): boolean 
   return pathname === "/api/auth/trpc" || pathname.startsWith("/api/auth/trpc/") || pathname === "/api/master/trpc" || pathname.startsWith("/api/master/trpc/");
 }
 
-function refreshAccess(baseFetch: typeof fetch, requestHeaders: Headers): Promise<boolean> {
+function refreshAccess(baseFetch: typeof fetch, requestHeaders: Headers, notifyUnauthorized = true): Promise<AccessRefreshResult> {
   if (!refreshInFlight) {
     const headers = new Headers({ "x-gms-csrf": requestHeaders.get("x-gms-csrf") ?? "1" });
-    const run = () => baseFetch("/api/auth/refresh", { method: "POST", credentials: "include", headers }).then((response) => response.status === 204);
+    let responseStatus: number | null = null;
+    let responseCode: string | null = null;
+    const run = async () => {
+      const response = await baseFetch("/api/auth/refresh", { method: "POST", credentials: "include", headers });
+      responseStatus = response.status;
+      if (response.status === 403) {
+        try {
+          const body = await response.clone().json() as { error?: { code?: unknown } };
+          if (typeof body.error?.code === "string") responseCode = body.error.code;
+        } catch { /* Other forbidden responses remain unavailable, not an inferred license decision. */ }
+      }
+      return response.status === 204;
+    };
     refreshInFlight = coordinatedRenew(run, browserRenewCoordination())
-      .catch(() => false)
+      .then((renewed): AccessRefreshResult => {
+        if (renewed) return "ready";
+        if (responseStatus === 401) {
+          if (notifyUnauthorized) signalUnauthorizedRefresh();
+          return "unauthorized";
+        }
+        if (responseStatus === 403 && responseCode === "LICENSE_REQUIRED") {
+          if (notifyUnauthorized) signalUnauthorizedRefresh();
+          return "license-required";
+        }
+        return "unavailable";
+      })
+      .catch((): AccessRefreshResult => "unavailable")
       .finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
@@ -105,5 +136,10 @@ export async function coordinatedRenew(run: () => Promise<boolean>, coordination
  * is refused before anything is stored when access has expired, so the caller may send it again after a renewal.
  */
 export function renewAccess(baseFetch: typeof fetch = fetch): Promise<boolean> {
-  return refreshAccess(baseFetch, new Headers({ "x-gms-csrf": "1" }));
+  return refreshAccess(baseFetch, new Headers({ "x-gms-csrf": "1" })).then((result) => result === "ready");
+}
+
+/** Result detail for the login/app gate; boolean callers keep using `renewAccess`. */
+export function renewAccessResult(baseFetch: typeof fetch = fetch, notifyUnauthorized = true): Promise<AccessRefreshResult> {
+  return refreshAccess(baseFetch, new Headers({ "x-gms-csrf": "1" }), notifyUnauthorized);
 }

@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { authClient } from "@/lib/auth-client";
+import { authTrpc } from "@/lib/auth-trpc";
+import { renewAccessResult } from "@/lib/domain-trpc-fetch";
 import { clearAccountCache } from "@/lib/session-cache";
+import { resolveAppEntry } from "./license-session-state";
 import { credentialsSchema, type CredentialsValues } from "./schemas";
 
 const demoAccounts = process.env.NODE_ENV === "development"
@@ -17,14 +20,16 @@ const demoAccounts = process.env.NODE_ENV === "development"
     ]
   : [];
 
-export function LoginForm() {
+export function LoginForm({ initialMessage = "" }: Readonly<{ initialMessage?: string }>) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const authUtils = authTrpc.useUtils();
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [serverError, setServerError] = useState("");
+  const [serverError, setServerError] = useState(initialMessage);
   const [submitting, setSubmitting] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
+  const hasLockout = lockoutSeconds > 0;
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<CredentialsValues>({
     resolver: zodResolver(credentialsSchema),
     mode: "onBlur",
@@ -41,12 +46,12 @@ export function LoginForm() {
   }, [setValue]);
 
   useEffect(() => {
-    if (lockoutSeconds <= 0) return;
+    if (!hasLockout) return;
     const timer = window.setInterval(() => {
       setLockoutSeconds((seconds) => Math.max(0, seconds - 1));
     }, 1_000);
     return () => window.clearInterval(timer);
-  }, [lockoutSeconds > 0]);
+  }, [hasLockout]);
 
   const onSubmit = handleSubmit(async (values) => {
     setServerError("");
@@ -82,8 +87,31 @@ export function LoginForm() {
         }
         return;
       }
-      // New account: never reuse the previous account's cached permissions/data.
+      // The QueryClient survives login navigation; never retain the previous account's data on a restricted route.
       clearAccountCache(queryClient);
+      const refresh = await renewAccessResult();
+      if (refresh === "license-required") {
+        router.replace("/license");
+        router.refresh();
+        return;
+      }
+      if (refresh === "unauthorized") {
+        const decision = await resolveAppEntry(refresh, async () => (await authUtils.license.status.fetch()).state);
+        if (decision === "restricted" || decision === "retry") {
+          // Keep the Better Auth session only for the restricted license/retry page.
+          router.replace("/license");
+          router.refresh();
+          return;
+        }
+        await authClient.signOut().catch(() => undefined);
+        clearAccountCache(queryClient);
+        setServerError("Your secure session could not be started. Please sign in again.");
+        return;
+      }
+      if (refresh === "unavailable") {
+        setServerError("We couldn’t check your secure session. Please try again.");
+        return;
+      }
       router.replace("/");
       router.refresh();
     } catch {

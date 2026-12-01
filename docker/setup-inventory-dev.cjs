@@ -18,8 +18,8 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const ENV_FILE = path.join(ROOT, '.env');
 const COMPOSE = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.dev.yml', '-f', 'docker-compose.gms.dev.yml'];
-const DB_USER = 'f1_user';
-const DB_NAME = 'f1_system';
+const DB_USER = 'gms_user';
+const DB_NAME = 'gms_system';
 
 const log = (msg) => console.log(`[inventory-setup] ${msg}`);
 const fail = (msg) => {

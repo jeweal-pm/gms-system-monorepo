@@ -40,6 +40,15 @@ describe("GP-LIC-02 v2 configuration and grace policy", () => {
     }
   });
 
+  it.each(["bad\u0000audience", "bad\u007faudience"])("rejects audience values containing ASCII controls", (audience) => {
+    expect(() => parseLicenseConfiguration({
+      NODE_ENV: "test", LICENSE_MODE: "remote", LICENSE_API_URL: "http://127.0.0.1:1",
+      LICENSE_INSTANCE_ID: "i-1", LICENSE_INSTANCE_API_KEY: "secret",
+      LICENSE_JWT_ISSUER: "issuer", LICENSE_JWT_AUDIENCE: audience,
+      LICENSE_PUBLIC_KEYS_JSON: JSON.stringify({ test: publicDer }),
+    })).toThrow("LICENSE_JWT_AUDIENCE");
+  });
+
   it("allows only active signed v2 proof before all fixed deadlines", () => {
     const now = Date.UTC(2026, 9, 20);
     const claims: LicenseClaims = {
