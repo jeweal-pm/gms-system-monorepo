@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Start PostgreSQL first, or build and deploy the application
+        description: Diagnose the host, start PostgreSQL, or build and deploy the application
         type: choice
         required: true
         default: bootstrap-postgres
         options:
+          - diagnose-host
           - bootstrap-postgres
           - deploy
       source_ref:
@@ -90,7 +91,7 @@ jobs:
           [[ "$SOURCE_REF" == "uat" ]] || {
             echo "::error::Deploy UAT only from the uat branch."; exit 1;
           }
-          [[ "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "deploy" ]] || {
+          [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "deploy" ]] || {
             echo "::error::Unknown operation."; exit 1;
           }
           [[ "$GMS_PUBLIC_HOST" == "uat.gms-stone.com" ]] || {
@@ -191,6 +192,45 @@ jobs:
               if not valid:
                   sys.exit(f"::error::{name} must use host postgres, the configured database, and schema={schema}.")
           PY
+
+  diagnose-host:
+    name: Read-only UAT host diagnostics
+    needs: preflight
+    if: ${{ inputs.operation == 'diagnose-host' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect host firewall and ingress listeners over SSH
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/gms-uat-diagnose-key"
+          known_hosts="$RUNNER_TEMP/gms-uat-diagnose-known-hosts"
+          trap 'rm -f "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$key" "$known_hosts"
+          ssh_opts=(-i "$key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=10)
+          ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
+          set -u
+          echo '--- SSH identity ---'
+          id
+          echo '--- UFW status ---'
+          if command -v ufw >/dev/null 2>&1; then ufw status verbose; else echo 'ufw is not installed'; fi
+          echo '--- Listening TCP ports 22, 80, 443 ---'
+          ss -lntp '( sport = :22 or sport = :80 or sport = :443 )' || true
+          echo '--- Docker published ports ---'
+          if command -v docker >/dev/null 2>&1; then docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'; else echo 'docker is not installed'; fi
+          echo '--- iptables INPUT policy/rules ---'
+          if command -v iptables >/dev/null 2>&1; then iptables -S INPUT; else echo 'iptables is not installed'; fi
+          echo '--- nftables input rules ---'
+          if command -v nft >/dev/null 2>&1; then nft list ruleset 2>/dev/null | sed -n '/chain input/,/}/p' || true; else echo 'nft is not installed'; fi
+          REMOTE
 
   quality:
     name: Validate selected source

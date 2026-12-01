@@ -117,7 +117,8 @@
   <main>
     <section aria-labelledby="overview">
       <h2 id="overview">สรุปสำหรับทีม</h2>
-      <p>เพิ่ม GitHub Actions workflow สำหรับ UAT โดยแยกการเปิด PostgreSQL ออกจากการ deploy แอป เพื่อให้เริ่มฐานข้อมูลได้ก่อนสร้าง role และ connection URL ของบริการ</p>
+      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจากการ deploy แอป และ deploy จาก image digest หลัง CI ผ่าน</p>
+      <p class="muted">ถ้าเว็บเข้าไม่ได้หรือพอร์ต timeout ให้เลือก <code>diagnose-host</code>; โหมดนี้รายงาน UFW, listener และ Docker port โดยไม่เปลี่ยนค่าบน VPS</p>
       <div class="callout">
         <strong>ไม่ต้องใส่ URL ทั้งห้าก่อน bootstrap PostgreSQL</strong>
         <div>Workflow จะใช้ <code>bootstrap-postgres</code> เปิดเฉพาะ PostgreSQL ก่อน เมื่อฐานข้อมูลพร้อมแล้วจึงจัดการ roles/URLs และเก็บ URL เป็น GitHub Secrets ก่อนเลือก <code>deploy</code></div>
@@ -133,7 +134,7 @@
     <section aria-labelledby="changes">
       <h2 id="changes">ไฟล์ที่เตรียม</h2>
       <div class="file-list">
-        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>bootstrap-postgres</code> และ <code>deploy</code></span></div>
+        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow แบบ manual มี <code>diagnose-host</code>, <code>bootstrap-postgres</code> และ <code>deploy</code></span></div>
         <div class="file"><a href="../../docker-compose.uat.yml"><code>docker-compose.uat.yml</code></a><span>ตั้งค่า auth/master/inventory และ file-backed service tokens สำหรับ UAT</span></div>
         <div class="file"><a href="../../.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a><span>รองรับ reusable CI ที่ checkout source commit ที่เลือก และตรวจ UAT Compose</span></div>
         <div class="file"><a href="github-configuration.md"><code>document/devops/github-configuration.md</code></a><span>รายการ variables, secrets และขั้นตอนเตรียม VPS</span></div>
@@ -232,8 +233,8 @@
         <li>มี certificate/key ที่อ่านได้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code></li>
       </ul>
       <div class="callout stop">
-        <strong>ยังไม่มีการเปลี่ยนค่า VPS หรือ GitHub</strong>
-        <div>จากการตรวจครั้งก่อน VPS ยังเป็น Ubuntu เครื่องใหม่ที่ไม่มี Docker/Nginx app stack และ workflow ไม่ได้เปิด DB port สู่ public, เปลี่ยน firewall, ขอ/ต่ออายุ TLS หรือจัดการ GitHub settings</div>
+        <strong>สถานะ VPS ล่าสุด</strong>
+        <div>Bootstrap ติดตั้ง Docker และเริ่ม PostgreSQL แล้ว แต่ยังไม่ได้ deploy app และยังไม่มี TLS files ที่ <code>/srv/gms/tls/fullchain.pem</code> กับ <code>/srv/gms/tls/privkey.pem</code>; การตรวจจากภายนอกยัง timeout ที่ HTTP/HTTPS จึงยังออก certificate ไม่ได้</div>
       </div>
     </section>
 
@@ -242,6 +243,7 @@
       <ol>
         <li>หลังจาก UAT ผ่านการตรวจ ให้เพิ่ม workflow file ไปที่ default branch <code>master</code> เพื่อให้ GitHub แสดง <code>workflow_dispatch</code></li>
         <li>ไปที่ Actions → <strong>Deploy UAT</strong> → Run workflow; เลือก workflow branch <code>uat</code> และ source <code>uat</code></li>
+        <li>ถ้าพอร์ตเข้าไม่ได้ ให้เลือก <code>diagnose-host</code> ก่อน; ผลตรวจไม่เปลี่ยน firewall หรือ start service</li>
         <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
         <li>ทบทวน role/permissions และสร้าง connection URLs จาก credentials ของแต่ละ role จากนั้นเพิ่มเป็น GitHub Secrets</li>
         <li>เมื่อ secrets และ GHCR package access พร้อม ให้รันอีกครั้งโดยเลือก <code>deploy</code></li>

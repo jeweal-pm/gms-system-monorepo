@@ -99,24 +99,26 @@ install certificates.
 
 ## UAT deployment workflow (branch `uat`)
 
-`.github/workflows/deploy-uat.yml` has two manual operations. It is intended to live and run
+`.github/workflows/deploy-uat.yml` has three manual operations. It is intended to live and run
 from branch `uat`, and only accepts `source_ref=uat`. GitHub also requires the workflow file
 to exist on default branch (`master`) before the manual dispatch control appears. Once that
 copy exists, select workflow branch `uat`; the selected commit is pinned through CI, image
 build, and deployment.
 
-1. `bootstrap-postgres` uploads the production Compose file, a short-lived bootstrap env,
+1. `diagnose-host` performs read-only SSH checks of UFW, listening ports, Docker published
+   ports, and host firewall rules. It does not change the VPS or start containers.
+2. `bootstrap-postgres` uploads the production Compose file, a short-lived bootstrap env,
    and a setup helper, then starts **only** `postgres`. If Docker Engine or the Compose plugin
    is missing, the helper installs them from Docker's signed Ubuntu/Debian apt repository; it
    refuses unsupported operating systems or conflicting Docker packages. It does not run
    migrations, create roles, or start app containers, and uses no DB connection URLs. SSH
    must log in as root.
-2. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
+3. After PostgreSQL is healthy, create/review the app roles and connection URLs, then store
    them as repository secrets. `deploy` fails closed until all required values exist. The
    current inventory/master SQL scripts deliberately stop when roles already exist, and the
    partner role instructions still mention the prior `f1_system` naming. Resolve that role
    contract before provisioning; this workflow does not guess or alter database grants.
-3. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
+4. `deploy` runs the reusable CI workflow, builds all four app images, pushes to GHCR using
    the job-scoped `GITHUB_TOKEN`, and deploys by immutable digest over SSH. It never sends
    runtime credentials to image builds. No separate `GHCR_PULL_TOKEN` is required when the
    GHCR packages grant this repository's Actions token read access.
