@@ -346,6 +346,7 @@ services:
       api-master:
         condition: service_healthy
     networks:
+      - public-ingress
       - frontend-web
       - auth-web
       - master-web
@@ -369,6 +370,8 @@ volumes:
   auth-storage:
 
 networks:
+  # Only Nginx joins this bridge so Docker can publish its host HTTP/HTTPS ports.
+  public-ingress: {}
   partner-db:
     internal: true
   inventory-db:

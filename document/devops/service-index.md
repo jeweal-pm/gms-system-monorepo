@@ -109,3 +109,13 @@ dev, GMS preview and UAT profiles; `git diff --check` passes. `actionlint` was u
 in this environment. The remote TLS, CI, image publication and sanitized host/DB diagnostics
 ran through GitHub Actions; the application deployment is not yet successful and the public
 HTTPS smoke check has not passed.
+
+UAT completion update (2026-12-02): after the owner/Auth secret identity was corrected,
+bootstrap run 46704329346 completed. Run 46704465203 passed CI/images and deployed all
+services after resolving the initial Master migration with temporary CREATE permission
+(revoked immediately afterward). License public variables were corrected by converting
+the existing JWKS key to the required SPKI map and adding the HTTPS URL scheme.
+Nginx now joins public-ingress in addition to its internal service networks, enabling
+host 80/443 publication. Exact Compose repair was applied over SSH; origin and public
+HTTPS both returned 200. The Actions run remains failed at its earlier public smoke
+check, before the final network repair. Authenticated login is not yet verified.
