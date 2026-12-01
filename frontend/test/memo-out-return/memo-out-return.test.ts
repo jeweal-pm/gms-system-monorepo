@@ -48,6 +48,7 @@ const props = (lines: MemoOutReturnLine[] = [blank(), blank()], emptyRowText?: s
   onAddRow: () => 0,
   ...(emptyRowText ? { emptyRowText } : {}),
 });
+// A fixed Doc Date: with today's date the fixed Due Date fell before it once the calendar passed 28/11 (CI 2026-11-30).
 const values = (patch: Partial<MemoOutReturnFormValues> = {}): MemoOutReturnFormValues => ({ ...emptyMemoOutReturn(), docDate: "2026-10-28", dueDate: "2026-11-28", currency: "THB", customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, lines: [filled, blank()], ...patch });
 
 /** The Return cells register with the document form, so the table renders inside one. */
@@ -73,7 +74,7 @@ describe("navigation and access (UT-MOR-01)", () => {
 describe("return item table (UT-MOR-02/03, design rev 3)", () => {
   it("has the design headers (Stock ID · Lot, Outstanding and Return, Memo Price) in Title Case and no More, checkbox or remove", () => {
     const html = renderTable(undefined, "Empty row · click to pick from Memo Stock");
-    for (const title of ["Stock ID", "Lot", "Location", "Shape · Size", "Color · Clarity", "Cutting · Quality", "Cer Type", "Cer No.", "Memo Price", "Unit", "Amount"]) expect(html).toContain(`>${title}<`);
+    for (const title of ["Stock ID", "Lot", "Location", "Shape · size", "Color · clarity", "Cutting · quality", "Cer type", "Cer no.", "Memo price", "Unit", "Amount"]) expect(html).toContain(`>${title}<`);
     expect(html).toMatch(/colSpan="2"[^>]*>Outstanding<\/th>/i);
     expect(html).toMatch(/colSpan="2"[^>]*>Return<\/th>/i);
     expect(html).not.toMatch(/>More<|>Pending<|>Sale Price<|Stone Code|type="checkbox"|Remove row|#E3F0F0|Add row/);

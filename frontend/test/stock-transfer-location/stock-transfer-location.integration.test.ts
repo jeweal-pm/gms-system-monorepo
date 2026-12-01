@@ -64,7 +64,7 @@ describe("IT-STL-01 page shell, access and approval flow (FE-STL-001, FE-STL-004
     expect(button(html, "From Stock")).not.toContain('disabled=""');
     expect(iconButton(html, "Scan to add")).not.toContain('disabled=""');
     expect(count(html, EMPTY_ROW_TEXT)).toBe(5);
-    expect(html).toContain("NEW LOCATION");
+    expect(html).toContain("New location");
     for (const label of ["Print", "Export Excel", "Duplicate"]) expect(iconButton(html, label)).toContain('disabled=""');
     expect(html).not.toContain("Send to approve");
   });
@@ -134,7 +134,7 @@ describe("IT-STL-02 grid (FE-STL-002)", () => {
 
   it("left part read-only, teal right part with Select Location and 0 placeholders; checked row light teal; 3 empty rows", () => {
     const html = render(new QueryClient(), createElement(TransferTable, props()));
-    for (const head of ["Stone Code", "LOCATION", "LOT", "PCS", "WEIGHT", "PRICE", "NEW LOCATION"]) expect(html).toContain(head);
+    for (const head of ["Stone code", "Location", "Lot", "Pcs", "Weight", "Price", "New location"]) expect(html).toContain(head);
     expect(count(html, "Select Location")).toBe(2);
     expect(count(html, 'placeholder="0"')).toBe(4);
     expect(html).toContain("0.62");
@@ -164,7 +164,7 @@ describe("IT-STL-03 From Stock picker variant (FE-STL-003)", () => {
     expect(html).toContain("From Stock");
     expect(html).toContain("Search Stock ID, Lot, Stone Code, Ref. No.");
     expect(html).toContain("RU-RUBDEXVVS1AAA");
-    expect(html).toContain("Stock Price");
+    expect(html).toContain("Stock price");
     expect(html).toContain("85,000.00 USD");
     expect(html).toContain("BKK-01");
     expect(html).toContain("LSGMS2609001");

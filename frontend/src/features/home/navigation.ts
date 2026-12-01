@@ -283,7 +283,12 @@ export const sidebarSections: NavSection[] = [
   {
     id: "account",
     title: "Account",
-    items: [disclosure("account-outstanding", "Account Outstanding", FileOutstandingIcon, [link("os-payable", "O/S Payable"), link("os-receivable", "O/S Receivable")])],
+    // Owner 2026-11-30: Payable and Receivable are sidebar links before Account Outstanding.
+    items: [
+      link("payable", "Payable", BoxClockIcon),
+      link("receivable", "Receivable", SplitVerticalIcon),
+      disclosure("account-outstanding", "Account Outstanding", FileOutstandingIcon, [link("os-payable", "O/S Payable"), link("os-receivable", "O/S Receivable")]),
+    ],
   },
   {
     id: "report",
@@ -295,7 +300,8 @@ export const sidebarSections: NavSection[] = [
         // stock-value UI rev 1: stays active on /report/stock-movement/stock-value/[cardKey].
         { ...link("stock-value", "Stock Value", undefined, REAL_PAGE_HREFS["stock-value"]), activePrefix: REAL_PAGE_HREFS["stock-value"] },
       ]),
-      disclosure("closing-stock", "Closing Stock", ClosingStockIcon, [link("closing-stock-primary", "Primary Stock"), link("closing-stock-consignment", "Consignment Stock")]),
+      // Owner 2026-11-30: Closing Stock is one link (no sub-menu); either catalog grant shows it.
+      { ...link("closing-stock", "Closing Stock", ClosingStockIcon), permission: ["closing-stock-primary", "closing-stock-consignment"] },
       disclosure("sale-report", "Sale Report", SaleReportIcon, [
         link("sale-report-compare-with-costing", "Compare With Costing"),
         link("sale-report-shareholder", "Shareholder Report"),
@@ -315,9 +321,16 @@ export type HomeCard = { id: string; title: string; blocks: HomeCardBlock[] };
 function sectionCard(id: string, leading: NavLink[] = []): HomeCard {
   const section = sidebarSections.find((entry) => entry.id === id);
   if (!section) throw new Error(`Unknown sidebar section ${id}`);
-  const links = [...leading, ...section.items.filter((item): item is NavLink => item.kind === "link")];
-  const groups = section.items.filter((item): item is NavDisclosure => item.kind === "disclosure").map((item) => ({ title: item.label, links: item.children }));
-  return { id, title: section.title ?? id, blocks: links.length > 0 ? [{ links }, ...groups] : groups };
+  // Sidebar order: consecutive links form one untitled block, each disclosure a titled one (Report: Stock Movement,
+  // then Closing Stock, then Sale Report; owner design 2026-11-30).
+  const blocks: HomeCardBlock[] = leading.length > 0 ? [{ links: [...leading] }] : [];
+  for (const item of section.items) {
+    const last = blocks.at(-1);
+    if (item.kind === "disclosure") blocks.push({ title: item.label, links: item.children });
+    else if (last && last.title === undefined) last.links.push(item);
+    else blocks.push({ links: [item] });
+  }
+  return { id, title: section.title ?? id, blocks };
 }
 
 /**
@@ -330,7 +343,7 @@ export const homeCards: readonly HomeCard[] = [
   sectionCard("memo"),
   sectionCard("purchase-order"),
   sectionCard("inventory"),
-  sectionCard("account", [link("payable", "Payable"), link("receivable", "Receivable")]),
+  sectionCard("account"),
   sectionCard("report"),
 ];
 

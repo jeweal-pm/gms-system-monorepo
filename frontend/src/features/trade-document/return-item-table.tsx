@@ -12,7 +12,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { sanitizeQuantity } from "@/features/quotation/lib/number";
 import { visibleRowsHeight } from "@/features/quotation/lib/table-scroll";
 import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
-import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 
 /** Same props as the Quotation item table, so the shared document form can use either. */
 export type ReturnItemTableProps = Parameters<typeof ItemTable>[0];
@@ -60,7 +60,7 @@ export function returnItemTable(options: ReturnTableOptions) {
     const controls = options.rowControls && !readOnly;
     const stoneCodeFirst = options.viewStoneCode && readOnly;
     const lotView = options.lotView === true;
-    const first: Column = lotView ? { title: "Lot / Stone Code", className: "w-[200px]" } : stoneCodeFirst ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[180px]" };
+    const first: Column = lotView ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCodeFirst ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[180px]" };
     const left = [first, ...REST];
     const allChecked = returnLines.length > 0 && returnLines.every((line) => checkedKeys.has(line.key));
     const lead = controls ? 3 : 1;
@@ -101,11 +101,11 @@ export function returnItemTable(options: ReturnTableOptions) {
                 )}
                 <th rowSpan={2} className="w-10 px-3 text-center font-normal text-[#6B7480]">#</th>
                 {left.map((c) => (
-                  <th key={c.title} rowSpan={2} className={cx("px-3 py-3 font-medium", c.className)}>
+                  <th key={c.title} rowSpan={2} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className)}>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="leading-tight">
-                        <span className="block">{c.title}</span>
-                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{c.sub}</span>}
+                        <span className="block">{headCase(c.title)}</span>
+                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
                       </span>
                       <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                     </span>
@@ -116,13 +116,13 @@ export function returnItemTable(options: ReturnTableOptions) {
                 <th rowSpan={2} className={cx("w-[130px] px-3 py-3 text-right font-medium", DIVIDER)}>
                   <span className="inline-flex flex-row-reverse items-center gap-1.5">
                     <span className="leading-tight">
-                      <span className="block whitespace-nowrap">Memo Price</span>
+                      <span className="block whitespace-nowrap">Memo price</span>
                       <span className="block text-[11px] font-normal text-[#6B7480]">Unit</span>
                     </span>
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                   </span>
                 </th>
-                <th rowSpan={2} className="w-[130px] px-3 py-3 text-right font-medium">Amount</th>
+                <th rowSpan={2} className="gms-end gms-end-solo w-[130px] bg-[#E9EDED] px-3 py-3 text-right font-medium">Amount</th>
               </tr>
               <tr>
                 <th className={cx("py-2.5 font-medium", QTY, DIVIDER, COLUMN_TONE.neutral.sub)}>Pcs</th>
@@ -187,7 +187,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                       )}
                     </td>
                     {/* Owner 2026-11-13: the line amount is medium (500), as in the item table. */}
-                    <td data-line-amount className="px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>
+                    <td data-line-amount className="gms-end gms-end-solo px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>
                   </tr>
                 );
               })}
@@ -201,7 +201,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                 <td className={cx("py-3", QTY, DIVIDER)}>{toFixed(totals.totalPcs, 0)}</td>
                 <td className={cx("py-3", QTY)}>{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
                 <td className={DIVIDER} />
-                <td className="px-3 py-3 text-right">
+                <td className="gms-end gms-end-solo bg-[#F6F7F8] px-3 py-3 text-right">
                   {formatMoney(totals.subtotal, nf.pricePlaces)} {currency}
                 </td>
               </tr>
@@ -287,7 +287,7 @@ function FilledCells({ line, stoneCodeFirst, lotView }: { line: QuotationLine; s
         {lotView ? (
           <div className="flex flex-wrap items-center gap-2">
             {line.lot ? <Badge variant="lot">{line.lot}</Badge> : <span className="text-[#A9B1B9]">—</span>}
-            <span className="font-medium">{line.stoneCode || "—"}</span>
+            <span className="mt-1 basis-full text-xs text-[#6B7480]">{line.stoneCode || "—"}</span>
           </div>
         ) : stoneCodeFirst ? (
           <>

@@ -55,6 +55,8 @@ describe("design nav icons", () => {
       "Stock Adjustment": "file-outstanding",
       "Barcode Printing": "barcode",
       Sale: "sale",
+      Payable: "box-clock",
+      Receivable: "split-vertical",
       "Account Outstanding": "file-outstanding",
       "Stock Movement": "file-outstanding",
       "Closing Stock": "closing-stock",

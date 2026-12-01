@@ -26,16 +26,16 @@ export function HomeDashboard() {
   const cards = visibleHomeCards(homeCards, (permission) => canViewWith(mine.data, permission));
 
   return (
-    // Gray page with white cards, like the transaction pages (owner 2026-11-09).
-    <div className="min-h-full bg-gms-page">
-      <div className="mx-auto max-w-[1600px] px-6 pb-10 pt-10 sm:px-10">
-        <div className="mb-7">
-          <h1 className="text-gms-title font-semibold tracking-tight text-[#19232a]">Shortcuts</h1>
-          <p className="mt-1 text-gms-label text-[#84919a]">
+    // Owner design 2026-11-30: 24px page padding; the cards (4 × 363 px, 24 px apart) are centred.
+    <div className="min-h-full bg-gms-page p-6">
+      <div className="mx-auto max-w-[1524px] pb-4 pt-7">
+        <div className="mb-8">
+          <h1 className="text-2xl leading-8 font-semibold text-[#1C252E]">Shortcuts</h1>
+          <p className="text-gms-body text-[#656B71]">
             {cards.length} groups · {shortcutCount(cards)} shortcuts
           </p>
         </div>
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-label="Shortcuts">
+        <section className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-label="Shortcuts">
           {cards.map((card) => (
             <HomeCardView key={card.id} card={card} />
           ))}
@@ -51,24 +51,34 @@ export function HomeDashboard() {
   );
 }
 
+/**
+ * A shortcut card (owner design 2026-11-30): padding 24, white, title 14 semibold, 16 px under it; links 14 / 20,
+ * 16 px apart. A card with several blocks has two columns: the last block on the right, the others on the left
+ * (Report: Stock Movement then Closing Stock | Sale Report), 24 px between blocks.
+ */
 export function HomeCardView({ card }: Readonly<{ card: HomeCard }>) {
   const twoColumns = card.blocks.length > 1;
+  const columns = twoColumns ? [card.blocks.slice(0, -1), card.blocks.slice(-1)] : [card.blocks];
   return (
-    <article className="min-h-[148px] rounded-[9px] border border-[#d5dfe4] bg-gms-surface px-4 py-4 shadow-[0_1px_2px_rgba(20,40,50,0.02)]">
-      <h2 className="mb-3 text-gms-heading font-semibold text-[#1d272d]">{card.title}</h2>
-      <div className={twoColumns ? "grid grid-cols-2 gap-x-4 gap-y-3" : undefined}>
-        {card.blocks.map((block, index) => (
-          <div key={block.title ?? `links-${index}`} className="min-w-0">
-            {block.title && <h3 className="pt-1.5 text-xs text-[#84919a]">{block.title}</h3>}
-            <ul className="space-y-0.5">
-              {block.links.map((entry) => (
-                <li key={entry.id}>
-                  <Link href={entry.href} className="block truncate rounded px-0 py-1.5 text-gms-label text-[#556874] transition hover:text-[#006c68] hover:underline">
-                    {entry.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+    <article className="min-h-[250px] rounded-[8px] border border-[#EEF0F2] bg-white p-6">
+      <h2 className="mb-4 text-gms-body font-semibold text-[#1C252E]">{card.title}</h2>
+      <div className={twoColumns ? "grid grid-cols-2 gap-x-6" : undefined}>
+        {columns.map((blocks, column) => (
+          <div key={column} className="flex min-w-0 flex-col gap-6">
+            {blocks.map((block, index) => (
+              <div key={block.title ?? `links-${index}`} className="flex min-w-0 flex-col gap-4">
+                {block.title && <h3 className="text-xs leading-4 text-[#A0A8AF]">{block.title}</h3>}
+                <ul className="flex flex-col gap-4">
+                  {block.links.map((entry) => (
+                    <li key={entry.id}>
+                      <Link href={entry.href} className="block truncate text-gms-body text-[#656B71] transition hover:text-[#0E5E63] hover:underline">
+                        {entry.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         ))}
       </div>

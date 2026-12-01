@@ -139,7 +139,7 @@ export function MergeDialog({ pairs, currency, separateCount, onMerge, onSplit, 
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
-      className="m-auto flex max-h-[calc(100vh-48px)] w-[min(640px,calc(100vw-32px))] flex-col rounded-xl bg-white p-0 text-[#1C252E] shadow-gms-overlay backdrop:bg-black/30"
+      className="gms-modal-in m-auto flex max-h-[calc(100vh-48px)] w-[min(640px,calc(100vw-32px))] flex-col rounded-xl bg-white p-0 text-[#1C252E] shadow-gms-overlay backdrop:bg-black/30"
     >
       <h2 id={titleId} className="flex h-16 shrink-0 items-center border-b border-[#EDEDED] px-6 text-lg font-semibold">{mergeTitle(pairs)}</h2>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-b border-[#EDEDED] px-6 py-5">

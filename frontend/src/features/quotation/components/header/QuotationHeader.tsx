@@ -115,7 +115,7 @@ export function QuotationHeader({
 }) {
   const editing = mode === "edit";
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-6 pb-2">
+    <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-5 pb-2">
       <div>
         <p className="text-xs text-[#6B7480]">{noLabel}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
@@ -152,15 +152,18 @@ export function QuotationHeader({
           </IconButton>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canCreate && (
-            <Link
-              href={newHref}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#E3E6EA] px-4 text-sm text-[#6B7480] hover:bg-[#F6F7F8]"
-            >
-              <Plus className="size-4" /> Create New
-            </Link>
-          )}
-          <Button onClick={actions.onCancel} disabled={!editing || saving}>
+          {/* QA 2026-11-30 (TC-05): disabled while the document is being edited (Figma: grey, no border). */}
+          {canCreate &&
+            (editing ? (
+              <span aria-disabled="true" className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-lg bg-[#F8F8F8] px-4 text-sm font-medium text-[#A2A39E]">
+                <Plus className="size-4" /> Create New
+              </span>
+            ) : (
+              <Link href={newHref} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#EDEDED] px-4 text-sm font-medium text-[#1C252E] hover:bg-[#F6F7F8]">
+                <Plus className="size-4" /> Create New
+              </Link>
+            ))}
+          <Button onClick={actions.onCancel} disabled={!editing || saving} className="min-w-24">
             Cancel
           </Button>
           <Button variant="primary" onClick={actions.onSave} disabled={!editing || saving || !canSave} className="min-w-24">

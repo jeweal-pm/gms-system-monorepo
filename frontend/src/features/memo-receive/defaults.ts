@@ -7,7 +7,7 @@ import { MAX_MEMO_NOTE, type MemoReceiveFormValues } from "./schema";
 export function emptyMemoReceive(): MemoReceiveFormValues {
   return {
     docDate: todayIso(),
-    dueDate: "",
+    dueDate: todayIso(),
     vendorId: "",
     addressId: "",
     currency: "",

@@ -76,7 +76,7 @@ describe("UT-PU-02 price column title and row-panel price label", () => {
   it("existing kinds (Quotation, Memo Receive, Memo Out, Reserve) still show Sale Price", () => {
     for (const kind of [QUOTATION_KIND, MEMO_RECEIVE_KIND, MEMO_OUT_KIND, RESERVE_KIND]) {
       expect(kind.priceTitle).toBeUndefined();
-      expect(headers(table(kind))).toContain("Sale Price");
+      expect(headers(table(kind))).toContain("Sale price");
       expect(panel(kind)).toContain(">Sale Price<");
     }
   });
@@ -84,8 +84,8 @@ describe("UT-PU-02 price column title and row-panel price label", () => {
   it("purchase shows Price (Unit) in the table and Price in the row panel, never Sale Price", () => {
     const html = table(PURCHASE_KIND);
     const titles = headers(html);
-    expect(titles).toEqual(["Lot / Stone Code", "Location", "Stone", "Color · Clarity", "Cer Type", "Pcs", "Weight (ct)", "Price", "Amount"]);
-    expect(html).not.toContain("Sale Price");
+    expect(titles).toEqual(["Lot", "Location", "Stone", "Color · clarity", "Cer type", "Pcs", "Weight (ct)", "Price", "Amount"]);
+    expect(html).not.toContain("Sale price");
     const row = panel(PURCHASE_KIND);
     expect(row).toContain(">Price<");
     expect(row).not.toContain("Sale Price");

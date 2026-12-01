@@ -33,14 +33,14 @@ describe("UT-PK-01 row states (design 136 §1)", () => {
 });
 
 describe("UT-PK-02 header cell", () => {
-  it("two lines with the sort glyph; capitals only where asked; sub-label in capitals unless plain", () => {
-    const upper = inRow(createElement(PickerTh, { title: "Stone", sub: "Shape · Size", upper: true }));
-    expect(upper).toContain('<span class="block text-sm uppercase">Stone</span>');
-    expect(upper).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted uppercase">Shape · Size</span>');
+  it("two lines with the sort glyph; sentence case, no capitals (owner 2026-11-30, QA TC-26)", () => {
+    const upper = inRow(createElement(PickerTh, { title: "STONE", sub: "Shape · Size", upper: true }));
+    expect(upper).toContain('<span class="block text-sm">Stone</span>');
+    expect(upper).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted">Shape · size</span>');
     expect(upper).toContain("lucide-chevrons-up-down");
     const plain = inRow(createElement(PickerTh, { title: "PO No.", sub: "Doc Date", plainSub: true }));
-    expect(plain).toContain('<span class="block text-sm">PO No.</span>');
-    expect(plain).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted">Doc Date</span>');
+    expect(plain).toContain('<span class="block text-sm">PO no.</span>');
+    expect(plain).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted">Doc date</span>');
   });
 
   it("right-aligned numbers put the glyph before the label; rowSpan passes through", () => {
@@ -58,10 +58,10 @@ describe("UT-PK-03 column groups (design 136 §2)", () => {
     expect(pickerGroupTone.red.cell).toBe("bg-gms-group-red-cell");
   });
 
-  it("group title spans its sub-columns in capitals; sub-headers are right-aligned with the 18 % tint", () => {
+  it("group title spans its sub-columns (sentence case); sub-headers are right-aligned with the 18 % tint", () => {
     const head = inRow(createElement(PickerGroupTh, { title: "Pending", span: 2, tone: "orange" }));
     expect(head).toContain('scope="colgroup" colSpan="2"');
-    expect(head).toContain('uppercase bg-gms-group-orange-head">Pending</th>');
+    expect(head).toContain('font-medium bg-gms-group-orange-head">Pending</th>');
     const sub = inRow(createElement(PickerGroupSubTh, { title: "Pcs", tone: "green" }));
     expect(sub).toContain('text-right text-sm font-medium bg-gms-group-green-sub">Pcs</th>');
   });
@@ -75,7 +75,7 @@ describe("UT-SC-10 purple BALANCE group (stock-card FE-SC-001)", () => {
     expect(pickerGroupTone.blue).toEqual({ head: "bg-gms-group-blue-head", sub: "bg-gms-group-blue-sub", cell: "bg-gms-group-blue-cell" });
     expect(inRow(createElement(PickerGroupTh, { title: "Current value", span: 2, tone: "blue" }))).toContain("bg-gms-group-blue-head");
     expect(pickerGroupTone.orange).toEqual({ head: "bg-gms-group-orange-head", sub: "bg-gms-group-orange-sub", cell: "bg-gms-group-orange-cell" });
-    expect(inRow(createElement(PickerGroupTh, { title: "Balance", span: 2, tone: "purple" }))).toContain('uppercase bg-gms-group-purple-head">Balance</th>');
+    expect(inRow(createElement(PickerGroupTh, { title: "Balance", span: 2, tone: "purple" }))).toContain('font-medium bg-gms-group-purple-head">Balance</th>');
     expect(inRow(createElement(PickerGroupSubTh, { title: "Cts", tone: "purple" }))).toContain('bg-gms-group-purple-sub">Cts</th>');
   });
 
@@ -114,7 +114,7 @@ describe("UT-PK-05 footer", () => {
     expect(none).not.toContain("selected");
     const two = html(createElement(PickerFooter, { count: 2, onCancel: vi.fn(), onOk: vi.fn() }));
     expect(two).not.toMatch(/disabled=""[^>]*>OK/);
-    expect(two).toContain("bg-[#0E5E63]");
+    expect(two).toContain("bg-[#006A70]");
     expect(two).toContain(">2 selected</span>");
     expect(two.indexOf(">Cancel<")).toBeLessThan(two.indexOf(">OK<"));
   });
@@ -128,5 +128,18 @@ describe("UT-PK-06 dialog shell", () => {
     expect(markup).toContain('aria-label="Close"');
     expect(markup).toContain("h-[min(1000px,calc(100vh_-_48px))] w-[min(1632px,calc(100vw_-_48px))]");
     expect(markup).toContain("<p>body</p>");
+  });
+});
+
+describe("UT-MODAL-ANIM (owner 2026-11-30): modals animate in", () => {
+  it("picker, mode dialogs, merge and confirm dialogs use the open animation; reduced motion turns it off", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (f: string) => readFileSync(f, "utf8");
+    const css = read("src/app/globals.css");
+    expect(css).toContain(".gms-modal-in { animation: gms-modal-in 240ms");
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.gms-scrim-in, \.gms-modal-in/);
+    expect(read("src/features/trade-document/picker-ui.tsx")).toContain("gms-scrim-in fixed inset-0");
+    for (const f of ["src/features/trade-document/picker-ui.tsx", "src/features/load-to-stock/components/load-mode-dialog.tsx", "src/features/merge-split/components/mode-dialog.tsx", "src/features/purchase/components/merge-dialog.tsx", "src/components/ui/confirm-dialog.tsx"])
+      expect(read(f)).toContain("gms-modal-in");
   });
 });

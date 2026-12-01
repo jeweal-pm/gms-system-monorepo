@@ -110,7 +110,7 @@ describe("UT-PO-02 page setting: keyed-in rows, Stone Code, typed Location, no S
 
   it("the table shows Stone Code, Location and the Add row; no Stock ID header", () => {
     const html = table(PURCHASE_ORDER_KIND, [filled(), emptyLine()]);
-    expect(html).toContain("Stone Code");
+    expect(html).toContain("Stone code");
     expect(html).toContain("SAP-OV");
     expect(html).toContain("Location");
     expect(html).toContain("Safe A");

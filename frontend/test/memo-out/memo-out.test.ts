@@ -60,7 +60,9 @@ describe("navigation and access (UT-MO-01)", () => {
 
 describe("shared header (UT-MO-02)", () => {
   it("shows the Memo Out label and link; keeps the Quotation defaults", () => {
-    const html = header({ noLabel: "Memo Out No.:", newHref: MEMO_OUT_HREF });
+    // Create New is a link while viewing; disabled while editing (QA 2026-11-30, TC-05).
+    const html = header({ noLabel: "Memo Out No.:", newHref: MEMO_OUT_HREF, mode: "view" });
+    expect(header({ noLabel: "Memo Out No.:", newHref: MEMO_OUT_HREF })).toContain('<span aria-disabled="true"');
     expect(html).toContain("Memo Out No.:");
     expect(html).toContain('href="/memo/memo-out"');
     expect(header()).toContain("Quotation No.:");

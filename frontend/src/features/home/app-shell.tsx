@@ -281,7 +281,8 @@ function ShellBreadcrumbs() {
   const breadcrumbs = useTabs()?.breadcrumbs ?? [];
   return (
     // Owner 2026-11-13: the breadcrumb row sits on the page colour (#F9F9F9), not white.
-    <div className="flex h-11 shrink-0 items-center bg-gms-page px-4 md:px-6">
+    // Owner design 2026-11-30: the breadcrumb bar is 36px, padding 8 / 24.
+    <div className="flex h-9 shrink-0 items-center bg-gms-page px-4 py-2 md:px-6">
       {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
     </div>
   );

@@ -50,7 +50,7 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
   const showLot = isShown(prefs, "lot");
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">
-      <table className="w-full min-w-[1100px] border-collapse text-sm text-gms-text-heading">
+      <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock card: balance by stone code, location and lot</caption>
         <thead className={pickerHead}>
           <tr>

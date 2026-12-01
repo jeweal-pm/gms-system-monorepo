@@ -18,7 +18,8 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
   const { control } = useFormContext<QuotationFormValues>();
   const lines = useWatch({ control, name: "lines" });
   const canAdd = useLinePhotoTarget().upload !== null;
-  const line = index === null ? undefined : lines[index];
+  // Owner 2026-11-30: before a row is picked the box shows the first row, so a row with photos shows its first one.
+  const line = lines[index ?? 0];
   const photos = line?.photos ?? [];
   // A different row starts again at its main (first) photo.
   const [view, setView] = useState({ key: "", index: 0 });
@@ -75,7 +76,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
         )}
 
         <div className="px-1 pt-3 pb-1">
-          <p className="text-sm font-medium text-[#1C252E]">Item Note</p>
+          <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
           <p className="mt-1 text-sm break-words text-[#A9B1B9]">{line?.itemNote || "-"}</p>
         </div>
       </div>

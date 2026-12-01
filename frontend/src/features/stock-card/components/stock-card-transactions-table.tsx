@@ -32,7 +32,7 @@ export function StockCardTransactionsTable({ rows, totals, page, pageSize, sort,
   const places = nf.weightPlaces;
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">
-      <table className="w-full min-w-[1100px] border-collapse text-sm text-gms-text-heading">
+      <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock card transactions with running balance</caption>
         <thead className={pickerHead}>
           <tr>

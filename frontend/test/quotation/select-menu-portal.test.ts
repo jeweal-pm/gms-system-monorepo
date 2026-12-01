@@ -28,3 +28,35 @@ describe("SelectMenu portal placement", () => {
     expect(portal).not.toContain('role="listbox"');
   });
 });
+
+/** UT-QT-PANEL-FOOT (owner 2026-11-30): a narrow side panel never breaks Remove row / Next row across lines. */
+describe("item editor footer", () => {
+  it("keeps button labels on one line and wraps the buttons instead", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8");
+    expect(source).toContain('<footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E6EA] px-5 py-4 [&_button]:whitespace-nowrap [&_button]:px-4">');
+    expect(source).toContain('<div className="ml-auto flex gap-2">');
+  });
+});
+
+/** UT-QT-PHOTOS-NARROW (owner 2026-11-30): a narrow panel stacks the main photo tile over four small ones. */
+describe("line photos in a narrow panel", () => {
+  it("uses a container query: 4 columns below 360 px, the 3fr / 1fr / 1fr layout above", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("src/features/quotation/components/items/LinePhotosField.tsx", "utf8");
+    expect(source).toContain('<div className="@container">');
+    expect(source).toContain('className="grid grid-cols-4 gap-2.5 @[360px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)]"');
+    expect(source).toContain('"relative col-span-4 aspect-[2/1] min-w-0 @[360px]:col-span-1 @[360px]:row-span-2 @[360px]:aspect-auto"');
+  });
+});
+
+describe("UT-QT-READONLY-HEIGHT (owner 2026-11-30)", () => {
+  it("a compact ReadonlyBox is as tall as the compact inputs beside it (h-12)", async () => {
+    const { ReadonlyBox } = await import("@/features/quotation/components/ui");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const html = renderToStaticMarkup(createElement(ReadonlyBox, { compact: true, value: "per ct" }));
+    expect(html).toContain("h-12");
+    expect(html).not.toContain("h-10");
+  });
+});

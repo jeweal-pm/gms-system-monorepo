@@ -13,13 +13,12 @@ describe("transaction table guide", () => {
     expect(css).toContain(".gms-head > tr:only-child > th { height: 56px; }");
   });
 
-  it("hover, checkbox active and active tints; active has the accent line, error a red one", () => {
+  it("hover, checkbox active and active tints; only error has a left line (red)", () => {
     expect(css).toContain(".gms-row:hover { --gms-row-tint: rgb(19 146 137 / 0.04); }");
     expect(css).toContain(".gms-row[data-checked] { --gms-row-tint: rgb(19 146 137 / 0.11); }");
-    expect(css).toContain(".gms-row[data-active] > td:first-child { box-shadow: inset 3px 0 0 #0E5A5F; }");
+    expect(css).not.toContain("[data-active] > td:first-child"); // owner 2026-11-30: no accent line on the active row
     expect(css).toContain(".gms-row[data-error] > td:first-child { box-shadow: inset 3px 0 0 #D9535C; }");
     // Active is declared after hover and checkbox active, so it wins; error after active replaces its line.
-    expect(css.indexOf("[data-active] > td")).toBeLessThan(css.indexOf("[data-error] > td"));
   });
 
   it("rowState sets only the states that apply", () => {
@@ -32,5 +31,46 @@ describe("transaction table guide", () => {
     expect(COLUMN_TONE.red).toEqual({ head: "bg-[#F4CBCE]", sub: "bg-[#F8E0E2]", body: "bg-[#FCF1F2]" });
     expect(COLUMN_TONE.blue).toEqual({ head: "bg-[#C5D7F4]", sub: "bg-[#DCE7F8]", body: "bg-[#F0F4FC]" });
     expect(COLUMN_TONE.teal).toEqual({ head: "bg-[#B7CDCF]", sub: "bg-[#D4E1E2]", body: "bg-[#ECF2F2]" });
+  });
+});
+
+/** UT-TBL-02 (owner 2026-11-30): opening the side panel narrows the table; headers stay on one line (the table scrolls). */
+describe("item table headers never wrap", () => {
+  it("each column header is whitespace-nowrap", () => {
+    for (const file of ["src/features/quotation/components/items/ItemTable.tsx", "src/features/trade-document/return-item-table.tsx"]) {
+      expect(readFileSync(file, "utf8")).toContain('"whitespace-nowrap px-3 py-3 font-medium"');
+    }
+  });
+});
+
+/** UT-TBL-03 (owner 2026-11-30): Amount and More stay pinned on the right while the table scrolls sideways. */
+describe("pinned Amount / More columns", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  it("gms-end sticks at the right edge, gms-end2 (Amount) just left of the measured More width", () => {
+    expect(css).toContain(".gms-end, .gms-end2 { position: sticky; z-index: 2; background-color: #fff; }");
+    expect(css).toContain(".gms-end { right: 0; }");
+    expect(css).toContain("right: var(--gms-end-w, 56px)");
+  });
+
+  it("every transaction table marks its Amount / More header, body and totals cells", () => {
+    for (const file of ["src/features/quotation/components/items/ItemTable.tsx", "src/features/load-to-stock/components/load-table.tsx", "src/features/merge-split/components/result-table.tsx"]) {
+      const source = readFileSync(file, "utf8");
+      expect(source.match(/gms-end2/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+      expect(source.match(/"gms-end[ "]/g)?.length ?? 0).toBeGreaterThanOrEqual(3); // header, body and totals
+      expect(source).toContain("useStickyEnd(tableRef)");
+    }
+    expect(readFileSync("src/features/trade-document/return-item-table.tsx", "utf8").match(/gms-end gms-end-solo/g)).toHaveLength(3);
+  });
+});
+
+describe("UT-TBL-NOWRAP (owner 2026-11-30): one line per cell, tables scroll sideways", () => {
+  it("guide tables, picker modals and stock card / value tables keep text on one line", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (f: string) => readFileSync(f, "utf8");
+    expect(read("src/app/globals.css")).toContain(".gms-head th, .gms-row > td { white-space: nowrap; }");
+    expect(read("src/features/trade-document/picker-ui.tsx")).toContain("border-collapse whitespace-nowrap");
+    for (const f of ["stock-card/components/stock-card-table.tsx", "stock-card/components/stock-card-transactions-table.tsx", "stock-value/components/stock-value-table.tsx", "stock-value/components/stock-value-transactions-table.tsx"])
+      expect(read(`src/features/${f}`)).toMatch(/border-collapse whitespace-nowrap/);
+    expect(read("src/features/quotation/components/items/ItemTable.tsx")).toContain('max-w-[320px]');
   });
 });

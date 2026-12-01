@@ -110,9 +110,10 @@ describe("UT-PU-04 schema (form-guidelines, R2-03)", () => {
     expect(issues(valid())).toEqual([]);
   });
 
-  it("an empty new purchase: header fields Required and Add at least one item", () => {
+  it("an empty new purchase: Due Date defaults to today (owner 2026-11-30); other header fields Required", () => {
     const found = issues(emptyPurchase());
-    for (const path of ["dueDate", "vendorId", "addressId", "currency"]) expect(found).toContainEqual({ path, message: "Required" });
+    expect(emptyPurchase().dueDate).toBe(emptyPurchase().docDate);
+    for (const path of ["vendorId", "addressId", "currency"]) expect(found).toContainEqual({ path, message: "Required" });
     expect(found).toContainEqual({ path: "lines", message: "Add at least one item" });
   });
 

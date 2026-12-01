@@ -4,16 +4,18 @@ import { ChevronsUpDown, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, cx } from "@/features/quotation/components/ui";
 import type { StoneAttrs } from "../types";
+import { headCase } from "@/features/trade-document/table-row";
 
 /** Shared cells of the Item table, the picker and the Load table (Purchase table look, DV-12 header case). */
 
 export function HeaderCell({ title, sub, right, className }: { title: string; sub?: string; right?: boolean; className?: string }) {
   return (
-    <th scope="col" className={cx("px-3 py-3 font-medium", right && "text-right", className)}>
+    // Owner 2026-11-30: headings stay on one line (56 px header); the table already scrolls sideways.
+    <th scope="col" className={cx("whitespace-nowrap px-3 py-3 font-medium", right && "text-right", className)}>
       <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
-          <span className="block">{title}</span>
-          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{sub}</span>}
+          <span className="block">{headCase(title)}</span>
+          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(sub)}</span>}
         </span>
         <ChevronsUpDown aria-hidden className="size-3 text-[#95A0A9]" />
       </span>

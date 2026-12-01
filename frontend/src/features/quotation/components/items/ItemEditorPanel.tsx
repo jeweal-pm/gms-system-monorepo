@@ -14,7 +14,7 @@ import { useLineOptions, useRefreshLineOptions } from "../../options-context";
 import { isFilledLine, MAX_LINE_PHOTOS, type QuotationFormValues } from "../../schema";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { LinePhotosField } from "./LinePhotosField";
-import { AutocompleteInput, Button, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
+import { AutocompleteInput, Button, cx, ViewModeProvider, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
 
 const PRICE_UNITS = [
   { value: "PER_CT", label: "per cts" },
@@ -81,7 +81,7 @@ export function ItemEditorDock({ children }: Readonly<{ children: ReactNode }>) 
       ref={ref}
       data-item-editor-dock
       style={{ ...(height === null ? {} : { height }), ["--item-editor-width" as string]: `${width.value}px` }}
-      className="sticky top-0 -my-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"
+      className="sticky top-0 -mt-4 -mb-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"
     >
       <EditorResizeHandle width={width} />
       {children}
@@ -281,15 +281,19 @@ export function ItemEditorShell({
         <h2 className="mt-2 flex items-center gap-2 text-lg font-medium text-[#1C252E]">{title}</h2>
       </header>
 
-      <fieldset disabled={readOnly} className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
-        {children}
+      {/* View mode (owner design 2026-11-30): fields read as label / value text (globals.css .gms-view-panel). */}
+      <fieldset disabled={readOnly} className={cx("min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-5", readOnly && "gms-view-panel")}>
+        <ViewModeProvider value={readOnly}>{children}</ViewModeProvider>
       </fieldset>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-[#E3E6EA] px-5 py-4">
-        <Button variant="danger-outline" onClick={onRemove} disabled={readOnly}>
-          Remove row
-        </Button>
-        <div className="flex gap-2">
+      {/* Owner 2026-11-30: labels never break; a narrow panel wraps the buttons to a second line instead. */}
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E6EA] px-5 py-4 [&_button]:whitespace-nowrap [&_button]:px-4">
+        {!readOnly && (
+          <Button variant="danger-outline" onClick={onRemove}>
+            Remove row
+          </Button>
+        )}
+        <div className="ml-auto flex gap-2">
           <Button onClick={onClose}>Close</Button>
           <Button variant="primary" onClick={onNextRow} disabled={nextRowDisabled}>
             Next row
@@ -571,7 +575,7 @@ function pick<T, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
 /** One titled group of the row editor: a two-column field grid under a divider. */
 export function EditorSection({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <div className="border-b border-[#EEF0F2] py-4 last:border-b-0">
+    <div className="border-b border-[#EEF0F2] py-5 first:pt-0 last:border-b-0">
       <h3 className="mb-4 text-sm font-medium text-[#1C252E]">{title}</h3>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5">{children}</div>
     </div>

@@ -139,7 +139,7 @@ describe("IT-MS-02 From Stock picker: MemoStockModal source merge-split (FE-MS-0
     const queryClient = seed([OWN_A.stockUuid], { pages: [{ items: [OWN_A, OWN_B, { ...OWN_C, availPcs: 0, availWeightCt: "0.000" }], nextCursor: "c2" }], pageParams: [null] });
     const html = render(queryClient, createElement(MemoStockModal, props(new Set([OWN_A.stockUuid]))));
     expect(html).toContain("Add From Stock");
-    for (const header of ["Avail. Pcs", "Avail. Weight", "Cost", "Sale Price", "Amount"]) expect(html).toContain(header);
+    for (const header of ["Avail. pcs", "Avail. weight", "Cost", "Sale price", "Amount"]) expect(html).toContain(header);
     expect(html).toContain('data-stock-id="260002"');
     expect(html).not.toContain('data-stock-id="260001"');
     expect(html).not.toContain('data-stock-id="260003"');

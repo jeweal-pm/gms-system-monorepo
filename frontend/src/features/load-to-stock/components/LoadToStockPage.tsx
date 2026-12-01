@@ -60,6 +60,7 @@ import { LoadPhotoBox, LoadRowPanel } from "./load-row-panel";
 import { LoadSourceTable } from "./load-source-table";
 import { LoadModeChip, LoadTable } from "./load-table";
 import { PurchaseLinePicker } from "./purchase-line-picker";
+import { ViewDetails } from "@/features/trade-document/view-details";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -433,6 +434,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
           />
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
+            <ViewDetails view={readOnly} title="Load to Stock Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[150px_1fr_1fr_1fr]">
               <Field label="Doc Date" required error={formState.errors.docDate?.message}>
                 <FormDateInput<LoadFormValues> name="docDate" />
@@ -449,11 +451,12 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
+            </ViewDetails>
           </fieldset>
 
-          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 py-6">
+          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex flex-wrap items-center gap-3">
+              <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
                 <span className="text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromPurchaseRef} title={readOnly ? undefined : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST}>
@@ -469,7 +472,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
-              <div className="mb-4 flex flex-wrap items-center gap-3">
+              <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Load</h2>
                 <span className="text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <LoadModeChip mode={values.mode ?? ""} />
@@ -491,7 +494,12 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                     selectedKey={selectedKey}
                     checkedKeys={checked}
                     rowErrors={rowErrors}
-                    onSelect={(index) => setSelectedKey(rows[index]?.key ?? null)}
+                    // Owner 2026-11-30: clicking a row opens its edit panel on the right (same as More).
+                    onSelect={(index) => {
+                      setSelectedKey(rows[index]?.key ?? null);
+                      setPanelOpen(true);
+                      setRail(null);
+                    }}
                     onOpenPanel={(index) => {
                       setSelectedKey(rows[index]?.key ?? null);
                       setPanelOpen(true);
@@ -515,7 +523,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                 <DocumentNote placeholder="e.g. Loaded into the safe on arrival." hint={LOAD_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

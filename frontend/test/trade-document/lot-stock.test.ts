@@ -28,12 +28,12 @@ const html = (element: ReturnType<typeof createElement>) => renderToStaticMarkup
 const row = (cell: ReturnType<typeof createElement>) => html(createElement("table", null, createElement("tbody", null, createElement("tr", null, cell))));
 
 describe("UT-LOT-FE-01 LotCell (FE-LOT-001)", () => {
-  it("Lot chip then the bold Stone Code; '—' without a lot; the note below; never a Stock ID", () => {
+  it("Lot chip with the Stone Code under it (owner 2026-11-30); '—' without a lot; the note below; never a Stock ID", () => {
     const withLot = row(createElement(LotCell, { lot: "L-7", stoneCode: "RU-OV", note: "heated" }));
-    expect(withLot).toMatch(/L-7<\/span><span class="font-medium">RU-OV<\/span>/);
+    expect(withLot).toMatch(/L-7<\/span><\/div><div class="mt-1 text-xs leading-4 text-gms-text-secondary">RU-OV<\/div>/);
     expect(withLot).toContain("heated");
     const none = row(createElement(LotCell, { lot: "", stoneCode: "", detail: "V001" }));
-    expect(none).toContain('<span class="text-gms-text-muted">—</span><span class="font-medium">—</span>');
+    expect(none).toContain('<span class="text-gms-text-muted">—</span></div><div class="mt-1 text-xs leading-4 text-gms-text-secondary">—</div>');
     expect(none).toContain("V001");
     expect(withLot + none).not.toMatch(/Stock ID/);
   });
@@ -62,9 +62,9 @@ describe("UT-LOT-FE-02 which documents hide the Stock ID this round (owner Q3)",
 });
 
 describe("UT-LOT-FE-03 item table (FE-LOT-006)", () => {
-  it("the first column is 'Lot / Stone Code' (no Stock ID title) in lot mode; other modes unchanged", () => {
-    expect(itemColumns(true, true, "lot")[0]).toMatchObject({ title: "Lot / Stone Code" });
-    expect(itemColumns(true, true, "lot")[0]?.sub).toBeUndefined();
+  it("the first column is 'Lot' (Stone Code under it) (no Stock ID title) in lot mode; other modes unchanged", () => {
+    expect(itemColumns(true, true, "lot")[0]).toMatchObject({ title: "Lot" });
+    expect(itemColumns(true, true, "lot")[0]?.sub).toBe("Stone Code");
     expect(itemColumns(true)[0]).toMatchObject({ title: "Stone Code", sub: "Stock ID · Lot" });
     expect(itemColumns(true, true, false)[0]).toMatchObject({ title: "Stone Code", sub: "Lot" });
   });
@@ -81,7 +81,7 @@ describe("UT-LOT-FE-03 item table (FE-LOT-006)", () => {
 
   it("shows the lot chip and stone code and never reads the Stock ID, for a lot line and a legacy line without a lot", () => {
     const markup = table(QUOTATION_LOT_KIND, [filled, { ...filled, key: "b", lot: "", stockId: "" }]);
-    expect(markup).toContain("Lot / Stone Code");
+    expect(markup).toContain(">Lot<");
     expect(markup).toContain("L-7");
     expect(markup).toContain("RU-OV");
     expect(markup).not.toContain("Stock ID");

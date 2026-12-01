@@ -186,9 +186,11 @@ describe("row-panel photos and item card (UT-MR-F3)", () => {
     expect(html).toContain(`src="/api/v1/memo-receive/photos/${P2}"`);
     expect(html).not.toContain('aria-label="Remove photo"');
     expect(html).toMatch(/aria-label="Set as main photo"[^>]*disabled=""/);
-    expect(html).toMatch(/aria-label="Add photo" disabled=""/);
+    // View mode (owner design 2026-11-30): only the photos, no add tiles; an empty row says "No photos".
+    expect(html).not.toContain('aria-label="Add photo"');
     const empty = render(createElement(LinePhotosField, { index: 0, readOnly: true }), [line([])]);
-    expect(empty).toMatch(/<button type="button" disabled=""[^>]*>Add files<\/button>/);
+    expect(empty).not.toContain(">Add files<");
+    expect(empty).toContain(">No photos</div>");
   });
 
   it("without an upload target (Memo Out) the row panel still says photos come later", () => {

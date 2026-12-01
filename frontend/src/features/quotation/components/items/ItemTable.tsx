@@ -3,20 +3,20 @@
 import { ChevronsUpDown, CircleMinus, Ellipsis, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { lineAmount, lineDiscount, type QuotationTotals } from "../../lib/calculate";
-import { dec, toFixed, ZERO } from "../../lib/decimal";
+import { dec, ZERO } from "../../lib/decimal";
 import { formatMoney, formatMoneyText, formatWeight } from "../../lib/format";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { visibleRowsHeight } from "../../lib/table-scroll";
 import { DEFAULT_PRICE_TITLE, useDocumentKind } from "../../document-kind";
 import { isFilledLine, type QuotationLine } from "../../schema";
 import { Badge, Button, cx } from "../ui";
-import { rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { headCase, rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 
 type Column = { title: string; sub?: string; align?: "right"; className?: string };
 
 /** `stockId`: true = Stock ID column text, false = none (Purchase Order), "lot" = the Lot replaces the Stock ID (lot-based-stock round 1). */
 export const itemColumns = (stoneCode: boolean, location = true, stockId: boolean | "lot" = true, priceTitle = DEFAULT_PRICE_TITLE): Column[] => [
-  stockId === "lot" ? { title: "Lot / Stone Code", className: "w-[200px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[200px]" },
+  stockId === "lot" ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[200px]" },
   ...(location ? [{ title: "Location", className: "w-[96px]" }] : []),
   { title: "Stone", sub: "Shape · Size", className: "w-[150px]" },
   { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[150px]" },
@@ -24,7 +24,7 @@ export const itemColumns = (stoneCode: boolean, location = true, stockId: boolea
   { title: "Pcs", align: "right", className: "w-[64px]" },
   { title: "Weight (ct)", align: "right", className: "w-[100px]" },
   { title: priceTitle, sub: "Unit", align: "right", className: "w-[130px]" },
-  { title: "Amount", align: "right", className: "w-[120px] border-l border-[#E3E6EA]" },
+  { title: "Amount", align: "right", className: "gms-end2 w-[120px] bg-[#E9EDED]" },
 ];
 
 export type RowAction = "edit" | "duplicate" | "clear" | "remove";
@@ -65,6 +65,8 @@ export function ItemTable({
   const COLUMNS = itemColumns(kind.stoneCode, kind.location, kind.stockId === "lot" ? "lot" : kind.stockId !== "none", kind.priceTitle);
   const allChecked = lines.length > 0 && lines.every((l) => checkedKeys.has(l.key));
   const scrollRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  useStickyEnd(tableRef);
 
   // Fixed at 5 rows, the rest scroll (owner 2026-10-23). Re-measured whenever a row changes size.
   useEffect(() => {
@@ -97,34 +99,38 @@ export function ItemTable({
   return (
     <div className="min-w-0 flex-1">
       <div ref={scrollRef} className="overflow-auto rounded-lg">
-        <table className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]">
+        <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]">
           <thead className={cx("sticky top-0 z-10 text-left", TABLE_HEAD)}>
             <tr>
-              <th className="w-10 px-3 py-3">
-                <input
-                  type="checkbox"
-                  aria-label="Select all rows"
-                  className="size-5 accent-[#0E5E63]"
-                  checked={allChecked}
-                  disabled={readOnly}
-                  onChange={(e) => onToggleAll(e.target.checked)}
-                />
-              </th>
-              <th className="w-9" />
+              {/* Owner design 2026-11-30 (View Only): no checkbox / remove columns while viewing. */}
+              {!readOnly && (
+                <>
+                  <th className="w-10 px-3 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all rows"
+                      className="size-5 accent-[#0E5E63]"
+                      checked={allChecked}
+                      onChange={(e) => onToggleAll(e.target.checked)}
+                    />
+                  </th>
+                  <th className="w-9" />
+                </>
+              )}
               <th className="w-8 px-2 text-center font-normal text-[#6B7480]">#</th>
               {COLUMNS.map((c) => (
-                <th key={c.title} className={cx("px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
+                <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
                     <span className="leading-tight">
-                      <span className="block">{c.title}</span>
-                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{c.sub}</span>}
+                      <span className="block">{headCase(c.title)}</span>
+                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
                     </span>
                     {/* TODO: sorting */}
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                   </span>
                 </th>
               ))}
-              <th className="w-14 px-3 font-medium">More</th>
+              <th className="gms-end w-14 bg-[#E9EDED] px-3 font-medium">More</th>
             </tr>
           </thead>
             {lines.map((line, index) => {
@@ -140,30 +146,32 @@ export function ItemTable({
                   className={cx("cursor-pointer", TABLE_ROW)}
                   {...rowState({ active: selected, checked, error: Boolean(rowError) })}
                 >
-                  <td className="px-3 py-4" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select row ${index + 1}`}
-                      className="size-5 accent-[#0E5E63]"
-                      checked={checked}
-                      disabled={readOnly}
-                      onChange={() => onToggleCheck(line.key)}
-                    />
-                  </td>
-                  <td className="py-4">
-                    <button
-                      type="button"
-                      aria-label={`Remove row ${index + 1}`}
-                      disabled={readOnly}
-                      className="text-[#E5484D] disabled:text-[#F3A5A7]"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRowAction(index, "remove");
-                      }}
-                    >
-                      <CircleMinus className="size-5" />
-                    </button>
-                  </td>
+                  {!readOnly && (
+                    <>
+                      <td className="px-3 py-4" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select row ${index + 1}`}
+                          className="size-5 accent-[#0E5E63]"
+                          checked={checked}
+                          onChange={() => onToggleCheck(line.key)}
+                        />
+                      </td>
+                      <td className="py-4">
+                        <button
+                          type="button"
+                          aria-label={`Remove row ${index + 1}`}
+                          className="text-[#E5484D]"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRowAction(index, "remove");
+                          }}
+                        >
+                          <CircleMinus className="size-5" />
+                        </button>
+                      </td>
+                    </>
+                  )}
                   <td className="px-2 py-4 text-center text-[#6B7480]">{index + 1}</td>
 
                   {filled ? (
@@ -173,17 +181,17 @@ export function ItemTable({
                       <td colSpan={COLUMNS.length - 1} className="px-3 py-4 text-[#A9B1B9]">
                         {emptyRowText ?? kind.emptyRowText}
                       </td>
-                      <td className="border-l border-[#E3E6EA]" />
+                      <td className="gms-end2" />
                     </>
                   )}
 
-                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td className="gms-end px-3 py-3" onClick={(e) => e.stopPropagation()}>
                     <RowMenu disabled={readOnly} filled={filled} canDuplicate={!(kind.stockQuantity && line.source === "STOCK")} onAction={(a) => onRowAction(index, a)} />
                   </td>
                 </tr>
                 {rowError && (
                   <tr onClick={() => onSelectRow(index)} className="cursor-pointer border-b border-[#EEF0F2] bg-white">
-                    <td colSpan={COLUMNS.length + 4} className="px-3 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
+                    <td colSpan={COLUMNS.length + (readOnly ? 2 : 4)} className="px-3 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
                       {`Row ${index + 1}: ${rowError}`}
                     </td>
                   </tr>
@@ -192,24 +200,24 @@ export function ItemTable({
               );
             })}
           <tfoot className="sticky bottom-0 z-10">
-            <tr className="bg-[#F6F7F8] font-medium">
-              <td colSpan={3} />
-              <td className="px-3 py-3">Totals</td>
+            {/* QA 2026-11-30 (TC-31, Figma): 40 px, #F9F9F9, 14 / 600; Weight and Amount totals only, no unit. */}
+            <tr className="h-10 bg-[#F9F9F9] font-semibold">
+              <td colSpan={readOnly ? 1 : 3} />
+              <td className="px-3">Totals</td>
               <td colSpan={kind.location ? 4 : 3} />
-              <td className="px-3 py-3 text-right">{toFixed(totals.totalPcs, 0)}</td>
-              <td className="px-3 py-3 text-right">{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
               <td />
-              <td className="border-l border-[#E3E6EA] px-3 py-3 text-right">
-                {formatMoney(totals.subtotal, nf.pricePlaces)} {currency}
-              </td>
+              <td className="px-3 text-right">{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
               <td />
+              <td className="gms-end2 bg-[#F9F9F9] px-3 text-right">{formatMoney(totals.subtotal, nf.pricePlaces)}</td>
+              <td className="gms-end bg-[#F9F9F9]" />
             </tr>
           </tfoot>
         </table>
       </div>
       {!readOnly && !kind.pickOnly && (
-        <Button size="sm" className="mt-3 bg-[#F6F7F8]" onClick={addRow}>
-          <Plus className="size-4" /> Add row
+        // QA 2026-11-30 (TC-33, Figma): 32 px, #F3F3F3 with a #EDEDED border, 12 / 400.
+        <Button size="sm" className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal" onClick={addRow}>
+          <Plus className="size-3.5" /> Add row
         </Button>
       )}
     </div>
@@ -235,9 +243,9 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
       <td className="px-3 py-4">
         {lotView ? (
           // lot-based-stock (UI notes § Lot cell): the Lot chip, then the Stone Code; "—" without a lot. No Stock ID.
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2">
             {line.lot ? <Badge variant="lot">{line.lot}</Badge> : <span className="text-[#A9B1B9]">—</span>}
-            <span className="font-medium">{line.stoneCode || "—"}</span>
+            <span className="mt-1 basis-full text-xs text-[#6B7480]">{line.stoneCode || "—"}</span>
             {/* Display tag under the lot (Purchase: "Sold", "In stock", "from PO No."); empty on every other lot document. */}
             {line.stockId && <span className="basis-full text-xs text-[#6B7480]">{line.stockId}</span>}
           </div>
@@ -261,8 +269,9 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
           </>
         )}
         {line.itemNote && (
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-[#6B7480]">
-            <MessageSquare className="size-3" /> {line.itemNote}
+          // Cells stay on one line (owner 2026-11-30); a long note is cut at 320 px, the full text on hover.
+          <div title={line.itemNote} className="mt-1 flex max-w-[320px] items-center gap-1.5 text-xs text-[#6B7480]">
+            <MessageSquare className="size-3 shrink-0" /> <span className="truncate">{line.itemNote}</span>
           </div>
         )}
       </td>
@@ -289,7 +298,7 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
       </td>
       {/* Owner 2026-10-27: amounts carry the currency code; a line discount shows under the amount.
           Owner 2026-11-13: the line amount is medium (500). */}
-      <td className="border-l border-[#E3E6EA] px-3 py-4 text-right">
+      <td className="gms-end2 px-3 py-4 text-right">
         <div data-line-amount className="font-medium">
           {formatMoney(lineAmount(line), nf.pricePlaces)} {currency}
         </div>

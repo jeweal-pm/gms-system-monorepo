@@ -129,10 +129,10 @@ export function VendorDocumentDetails({ title, values, options, showDueDate = tr
     ["Ref.", values.ref || "—"],
   ];
   return (
-    <section className="mx-6 my-6 rounded-xl border border-[#E3E6EA]" aria-label={title}>
-      <h2 className="border-b border-[#E3E6EA] px-5 py-3 text-[15px] font-medium text-[#1C252E]">{title}</h2>
+    <section className="mx-6 my-6 rounded-[8px] border border-[#E3E6EA]" aria-label={title}>
+      <h2 className="border-b border-[#E3E6EA] px-5 py-5 text-gms-body font-semibold text-[#1C252E]">{title}</h2>
       <dl
-        className={`grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 ${
+        className={`grid grid-cols-2 gap-x-6 gap-y-4 px-5 pt-3 pb-[18px] ${
           showDueDate
             ? "md:grid-cols-[repeat(2,minmax(0,1fr))_minmax(0,2fr)_minmax(0,2fr)_repeat(3,minmax(0,1fr))]"
             : "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)_repeat(3,minmax(0,1fr))]"
@@ -140,8 +140,8 @@ export function VendorDocumentDetails({ title, values, options, showDueDate = tr
       >
         {items.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-xs text-[#6B7480]">{label}</dt>
-            <dd className="mt-1 truncate text-[15px] text-[#1C252E]" title={value}>{value}</dd>
+            <dt className="text-xs text-[#656B71]">{label}</dt>
+            <dd className="mt-1 truncate text-gms-body text-[#1C252E]" title={value}>{value}</dd>
           </div>
         ))}
       </dl>

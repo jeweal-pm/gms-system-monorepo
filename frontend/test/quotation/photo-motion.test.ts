@@ -29,7 +29,7 @@ describe("photo grid motion", () => {
     expect(source).toContain("group-hover:scale-[1.04]");
     expect(source).toContain("group-enabled/add:group-hover/add:rotate-90");
     expect(source).not.toContain("Set as default");
-    expect(source).toContain("usePhotoMotion(gridRef, photos.map((photo) => photo.id), photos[0]?.id, index)");
+    expect(source).toContain("usePhotoMotion(gridRef, photos.map((photo) => photo.id), photos[0]?.id, rowKey)");
     expect(readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8")).toContain("useCountBump(ref, count, row)");
   });
 

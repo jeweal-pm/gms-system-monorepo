@@ -58,8 +58,8 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
             <th rowSpan={2} scope="col" aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : "none"} className="min-w-[300px] px-3 py-3 font-medium">
               <button type="button" onClick={() => setSort(nextStoneSort)} className="inline-flex items-center gap-2 text-left">
                 <span className="leading-tight">
-                  <span className="block">Stone Code</span>
-                  <span className="block text-[11px] font-normal text-[#6B7480]">STOCK ID · LOT</span>
+                  <span className="block">Stone code</span>
+                  <span className="block text-[11px] font-normal text-[#6B7480]">Stock ID · lot</span>
                 </span>
                 <ChevronsUpDown aria-hidden className={cx("size-3", sort ? "text-[#1C252E]" : "text-[#95A0A9]")} />
               </button>
@@ -69,7 +69,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
                 {GROUP_LABEL[group]}
               </th>
             ))}
-            <th rowSpan={2} scope="col" className="min-w-[220px] px-2 py-3 font-medium">REMARK</th>
+            <th rowSpan={2} scope="col" className="min-w-[220px] px-2 py-3 font-medium">Remark</th>
           </tr>
           <tr>
             {GROUPS.flatMap((group) =>

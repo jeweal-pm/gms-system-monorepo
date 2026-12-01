@@ -7,6 +7,6 @@ describe("line amount weight", () => {
     const itemTable = readFileSync("src/features/quotation/components/items/ItemTable.tsx", "utf8");
     expect(itemTable).toMatch(/<div data-line-amount className="font-medium">\s*\{formatMoney\(lineAmount\(line\), nf\.pricePlaces\)\} \{currency\}/);
     const returnTable = readFileSync("src/features/trade-document/return-item-table.tsx", "utf8");
-    expect(returnTable).toContain('<td data-line-amount className="px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>');
+    expect(returnTable).toContain('<td data-line-amount className="gms-end gms-end-solo px-3 py-4 text-right font-medium">{filled ? formatMoney(lineAmount(line), nf.pricePlaces) : ""}</td>');
   });
 });

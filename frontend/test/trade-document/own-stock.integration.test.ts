@@ -235,7 +235,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(html).toContain('LS-0001<span class="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>');
     expect(html).toContain('aria-label="Select RU-OV from LS-0001"');
     expect(html).toContain('aria-label="Select lot L-7"');
-    expect(html).toContain("Lot / Stone Code");
+    expect(html).toContain(">Lot<");
     expect(html).toContain("Search Lot, Stone, Stone Code, Cer No., Doc No.");
     expect(html).not.toMatch(/Stock ID/);
     expect(html).not.toContain("260010");
@@ -247,9 +247,9 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
   it("Sale Price and Amount columns follow Weight: own rows show the price with currency and unit and the server amount, Memo Stock rows show a dash", () => {
     const priced = { ...ownItem, salePrice: "1250.50", saleAmount: "2501.00", saleCurrency: "THB" } as FromStockItem;
     const html = render(seed([{ items: [priced, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
-    expect(html).toContain("Sale Price");
+    expect(html).toContain("Sale price");
     expect(html).toContain("Amount");
-    expect(html.indexOf("Weight (ct)")).toBeLessThan(html.indexOf("Sale Price"));
+    expect(html.indexOf("Weight (ct)")).toBeLessThan(html.indexOf("Sale price"));
     expect(html).toContain("1,250.50 THB");
     expect(html).toContain("2,501.00");
     expect(html).toContain("<td class=\"px-3 py-2 align-top text-right tabular-nums\">—");
@@ -365,7 +365,7 @@ describe("IT-LS-P2-FE-04 Memo Out Return: Location column in Memo Outstanding (F
     expect(html.match(/bg-gms-group-green-sub/g)).toHaveLength(2);
     expect(html.match(/bg-gms-group-green-cell/g)).toHaveLength(4);
     expect(html).toContain('<div class="font-medium">260003</div><div class="mt-1"><span class="inline-flex items-center rounded-gms-sm bg-gms-warning-subtle');
-    expect(html).toMatch(/Memo Out No\.<\/span><span class="mt-0\.5 block text-xs font-normal text-gms-text-muted">Doc Date<\/span>/);
+    expect(html).toMatch(/Memo out no\.<\/span><span class="mt-0\.5 block text-xs font-normal text-gms-text-muted">Doc date<\/span>/);
   });
 });
 

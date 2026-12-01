@@ -1,8 +1,27 @@
+import { useEffect, type RefObject } from "react";
+
 /**
  * Transaction table look (owner table guide 2026-11-27); the CSS lives in globals.css (`.gms-row`, `.gms-head`).
  * Header #E9EDED (neutral group 30%); rows white, 56px; states come from data attributes.
  */
 export const TABLE_HEAD = "gms-head bg-[#E9EDED]";
+
+/** Abbreviations that stay in capitals inside a heading. */
+const HEAD_KEEP = new Set(["ID", "PU", "PO", "MR", "SA", "STL", "THB", "USD"]);
+/**
+ * Owner 2026-11-30 (QA TC-26): table and modal headings in sentence case — the first letter is a capital, the rest
+ * small ("Stone code", "Color · clarity", "Cer no."); abbreviations such as ID / PU / PO stay as written.
+ */
+export function headCase(text: string): string {
+  let first = true;
+  return text.replace(/[A-Za-z][A-Za-z.]*/g, (word) => {
+    const keep = HEAD_KEEP.has(word.replace(/\.$/, ""));
+    let out = keep ? word : word.toLowerCase();
+    if (first && !keep) out = out.charAt(0).toUpperCase() + out.slice(1);
+    first = false;
+    return out;
+  });
+}
 export const TABLE_ROW = "gms-row border-b border-[#EEF0F2] bg-white";
 
 /** Data attributes for a row's state: active (the row shown in the side panel), checkbox active, error. */
@@ -24,3 +43,20 @@ export const COLUMN_TONE = {
   blue: { head: "bg-[#C5D7F4]", sub: "bg-[#DCE7F8]", body: "bg-[#F0F4FC]" },
   teal: { head: "bg-[#B7CDCF]", sub: "bg-[#D4E1E2]", body: "bg-[#ECF2F2]" },
 } as const;
+
+/**
+ * Owner 2026-11-30: keeps `--gms-end-w` on the table equal to the width of its last header cell (More), so the
+ * sticky Amount column (`gms-end2`) sits right next to the sticky More column (`gms-end`).
+ */
+export function useStickyEnd(tableRef: RefObject<HTMLTableElement | null>) {
+  useEffect(() => {
+    const table = tableRef.current;
+    const last = table?.querySelector<HTMLElement>("thead tr:first-child > :last-child");
+    if (!table || !last || typeof ResizeObserver === "undefined") return;
+    const apply = () => table.style.setProperty("--gms-end-w", `${last.offsetWidth}px`);
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(last);
+    return () => observer.disconnect();
+  }, [tableRef]);
+}

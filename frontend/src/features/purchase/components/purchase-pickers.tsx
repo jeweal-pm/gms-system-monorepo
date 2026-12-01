@@ -154,7 +154,7 @@ const columns = (lead: PickerColumn[], status: PickerColumn | null, price: strin
  * no Stock ID); Memo Price per unit is the lot's weighted average.
  */
 export const MEMO_STOCK_COLUMNS = columns(
-  [{ title: "Lot / Stone Code", sub: "Memo No.", plainSub: true, className: "w-[240px]" }],
+  [{ title: "Lot", sub: "Stone Code · Memo No.", plainSub: true, className: "w-[240px]" }],
   { title: "Status", sub: "Sale Invoice · Customer", upper: true },
   "Memo Price",
 );
@@ -195,11 +195,8 @@ export function MemoStockCells({ row, currency }: { row: PurchaseMemoStockRow; c
   return (
     <>
       <td className={cell}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {row.lot ? <PickerLot>{row.lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}
-          <span className="font-medium">{row.stoneCode || "—"}</span>
-        </div>
-        <div className={sub}>{stockRefLabel(row)}</div>
+        <div>{row.lot ? <PickerLot>{row.lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}</div>
+        <div className={sub}>{[row.stoneCode || "—", stockRefLabel(row)].filter(Boolean).join(" · ")}</div>
         <Note text={row.itemNote} />
       </td>
       <StoneCells row={row} />

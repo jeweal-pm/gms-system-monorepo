@@ -6,7 +6,8 @@ export type QuotationStatus = (typeof QUOTATION_STATUSES)[number];
 
 /** Owner 2026-10-26 (Figma "Up to 5 photos per item"). */
 export const MAX_LINE_PHOTOS = 5;
-export const MAX_DOCUMENT_NOTE = 500;
+// Owner 2026-11-30 (QA TC-36): 250 characters (was 500).
+export const MAX_DOCUMENT_NOTE = 250;
 
 const decimalString = z.string().regex(/^\d*(\.\d*)?$/, "Invalid number");
 

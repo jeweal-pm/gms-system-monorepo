@@ -26,6 +26,7 @@ import { clearNotice, DocumentDeletedBanner, handOverNotice, peekNotice, type De
 import type { DocumentPhotos } from "./document-photos";
 import { savedMessage, type DocFlow, type DocumentApprovalType } from "./flow-status";
 import { withSyncingHint } from "./stock-row-errors";
+import { detailsTitle, ViewDetails } from "@/features/trade-document/view-details";
 
 /** Everything the form needs from a document's API, read through the document's own hooks. */
 export type DocumentApi<Input, Options extends LineOptions = LineOptions> = {
@@ -477,15 +478,19 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               {readOnly && config.viewHeader ? (
                 <div className="mx-6 rounded-gms-md bg-gms-surface">{config.viewHeader({ values: values as unknown as V, options: api.options })}</div>
               ) : (
-                <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">{config.header({ readOnly, options: api.options })}</fieldset>
+                <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
+                  <ViewDetails view={readOnly} title={detailsTitle(config.noLabel)} inset>
+                    {config.header({ readOnly, options: api.options })}
+                  </ViewDetails>
+                </fieldset>
               )}
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 py-6">
+              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
-                  <div className="mb-4 flex items-center gap-3">
+                  <div className="mb-4 flex items-center gap-4">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                    <span className="text-xs text-[#6B7480]">{lines.length} rows</span>
+                    <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     {/* A view-mode header (memo return design) hides the item tools too. */}
                     {!(readOnly && config.viewHeader) && (
                       <ItemToolButtons
@@ -542,7 +547,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
                     <div className="w-full shrink-0 lg:w-[440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
