@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Diagnose the host, start PostgreSQL, provision DB roles, obtain TLS, or deploy the application
+        description: Diagnose the host, start PostgreSQL, sync the owner password and provision DB roles, obtain TLS, or deploy
         type: choice
         required: true
         default: bootstrap-postgres
@@ -501,8 +501,10 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'gms_system' }}
           GMS_PUBLIC_HOST: ${{ vars.GMS_PUBLIC_HOST }}
+          AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
           PARTNER_CONTAINER_DATABASE_URL: ${{ secrets.PARTNER_CONTAINER_DATABASE_URL }}
           MASTER_AUTHZ_DATABASE_URL: ${{ secrets.MASTER_AUTHZ_DATABASE_URL }}
           INVENTORY_DATABASE_URL: ${{ secrets.INVENTORY_DATABASE_URL }}
@@ -530,8 +532,21 @@ jobs:
           }
           values = {
               "POSTGRES_USER": os.environ["POSTGRES_USER"],
+              "POSTGRES_PASSWORD": os.environ["POSTGRES_PASSWORD"],
               "POSTGRES_DB": os.environ["POSTGRES_DB"],
           }
+          try:
+              auth_url = urlsplit(os.environ["AUTH_DATABASE_URL"])
+              auth_user = unquote(auth_url.username or "")
+              auth_password = unquote(auth_url.password or "")
+          except (KeyError, ValueError, TypeError):
+              raise SystemExit("AUTH_DATABASE_URL could not be parsed")
+          if not auth_user or not auth_password:
+              raise SystemExit("AUTH_DATABASE_URL must include its configured database user and password")
+          if any(ord(char) < 32 or ord(char) == 127 for char in auth_password):
+              raise SystemExit("AUTH_DATABASE_URL password contains unsupported control characters")
+          values["AUTH_DATABASE_USER"] = auth_user
+          values["AUTH_DATABASE_PASSWORD"] = auth_password
           for name, (username, schema, password_name) in expected.items():
               try:
                   url = urlsplit(os.environ[name])
@@ -563,9 +578,17 @@ jobs:
           sql = "BEGIN;\n" + "\n".join(path.read_text(encoding="utf-8") for path in scripts) + "\nCOMMIT;\n"
           (stage / "provision-roles.sql").write_text(sql, encoding="utf-8")
           (stage / "docker-compose.yml").write_text(pathlib.Path("docker-compose.yml").read_text(encoding="utf-8"), encoding="utf-8")
-          runner = pathlib.Path("docker/bootstrap/run-uat-db-role-bootstrap.sh")
-          (stage / runner.name).write_text(runner.read_text(encoding="utf-8"), encoding="utf-8")
-          (stage / runner.name).chmod(0o700)
+          scripts_to_copy = [
+              pathlib.Path("docker/bootstrap/run-uat-db-role-bootstrap.sh"),
+              pathlib.Path("docker/bootstrap/check-uat-db-role-bootstrap.sql"),
+              pathlib.Path("docker/bootstrap/sync-postgres-owner-password.sql"),
+              pathlib.Path("docker/bootstrap/check-uat-auth-schema.sql"),
+          ]
+          for source in scripts_to_copy:
+              destination = stage / source.name
+              destination.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+              if source.suffix == ".sh":
+                  destination.chmod(0o700)
           env_lines = [f"{name}={shlex.quote(value)}" for name, value in values.items()]
           (stage / "role-bootstrap.env").write_text("\n".join(env_lines) + "\n", encoding="utf-8")
           (stage / "role-bootstrap.env").chmod(0o600)

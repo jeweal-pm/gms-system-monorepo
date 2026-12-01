@@ -82,9 +82,12 @@ first operation, `bootstrap-postgres`, uses the production Compose file to start
 PostgreSQL; if needed, it installs Docker Engine/Compose from Docker's signed Ubuntu/Debian
 apt repository first. A separate `bootstrap-db-roles` operation provisions the contracted
 partner, master authorization-reader and inventory roles as a one-time database-owner action;
-it aborts if target roles/schemas already exist and applies its DDL transactionally. It does
-not rotate or alter existing roles. The app deploy operation requires all five application DB
-URL secrets and four dedicated service-token secrets before building.
+it aborts before changes if target roles/schemas already exist and applies application-role
+DDL transactionally. It synchronizes the existing initial PostgreSQL owner's password to the
+configured `POSTGRES_PASSWORD` secret because the current data volume predates that value,
+then starts Auth migrations before granting Auth readers. It does not change existing
+application roles or their permissions. The app deploy operation requires all five
+application DB URL secrets and four dedicated service-token secrets before building.
 
 The workflow is integrated into branch `uat`. GitHub requires a copy on default branch
 `master` before manual dispatch becomes available; select workflow branch `uat` when running
@@ -93,7 +96,11 @@ were not changed by this preparation. On 2026-12-01, the TLS workflow issued the
 for `uat.gms-stone.com`, passed renewal dry-run and enabled Certbot's timer while Cloudflare
 Proxy remained enabled. Image publication and CI passed, but the first app deployment stopped
 at `api-master`: PostgreSQL reported P1000 because role `gms_partner` is absent. A sanitized
-read-only DB check confirmed that absence. Next: run `bootstrap-db-roles`, then rerun `deploy`.
+read-only DB check confirmed that absence. `bootstrap-db-roles` then rolled back safely
+because Auth could not connect with its `gms_user` password, so schema `auth` and its views did
+not exist. The current GitHub `AUTH_DATABASE_URL` password equals `POSTGRES_PASSWORD`, but
+the persisted owner password is stale. The next bootstrap pass syncs that owner password,
+starts Auth migrations and provisions the documented application roles; then rerun `deploy`.
 
 Local static checks on this revision: both workflow YAML files parse; all workflow shell
 blocks pass `bash -n`; synthetic-value `docker compose config --quiet` passes for the base,

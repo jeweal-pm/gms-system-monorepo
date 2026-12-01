@@ -116,10 +116,13 @@ build, and deployment.
 3. `bootstrap-db-roles` is a separate, explicit database-owner operation. It accepts only the
    documented `gms_*` usernames and URL schemas, extracts their passwords only into a
    short-lived SSH bundle, and runs the existing reviewed Master/Inventory role SQL plus the
-   partner schema-owner bootstrap in one transaction. It creates roles/schemas only when
-   absent, aborts if any target role or schema already exists, and does not rotate or alter
-   existing roles. Auth authorization views must already exist. No role password or URL is
-   printed to the Actions log; the transient files are removed on exit.
+   partner schema-owner bootstrap in one transaction. Before changing anything it aborts if
+   any target role or application schema already exists. It also synchronizes the existing
+   `POSTGRES_USER` password to `POSTGRES_PASSWORD` (Docker initialization variables do not
+   rotate passwords on an existing volume), then starts Auth alone so migrations create the
+   auth views before reader grants. It does not alter existing application roles or their
+   permissions. No role password or URL is printed to the Actions log; transient files are
+   removed on exit.
 4. `bootstrap-tls` installs Certbot on the Ubuntu/Debian VPS, serves the HTTP-01 challenge
    temporarily on port 80, installs the certificate under `/srv/gms/tls`, and enables the
    Certbot renewal timer. A deploy hook copies renewed files with Nginx-readable permissions
@@ -132,11 +135,14 @@ build, and deployment.
    GHCR packages grant this repository's Actions token read access.
 
 For the current first UAT setup, the initial deploy started Auth and applied its schema but
-stopped because `gms_partner` did not exist. Run `bootstrap-db-roles` after Auth's
-authorization views are present, then rerun `deploy`. The operation is guarded by the
-reviewed SQL scripts and runs all role/schema DDL in one transaction, so any guard failure
-rolls back the whole bootstrap. If the database already has any target role or schema, stop
-and inspect it manually; this operation never changes or rotates an existing role.
+stopped because `gms_partner` did not exist. It also showed that the persisted PostgreSQL
+owner password predates the current secret, so Auth could not connect and its schema was not
+created. Run `bootstrap-db-roles` after the first deploy has uploaded the image and runtime
+Compose files; it synchronizes the owner password, starts Auth migrations, and creates the
+roles. Then rerun `deploy`. The operation is guarded by SQL checks and runs application role
+DDL in one transaction, so a guard failure rolls back those role changes. If a target role or
+application schema already exists, inspect it manually; the operation does not modify existing
+application roles or their permissions.
 
 ### UAT variables
 

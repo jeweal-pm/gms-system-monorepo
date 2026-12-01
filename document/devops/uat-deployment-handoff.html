@@ -127,7 +127,7 @@
         <article class="step"><span class="step-num">1</span><strong>Workflow เข้า uat และ master</strong><p>นำ feature เข้า uat ก่อน; ต้องมีสำเนา workflow ใน default branch master จึงจะสั่ง Run workflow ได้</p></article>
         <article class="step"><span class="step-num">2</span><strong>Bootstrap PostgreSQL</strong><p>รันเฉพาะ service <code>postgres</code> ด้วยฐานข้อมูลเริ่มต้น <code>gms_system</code></p></article>
         <article class="step"><span class="step-num">3</span><strong>ออก TLS certificate</strong><p>ใช้ HTTP-01 ทาง port 80 และตั้ง Certbot ต่ออายุอัตโนมัติ</p></article>
-        <article class="step"><span class="step-num">4</span><strong>Bootstrap DB roles</strong><p>หลัง Auth สร้าง authorization views แล้ว รัน <code>bootstrap-db-roles</code> หนึ่งครั้ง</p></article>
+        <article class="step"><span class="step-num">4</span><strong>Bootstrap DB roles</strong><p>หลัง deploy รอบแรกอัปโหลด image/config แล้ว operation จะ sync owner, start Auth migration และ provision roles</p></article>
         <article class="step"><span class="step-num">5</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
       </div>
     </section>
@@ -164,9 +164,10 @@
           <ul>
             <li>รับเฉพาะ username/schema ที่กำหนดไว้ใน contract และอ่าน password จาก URL secrets</li>
             <li>สร้าง <code>gms_partner</code>, master/inventory authz readers และ inventory app/migrator roles</li>
-            <li>ทำ DDL ใน transaction เดียว; ถ้าพบ role/schema เดิมหรือ auth PUBLIC grants ที่เสี่ยง จะหยุดและ rollback</li>
+            <li>ก่อนเริ่มตรวจว่าไม่มี target roles/schemas เดิม; ถ้าพบจะหยุดก่อนเปลี่ยนค่าใด ๆ</li>
+            <li>ซิงก์รหัสผ่านของ initial PostgreSQL owner ให้ตรงกับ <code>POSTGRES_PASSWORD</code>; ไม่เปลี่ยนสิทธิ์ของ role นี้</li>
+            <li>เริ่ม Auth ให้ migrate schema ก่อน แล้วสร้าง roles/grants ใน transaction เดียว</li>
             <li>ส่ง credentials ผ่าน SSH ในไฟล์ชั่วคราว mode 0600 และลบทิ้งหลังจบ; ไม่พิมพ์ค่า URL/password ลง Actions logs</li>
-            <li>ไม่แก้รหัสผ่านหรือสิทธิ์ของ role ที่มีอยู่แล้ว</li>
           </ul>
         </article>
         <article class="panel">
@@ -182,7 +183,7 @@
       </div>
       <div class="callout warn">
         <strong>UAT deployment ปัจจุบันหยุดเพราะไม่มี role <code>gms_partner</code></strong>
-        <div>ตั้ง secret URL อย่างเดียวไม่ได้สร้าง DB role ให้แล้ว; Auth เริ่มทำงานแล้วจาก deploy รอบก่อน ให้รัน <code>bootstrap-db-roles</code> (ระบบตรวจ authorization views ให้อีกครั้ง) แล้วค่อยรัน <code>deploy</code></div>
+        <div>Auth ล้มด้วย P1000 เพราะรหัสผ่าน <code>gms_user</code> ที่บันทึกใน PostgreSQL volume เก่าไม่ตรงกับ secret ปัจจุบัน การเปลี่ยน Compose env ไม่ได้หมุนรหัสใน volume ให้รัน <code>bootstrap-db-roles</code> เพื่อซิงก์ owner password, migrate Auth และ provision roles แล้วเลือก <code>deploy</code> อีกครั้ง</div>
       </div>
     </section>
 
@@ -258,9 +259,9 @@
         <li>ถ้าพอร์ตเข้าไม่ได้ ให้เลือก <code>diagnose-host</code> ก่อน; ผลตรวจไม่เปลี่ยน firewall หรือ start service</li>
         <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
         <li>เลือก operation <code>bootstrap-tls</code> เพื่อออก certificate และเปิด auto-renewal</li>
-        <li>ตั้ง URL ทั้งห้าเป็น GitHub Secrets; Auth ต้องมี migration ที่สร้าง <code>auth.current_authorization</code> และ <code>auth.permission_holders</code> ก่อน</li>
-        <li>รัน <code>bootstrap-db-roles</code> หนึ่งครั้ง เพื่อสร้างเฉพาะ roles/schemas ที่ยังไม่มี</li>
-        <li>เมื่อ secrets และ GHCR package access พร้อม ให้เลือก <code>deploy</code></li>
+        <li>ตั้ง URL ทั้งห้าเป็น GitHub Secrets</li>
+        <li>รัน <code>deploy</code> รอบแรกเพื่ออัปโหลด config/images; ถ้าหยุดเพราะ DB roles ยังไม่มี ให้ทำขั้นถัดไป</li>
+        <li>เลือก <code>bootstrap-db-roles</code> หนึ่งครั้ง แล้วรัน <code>deploy</code> ซ้ำ</li>
       </ol>
       <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; CI เริ่มเมื่อ push และ UAT deployment ทำผ่าน workflow แบบ manual</p>
     </section>
