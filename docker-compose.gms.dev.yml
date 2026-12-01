@@ -10,7 +10,7 @@ services:
     entrypoint: !reset []
     cap_drop:
       - ALL
-    security_opt:
+    security_opt: !override
       - no-new-privileges:true
     tmpfs: !override
       - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
