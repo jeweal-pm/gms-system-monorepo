@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { JWK } from "jose";
 
 const testUrl = process.env.AUTH_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 
 describe.runIf(canRun)("IT-GPAUTH-01 isolated Better Auth username sign-in JWT cookie", () => {
   let resetEligibility = () => {};

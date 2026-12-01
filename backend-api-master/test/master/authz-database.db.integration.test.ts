@@ -7,7 +7,7 @@ function isolatedReaderUrl(value: string | undefined): string | null {
     const url = new URL(value);
     const port = Number(url.port);
     if (!["postgres:", "postgresql:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || !url.port || port === 5432 ||
-      !url.username || !url.password || decodeURIComponent(url.pathname.slice(1)) !== "f1_system" || url.hash || [...url.searchParams.keys()].some((key) => key !== "schema")) return null;
+      !url.username || !url.password || decodeURIComponent(url.pathname.slice(1)) !== "gms_system" || url.hash || [...url.searchParams.keys()].some((key) => key !== "schema")) return null;
     return url.toString();
   } catch { return null; }
 }
@@ -24,7 +24,7 @@ describe("IT-MAUTH-DB master authz role safety", () => {
 
   it("IT-MAUTH-DB-U1 rejects missing, unsafe and default-port URLs before import/connect", async () => {
     const load = vi.fn(async () => undefined);
-    for (const value of [undefined, "postgresql://reader:secret@localhost:55441/f1_system", "postgresql://reader:secret@127.0.0.1:5432/f1_system", "not-a-url"]) {
+    for (const value of [undefined, "postgresql://reader:secret@localhost:55441/gms_system", "postgresql://reader:secret@127.0.0.1:5432/gms_system", "not-a-url"]) {
       expect(isolatedReaderUrl(value)).toBeNull();
     }
     expect(load).not.toHaveBeenCalled();

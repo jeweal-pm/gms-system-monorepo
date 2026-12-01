@@ -44,7 +44,7 @@ export class LicenseService {
     if (result.state === "pending") return { eligible: true };
     if (result.state === "none") return { eligible: false };
     const claims = await this.verifyToken(result.token, normalizedEmail, false);
-    if (claims.status !== "active" || Date.parse(claims.license_expires_at) <= Date.now()) return { eligible: false };
+    if (claims.status !== "active" || parseLicenseExpiry(claims.license_expires_at) <= Date.now()) return { eligible: false };
     return { eligible: true, token: result.token };
   }
 
@@ -172,7 +172,7 @@ export class LicenseService {
     return { ...this.publicStatus(claims, "GRACE"), fallbackUntil: new Date(Math.min(
       cached.successful_at.getTime() + this.config.offlineGraceDays * 86_400_000,
       claims.exp * 1_000,
-      Date.parse(claims.license_expires_at),
+      parseLicenseExpiry(claims.license_expires_at),
     )).toISOString() };
   }
 
@@ -195,7 +195,7 @@ export class LicenseService {
     try {
       token = await this.client.activate(emailNormalized, key);
       const claims = await this.verifyToken(token, emailNormalized, false);
-      if (claims.status !== "active" || Date.parse(claims.license_expires_at) <= Date.now()) {
+      if (claims.status !== "active" || parseLicenseExpiry(claims.license_expires_at) <= Date.now()) {
         throw new LicenseDomainError("LICENSE_REQUIRED", 403);
       }
     } catch (error) {
@@ -234,7 +234,7 @@ export class LicenseService {
         // Expired JWTs may be refreshed, but signature/claim failures never qualify for grace.
         const signedClaims = await this.verifyToken(cache.token, email, true).catch(() => null);
         if (!signedClaims) throw new LicenseDomainError("LICENSE_UNVERIFIABLE", 503);
-        if (Date.parse(signedClaims.license_expires_at) <= Date.now()) return this.publicStatus(signedClaims, "EXPIRED");
+        if (parseLicenseExpiry(signedClaims.license_expires_at) <= Date.now()) return this.publicStatus(signedClaims, "EXPIRED");
       }
     }
 
@@ -265,7 +265,7 @@ export class LicenseService {
       }
       if (now.getTime() - existing.fetchedAt.getTime() > GRACE_MS) throw new LicenseDomainError("LICENSE_UNVERIFIABLE", 503);
       const cachedClaims = await this.verifyToken(existing.token, email, true).catch(() => null);
-      if (!cachedClaims || cachedClaims.status !== "active" || Date.parse(cachedClaims.license_expires_at) <= now.getTime()) {
+      if (!cachedClaims || cachedClaims.status !== "active" || parseLicenseExpiry(cachedClaims.license_expires_at) <= now.getTime()) {
         throw new LicenseDomainError("LICENSE_UNVERIFIABLE", 503);
       }
       return this.publicStatus(cachedClaims, "GRACE");
@@ -298,7 +298,7 @@ export class LicenseService {
         typeof payload.sub !== "string" || normalizeEmail(payload.sub) !== email ||
         (payload.type !== "trial" && payload.type !== "paid") ||
         (payload.status !== "active" && payload.status !== "suspended" && payload.status !== "revoked") ||
-        typeof payload.license_expires_at !== "string" || !Number.isFinite(Date.parse(payload.license_expires_at)) ||
+        !Number.isFinite(parseLicenseExpiry(payload.license_expires_at)) ||
         typeof payload.iat !== "number" || !Number.isInteger(payload.iat) || payload.iat > nowSeconds + 30 ||
         typeof payload.exp !== "number" || !Number.isInteger(payload.exp) || payload.exp <= payload.iat ||
         (expectedVersion === 2 && (payload.contract_version !== 2 || payload.exp - payload.iat !== 3 * 86_400)) ||
@@ -311,14 +311,15 @@ export class LicenseService {
   }
 
   private statusForClaims(claims: LicenseClaims): LicensePublicStatus {
+    const expiresAtMs = parseLicenseExpiry(claims.license_expires_at);
     if (claims.status !== "active") return this.publicStatus(claims, "REVOKED");
-    if (Date.parse(claims.license_expires_at) <= Date.now()) return this.publicStatus(claims, "EXPIRED");
-    const daysRemaining = Math.ceil((Date.parse(claims.license_expires_at) - Date.now()) / 86_400_000);
+    if (expiresAtMs <= Date.now()) return this.publicStatus(claims, "EXPIRED");
+    const daysRemaining = Math.ceil((expiresAtMs - Date.now()) / 86_400_000);
     return this.publicStatus(claims, daysRemaining <= EXPIRING_DAYS ? "EXPIRING" : "VALID");
   }
 
   private publicStatus(claims: LicenseClaims, state: LicensePublicStatus["state"]): LicensePublicStatus {
-    const expiresAt = new Date(claims.license_expires_at);
+    const expiresAt = new Date(parseLicenseExpiry(claims.license_expires_at));
     return {
       state,
       type: claims.type,
@@ -368,11 +369,19 @@ export function isCurrentLicenseFallbackAllowed(
 ): boolean {
   const now = dbNow.getTime();
   const checked = checkedAt.getTime();
-  const naturalExpiry = Date.parse(claims.license_expires_at);
+  const naturalExpiry = parseLicenseExpiry(claims.license_expires_at);
   return graceDays > 0 && claims.contract_version === 2 && claims.status === "active" &&
     Number.isFinite(now) && Number.isFinite(checked) && Number.isFinite(naturalExpiry) &&
     checked <= now && now < checked + graceDays * 86_400_000 &&
     now < claims.exp * 1_000 && now < naturalExpiry;
+}
+
+/** License issuer contract uses an ISO instant; older deployments may encode `strtotime()` as Unix seconds. */
+function parseLicenseExpiry(value: unknown): number {
+  if (typeof value === "string") return Date.parse(value);
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return Number.NaN;
+  const milliseconds = value * 1_000;
+  return Number.isFinite(new Date(milliseconds).getTime()) ? milliseconds : Number.NaN;
 }
 
 function normalizeEmail(email: string) {

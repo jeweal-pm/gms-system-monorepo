@@ -14,3 +14,4 @@ The previous pointer was `merge-split` (UI 1, approved 2026-11-27 "frontend back
 
 Read the linked TODO for the authoritative status; see [the delivery workflow](../workflow/ui-delivery.md).
 
+Branch-local work retained on `feat/license-indegration`: `license-session-gate` (UI revision 1; approved/in progress 2026-11-30; [central TODO](todo/license-session-gate.md)). The `dev` aging-stock pointer above remains the repository latest pointer.

@@ -13,12 +13,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * - IT-AS-B11: list counts equal the capped database counts.
  *
  * Opt-in like the other DB integrations (INV-20261021-007): runs only with `PARTNER_TEST_DATABASE_URL` pointing at a
- * disposable `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate
+ * disposable `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate
  * deploy`. Documents are scoped to a vendor created here and removed in `afterAll`; the setting rows are restored.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `as-it-${randomUUID().slice(0, 8)}`;
 const HEADERS = ["quotation", "reserve", "memo_receive", "memo_return", "memo_out", "memo_out_return", "purchase_order", "purchase"];
 const ENGINE_HEADERS = HEADERS.slice(1);

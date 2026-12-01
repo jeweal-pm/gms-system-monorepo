@@ -1,22 +1,27 @@
 # Delivery service index
 
-Source inventory: 2026-10-11; backend-api-partner added 2026-10-14 (BE-CUS-012). Parent serializes this shared index and pipeline updates.
+Source inventory reconciled 2026-12-01 against the current workflow files. Parent serializes this shared index and pipeline updates.
 Compare changes with package scripts, Dockerfiles and the infra service index; do not
 choose by mtime or pretend new service pipelines are verified merely because a row exists.
 
 | Service | Build source / package | Pipeline | Registry identity after explicit publish | Status |
 |---|---|---|---|---|
-| frontend | frontend/Dockerfile / frontend | CI + service-images matrix | ghcr.io/<owner>/<project>/frontend:sha-<source SHA>, plus digest | configured; remote run pending |
-| backend-api-gateway | backend-api-gateway/Dockerfile / @gem-crm/backend-api-gateway | CI + service-images matrix | ghcr.io/<owner>/<project>/backend-api-gateway:sha-<source SHA>, plus digest | configured; remote run pending |
-| backend-api-auth | backend-api-auth/Dockerfile / @gem-crm/backend-api-auth | CI + service-images matrix | ghcr.io/<owner>/<project>/backend-api-auth:sha-<source SHA>, plus digest | configured; remote run pending |
-| backend-api-partner | backend-api-partner/Dockerfile / @gem-crm/backend-api-partner | CI + service-images matrix | ghcr.io/<owner>/<project>/backend-api-partner:sha-<source SHA>, plus digest | configured 2026-10-14 (ADR-0018 rev 1, infra bundle backend-api-partner/1); remote run pending |
+| frontend | frontend/Dockerfile / frontend | CI + service-images matrix | ghcr.io/<owner>/<project>/frontend:sha-<source SHA>, plus digest | configured in local workflow revision; remote CI/build pending push |
+| backend-api-auth | backend-api-auth/Dockerfile / @gem-crm/backend-api-auth | CI + service-images matrix | ghcr.io/<owner>/<project>/backend-api-auth:sha-<source SHA>, plus digest | configured in local workflow revision; remote CI/build pending push |
+| api-master | backend-api-master/Dockerfile / @gem-crm/backend-api-master | CI + service-images matrix | ghcr.io/<owner>/<project>/api-master:sha-<source SHA>, plus digest | configured in local workflow revision; remote CI/build pending push |
+| backend-api-inventory | backend-api-inventory/Dockerfile / @gem-crm/backend-api-inventory | CI + service-images matrix | ghcr.io/<owner>/<project>/backend-api-inventory:sha-<source SHA>, plus digest | configured in local workflow revision; remote CI/build pending push |
 | postgres | upstream postgres:18.6-alpine | no local app build | upstream image; pin/review through infra | runtime hardening/deployment pending |
 | mailpit | upstream axllent/mailpit:v1.29 | none | none | removed 2026-10-12 per [ADR-0015](../adr/0015-remove-forgot-password-and-email.md); no pipeline/variable changes were needed |
+
+The current image workflow builds/publishes `frontend`, `backend-api-auth`, `api-master`,
+and `backend-api-inventory`. Historical gateway/partner delivery records below do not
+describe the current image matrix. The workflow only builds or publishes images; it does not
+deploy them to production.
 
 Add exact ADR/infra/source/config hashes, action versions, release image digests, run URL,
 verification and unresolved gaps when real work runs. Source/Dockerfile/runtime/platform
 changes invalidate affected evidence. Cross-workspace source or shared manifests may affect
-multiple services; current pipelines deliberately build all four apps.
+multiple services; current pipelines deliberately build all four application images.
 
 ## backend-api-partner delivery record (BE-CUS-012, 2026-10-14)
 

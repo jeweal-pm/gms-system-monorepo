@@ -1,32 +1,52 @@
-# Production host: 4 GB RAM / 2 vCPU (ADR-0024, project owner). App caps total 1.65 vCPU / 2816 MiB
-# (incl. backend-api-inventory 0.20 vCPU / 256 MiB, ADR-0052 D14); the GMS Nginx overlay adds 0.1 vCPU / 64 MiB
-# for 1.75 vCPU / 2880 MiB, preserving host headroom; see document/infra/capacity.md.
+# Production host: 6 GB RAM / 2 vCPU (owner-reported 2026-12-01). App + PostgreSQL + Nginx caps total
+# 1.75 vCPU / 3392 MiB (including backend-api-inventory, ADR-0052 D14); host headroom is still unmeasured.
+# See document/infra/capacity.md.
 # Node heaps are capped below each memory limit. docker-compose.dev.yml raises the limits for watch mode.
 services:
   postgres:
     image: postgres:18.6-alpine
     restart: unless-stopped
-    shm_size: 256mb
+    shm_size: 512mb
+    # Conservative starting point for the owner-reported 6 GB host. `work_mem` is per sort/hash
+    # operation and can multiply across active queries; keep it at the GMS spec value and cap parallel workers.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - max_parallel_workers_per_gather=1
+      - -c
+      - max_parallel_workers=2
+      - -c
+      - idle_in_transaction_session_timeout=60s
     deploy:
       resources:
         limits:
           cpus: "0.6"
-          memory: 1G
+          memory: 1536M
     environment:
-      POSTGRES_DB: f1_system
-      POSTGRES_USER: f1_user
-      POSTGRES_PASSWORD: f1_dev_password
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:-gms_system}
+      POSTGRES_USER: ${POSTGRES_USER:-gms_user}
+      # Required at runtime. Empty keeps config-only CI validation secret-free; PostgreSQL will refuse to initialize
+      # without a password. Existing data volumes need an explicit database role rotation, not just an env change.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql
     networks:
-      - default
+      - auth-db
       - partner-db
       # ADR-0052 D1 / infra bundle backend-api-inventory/1: dedicated internal DB network for inventory.
       - inventory-db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U f1_user -d f1_system"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -35,6 +55,8 @@ services:
     build:
       context: .
       dockerfile: backend-api-auth/Dockerfile
+    image: ${AUTH_IMAGE:-f1-system-backend-api-auth:local}
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     deploy:
       resources:
         limits:
@@ -44,11 +66,12 @@ services:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=320
       PORT: 3101
-      DATABASE_URL: postgresql://f1_user:f1_dev_password@postgres:5432/f1_system
-      AUTH_SECRET: ${AUTH_SECRET:-local-development-secret-change-this-to-at-least-32-characters}
-      AUTH_BASE_URL: http://localhost:3101
-      FRONTEND_URL: http://localhost:3000
-      CRM_API_KEY: ${CRM_API_KEY:-local-development-crm-key-change-before-deploy}
+      # Runtime database URL for the Auth container (use host `postgres`, not localhost).
+      DATABASE_URL: ${AUTH_DATABASE_URL:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_BASE_URL: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set to the public DNS hostname}
+      FRONTEND_URL: https://${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set to the public DNS hostname}
+      CRM_API_KEY: ${CRM_API_KEY:-}
       LICENSE_MODE: ${LICENSE_MODE:-remote}
       LICENSE_API_URL: ${LICENSE_API_URL:-}
       LICENSE_INSTANCE_ID: ${LICENSE_INSTANCE_ID:-}
@@ -65,8 +88,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "3101:3101"
+    networks:
+      - default # Narrow auth-service outbound egress for remote license verification.
+      - auth-db
+      - frontend-web
+      - auth-master
+      - auth-inventory
 
   # GMS api-master adapts the existing partner process and preserves partner/stone schemas.
   # Internal-only: published only through Nginx in the GMS profile; reaches postgres (partner-db).
@@ -74,6 +101,8 @@ services:
     build:
       context: .
       dockerfile: backend-api-master/Dockerfile
+    image: ${MASTER_IMAGE:-f1-system-api-master:local}
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
     init: true
     read_only: true
@@ -97,7 +126,9 @@ services:
       CHECKPOINT_DISABLE: "1"
       PRISMA_HIDE_UPDATE_MESSAGE: "1"
       GMS_STORAGE_ROOT: /app/backend-api-master/storage
-      PARTNER_DATABASE_URL: ${PARTNER_CONTAINER_DATABASE_URL:-postgresql://f1_user:f1_dev_password@postgres:5432/f1_system?schema=partner}
+      PARTNER_DATABASE_URL: ${PARTNER_CONTAINER_DATABASE_URL:-}
+      # Dedicated read-only role for current user authorization and permission-holder views.
+      MASTER_AUTHZ_DATABASE_URL: ${MASTER_AUTHZ_DATABASE_URL:-}
       PARTNER_SERVICE_TOKEN: ${PARTNER_SERVICE_TOKEN:?PARTNER_SERVICE_TOKEN must be set (see .env.example)}
     # User uploads live on the persistent host filesystem, outside the container layer.
     volumes:
@@ -109,6 +140,9 @@ services:
         condition: service_healthy
     networks:
       - partner-db
+      - master-web
+      - auth-master
+      - inventory-master
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3201/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -125,12 +159,13 @@ services:
 
   # ADR-0052 D1/D13/D14, infra bundle document/infra/services/backend-api-inventory/1/security.md.
   # Hono on Node; owns schema `inventory`. Internal only: reached through Nginx (GMS overlay), never published.
-  # The GMS overlay adds its auth/master service tokens, authz reader URL and the auth/master/web networks.
+  # The local GMS overlay adds its auth/master service tokens and local authorization environment.
   backend-api-inventory:
     build:
       context: .
       dockerfile: backend-api-inventory/Dockerfile
-    image: f1-system-backend-api-inventory:local
+    image: ${INVENTORY_IMAGE:-f1-system-backend-api-inventory:local}
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
     init: true
     read_only: true
@@ -157,6 +192,8 @@ services:
       # Runtime role gms_inventory_app (schema inventory DML only); no superuser fallback. Left empty when unset so
       # postgres-only commands (pnpm infra:up) keep working; the service refuses to start without it (fail closed).
       INVENTORY_DATABASE_URL: ${INVENTORY_DATABASE_URL:-}
+      # Dedicated read-only role for current user authorization and permission-holder views.
+      INVENTORY_AUTHZ_DATABASE_URL: ${INVENTORY_AUTHZ_DATABASE_URL:-}
     # Inventory's own persistent upload root (not master's); the app writes only files/load-to-stock/.
     volumes:
       - type: bind
@@ -169,6 +206,9 @@ services:
         condition: service_completed_successfully
     networks:
       - inventory-db
+      - inventory-web
+      - auth-inventory
+      - inventory-master
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3301/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -189,7 +229,8 @@ services:
     build:
       context: .
       dockerfile: backend-api-inventory/Dockerfile
-    image: f1-system-backend-api-inventory:local
+    image: ${INVENTORY_IMAGE:-f1-system-backend-api-inventory:local}
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     restart: "no"
     init: true
     read_only: true
@@ -230,6 +271,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+    image: ${FRONTEND_IMAGE:-f1-system-frontend:local}
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     deploy:
       resources:
         limits:
@@ -241,8 +284,83 @@ services:
       PORT: 3000
       AUTH_SERVICE_URL: http://backend-api-auth:3101
       MASTER_SERVICE_URL: http://api-master:3201
+    networks:
+      - frontend-web
+      - auth-web
+      - master-web
+
+  nginx:
+    image: nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/bin/sh", "/etc/nginx/validate-gms-host.sh"]
+    command: ["nginx", "-g", "daemon off;"]
+    stop_signal: SIGQUIT
+    stop_grace_period: 130s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+      - /etc/nginx/conf.d:size=1m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.1"
+          memory: 64M
+          pids: 64
     ports:
-      - "3000:3000"
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - type: bind
+        source: ./docker/nginx/gms-prod.conf.template
+        target: /etc/nginx/templates/default.conf.template
+        read_only: true
+      - type: bind
+        source: ./docker/nginx/validate-gms-host.sh
+        target: /etc/nginx/validate-gms-host.sh
+        read_only: true
+      - type: bind
+        source: ${GMS_TLS_HOST_PATH:-/srv/gms/tls}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${GMS_ACME_WEBROOT_HOST_PATH:-/srv/gms/acme-webroot}
+        target: /var/www/acme
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      GMS_PUBLIC_HOST: ${GMS_PUBLIC_HOST:?GMS_PUBLIC_HOST must be set to the public DNS hostname}
+      NGINX_ENVSUBST_FILTER: ^GMS_PUBLIC_HOST$
+    depends_on:
+      frontend:
+        condition: service_started
+      backend-api-auth:
+        condition: service_started
+      api-master:
+        condition: service_healthy
+    networks:
+      - frontend-web
+      - auth-web
+      - master-web
+      - inventory-web
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Host: $$GMS_PUBLIC_HOST\" http://127.0.0.1:8080/nginx-healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres-data:
@@ -254,4 +372,20 @@ networks:
   partner-db:
     internal: true
   inventory-db:
+    internal: true
+  auth-db:
+    internal: true
+  frontend-web:
+    internal: true
+  auth-web:
+    internal: true
+  master-web:
+    internal: true
+  inventory-web:
+    internal: true
+  auth-master:
+    internal: true
+  auth-inventory:
+    internal: true
+  inventory-master:
     internal: true

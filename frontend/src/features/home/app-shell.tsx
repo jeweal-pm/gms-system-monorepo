@@ -17,6 +17,7 @@ import { forgetTabsOnSignOut, TabPanels, TabsProvider, useTabs } from "./tabs/ta
 import { Topbar, topbarIconButton } from "./topbar";
 import { resetSidebarPreference, useIsNarrowScreen, useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { stopNotificationStreams } from "@/features/notifications/stream";
+import { finishSignOut, shouldRedirectSignedOut } from "./sign-out-flow";
 
 export type { Breadcrumb } from "./navigation";
 
@@ -51,9 +52,12 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const { data: currentSession, isPending, error: sessionError, refetch } = authClient.useSession();
-  const [isSessionChecked, setIsSessionChecked] = useState(false);
+  // DomainSessionGate has already performed the one fresh Better Auth check before mounting this shell.
+  const isSessionChecked = true;
   // The last session this shell saw; kept while a session check fails (INV-20261102-001).
   const [lastSession, setLastSession] = useState(currentSession);
+  const signOutStarted = useRef(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   if (currentSession && currentSession !== lastSession) setLastSession(currentSession);
   const view = sessionView({
     hasSession: Boolean(currentSession),
@@ -85,14 +89,8 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     return request;
   }, []);
 
-  // The shared session store can still hold a signed-out result from before login,
-  // so redirect only after a fresh session check for this mount.
   useEffect(() => {
-    void refetch().finally(() => setIsSessionChecked(true));
-  }, [refetch]);
-
-  useEffect(() => {
-    if (view === "signed-out") router.replace("/login");
+    if (shouldRedirectSignedOut(view, signOutStarted.current)) router.replace("/login");
   }, [router, view]);
 
   // A refused check is retried quietly; the page stays as it is.
@@ -103,15 +101,22 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   }, [refetch, sessionError]);
 
   async function handleSignOut() {
-    // ADR-0049: the notification stream closes before the session ends (no reconnect with a dead session).
-    stopNotificationStreams();
-    await authClient.signOut();
-    // Owner 2026-11-11: after sign-out the tab bar is empty and the sidebar is back to its default (open).
-    if (session) forgetTabsOnSignOut(session.user.id);
-    resetSidebarPreference();
-    clearAccountCache(queryClient);
-    router.replace("/login");
-    router.refresh();
+    if (signOutStarted.current) return;
+    signOutStarted.current = true;
+    setIsSigningOut(true);
+    await finishSignOut({
+      // ADR-0049: close streams before revoking the session so they cannot reconnect with a dead session.
+      stopStreams: stopNotificationStreams,
+      revokeSession: () => authClient.signOut(),
+      // Owner 2026-11-11: after sign-out the tab bar is empty and the sidebar is back to its default (open).
+      clearLocalState: () => {
+        if (session) forgetTabsOnSignOut(session.user.id);
+        resetSidebarPreference();
+        clearAccountCache(queryClient);
+      },
+      // The session hook changes to signed-out during revoke. Keep the shell stable until this single redirect.
+      redirectToLogin: () => router.replace("/login"),
+    });
   }
 
   // The toggle sits in a different place in each state (rail: its own top row; full sidebar: the logo row), so after a
@@ -154,6 +159,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   // A signed-in shell is never swapped for the skeleton again (that would drop every open tab).
   if (!session) {
+    if (isSigningOut) {
+      return <div role="status" className="flex h-screen items-center justify-center bg-gms-surface text-gms-body text-gms-text-secondary">Signing out…</div>;
+    }
     if (view === "retry") {
       return (
         <div role="status" className="flex h-screen items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">

@@ -23,10 +23,11 @@ Gateway does not call the upstream service. Auth's `LicenseClient` interface imp
 `lookup(email)`, `activate(email,key)`, and `refresh(email)` using
 [the upstream contract](../../../../spec/0005-license-server-api.md). `none`/`pending`
 map to `REQUIRED`; active tokens are verified before storage. A valid signature must cover
-configured issuer, approved audience `f1-system-customer-backend`, instance ID, normalized
-subject, status, type, license expiry, `iat`, `exp`, and known `kid`. Owner approved issuer
-from deployment configuration, audience `f1-system-customer-backend`, and error envelope
-`{error:{code,message}}` for SA revision 2.
+configured issuer, configured audience from `LICENSE_JWT_AUDIENCE` (the owner-selected GMS
+integration value is `GMS-LICENSE-CUSTOMER`), instance ID, normalized subject, status, type,
+license expiry, `iat`, `exp`, and known `kid`. Owner approved issuer from deployment
+configuration and error envelope `{error:{code,message}}` for SA revision 2. The License
+server must issue the exact configured audience.
 License transfer is explicitly out of scope and no rebind endpoint is proposed. A licensed
 account's email cannot be changed; the user must create a new account with a separately
 issued license.

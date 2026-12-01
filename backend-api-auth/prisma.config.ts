@@ -7,5 +7,5 @@ config({ path: resolve(process.cwd(), "../.env") });
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: { path: "prisma/migrations" },
-  datasource: { url: process.env.DATABASE_URL ?? "postgresql://f1_user:f1_dev_password@127.0.0.1:5432/f1_system" },
+  datasource: { url: process.env.DATABASE_URL ?? "postgresql://gms_user:gms_dev_password@127.0.0.1:5432/gms_system" },
 });

@@ -16,13 +16,13 @@ import { sendAndApprove, setApproval, submitted } from "../partner-shared/approv
  * local driver (a temporary `GMS_STORAGE_ROOT`) and `stored_files`, foreign photo ids and the saved photo order.
  *
  * Opt-in like the other DB integrations (INV-20261021-007): runs only with `PARTNER_TEST_DATABASE_URL` pointing at
- * a disposable `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with
+ * a disposable `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with
  * `prisma migrate deploy`. The URL is pinned into `PARTNER_DATABASE_URL` before Prisma is imported. Rows are scoped
  * to vendors created here and Stock ID years 50–59 (clock faked to 2050–2059); all are removed in `afterAll`.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `mr-it-${randomUUID().slice(0, 8)}`;
 const YEARS = Array.from({ length: 10 }, (_, index) => 50 + index);
 
@@ -507,11 +507,11 @@ describe.runIf(canRun)("IT-MR memo receive + memo stock on PostgreSQL", () => {
 });
 
 describe("IT-MR guard", () => {
-  it("IT-MR-00 runs only against an explicit loopback, non-5432 f1_system URL", () => {
-    const pattern = /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/;
-    expect(pattern.test("postgresql://u:p@127.0.0.1:55440/f1_system")).toBe(true);
-    expect(pattern.test("postgresql://u:p@127.0.0.1:5432/f1_system")).toBe(false);
-    expect(pattern.test("postgresql://u:p@localhost:55440/f1_system")).toBe(false);
-    expect(pattern.test("postgresql://u:p@10.0.0.5:55440/f1_system")).toBe(false);
+  it("IT-MR-00 runs only against an explicit loopback, non-5432 gms_system URL", () => {
+    const pattern = /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/;
+    expect(pattern.test("postgresql://u:p@127.0.0.1:55440/gms_system")).toBe(true);
+    expect(pattern.test("postgresql://u:p@127.0.0.1:5432/gms_system")).toBe(false);
+    expect(pattern.test("postgresql://u:p@localhost:55440/gms_system")).toBe(false);
+    expect(pattern.test("postgresql://u:p@10.0.0.5:55440/gms_system")).toBe(false);
   });
 });

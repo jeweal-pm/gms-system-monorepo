@@ -10,7 +10,7 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  * Results are printed (`LOT-CAPACITY …`) and recorded in testing.md; every row is removed afterwards.
  */
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = process.env.LOT_CAPACITY === "1" && Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = process.env.LOT_CAPACITY === "1" && Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `lot-cap-${randomUUID().slice(0, 8)}`;
 /* eslint-disable @typescript-eslint/no-explicit-any -- services are loaded after the env stub */
 let prisma: any;

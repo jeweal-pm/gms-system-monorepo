@@ -10,11 +10,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * cells that reach the session authorization block (`loadSessionAuthz`) while the old rows are ignored on read. The migration SQL
  * file itself is executed (twice) against fixture users.
  *
- * Opt-in like the other auth DB integrations: runs only with `AUTH_TEST_DATABASE_URL` on a disposable `f1_system` database on
+ * Opt-in like the other auth DB integrations: runs only with `AUTH_TEST_DATABASE_URL` on a disposable `gms_system` database on
  * 127.0.0.1 with a port other than 5432, migrated with `prisma migrate deploy`. Only the users created here are touched.
  */
 const testUrl = process.env.AUTH_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const MIGRATION = path.resolve(__dirname, "../../prisma/migrations/20261123100000_stock_card_grants/migration.sql");
 const run = randomUUID().slice(0, 8);
 const users = {

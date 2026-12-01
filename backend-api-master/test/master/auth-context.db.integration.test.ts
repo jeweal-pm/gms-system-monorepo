@@ -20,10 +20,10 @@ function parseIsolatedTestUrl(value: string | undefined, variable: string): { ur
     !["postgres:", "postgresql:"].includes(parsed.protocol) ||
     parsed.hostname !== "127.0.0.1" ||
     !parsed.port || !Number.isInteger(port) || port < 1 || port > 65535 || port === 5432 ||
-    !parsed.username || !parsed.password || database !== "f1_system" ||
+    !parsed.username || !parsed.password || database !== "gms_system" ||
     parsed.hash || !allowedSearch
   ) {
-    throw new Error(`${variable} must target f1_system on 127.0.0.1 at an explicit non-5432 port`);
+    throw new Error(`${variable} must target gms_system on 127.0.0.1 at an explicit non-5432 port`);
   }
   return { url: parsed.toString(), target: { protocol: parsed.protocol, hostname: parsed.hostname, port, database } };
 }
@@ -73,10 +73,10 @@ describe("IT-GPMT-03 isolated PostgreSQL fixture guard", () => {
 
   it("IT-GPMT-03-U2 rejects port 5432, non-loopback and malformed targets before database access", async () => {
     const loadClients = vi.fn(async () => undefined);
-    const validAuth = "postgresql://auth_test:auth_secret@127.0.0.1:55439/f1_system";
+    const validAuth = "postgresql://auth_test:auth_secret@127.0.0.1:55439/gms_system";
     for (const unsafe of [
-      "postgresql://partner_test:partner_secret@127.0.0.1:5432/f1_system",
-      "postgresql://partner_test:partner_secret@localhost:55439/f1_system",
+      "postgresql://partner_test:partner_secret@127.0.0.1:5432/gms_system",
+      "postgresql://partner_test:partner_secret@localhost:55439/gms_system",
       "not-a-url",
     ]) {
       await expect(loadWithIsolatedTestUrls({
@@ -90,21 +90,21 @@ describe("IT-GPMT-03 isolated PostgreSQL fixture guard", () => {
   it("IT-GPMT-03-U3 rejects mismatched auth and partner database targets before import", async () => {
     const loadClients = vi.fn(async () => undefined);
     await expect(loadWithIsolatedTestUrls({
-      AUTH_TEST_DATABASE_URL: "postgresql://auth_test:auth_secret@127.0.0.1:55439/f1_system",
-      PARTNER_TEST_DATABASE_URL: "postgresql://partner_test:partner_secret@127.0.0.1:55440/f1_system",
+      AUTH_TEST_DATABASE_URL: "postgresql://auth_test:auth_secret@127.0.0.1:55439/gms_system",
+      PARTNER_TEST_DATABASE_URL: "postgresql://partner_test:partner_secret@127.0.0.1:55440/gms_system",
     }, loadClients)).rejects.toThrow("must target the same isolated database");
     expect(loadClients).not.toHaveBeenCalled();
   });
 
   it("IT-GPMT-03-U4 pins partner Prisma to the validated URL before client import", async () => {
-    const partnerTestUrl = "postgresql://partner_test:partner_secret@127.0.0.1:55439/f1_system";
+    const partnerTestUrl = "postgresql://partner_test:partner_secret@127.0.0.1:55439/gms_system";
     vi.stubEnv("PARTNER_DATABASE_URL", "postgresql://untrusted:wrong@localhost:5432/other");
     const loadClients = vi.fn(async () => ({
       authUrl: process.env.DATABASE_URL,
       partnerUrl: process.env.PARTNER_DATABASE_URL,
     }));
     const loaded = await loadWithIsolatedTestUrls({
-      AUTH_TEST_DATABASE_URL: "postgresql://auth_test:auth_secret@127.0.0.1:55439/f1_system",
+      AUTH_TEST_DATABASE_URL: "postgresql://auth_test:auth_secret@127.0.0.1:55439/gms_system",
       PARTNER_TEST_DATABASE_URL: partnerTestUrl,
     }, loadClients);
     expect(loaded).toEqual({ authUrl: expect.any(String), partnerUrl: partnerTestUrl });

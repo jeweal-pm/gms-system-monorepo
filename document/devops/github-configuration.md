@@ -51,23 +51,47 @@ enabling the publication variable. Future branch-policy changes update both code
    manual discovery/execution; the local branches are dev/master, but the remote default
    branch has not been inspected or changed.
    [workflow_dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
-2. CI runs on dev/master pushes or pull requests. It uses Node from .nvmrc and pnpm from
-   packageManager, frozen install, lint/build/typecheck, the four current workspace
-   Vitest scripts (frontend, auth, gateway, partner), and quiet Compose syntax checks.
-   Build precedes typecheck because clean Next/Prisma generated types must exist.
-   `PARTNER_LIVE_TESTS=0` excludes opt-in live partner integration tests; no E2E or
-   remote workflow execution is claimed by the local CI change.
+2. CI runs on dev/master pushes, pull requests, and pushes to `feat/license-indegration`
+   (the branch-scoped start trigger); it also supports manual and reusable calls. It uses
+   Node from .nvmrc and pnpm from packageManager, frozen install, lint/build/typecheck,
+   the four current workspace Vitest scripts (frontend, auth, api-master, inventory), and
+   quiet Compose syntax checks. Build precedes typecheck because clean Next/Prisma
+   generated types must exist. `PARTNER_LIVE_TESTS=0` excludes opt-in live DB integration
+   tests; no E2E or remote workflow execution is claimed before the push completes.
 3. In Actions choose **Service images -> Run workflow**, select the trusted source branch,
    and leave publish=false to build without registry login/push. Reusable CI must pass first.
 4. To publish, configure ENABLE_IMAGE_PUBLISH and environment/package access first, then
    explicitly select publish=true. A requested publish with the flag absent fails preflight.
-5. Record all four service results (frontend, gateway, auth, partner) and each published digest from job summaries. Partial
-   matrix success is not a releasable service set. Deployments should consume recorded
-   digests; source-SHA tags are traceable labels, not immutable storage guarantees.
+5. Record all four service results (frontend, auth, api-master, inventory) and each
+   published digest from job summaries. Partial matrix success is not a releasable service
+   set. Deployments should consume recorded digests; source-SHA tags are traceable labels,
+   not immutable storage guarantees.
 
 This baseline builds linux/amd64 with max-parallel=1 and finite job timeouts. It does not
 verify production CPU architecture, runtime security, startup, migrations, connectivity or
 capacity. Before deployment infra confirms platform/config and appropriate runtime checks.
+
+## GitHub readiness checked 2026-12-01
+
+Read-only repository settings check: the default branch is `master`; the current workflow
+files are not present there yet, so manual **Service images** discovery requires merging
+them to `master` first. This branch's explicit CI push trigger can run when
+`feat/license-indegration` is pushed. No GitHub Environment exists yet, and the repository
+variable `ENABLE_IMAGE_PUBLISH` is absent, so image publication is currently blocked by the
+workflow preflight. Create `container-publish`, set its branch restrictions/reviewer rules,
+enable the variable only when intentionally publishing, and confirm package access before
+using `publish=true`. No production deploy workflow exists in this repository revision.
+
+## Production Nginx runtime inputs
+
+The production Compose ingress reads these non-secret host settings from the VPS `.env` file.
+They are not read or provisioned by a deploy workflow; no production deploy job exists yet.
+
+| Name | Kind / scope | Required when | Value | Notes |
+|---|---|---|---|---|
+| GMS_PUBLIC_HOST | Host environment variable | Starting base production Compose | Actual public DNS hostname, without scheme | Used for TLS virtual host, HTTP-to-HTTPS redirect, `AUTH_BASE_URL`, and `FRONTEND_URL`; DNS must point to the VPS |
+| GMS_TLS_HOST_PATH | Host environment variable | Starting production Nginx | Directory containing `fullchain.pem` and `privkey.pem`; defaults to `/srv/gms/tls` | Read-only mount; private key must be readable by container UID/GID 101; certificate issuance/renewal is host-managed |
+| GMS_ACME_WEBROOT_HOST_PATH | Host environment variable | Starting production Nginx | ACME HTTP-01 webroot; defaults to `/srv/gms/acme-webroot` | Read-only Nginx mount; a host ACME client may write challenge files here |
 
 ## Future deployment placeholders
 

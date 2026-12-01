@@ -9,12 +9,12 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  * approved through `MemoReceiveService`, with buckets then set directly (no writer exists in revision 1).
  *
  * Opt-in like the other DB integrations (INV-20261021-007): runs only with `PARTNER_TEST_DATABASE_URL` pointing at
- * a disposable `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with
+ * a disposable `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with
  * `prisma migrate deploy`. Rows are scoped to vendors created here and Stock ID years 60–69; all removed in `afterAll`.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `mov-it-${randomUUID().slice(0, 8)}`;
 const YEARS = Array.from({ length: 10 }, (_, index) => 60 + index);
 

@@ -16,11 +16,11 @@ import { sendAndApprove, setApproval } from "../partner-shared/approval";
  *   (a test-only trigger on this PO's lines waits on an advisory lock); the delete then runs. Before the fix the delete
  *   committed and the purchase too (approved Purchase on a deleted PO); after it the delete waits for the purchase and
  *   is refused (`PURCHASE_ORDER_IN_USE`).
- * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `f1_system`.
+ * Opt-in (INV-20261021-007): only with `PARTNER_TEST_DATABASE_URL` on a disposable loopback non-5432 `gms_system`.
  */
 
 const testUrl = process.env.PARTNER_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const ACTOR = `sl-it-${randomUUID().slice(0, 8)}`;
 const YEAR = 69;
 const TYPES = ["reserve", "memo-receive", "memo-out", "memo-out-return", "purchase-order", "purchase"] as const;
@@ -238,7 +238,7 @@ describe.runIf(canRun)("IT-AS-B15 source header lock vs auto-approved delete (IN
 });
 
 describe("IT-AS-B15 guard", () => {
-  it("runs only against an explicit loopback, non-5432 f1_system URL", () => {
+  it("runs only against an explicit loopback, non-5432 gms_system URL", () => {
     expect(typeof canRun).toBe("boolean");
   });
 });

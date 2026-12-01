@@ -12,7 +12,7 @@ import { AuthzDatabase } from "../../src/platform/auth/authz-db";
  * Opt-in: INVENTORY_APP_TEST_DATABASE_URL and INVENTORY_AUTHZ_TEST_DATABASE_URL (role URLs on the disposable database)
  * plus INVENTORY_TEST_DATABASE_URL (owner, for fixtures).
  */
-const local = (url: string | undefined) => Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(url));
+const local = (url: string | undefined) => Boolean(url && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(url));
 const ownerUrl = process.env.INVENTORY_TEST_DATABASE_URL;
 const appUrl = process.env.INVENTORY_APP_TEST_DATABASE_URL;
 const readerUrl = process.env.INVENTORY_AUTHZ_TEST_DATABASE_URL;

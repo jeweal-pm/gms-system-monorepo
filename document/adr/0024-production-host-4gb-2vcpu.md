@@ -58,9 +58,10 @@ Unchanged: partner pool max 5 connections; PostgreSQL default `max_connections` 
 
 - New services, workers, caches or replicas must fit in the ~1.1 GiB / 0.3 vCPU that is left, or reduce
   an existing limit; each needs its own capacity proposal.
+
 - Large uploads: company logo (≤ 10 MB, about 2 × file size held across gateway and partner) still fits
   in 384 MiB per container; uploads are rare admin actions.
-- Rollback: restore the previous limits in `docker-compose.yml` (git history) on an 8 GB host.
+- Rollback: restore the previous limits in `docker-compose.yml` (git history) if the 6 GB capacity is unavailable.
 
 ## Acceptance and approval
 
@@ -71,7 +72,18 @@ Done 2026-10-19: `docker compose config` renders both the base and the base + de
 1. Run the production images (`docker compose -f docker-compose.yml up`) and record idle and loaded
    `docker stats`; every container should stay below about 80 % of its memory limit.
 2. Smoke test: sign in, customer/vendor list and save, company profile logo upload.
-3. Check the real host (`free -m`, `nproc`): 4 GB / 2 vCPU with no other workloads.
+3. Check the real host (`free -m`, `nproc`): 6 GB / 2 vCPU with no other workloads.
 
 Raise a container's limit (and lower another) only with those measurements, recorded in
 [document/infra/capacity.md](../infra/capacity.md).
+
+## Capacity update (2026-12-01)
+
+The owner reported that the production host now has **6 GB RAM / 2 vCPU**. This supersedes the
+4 GB memory figure for the current Compose resource budget; the 2-vCPU CPU ceiling remains.
+`docker-compose.yml` now budgets 3392 MiB across the GMS profile (including PostgreSQL at 1536 MiB
+and `shm_size: 512mb`), leaving approximately 2752 MiB for host/Docker/page-cache headroom and
+0.25 vCPU under the configured caps. PostgreSQL starts with `shared_buffers=384MB`,
+`effective_cache_size=1GB`, `work_mem=8MB`, `max_connections=40`, and bounded parallel workers.
+This is a configuration update only: host capacity was owner-reported, and production runtime,
+query latency, and loaded memory have not been measured. See the current [capacity ledger](../infra/capacity.md).

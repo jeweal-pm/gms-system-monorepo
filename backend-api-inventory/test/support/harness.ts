@@ -21,7 +21,7 @@ import type { AuthorizationRow, LicenseState } from "../../src/platform/auth/pri
  * authz-db.db.integration.test.ts).
  */
 export const testUrl = process.env.INVENTORY_TEST_DATABASE_URL;
-export const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+export const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 export const ISSUER = "https://auth.test.local";
 export const ORIGIN = "https://gms.test.local";
 

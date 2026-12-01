@@ -92,8 +92,8 @@ function psqlCommand() {
     console.error("seed-mock: no running postgres container found (pnpm infra:up), or set SEED_PG_CONTAINER / SEED_DATABASE_URL");
     process.exit(1);
   }
-  const user = process.env.POSTGRES_USER ?? "f1_user";
-  const db = process.env.POSTGRES_DB ?? "f1_system";
+  const user = process.env.POSTGRES_USER ?? "gms_user";
+  const db = process.env.POSTGRES_DB ?? "gms_system";
   return { cmd: "docker", argv: ["exec", "-i", container, "psql", "-U", user, "-d", db, ...common] };
 }
 

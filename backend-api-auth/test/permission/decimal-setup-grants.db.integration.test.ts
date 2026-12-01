@@ -10,12 +10,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * then `loadSessionAuthz` proves the copied grants are inside the catalog and reach the session authorization block.
  *
  * Opt-in like the other auth DB integrations: runs only with `AUTH_TEST_DATABASE_URL` pointing at a disposable
- * `f1_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate deploy`.
+ * `gms_system` database on 127.0.0.1 with an explicit port other than 5432, migrated with `prisma migrate deploy`.
  * Only the users created here are touched and removed.
  */
 
 const testUrl = process.env.AUTH_TEST_DATABASE_URL;
-const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/f1_system$/.test(testUrl));
+const canRun = Boolean(testUrl && /^postgresql:\/\/[^/]+@127\.0\.0\.1:(?!5432\/)[0-9]+\/gms_system$/.test(testUrl));
 const MIGRATION = path.resolve(__dirname, "../../prisma/migrations/20261103090000_decimal_setup_grants/migration.sql");
 const run = randomUUID().slice(0, 8);
 const users = {

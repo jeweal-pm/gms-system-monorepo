@@ -44,3 +44,34 @@ Prisma schema validation/migration checks; run equivalent gateway lint/typecheck
 run contract/integration checks and inspect Compose config only if shared environment
 configuration changes are approved. Record actual commands/results and never assert the
 spec's <5 ms request claim without measurement. Do not execute tests before approval.
+
+## Local token interoperability correction — 2026-11-30
+
+This follow-up covers only GMS verification of the already approved License API contract.
+The root cause was a mismatch between the issuer configured in local GMS and the issuer in
+the signed token, plus `license_expires_at` arriving as a Unix-seconds number while the
+contract requires an ISO-8601 string. The local CRM lookup itself returned HTTP 200 with an
+active license, and the signature and remaining identity claims matched.
+
+- Changed source: `backend-api-auth/src/license/license.service.ts`, `license.types.ts`, and
+  `test/license/license-current.service.test.ts`; scoped `git diff` SHA-256:
+  `cde54dd6de7b53b43316a454821222e9d93b5ccc3d4ba60606ab32475793dbbe`.
+- Compatibility is restricted to signed claims: numeric expiry is accepted only as a safe
+  integer Unix-seconds value that maps to a valid JavaScript date. Signature, key ID,
+  algorithm, issuer, audience, instance, subject, license status, `iat`, and JWT `exp`
+  checks remain enforced. ISO-8601 remains the upstream contract target.
+- Local-only issuer configuration was aligned in ignored `.env`; only the auth container was
+  recreated. Its startup reported no pending migrations. Runtime `resolveStatus` then
+  returned `VALID` (`trial`, 31 days remaining) and populated the normal verified cache.
+- Verification in the existing auth image: `pnpm exec vitest run --maxWorkers=1` — 112 passed,
+  22 database-dependent skipped; `pnpm exec tsc --noEmit` — passed; scoped ESLint on the
+  three changed files — passed. `git diff --check` — passed.
+- Focused security review of the changed source: `sec-auditor` clear; `security-auditor`
+  clear. Custom review agents were unavailable, so the primary agent applied each role's
+  read-only review instructions sequentially as required by AGENTS.md. No full audit or
+  browser verification was performed. Source revision was unchanged between the two reviews.
+- License team follow-up remains open in
+  [the handoff](../../../../coordination/handoffs/auth-license.md): configure the canonical
+  issuer explicitly, emit the contract's ISO-8601 UTC expiry string, and rotate the affected
+  instance API key through the approved secret channel.
+- See the [completion record](../../../../task/done/2026-11-30-license-token-compatibility.md).

@@ -24,5 +24,6 @@ through frontend proxies. Auth checks session independently for every internal o
 Owner resolved QL2: license is not transferred; a licensed account's email is immutable and
 a new email requires a new account and separately issued license. Owner resolved QL5: every
 user including Super Admin needs a license; `license.list` is deferred. Revision 2 also
-approved issuer from deployment configuration, audience `f1-system-customer-backend`, and the
-`{error:{code,message}}` envelope.
+approved issuer from deployment configuration and the `{error:{code,message}}` envelope.
+The owner selected `GMS-LICENSE-CUSTOMER` as the deployment-configured license audience on
+2026-11-29; the License server must issue this exact value.
