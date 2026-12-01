@@ -234,6 +234,19 @@ jobs:
           echo '--- GMS Compose service status ---'
           if command -v docker >/dev/null 2>&1; then
             docker ps -a --filter label=com.docker.compose.project=gms --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+            postgres_container="$(docker ps -q --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=postgres | head -n 1)"
+            if [[ -n "$postgres_container" ]]; then
+              echo '--- gms_partner database role flags and privileges (no password/hash) ---'
+              docker exec -i "$postgres_container" sh -c 'psql -A -t -F "|" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' || true
+          SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner'),
+                 COALESCE((SELECT rolcanlogin FROM pg_roles WHERE rolname = 'gms_partner'), false),
+                 COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname = 'gms_partner'), false),
+                 COALESCE((SELECT rolcreatedb FROM pg_roles WHERE rolname = 'gms_partner'), false),
+                 CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner') THEN has_database_privilege('gms_partner', current_database(), 'CREATE')::text ELSE 'n/a' END,
+                 CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner') THEN has_schema_privilege('gms_partner', 'partner', 'USAGE')::text ELSE 'n/a' END,
+                 CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gms_partner') THEN has_schema_privilege('gms_partner', 'partner', 'CREATE')::text ELSE 'n/a' END;
+          SQL
+            fi
             api_master="$(docker ps -aq --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=api-master | head -n 1)"
             if [[ -n "$api_master" ]]; then
               echo '--- api-master health probe results ---'
