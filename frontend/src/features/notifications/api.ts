@@ -22,7 +22,8 @@ export function invalidateForNotification(queryClient: QueryClient, hint: Notifi
   const menu = hint ? approveMenuFor(hint.documentType) : undefined;
   const proc = menu && menu.availability !== "not-available" ? menu.proc : undefined;
   // FE-LS-015: an inventory document (Load to Stock) refreshes every inventory read; its approval also changes the PUs.
-  if (proc === "loadToStock" || proc === "sale" || proc === "stockAdjustment" || proc === "mergeSplit") {
+  // receivable FE-RC-009: its reads and the Sales it settles all live under the inventory key.
+  if (proc === "loadToStock" || proc === "sale" || proc === "stockAdjustment" || proc === "mergeSplit" || proc === "receivable") {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY }),
       // sale FE-SL-009: an approved sale moves Reserve lines and Memo Stock instead of the PUs.
@@ -35,6 +36,8 @@ export function invalidateForNotification(queryClient: QueryClient, hint: Notifi
     queryClient.invalidateQueries({ queryKey: [["approval"]] }),
     ...(proc ? [queryClient.invalidateQueries({ queryKey: [[proc]] })] : []),
     ...(proc && hint?.type === "document.approved" ? [queryClient.invalidateQueries({ queryKey: [["memoStock"]] })] : []),
+    // payable FE-PA-014: an approved payable lowers the purchases' outstanding.
+    ...(proc === "payable" && hint?.type === "document.approved" ? [queryClient.invalidateQueries({ queryKey: [["purchase"]] })] : []),
   ]);
 }
 

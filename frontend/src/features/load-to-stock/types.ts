@@ -184,7 +184,8 @@ export const photoIdsSchema = z.object({ ids: z.array(z.string()).max(5) });
 // ---- approval platform (FE-LS-009/011/014) ----
 
 // sale FE-SL-009 (ADR-0054): Sale's switch, counts and pending list are served by backend-api-inventory too.
-export const INVENTORY_APPROVAL_TYPES = ["load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment"] as const;
+// receivable FE-RC-009 (ADR-0062): Receivable's switch, counts and pending list are served by backend-api-inventory too.
+export const INVENTORY_APPROVAL_TYPES = ["load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment", "receivable"] as const;
 export type InventoryApprovalType = (typeof INVENTORY_APPROVAL_TYPES)[number];
 
 export const approvalSettingsSchema = z.object({

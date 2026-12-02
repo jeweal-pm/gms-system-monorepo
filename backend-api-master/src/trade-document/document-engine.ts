@@ -187,6 +187,8 @@ export type EngineConfig<Input extends TradeDocumentInput, Out extends Row = Row
   lineHook?: LineHook<Input>;
   /** Extra header fields of the detail output (memo receive approval). */
   detailExtra?: (row: Row) => Row;
+  /** Extra header columns read by `list` and their item fields (Purchase payable counters, ADR-0061 SA-PA-21). */
+  listExtra?: { select: Record<string, true>; output: (row: Row) => Row };
   /**
    * ADR-0052 D19 (inventory hold saga): runs at the end of every write transaction of the document (after the effects and
    * status change) with the action; the saga checks the document's hold state and records the release step there.
@@ -323,6 +325,7 @@ export class TradeDocumentEngine<Input extends TradeDocumentInput, Out extends R
             id: true, docNo: true, status: true, docDate: true, dueDate: true, [party.nameColumn]: true, currencyCode: true, grandTotal: true, createdAt: true, updatedAt: true, deletedAt: true,
             autoApproved: true, revisionCount: true, reviewAction: true, reviewNote: true, reviewedAt: true, reviewedByName: true,
             ...(this.config.syncState ? { syncState: true } : {}),
+            ...this.config.listExtra?.select,
           },
         }),
         this.doc(prisma).count({ where }),
@@ -348,6 +351,7 @@ export class TradeDocumentEngine<Input extends TradeDocumentInput, Out extends R
           // A plain optional field (undefined is omitted from JSON): a conditional spread next to the computed
           // party-name key made the inferred row type drop the `[listNameKey]` index (customerName / vendorName).
           syncState: this.config.syncState ? (row.syncState as "IDLE" | "SYNCING") : undefined,
+          ...this.config.listExtra?.output(row),
         })),
         nextCursor: rows.length > input.limit && last
           ? encodeCursor(fromDbDate(last.docDate as Date), (last.createdAt as Date).toISOString(), last.id as string)

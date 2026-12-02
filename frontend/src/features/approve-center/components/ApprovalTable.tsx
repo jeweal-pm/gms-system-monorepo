@@ -11,6 +11,8 @@ import {
   ariaSort,
   canRevise,
   detailSubLine,
+  documentsText,
+  isPaymentMenu,
   headerCheckState,
   RESUBMITTED_TEXT,
   REVISE_LIMIT_REASON,
@@ -204,8 +206,14 @@ export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow,
                 <span className="block text-gms-label text-gms-text-secondary">{detailSubLine(menu, row)}</span>
               </td>
               <td className={cx(td, "text-right tabular-nums")}>
-                {`${row.totalPcs} pcs`}
-                <span className="block text-gms-label text-gms-text-secondary">{`${format.weight(row.totalWeightCt)} cts`}</span>
+                {isPaymentMenu(menu) ? (
+                  documentsText(row.lineCount)
+                ) : (
+                  <>
+                    {`${row.totalPcs} pcs`}
+                    <span className="block text-gms-label text-gms-text-secondary">{`${format.weight(row.totalWeightCt)} cts`}</span>
+                  </>
+                )}
               </td>
               <td className={cx(td, "text-right whitespace-nowrap tabular-nums")}>
                 {format.money(row.grandTotal)} {row.currency}

@@ -232,7 +232,7 @@ describe("PurchaseService save (UT-PU-B02)", () => {
       vendorId: VENDOR, vendorCodeSnapshot: "V01", vendorNameSnapshot: "Gem Vendor", addressId: ADDRESS, addressSnapshot: "x", currencyCode: "THB", exchangeRate: null,
       ref: "", documentNote: "", discountType: "NONE", discountValue: D("0"), taxEnabled: false, taxRate: D("7"), taxIncluded: false,
       laborWork: null, laborBasis: null, laborQty: null, laborRate: null, subtotal: D("10"), discountAmount: D("0"), priceBeforeTax: D("10"), taxAmount: D("0"),
-      chargesAmount: D("0"), laborAmount: D("0"), grandTotal: D("10"), approvedAt: status === "APPROVED" ? new Date() : null, approvedBy: status === "APPROVED" ? "user-1" : null,
+      chargesAmount: D("0"), laborAmount: D("0"), grandTotal: D("10"), paidAmount: D("0"), payableReservedAmount: D("0"), approvedAt: status === "APPROVED" ? new Date() : null, approvedBy: status === "APPROVED" ? "user-1" : null,
       createdAt: new Date(), createdBy: "user-1", updatedAt: new Date(), charges: [], autoApproved: false, revisionCount: 0,
       lines: [
         line({ source: "STOCK", memoStockId: ITEM, memoGroup: "SOLD", stockId: "260042", memoStock: { receivedDocNo: "MR-3", ...memoItem() } }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { useBaseCurrency, useDocumentPreview } from "../api";
@@ -9,6 +9,9 @@ import type { AvailableMenu } from "../menus";
 import type { ApprovalRow } from "../model";
 import { isStillPending, NO_LONGER_PENDING, PREVIEW_LOAD_ERROR, previewView, submittedLine, type PreviewDetail, type PreviewView } from "../preview";
 import { ReviewActions } from "./ApprovalTable";
+import { payableAsSettlement, type PayablePreview } from "../payable";
+import type { SettlementPreview } from "../settlement-preview";
+import { SlipPreview } from "@/features/settlement/components/slip-attachment";
 
 type Props = {
   menu: AvailableMenu;
@@ -108,6 +111,10 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
               <p role="status" className="py-12 text-center text-gms-body">
                 {NO_LONGER_PENDING(row.docNo)}
               </p>
+            ) : detail?.payable ? (
+              <PayablePreviewBody preview={detail.payable} docDate={view.docDate} note={view.note} docNo={row.docNo} />
+            ) : detail?.settlement ? (
+              <SettlementPreviewBody preview={detail.settlement} docDate={view.docDate} note={view.note} docNo={row.docNo} />
             ) : (
               <PreviewBody view={view} docNo={row.docNo} format={format} />
             )}
@@ -217,6 +224,99 @@ export function PreviewBody({ view, docNo, format }: { view: PreviewView; docNo:
 
       <h3 className="mt-6 text-gms-heading font-semibold">Document Note</h3>
       <p className={cx("mt-2 text-gms-body whitespace-pre-line", !view.note && "text-gms-text-secondary")}>{view.note || "No note"}</p>
+    </>
+  );
+}
+
+/** payable FE-PA-014: the payable preview on the shared settlement preview body (receivable FE-RC-009). */
+export function PayablePreviewBody({ preview, ...props }: { preview: PayablePreview; docDate: string; note: string; docNo: string }) {
+  return <SettlementPreviewBody preview={payableAsSettlement(preview)} {...props} />;
+}
+
+/**
+ * payable FE-PA-014, generalised by receivable FE-RC-009 (ui-spec "Approve Center preview"): {Party} / Doc Date /
+ * Currency; # · {Document No.} · Outstanding · {Paid | Received} · Balance (company currency, original currency line);
+ * Total; payment methods (Bank · Date & Time, slip, notes); Document Note. Amounts arrive formatted (2 dp).
+ */
+export function SettlementPreviewBody({ preview, docDate, note, docNo }: { preview: SettlementPreview; docDate: string; note: string; docNo: string }) {
+  const [slip, setSlip] = useState<{ url: string; name: string } | null>(null);
+  const th = "h-14 px-4 text-left text-gms-body font-medium whitespace-nowrap";
+  const td = "border-t border-gms-border px-4 py-3 align-top";
+  return (
+    <>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_200px_minmax(0,1fr)]">
+        <Field label={preview.partyLabel}>{preview.partyName}</Field>
+        <Field label="Doc Date">{docDate}</Field>
+        <Field label="Currency">{preview.currency}</Field>
+      </dl>
+      <div className="mt-5 overflow-x-auto rounded-gms-lg border border-gms-border">
+        <table className="w-full border-separate border-spacing-0 text-gms-body">
+          <caption className="sr-only">
+            {docNo} {preview.documentsNoun}
+          </caption>
+          <thead className="bg-gms-page">
+            <tr>
+              <th scope="col" className={cx(th, "w-12")}>#</th>
+              <th scope="col" className={th}>
+                {preview.documentLabel}
+              </th>
+              <th scope="col" className={cx(th, "text-right")}>Outstanding</th>
+              <th scope="col" className={cx(th, "text-right")}>
+                {preview.amountLabel}
+              </th>
+              <th scope="col" className={cx(th, "text-right")}>Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {preview.rows.map((row) => (
+              <tr key={row.key}>
+                <td className={cx(td, "tabular-nums")}>{row.index}</td>
+                <td className={cx(td, "font-semibold whitespace-nowrap")}>{row.docNo}</td>
+                <td className={cx(td, "text-right tabular-nums")}>
+                  {row.outstanding}
+                  {row.original && <span className="block text-gms-label text-gms-text-secondary">{row.original}</span>}
+                </td>
+                <td className={cx(td, "text-right font-semibold tabular-nums")}>{row.amount}</td>
+                <td className={cx(td, "text-right tabular-nums")}>{row.balance}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-gms-page font-semibold">
+            <tr>
+              <td className={td} />
+              <td className={td}>Total</td>
+              <td className={cx(td, "text-right tabular-nums")}>{preview.totals.outstanding}</td>
+              <td className={cx(td, "text-right tabular-nums")}>{preview.totals.amount} {preview.currency}</td>
+              <td className={cx(td, "text-right tabular-nums")}>{preview.totals.balance}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <h3 className="mt-6 text-gms-heading font-semibold">Payment methods</h3>
+      <ul className="mt-2 divide-y divide-gms-border rounded-gms-lg border border-gms-border">
+        {preview.payments.map((payment) => (
+          <li key={payment.method} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-gms-body">
+            <span>
+              <span className="font-medium">{payment.label}</span>
+              {payment.detail && <span className="block text-gms-label text-gms-text-secondary">{payment.detail}</span>}
+            </span>
+            <span className="flex items-center gap-3">
+              {payment.slip && (
+                <button type="button" onClick={() => setSlip(payment.slip)} aria-label={`View slip of ${payment.label}`} className={cx("rounded", focusRing)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin slip route */}
+                  <img src={payment.slip.url} alt="" className="size-8 rounded object-cover" />
+                </button>
+              )}
+              <span className="font-semibold tabular-nums">
+                {payment.amount} {preview.currency}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="mt-6 text-gms-heading font-semibold">Document Note</h3>
+      <p className={cx("mt-2 text-gms-body whitespace-pre-line", !note && "text-gms-text-secondary")}>{note || "No note"}</p>
+      {slip && <SlipPreview slip={slip} onClose={() => setSlip(null)} />}
     </>
   );
 }

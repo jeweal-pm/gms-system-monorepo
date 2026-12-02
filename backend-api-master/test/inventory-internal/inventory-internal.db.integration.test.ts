@@ -203,6 +203,9 @@ describe.runIf(canRun)("IT-LS master internal API on PostgreSQL", () => {
       await client.query("BEGIN");
       const allocated = await client.query(`SELECT count(*)::int AS n FROM "partner"."load_allocation_line"`);
       if (allocated.rows[0].n === 0) {
+        // Later migrations seed approval types this older down script's CHECK does not list (20261201090000_payable seeds
+        // `payable`); a real rollback undoes those migrations first, so drop their rows inside this rolled-back transaction.
+        await client.query(`DELETE FROM "partner"."approval_setting" WHERE type = 'payable'`);
         await client.query(readFileSync(resolve(__dirname, "../../prisma/rollback/20261117090000_load_to_stock_allocation.down.sql"), "utf8"));
         const columns = await client.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'partner' AND table_name = 'purchase_line' AND column_name LIKE 'loaded_%'`);
         expect(columns.rows).toEqual([]);

@@ -31,7 +31,7 @@ export async function numberingInEffect(client: Client, transactionKey: Document
 }
 
 /** Document types that take numbers from Document Setup (quotation ADR-0032; memo out, memo out return ADR-0033; memo receive ADR-0034; memo return memo-return SA rev 2; reserve ADR-0036; purchase order ADR-0041; purchase ADR-0042). */
-export type NumberedDocument = "quotation" | "memoOut" | "memoOutReturn" | "memoReceive" | "memoReturn" | "reserve" | "purchaseOrder" | "purchase";
+export type NumberedDocument = "quotation" | "memoOut" | "memoOutReturn" | "memoReceive" | "memoReturn" | "reserve" | "purchaseOrder" | "purchase" | "payable";
 
 const PLAIN_LOCK_KEY: Readonly<Record<NumberedDocument, string>> = {
   quotation: "partner.quotation.plain_running_no",
@@ -42,6 +42,8 @@ const PLAIN_LOCK_KEY: Readonly<Record<NumberedDocument, string>> = {
   reserve: "partner.reserve.plain_running_no",
   purchaseOrder: "partner.purchase_order.plain_running_no",
   purchase: "partner.purchase.plain_running_no",
+  // ADR-0061 / SA-PA-16.
+  payable: "partner.payable.plain_running_no",
 };
 
 type RunningNoDelegate = {
@@ -86,7 +88,7 @@ export const nextPlainQuotationRunningNo = (client: Client, lock: boolean) => ne
 export async function usedNumberingIds(client: Client, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const where = { numberingId: { in: [...ids] } };
-  const kinds: NumberedDocument[] = ["quotation", "memoOut", "memoOutReturn", "memoReceive", "memoReturn", "reserve", "purchaseOrder", "purchase"];
+  const kinds: NumberedDocument[] = ["quotation", "memoOut", "memoOutReturn", "memoReceive", "memoReturn", "reserve", "purchaseOrder", "purchase", "payable"];
   const [external, ...used] = await Promise.all([
     client.documentNumbering.findMany({ where: { id: { in: [...ids] }, externalUsedAt: { not: null } }, select: { id: true } }),
     ...kinds.map((kind) => documentTable(client, kind).groupBy({ by: ["numberingId"], where })),

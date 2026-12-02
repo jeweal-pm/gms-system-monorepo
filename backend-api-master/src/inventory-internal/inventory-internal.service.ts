@@ -16,7 +16,8 @@ import { allocationException, applyAllocation, unpackResult, type AllocationResu
 import { issueForDocument, type StockIdIssueResult } from "./stock-id-issue";
 import type {
   StockIdIssuePutInput, StockIdIssueType,
-  AllocationPutInput, LineBatchInput, LoadableSearchInput, MasterDataResolveInput, NumberingResolveInput, SaleConsumptionPutInput, SalePrepareInput, SaleReferenceQuery,
+  AllocationPutInput, LineBatchInput, LoadableSearchInput, MasterDataResolveInput, NumberingResolveInput, ReceivablePrepareQuery, ReceivableReferenceQuery,
+  SaleConsumptionPutInput, SalePrepareInput, SaleReferenceQuery,
   SaleReserveLineSearchInput, VendorsQuery,
 } from "./inventory-internal.schemas";
 import { lineBatch, loadableVendors, searchLoadableLines } from "./purchase-lines";
@@ -24,6 +25,9 @@ import { applyConsumption, consumptionException, unpackAllocations, unpackCaps, 
 import { prepareSale, searchSaleReserveLines } from "./sale-reads";
 
 const PURCHASE_PHOTO = LINE_PHOTO_DOCUMENTS.purchase;
+/** receivable SA-RC-22 / SQ-RC-07: the customer list of the Receivable page is bounded like the other customer pickers. */
+export const RECEIVABLE_CUSTOMERS_MAX = 1_000;
+const RECEIVABLE_CUSTOMER_SELECT = { id: true, code: true, name: true, active: true } as const;
 
 /**
  * The master side of Load to Stock (load-to-stock SA rev 1, ADR-0052, BE-LS-004/013): read paths for the inventory
@@ -162,6 +166,39 @@ export class InventoryInternalService {
       });
       if (!header) throw consumptionException("SALE_CONSUMPTION_NOT_FOUND", HttpStatus.NOT_FOUND);
       return { revision: header.revision, lines: unpackCaps(header.result), allocations: unpackAllocations(header.result) };
+    });
+  }
+
+  // ---------- receivable SA rev 1 / ADR-0062 D9 (BE-RC-001) ----------
+
+  /**
+   * `GET receivable/reference`: active customers (≤ 1,000, name order, plus `includeCustomerId` even when inactive), the
+   * Company Profile currency and whether Document Setup key `receivable` is configured. Three bounded queries, no lock.
+   */
+  receivableReference(query: ReceivableReferenceQuery) {
+    return this.read("receivable_reference", async () => {
+      const [customers, company, setup] = await Promise.all([
+        prisma.customer.findMany({
+          where: query.includeCustomerId ? { OR: [{ active: true }, { id: query.includeCustomerId }] } : { active: true },
+          orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+          take: RECEIVABLE_CUSTOMERS_MAX,
+          select: RECEIVABLE_CUSTOMER_SELECT,
+        }),
+        prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
+        prisma.documentSetup.findUnique({ where: { transactionKey: "receivable" }, select: { transactionKey: true } }),
+      ]);
+      return { customers, companyCurrency: company?.currencyCode ?? null, numbering: { configured: setup !== null } };
+    });
+  }
+
+  /** `GET receivable/prepare`: one customer (or null) + the company currency, read before an inventory save. Two queries. */
+  receivablePrepare(query: ReceivablePrepareQuery) {
+    return this.read("receivable_prepare", async () => {
+      const [customer, company] = await Promise.all([
+        prisma.customer.findUnique({ where: { id: query.customerId }, select: RECEIVABLE_CUSTOMER_SELECT }),
+        prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
+      ]);
+      return { customer: customer ?? null, companyCurrency: company?.currencyCode ?? null };
     });
   }
 

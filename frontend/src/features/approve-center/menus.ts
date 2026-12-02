@@ -36,10 +36,12 @@ export type ApproveMenuSlug =
   | "merge-split"
   | "transfer-location"
   | "sale"
-  | "stock-adjustment";
+  | "stock-adjustment"
+  | "payable"
+  | "receivable";
 
 /** The `masterTrpc` router key of a document that can be approved today. */
-export type ApprovalProc = "quotation" | "reserve" | "memoReceive" | "memoReturn" | "memoOut" | "memoOutReturn" | "purchaseOrder" | "purchase" | "loadToStock" | "sale" | "stockTransferLocation" | "stockAdjustment" | "mergeSplit";
+export type ApprovalProc = "quotation" | "reserve" | "memoReceive" | "memoReturn" | "memoOut" | "memoOutReturn" | "purchaseOrder" | "purchase" | "loadToStock" | "sale" | "stockTransferLocation" | "stockAdjustment" | "mergeSplit" | "payable" | "receivable";
 
 /** approval-setup api-contract `ApprovalType`: the kebab-case setting keys (G13), in sidebar order. */
 export type ApprovalSettingType = DocumentApprovalType | "merge-split";
@@ -249,6 +251,34 @@ export const APPROVE_MENUS: readonly ApproveMenu[] = [
     dueLabel: null,
     consequence: (count) => `Its ${items(count, "stock count is", "stock counts are")} applied to the selected location.`,
   },
+  // payable FE-PA-014 (ADR-0061): a payment run to one vendor; rows show their purchase count, no due date.
+  {
+    slug: "payable",
+    label: "Payable",
+    icon: BoxClockIcon,
+    leaf: "payable",
+    type: "payable",
+    party: "vendor",
+    availability: "available",
+    proc: "payable",
+    documentBase: "/account/payable",
+    dueLabel: null,
+    consequence: (count) => `Its ${count} purchase payment${count === 1 ? "" : "s"} reduce the purchases' outstanding, and it can no longer be edited.`,
+  },
+  // receivable FE-RC-009 (ADR-0062): a receipt run from one customer, served by backend-api-inventory; no due date.
+  {
+    slug: "receivable",
+    label: "Receivable",
+    icon: SplitVerticalIcon,
+    leaf: "receivable",
+    type: "receivable",
+    party: "customer",
+    availability: "available",
+    proc: "receivable",
+    documentBase: "/account/receivable",
+    dueLabel: null,
+    consequence: (count) => `Its ${count} sale receipt${count === 1 ? "" : "s"} reduce the sales' outstanding, and it can no longer be edited.`,
+  },
 ];
 
 export const APPROVE_HREF = "/approve";
@@ -266,6 +296,10 @@ export const APPROVE_PERMISSIONS: readonly string[] = APPROVE_MENUS.map((menu) =
 const hidesStockId = (menu: ApproveMenu) => isLotDocumentType(menu.slug);
 
 export function searchPlaceholder(menu: ApproveMenu): string {
+  // payable FE-PA-014: search matches doc no, vendor, ref and the purchase numbers on the lines (SA rev 2).
+  if (menu.type === "payable") return "Search no., vendor, purchase no.";
+  // receivable FE-RC-009: doc no, customer, ref and the sale numbers on the lines (SA rev 1).
+  if (menu.type === "receivable") return "Search no., customer, sale no.";
   if (hidesStockId(menu)) return menu.party === "customer" ? "Search no., customer, stone, Lot" : menu.party === "vendor" ? "Search no., vendor, stone, Lot" : "Search no., stone, Lot";
   if (menu.party === "customer") return "Search no., customer, stone, Stock ID";
   if (menu.party === "vendor") return "Search no., vendor, stone, Stock ID";

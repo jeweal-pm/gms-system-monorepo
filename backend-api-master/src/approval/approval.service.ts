@@ -98,7 +98,7 @@ function sortColumns(entry: ApprovalRegistryEntry, sort: PendingSort): Prisma.Sq
     case "submittedAt": return [Prisma.sql`d."submitted_at"`];
     case "docNo": return [Prisma.sql`d."doc_no"`];
     case "party": return [party];
-    case "qty": return [Prisma.sql`d."total_weight_ct"`];
+    case "qty": return [entry.shape === "payment" ? Prisma.sql`d."line_count"` : Prisma.sql`d."total_weight_ct"`];
     case "value": return [Prisma.sql`d."currency_code"`, Prisma.sql`d."grand_total"`];
   }
 }
@@ -130,7 +130,9 @@ function searchSql(entry: ApprovalRegistryEntry, pattern: string): Prisma.Sql {
   const lines = tableOf(entry.lineTable);
   const parent = Prisma.raw(`l."${entry.parentColumn}"`);
   const stone = Prisma.sql`l."stone" ILIKE ${pattern} ESCAPE '\\'`;
-  const lineMatch = entry.stock === "line"
+  const lineMatch = entry.stock === "purchaseDocNo"
+    ? Prisma.sql`EXISTS (SELECT 1 FROM ${lines} l WHERE ${parent} = d."id" AND l."purchase_doc_no_snapshot" ILIKE ${pattern} ESCAPE '\\')`
+    : entry.stock === "line"
     ? Prisma.sql`EXISTS (SELECT 1 FROM ${lines} l WHERE ${parent} = d."id" AND (${stone} OR l."stock_id" ILIKE ${pattern} ESCAPE '\\'))`
     : entry.stock === "lot"
       ? Prisma.sql`EXISTS (SELECT 1 FROM ${lines} l WHERE ${parent} = d."id" AND (${stone} OR l."lot" ILIKE ${pattern} ESCAPE '\\'))`
@@ -154,27 +156,37 @@ export function pendingSql(entry: ApprovalRegistryEntry, query: PendingQuery): P
     const op = Prisma.raw(query.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${Prisma.join(columns, ", ")}) ${op} (${Prisma.join([...keyValues(entry, query.sort, query.after), Prisma.sql`${query.after.id}::uuid`], ", ")})`);
   }
-  return Prisma.sql`
-    SELECT d."id", d."doc_no" AS "docNo", to_char(d."doc_date", 'YYYY-MM-DD') AS "docDate", to_char(d."due_date", 'YYYY-MM-DD') AS "dueDate",
-      d."version", d.${Prisma.raw(`"${p}_id"`)}::text AS "partyId", d.${Prisma.raw(`"${p}_code_snapshot"`)} AS "partyCode", d.${Prisma.raw(`"${p}_name_snapshot"`)} AS "partyName",
-      d."ref", d."currency_code" AS "currency", d."grand_total"::numeric(18, 2)::text AS "grandTotal",
-      d."line_count"::int AS "lineCount", d."total_pcs" AS "totalPcs", d."total_weight_ct"::numeric(15, 3)::text AS "totalWeightCt",
-      d."submitted_at" AS "submittedAt", d."submitted_by" AS "submittedBy", d."submitted_by_name" AS "submittedByName",
-      d."revision_count"::int AS "revisionCount", d."review_action" AS "reviewAction", d."review_note" AS "reviewNote",
-      d."reviewed_at" AS "reviewedAt", d."reviewed_by_name" AS "reviewedByName", d."updated_at" AS "updatedAt",
-      COALESCE(st.names, ARRAY[]::text[]) AS "stoneNames", COALESCE(st.distinct_count, 0) AS "stoneCount"
-    FROM ${tableOf(entry.table)} d
+  // ADR-0061 SA-PA-20: a payment document (Payable) has no due date, pcs, weight or stones.
+  const payment = entry.shape === "payment";
+  const dueDate = payment ? Prisma.sql`NULL::text` : Prisma.sql`to_char(d."due_date", 'YYYY-MM-DD')`;
+  const quantities = payment
+    ? Prisma.sql`0 AS "totalPcs", '0.000'::text AS "totalWeightCt"`
+    : Prisma.sql`d."total_pcs" AS "totalPcs", d."total_weight_ct"::numeric(15, 3)::text AS "totalWeightCt"`;
+  const stones = payment
+    ? Prisma.sql`ARRAY[]::text[] AS "stoneNames", 0 AS "stoneCount"`
+    : Prisma.sql`COALESCE(st.names, ARRAY[]::text[]) AS "stoneNames", COALESCE(st.distinct_count, 0) AS "stoneCount"`;
+  const stoneJoin = payment ? Prisma.empty : Prisma.sql`
     LEFT JOIN LATERAL (
       SELECT (array_agg(x.stone ORDER BY x.first_pos))[1:${STONE_PREVIEW}]::text[] AS names, count(*)::int AS distinct_count
       FROM (SELECT l."stone" AS stone, min(l."position") AS first_pos FROM ${lines} l WHERE ${parent} = d."id" AND l."stone" <> '' GROUP BY l."stone") x
-    ) st ON true
+    ) st ON true`;
+  return Prisma.sql`
+    SELECT d."id", d."doc_no" AS "docNo", to_char(d."doc_date", 'YYYY-MM-DD') AS "docDate", ${dueDate} AS "dueDate",
+      d."version", d.${Prisma.raw(`"${p}_id"`)}::text AS "partyId", d.${Prisma.raw(`"${p}_code_snapshot"`)} AS "partyCode", d.${Prisma.raw(`"${p}_name_snapshot"`)} AS "partyName",
+      d."ref", d."currency_code" AS "currency", d."grand_total"::numeric(18, 2)::text AS "grandTotal",
+      d."line_count"::int AS "lineCount", ${quantities},
+      d."submitted_at" AS "submittedAt", d."submitted_by" AS "submittedBy", d."submitted_by_name" AS "submittedByName",
+      d."revision_count"::int AS "revisionCount", d."review_action" AS "reviewAction", d."review_note" AS "reviewNote",
+      d."reviewed_at" AS "reviewedAt", d."reviewed_by_name" AS "reviewedByName", d."updated_at" AS "updatedAt",
+      ${stones}
+    FROM ${tableOf(entry.table)} d${stoneJoin}
     WHERE ${Prisma.join(where, " AND ")}
     ORDER BY ${Prisma.join(columns.map((column) => Prisma.sql`${column} ${direction}`), ", ")}
     LIMIT ${query.limit + 1}`;
 }
 
 type PendingDbRow = {
-  id: string; docNo: string; docDate: string; dueDate: string; version: number; partyId: string; partyCode: string; partyName: string;
+  id: string; docNo: string; docDate: string; dueDate: string | null; version: number; partyId: string; partyCode: string; partyName: string;
   ref: string; currency: string; grandTotal: string; lineCount: number; totalPcs: number; totalWeightCt: string;
   submittedAt: Date; submittedBy: string; submittedByName: string | null; revisionCount: number;
   reviewAction: string | null; reviewNote: string | null; reviewedAt: Date | null; reviewedByName: string | null; updatedAt: Date;
@@ -209,13 +221,13 @@ export function toApprovalRow(type: ApprovalDocType, row: PendingDbRow): Approva
   };
 }
 
-/** The cursor keys of the last row of a page for `sort`. */
-function cursorKeys(row: ApprovalRow, sort: PendingSort): string[] {
+/** The cursor keys of the last row of a page for `sort` (`qty` of a payment document = its line count). */
+function cursorKeys(row: ApprovalRow, sort: PendingSort, entry: ApprovalRegistryEntry): string[] {
   switch (sort) {
     case "submittedAt": return [row.submittedAt];
     case "docNo": return [row.docNo];
     case "party": return [];
-    case "qty": return [row.totalWeightCt];
+    case "qty": return [entry.shape === "payment" ? String(row.lineCount) : row.totalWeightCt];
     case "value": return [row.currency, row.grandTotal];
   }
 }
@@ -275,7 +287,7 @@ export class ApprovalService {
       const last = page.at(-1);
       return {
         items: page,
-        nextCursor: rows.length > input.limit && last ? encodePendingCursor({ sort: input.sort, dir: input.dir, q, keys: cursorKeys(last, input.sort), id: last.id }) : null,
+        nextCursor: rows.length > input.limit && last ? encodePendingCursor({ sort: input.sort, dir: input.dir, q, keys: cursorKeys(last, input.sort, entry), id: last.id }) : null,
       };
     } catch (error) {
       throw this.mapError(error, { operation: "pending", type: input.type, sort: input.sort, hasQuery: Boolean(q) });

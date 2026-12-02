@@ -81,6 +81,10 @@ export const REAL_PAGE_HREFS: Readonly<Record<string, string>> = {
   "stock-card": "/report/stock-movement/stock-card",
   // stock-value UI rev 1 (FE-SV-010, ADR-0057): Report › Stock Movement › Stock Value.
   "stock-value": "/report/stock-movement/stock-value",
+  // payable UI rev 2 (FE-PA-001, ADR-0061): Account › Payable.
+  payable: "/account/payable",
+  // receivable UI rev 1 (FE-RC-001, ADR-0062): Account › Receivable.
+  receivable: "/account/receivable",
   // approve-center UI rev 1 (FE-AP-001): the Approve page.
   approve: APPROVE_HREF,
 };
@@ -285,8 +289,8 @@ export const sidebarSections: NavSection[] = [
     title: "Account",
     // Owner 2026-11-30: Payable and Receivable are sidebar links before Account Outstanding.
     items: [
-      link("payable", "Payable", BoxClockIcon),
-      link("receivable", "Receivable", SplitVerticalIcon),
+      { ...link("payable", "Payable", BoxClockIcon, REAL_PAGE_HREFS.payable), activePrefix: REAL_PAGE_HREFS.payable },
+      { ...link("receivable", "Receivable", SplitVerticalIcon, REAL_PAGE_HREFS.receivable), activePrefix: REAL_PAGE_HREFS.receivable },
       disclosure("account-outstanding", "Account Outstanding", FileOutstandingIcon, [link("os-payable", "O/S Payable"), link("os-receivable", "O/S Receivable")]),
     ],
   },

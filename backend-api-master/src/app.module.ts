@@ -21,6 +21,8 @@ import { LINE_PHOTO_CONTROLLERS } from "./trade-document/line-photo.public.contr
 import { NotificationRetention, NotificationStreamController } from "./notification/notification-stream";
 import { PurchaseOrderService } from "./purchase-order/purchase-order.service";
 import { PurchaseService } from "./purchase/purchase.service";
+import { PayableService } from "./payable/payable.service";
+import { PayableSlipPublicController } from "./payable/payable-slip.public.controller";
 import { QuotationService } from "./quotation/quotation.service";
 import { MemoOutService } from "./trade-document/memo-out.service";
 import { ReserveService } from "./trade-document/reserve.service";
@@ -60,7 +62,7 @@ type SerializedRequest = { id?: unknown; method?: unknown; url?: unknown };
       },
     }),
   ],
-  controllers: [HealthController, CustomerController, VendorController, CompanyProfileController, CompanyLogoPublicController, StoneMasterController, QuotationPhotoPublicController, MemoReceivePhotoPublicController, PurchaseOrderPhotoPublicController, ...LINE_PHOTO_CONTROLLERS, NotificationStreamController, InventoryInternalController],
+  controllers: [HealthController, CustomerController, VendorController, CompanyProfileController, CompanyLogoPublicController, StoneMasterController, QuotationPhotoPublicController, MemoReceivePhotoPublicController, PurchaseOrderPhotoPublicController, ...LINE_PHOTO_CONTROLLERS, PayableSlipPublicController, NotificationStreamController, InventoryInternalController],
   providers: [
     PrismaLifecycleService,
     NotificationRetention,
@@ -81,6 +83,7 @@ type SerializedRequest = { id?: unknown; method?: unknown; url?: unknown };
     MemoReceiveService,
     PurchaseOrderService,
     PurchaseService,
+    PayableService,
     MemoReturnService,
     MemoOutstandingService,
     ReserveService,
