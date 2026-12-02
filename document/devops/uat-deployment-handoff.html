@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="สรุป workflow สำหรับ bootstrap PostgreSQL และ deploy GMS ไปยัง UAT ด้วย GitHub Actions">
-  <title>GMS UAT Deployment — Team Handoff</title>
+  <meta name="description" content="สรุปปัญหา deploy UAT สาเหตุ วิธีแก้ config และคู่มือสำหรับ deploy รอบถัดไป">
+  <title>GMS UAT — ปัญหา วิธีแก้ และคู่มือ deploy</title>
   <style>
     :root {
       color-scheme: light;
@@ -50,7 +50,7 @@
     .lede { max-width: 790px; margin: 18px 0 0; color: #e4f0f4; font-size: 1.08rem; }
     .badges { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
     .badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 999px; background: rgb(255 255 255 / 10%); font-size: .84rem; font-weight: 700; }
-    .badge::before { width: 8px; height: 8px; border-radius: 50%; background: #ffcc6b; content: ""; }
+    .badge::before { width: 8px; height: 8px; border-radius: 50%; background: #6ee7b7; content: ""; }
     main { padding: 28px 0 48px; }
     section { margin: 18px 0; padding: 25px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow); }
     h2 { margin: 0 0 13px; font-size: 1.42rem; letter-spacing: -.02em; }
@@ -98,198 +98,140 @@
       .file { display: block; }
       .file span { display: block; margin-top: 3px; text-align: left; }
     }
+
+    nav { display:flex; flex-wrap:wrap; gap:8px 18px; margin:18px 0; }
+    pre { padding:16px; border-radius:10px; background:#132f40; color:#edf7fa; overflow-x:auto; font-size:.86rem; line-height:1.7; }
+    pre code { background:transparent; padding:0; color:inherit; }
+    details { margin:12px 0; border:1px solid var(--line); border-radius:10px; padding:14px 17px; }
+    summary { cursor:pointer; font-weight:750; }
+    .good { color:#08645f; font-weight:750; }
+    .small { font-size:.9rem; color:var(--muted); }
+    .issue { border-left:4px solid #c2871e; padding-left:16px; margin:23px 0; }
+    @media print { body { background:white; } .hero { background:white; color:#172b3a; padding:10px 0; } .hero .lede,.eyebrow { color:#536b7b; } section { box-shadow:none; break-inside:avoid; } details { display:block; } nav,.print-button { display:none; } pre { white-space:pre-wrap; color:#172b3a; background:#f4f8fa; } }
   </style>
 </head>
 <body>
-  <header class="hero">
-    <div class="hero-inner">
-      <p class="eyebrow">GMS · UAT · DevOps handoff</p>
-      <h1>Workflow สำหรับเตรียม TLS และ deploy UAT</h1>
-      <p class="lede">สรุปสิ่งที่เตรียมไว้ ลำดับที่ระบบจะทำ และสิ่งที่ทีมต้องตั้งค่าก่อนนำ workflow ไปรันที่ <strong>uat.gms-stone.com</strong></p>
-      <div class="badges" aria-label="สถานะ">
-        <span class="badge">รวม feature ทั้งชุดไว้ที่ branch uat</span>
-        <span class="badge">มี workflow บน branch uat</span>
-        <span class="badge">TLS พร้อม · Cloudflare Proxy เปิดอยู่</span>
-      </div>
-    </div>
-  </header>
+<header class="hero"><div class="hero-inner">
+<p class="eyebrow">GMS · UAT · คู่มือส่งต่อทีม · 2 ธันวาคม 2026</p>
+<h1>Deploy ผ่านแล้ว<br>ครั้งหน้าต้องรู้และตรวจอะไรบ้าง</h1>
+<p class="lede">สรุปจากการตั้ง VPS, GitHub Actions, Docker, PostgreSQL, TLS และ License จริง ตั้งแต่เริ่มเข้าเว็บไม่ได้ จน pipeline ผ่านและผู้ใช้ยืนยันว่าเข้าหน้าจัดการได้</p>
+<div class="badges"><span class="badge">UAT deploy สำเร็จ</span><span class="badge">HTTPS HTTP 200</span><span class="badge">License ทั้งสองบัญชี VALID</span></div>
+</div></header>
+<main>
+<section id="overview"><h2>1. สถานะปัจจุบัน</h2>
+<p><a href="https://uat.gms-stone.com/">https://uat.gms-stone.com/</a> เปิดได้ผ่าน Cloudflare Proxy และ Nginx บน VPS ผู้ใช้ยืนยันว่าเข้าหน้าจัดการได้แล้ว</p>
+<div class="grid-2"><article class="panel"><h3>สิ่งที่ผ่านแล้ว</h3><ul>
+<li>CI: lint, build, typecheck, tests และ Compose validation</li><li>Build/publish image ทั้ง Auth, Master, Inventory และ Frontend</li><li>Auth / Master / Inventory migrations</li><li>Deploy job และ public HTTPS check ผ่าน</li><li>License API ตอบ active และ GMS ตรวจ token ผ่านทั้งสองบัญชี</li>
+</ul></article><article class="panel"><h3>หลักฐานที่ตรวจย้อนกลับได้</h3><p><a href="https://github.com/jeweal-pm/gms-system-monorepo/actions/runs/46709757142">Actions run 46709757142</a> — ดู attempt ล่าสุด เพราะ run เดียวกันมีประวัติ rerun ก่อนหน้า</p><p>Source ที่ใช้: <code>f16d981</code> บน branch <code>uat</code></p><p class="small">ผลนี้ยืนยัน deployment และการเชื่อม License ตามที่ตรวจ ไม่ได้หมายถึงทดสอบทุกหน้าหรือทุกธุรกรรมของระบบแล้ว</p></article></div>
+<nav aria-label="สารบัญ"><a href="#next">Deploy ครั้งหน้า</a><a href="#flow">ระบบต่อกันอย่างไร</a><a href="#issues">ปัญหาและวิธีแก้</a><a href="#values">Variables / Secrets</a><a href="#database">Database URLs</a><a href="#license">License</a><a href="#first">ตั้งเครื่องใหม่</a><a href="#diagnosis">อ่าน error ให้ถูกจุด</a><a href="#checks">คำสั่งตรวจ</a></nav>
+</section>
+<section id="next"><h2>2. ถ้าจะ deploy รอบถัดไป ทำแค่นี้ก่อน</h2>
+<ol><li>ให้โค้ดที่ต้องการและ config อยู่ใน branch <code>uat</code> รวมถึง network fix <code>f16d981</code></li>
+<li>ถ้ามีการเปลี่ยน config ให้แก้ GitHub Repository Variables / Secrets ให้ครบก่อน</li>
+<li>ไปที่ <strong>Actions → Deploy UAT → Run workflow</strong> เลือก workflow branch <code>uat</code>, <code>source_ref=uat</code> และ <code>operation=deploy</code></li>
+<li>รอ CI → build/publish image → deploy → <strong>Verify public HTTPS ingress</strong> ผ่านครบ</li>
+<li>เปิดเว็บและทดสอบล็อกอิน/งานที่เปลี่ยน หากแก้ License ให้ตรวจสถานะจาก GMS ด้วย การขึ้น active ใน License Admin อย่างเดียวยังไม่พอ</li></ol>
+<div class="callout"><strong>เครื่อง UAT นี้ bootstrap สำเร็จแล้ว</strong><p>รอบปกติใช้ <code>deploy</code> ได้เลย ไม่ต้องรัน <code>bootstrap-postgres</code>, <code>bootstrap-tls</code> หรือ <code>bootstrap-db-roles</code> ทุกครั้ง โดยเฉพาะ role bootstrap จะหยุดเมื่อพบ roles/schemas เดิมเพื่อป้องกันแก้สิทธิ์ทับของที่มีอยู่</p></div>
+<p>ถ้าเปลี่ยนเฉพาะ Secret/Variable และ source/image เดิมเคยผ่านแล้ว สามารถ rerun เฉพาะ deploy job ของ run นั้นได้ โดยต้องตรวจว่ามันยังชี้ source/config ที่ต้องการอยู่ การ rerun run เก่าจะใช้โค้ดเก่า ไม่ได้ดึง branch ล่าสุดให้อัตโนมัติ</p>
+<div class="callout warn"><strong>แก้ GitHub แล้ว container ไม่เปลี่ยนเอง</strong><p>ต้อง deploy ให้ workflow ส่ง runtime <code>.env</code> ไป VPS และ recreate container ที่ config เปลี่ยน การ restart container เก่าอย่างเดียวอาจยังใช้ environment เดิม ส่วน database password ใน volume ต้องเปลี่ยนใน PostgreSQL แยกด้วย</p></div>
+</section>
+<section id="flow"><h2>3. ภาพรวมการทำงาน</h2>
+<div class="flow"><article class="step"><span class="step-num">1</span><strong>GitHub Actions</strong><p>อ่าน Variables/Secrets → ตรวจ CI → build/publish image บน GitHub runner</p></article><article class="step"><span class="step-num">2</span><strong>SSH ไป VPS</strong><p>ส่ง Compose, runtime env และ service-token files → pull image ตาม digest</p></article><article class="step"><span class="step-num">3</span><strong>Docker บน VPS</strong><p>PostgreSQL → Auth/Master → Inventory migration → Inventory/Frontend → Nginx</p></article><article class="step"><span class="step-num">4</span><strong>ผู้ใช้เข้าเว็บ</strong><p>Browser → Cloudflare → VPS 443 → Nginx → Frontend / APIs</p></article></div>
+<p>Auth เรียก <code>https://license.gms-stone.com</code> เพื่อตรวจสิทธิ์ License ส่วน module permission ของ GMS เป็นคนละส่วนกับ License</p>
+<p><strong>Port ที่เปิดให้ภายนอก:</strong> Nginx รับ host <code>80 → 8080</code> และ <code>443 → 8443</code> ส่วน PostgreSQL, Frontend และ APIs ไม่มี host-published port ใน production profile นี้ SSH ใช้ port ที่ตั้งใน <code>DEPLOY_PORT</code> ซึ่งขณะนี้เป็น <code>22</code></p>
+</section>
+<section id="issues"><h2>4. ปัญหาที่เจอจริง และแก้อย่างไร</h2>
+<article class="issue"><h3>4.1 หา workflow ไม่เจอ / Workflow dispatch unavailable</h3><p><strong>สาเหตุ:</strong> สร้าง blank workflow บน master แต่ workflow ที่เลือกหรือ branch uat ยังไม่มีไฟล์ชื่อเดียวกันพร้อม <code>workflow_dispatch</code></p><p><strong>แก้:</strong> เตรียม Deploy UAT workflow ให้ GitHub รู้จักใน default branch และให้มี workflow จริงใน <code>uat</code> ตอนรันต้องเลือก Deploy UAT ไม่ใช่ blank CI และเลือก branch/source เป็น uat ตาม preflight</p></article>
+<article class="issue"><h3>4.2 ขาด DEPLOY_* / known_hosts ไม่ตรง</h3><p><strong>อาการ:</strong> <code>Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_KNOWN_HOSTS</code> หรือ <code>has no entry for DEPLOY_HOST and DEPLOY_PORT</code></p><p><strong>สาเหตุ:</strong> ยังไม่ตั้งใน scope ที่ workflow อ่าน หรือ known_hosts เป็น fingerprint SHA256 อย่างเดียว / host-port ไม่ตรง</p><p><strong>แก้:</strong> ตั้ง Repository Variables ตามชื่อจริง และใช้ known_hosts entry เต็ม เช่น <code>HOST ssh-ed25519 PUBLIC_HOST_KEY</code> สำหรับ port 22 หรือ <code>[HOST]:PORT ssh-ed25519 PUBLIC_HOST_KEY</code> สำหรับ port อื่น โดยตรวจ fingerprint ผ่านช่องทางที่เชื่อถือได้ก่อน</p><p>ไฟล์ private key สำหรับ SSH เป็น Secret ชื่อ <code>DEPLOY_SSH_PRIVATE_KEY</code> ชื่อ <code>SSH_PRIVATE_KEY</code> อย่างเดียวไม่ตรงกับ workflow ปัจจุบัน</p></article>
+<article class="issue"><h3>4.3 เปิด firewall แล้ว แต่ 80/443 ยังไม่ตอบ</h3><p><strong>สาเหตุ:</strong> firewall อนุญาตเป็นแค่การเปิดทาง ถ้ายังไม่มีเว็บเซิร์ฟเวอร์รับพอร์ต หรือ Docker ยังไม่ publish พอร์ต ก็ยังเข้าเว็บไม่ได้</p><p><strong>แก้:</strong> ตรวจทั้ง firewall ของผู้ให้บริการ, host firewall, Docker port binding และ listener จริง ไม่สรุปจากสถานะ firewall อย่างเดียว</p><p>Cloudflare แบบ Proxy จะตอบ IP ของ Cloudflare ใน public DNS เป็นเรื่องปกติ ต้องตรวจ DNS record ใน dashboard ว่า origin ชี้ VPS ถูก การเห็น IP Cloudflare ไม่ใช่หลักฐานว่า DNS ผิด</p></article>
+<article class="issue"><h3>4.4 ไม่มี fullchain.pem / privkey.pem</h3><p><strong>สาเหตุ:</strong> VPS ใหม่ยังไม่มี certificate ที่ Nginx ต้อง mount จาก <code>/srv/gms/tls</code></p><p><strong>แก้:</strong> ใช้ <code>bootstrap-tls</code> ติดตั้ง Certbot, ทำ HTTP-01 challenge ทาง port 80, วาง certificate และเปิด renewal timer พร้อม deploy hook ที่คัดลอก cert และ reload Nginx</p><p>การออก cert และ renewal dry-run ครั้งนี้ผ่านขณะ Cloudflare Proxy เปิดอยู่ จึงไม่ต้องปิดเมฆในเคสนี้ แต่ challenge ต้องวิ่งถึง VPS ได้ ปัจจุบันไม่ได้ลงทะเบียน email รับแจ้งเตือนหมดอายุ ต้องคอยตรวจ renewal timer</p></article>
+<article class="issue"><h3>4.5 P1000: Authentication failed ของ gms_user</h3><p><strong>สาเหตุที่ยืนยันจริง:</strong> Auth ใช้ <code>gms_user</code> แต่ PostgreSQL ไม่มี role นี้ บัญชี owner ที่ตั้งจริงคือ <code>gms_uat_db</code> นอกจากนี้มีความสับสนเรื่องรหัสใน GitHub, runtime env และรหัสที่ PostgreSQL เก็บใน volume</p><p><strong>แก้:</strong> เปลี่ยน <code>AUTH_DATABASE_URL</code> ให้ใช้บัญชีจริง <code>gms_uat_db</code> และรหัสตรงกับ <code>POSTGRES_PASSWORD</code> แล้วใช้ bootstrap ที่เตรียมไว้ซิงก์ owner password และ runtime env จาก Secrets ก่อนเริ่ม Auth</p><p><strong>บทเรียน:</strong> P1000 อาจเป็นชื่อ user ไม่มีจริง ไม่ใช่แค่รหัสผิด ต้องดู PostgreSQL DETAIL ด้วย การเปลี่ยน <code>POSTGRES_USER/PASSWORD</code> ใน Compose ไม่สร้างหรือเปลี่ยน role ใน volume ที่ initialize ไปแล้ว</p></article>
+<article class="issue"><h3>4.6 ไม่มี gms_partner / schema auth และ authorization views</h3><p><strong>สาเหตุ:</strong> ฐานข้อมูลใหม่ยังไม่มี service roles และ Auth migrate ไม่ผ่านก่อนหน้านั้น จึงไม่มี views ให้ Master/Inventory readers</p><p><strong>แก้:</strong> <code>bootstrap-db-roles</code> เริ่ม Auth migration ก่อน แล้วสร้าง <code>gms_partner</code>, readers, inventory app/migrator และ schemas ตาม SQL ที่กำหนดไว้ Role DDL อยู่ใน transaction และหยุดเมื่อเจอ role/schema เดิม</p><p>ขั้นนี้สร้าง <strong>database roles ของ services</strong> ไม่ใช่ Super Admin/User หรือสิทธิ์เมนูของคนในแอป</p></article>
+<article class="issue"><h3>4.7 P3009: Master มี migration ล้มค้าง</h3><p><strong>ต้นเหตุ:</strong> migration <code>20261014120000_customer</code> เริ่มด้วย <code>CREATE SCHEMA IF NOT EXISTS</code> แต่ role gms_partner ไม่มี CREATE ระดับ database PostgreSQL ปฏิเสธก่อนสร้าง customer tables และ Prisma บันทึก failed migration ไว้</p><p><strong>แก้ครั้งนี้:</strong> ตรวจว่าไม่มี customer/customer_address/address_type ค้างจาก migration → ให้ database CREATE ชั่วคราว → ใช้ <code>prisma migrate resolve --rolled-back</code> เฉพาะรายการที่ล้ม → รัน migration ทั้ง 47 รายการ → ถอน CREATE ใน finally block และตรวจว่าเหลือ false แล้ว</p><p>ตอนลองใช้ pnpm ใน Master image เกิด Corepack cache error เพราะ runtime เป็น non-root/read-only จึงใช้ binary ที่ติดตั้งอยู่แล้ว <code>./node_modules/.bin/prisma</code> ตาม image runtime</p><div class="callout warn"><strong>นี่เป็นการกู้สถานะครั้งแรกแบบมีผู้ดูแล</strong><p>ยังไม่ได้เพิ่มขั้นให้ CREATE ชั่วคราวเข้า workflow อัตโนมัติสำหรับฐานข้อมูลใหม่ ห้าม mark applied หรือ rolled back โดยไม่ตรวจ partial objects ก่อน รอบปกติที่ migrations นี้ผ่านแล้วไม่ต้องทำซ้ำ แต่เครื่องใหม่หรือ migration ที่สร้าง schema ต้องมี DBA ตรวจสิทธิ์ก่อน</p></div></article>
+<article class="issue"><h3>4.8 ทุก container healthy แต่ Cloudflare HTTP 522</h3><p><strong>สาเหตุ:</strong> Nginx ต่อเฉพาะ Docker networks แบบ <code>internal: true</code> แม้ HostConfig มี port bindings แต่ effective NetworkSettings ยังไม่ publish host 80/443</p><p><strong>แก้:</strong> เพิ่ม bridge <code>public-ingress</code> และให้เฉพาะ Nginx join จากนั้น recreate Nginx พอร์ต host 80/443 จึงทำงาน เครือข่าย service/DB ภายในยังคง internal</p><p>Fix อยู่ใน <code>docker-compose.yml</code> commit <code>f16d981</code> ตรวจ origin HTTPS และ public HTTPS ได้ HTTP 200 แล้ว deploy source นี้ผ่าน Actions ครบ</p></article>
+<article class="issue"><h3>4.9 Auth เริ่มไม่ได้: LICENSE_PUBLIC_KEYS_JSON invalid key entry</h3><p><strong>สาเหตุ:</strong> นำ JWKS ทั้งก้อน <code>{"keys":[...]}</code> ไปใส่ แต่ parser ของ GMS รับ map แบบ <code>{"kid":"base64-SPKI-DER"}</code></p><p><strong>แก้:</strong> แปลง public key Ed25519 เดิมจาก JWK เป็น SPKI DER แล้ว base64 โดยคง kid และ key material เดิม ไม่ได้สร้าง private key ใหม่ นอกจากนี้เติม <code>https://</code> ให้ LICENSE_API_URL ที่เดิมเป็น hostname อย่างเดียว</p></article>
+<article class="issue"><h3>4.10 License active แล้ว แต่ API ตอบ 401 INVALID_INSTANCE_CREDENTIAL</h3><p><strong>สาเหตุ:</strong> credential ที่ GMS ใช้ยืนยันตัว instance ไม่ผ่าน จึงยังตรวจ License ของ user ไม่ได้</p><p><strong>แก้:</strong> ใช้ <code>LICENSE_INSTANCE_API_KEY</code> ของ instance <code>GMS-UAT-SERVER</code> ที่ตรงกันจาก License Admin แล้ว deploy ให้ Auth รับ Secret ใหม่ หลังแก้ server ตอบ HTTP 200 และ active ทั้งสองบัญชี</p><p>Instance API key เป็น credential ของระบบ ไม่ใช่ license key รายผู้ใช้ ถ้า key เดิมดูย้อนหลังไม่ได้ ให้ใช้กระบวนการออกใหม่/rotate ของฝั่ง License และอัปเดตทุก consumer ที่ใช้ key นั้น</p></article>
+<article class="issue"><h3>4.11 License API ตอบ active มี token แต่ GMS ยังปฏิเสธ</h3><p><strong>สาเหตุ:</strong> token เซ็นถูกต้อง แต่ <code>iss=license.gms-stone.com</code> ต่างจาก env ที่ตั้งเป็น <code>https://license.gms-stone.com</code> ทำให้ verifier ปฏิเสธ</p><p><strong>แก้:</strong> ตรวจลายเซ็นและ claims แล้วปรับ <code>LICENSE_JWT_ISSUER=license.gms-stone.com</code> ให้ตรงกับ issuer จริง Audience คือ <code>GMS-LICENSE-CUSTOMER</code> ตรวจตัว verifier จริงและ resolveStatus ของทั้งสองบัญชีได้ <strong>VALID</strong></p><p><strong>บทเรียน:</strong> API URL เป็น URL ที่ต้องเชื่อมต่อ ส่วน issuer/audience เป็นค่าระบุตัวที่ต้องตรงกับ token จึงไม่จำเป็นต้องเป็นรูปแบบเดียวกัน</p></article>
+<article class="issue"><h3>4.12 SSH timeout จาก GitHub runner</h3><p><strong>อาการ:</strong> <code>ssh: connect to host ... port 22: Connection timed out</code> ก่อนส่ง runtime bundle</p><p><strong>แก้ครั้งนี้:</strong> ตรวจว่า SSH จากเครื่องผู้ดูแลเข้าได้และเว็บปกติ แล้ว rerun เฉพาะ deploy job อีกหนึ่งครั้ง รอบต่อผ่าน</p><p>ถ้าเกิดซ้ำให้ตรวจ source rules ของ firewall, port, network และ host load อย่ารันซ้ำไม่จำกัด การปิด port SSH ที่ workflow ใช้อยู่จะทำให้ deploy ไม่ได้</p></article>
+</section>
+<section id="rotation"><h2>เพิ่มเติม: เปลี่ยน service token แล้ว API ยัง 503</h2>
+<p>ตรวจพบว่าค่า MASTER_AUTH_SERVICE_TOKEN และ INVENTORY_AUTH_SERVICE_TOKEN ต้องเป็น random 32 bytes แบบ Base64URL ไม่ใส่ padding ความยาว 43 ตัวอักษร ค่า hex 64 ตัวไม่ผ่าน parser ของ Auth caller แม้ workflow เดิมยอมรับเพราะตรวจแค่ความยาวขั้นต่ำ</p>
+<pre><code>node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"</code></pre>
+<p>รันแยกครั้งสำหรับแต่ละ Secret แล้ว deploy ตรวจทั้งไฟล์บน host และไฟล์ที่อ่านจากใน container ด้วย ครั้งนี้ host เป็นค่าใหม่แต่ bind mount ใน container ยังอ้างไฟล์เก่า จึงแก้ด้วย recreate Auth/Master/Inventory และ recreate Nginx ให้ resolve upstream ใหม่ ไม่ต้องลบ volume</p>
+<p>แก้ runtime แล้วและทดสอบ API แบบล็อกอินได้ 200 เตรียม workflow ให้ตรวจรูปแบบ Auth caller token แบบ strict และ force recreate บริการที่รับไฟล์ Secrets แล้ว workflow revision นี้เพิ่มการตรวจรูปแบบ Auth caller token และ force recreate บริการที่ใช้ไฟล์ Secrets เพื่อให้ deploy รอบถัดไปรับค่าใหม่จริง</p>
+<p class="small">Inventory summary ครั้งแรกหลัง recreate ได้ AUTH_UNAVAILABLE ชั่วคราว; ตรวจซ้ำหลัง readiness ได้ 200 จึงยังไม่ได้อ้างว่าทดสอบ transient dependency timeout ครบทุกกรณี</p></section>
+<section id="values"><h2>5. ค่า GitHub ที่ต้องมี</h2>
+<p>Workflow ปัจจุบันอ่านจาก <strong>Repository Variables / Repository Secrets</strong> การสร้าง Environment เพิ่มอย่างเดียวไม่ได้ย้ายค่าไป scope ที่ workflow อ่านให้อัตโนมัติ</p>
+<div class="table-wrap"><table><thead><tr><th>Repository Variable</th><th>ค่าหรือหน้าที่</th></tr></thead><tbody>
+<tr><td>DEPLOY_HOST</td><td>IP/hostname ของ VPS ที่จะ SSH เข้า</td></tr><tr><td>DEPLOY_PORT</td><td>SSH port ค่าเริ่มต้น 22 ไม่ใช่ port เว็บ</td></tr><tr><td>DEPLOY_USER / DEPLOY_PATH</td><td><code>root</code> / <code>/srv/gms/app</code> ตาม guard ของ workflow ปัจจุบัน</td></tr><tr><td>DEPLOY_KNOWN_HOSTS</td><td>known_hosts entry ของ host/port ที่ตรวจ fingerprint แล้ว เป็น public host key</td></tr><tr><td>GMS_PUBLIC_HOST</td><td><code>uat.gms-stone.com</code> ไม่ใส่ scheme/path</td></tr><tr><td>POSTGRES_DB</td><td><code>gms_system</code> เป็น default การเปลี่ยนชื่อ env ไม่ rename database เดิมใน volume</td></tr><tr><td>ENABLE_IMAGE_PUBLISH / UAT_DEPLOYMENT_ENABLED</td><td><code>true</code> ทั้งคู่</td></tr><tr><td>IMAGE_NAMESPACE</td><td>ไม่บังคับ ค่า default ใช้ github.repository เป็น GHCR namespace</td></tr>
+<tr><td>LICENSE_MODE</td><td><code>remote</code></td></tr><tr><td>LICENSE_API_URL</td><td><code>https://license.gms-stone.com</code></td></tr><tr><td>LICENSE_INSTANCE_ID</td><td><code>GMS-UAT-SERVER</code> ต้องตรงกับ License Admin</td></tr><tr><td>LICENSE_JWT_ISSUER</td><td><code>license.gms-stone.com</code> ค่าจริงใน token ไม่มี https://</td></tr><tr><td>LICENSE_JWT_AUDIENCE</td><td><code>GMS-LICENSE-CUSTOMER</code></td></tr><tr><td>LICENSE_PUBLIC_KEYS_JSON</td><td>Map ของ kid → base64-SPKI-DER ตามรูปแบบด้านล่าง เป็น public verification key</td></tr></tbody></table></div>
+<h3>Repository Secrets</h3><p>ค่าจริงต้องเก็บใน GitHub ไม่ใส่ลงเอกสารหรือ commit</p>
+<div class="table-wrap"><table><thead><tr><th>ชื่อ Secret</th><th>หน้าที่ / สิ่งที่ต้องตรงกัน</th></tr></thead><tbody>
+<tr><td>DEPLOY_SSH_PRIVATE_KEY</td><td>Private key ที่เข้า VPS ได้และคู่กับ public key ใน authorized_keys</td></tr><tr><td>POSTGRES_USER / POSTGRES_PASSWORD</td><td>Owner จริงของ PostgreSQL; UAT นี้ใช้ username <code>gms_uat_db</code></td></tr><tr><td>AUTH_DATABASE_URL</td><td>Auth database credential; ปัจจุบัน UAT ใช้ owner credential ที่ตรงกับสองค่าด้านบน</td></tr><tr><td>AUTH_SECRET</td><td>Secret ของ Auth ต้องรักษาค่าเดิมให้คงที่ การเปลี่ยนมีผลต่อ login identity hashes อย่าสุ่มใหม่ทุก deploy</td></tr><tr><td>CRM_API_KEY</td><td>Credential ของ CRM provisioning API</td></tr><tr><td>LICENSE_INSTANCE_API_KEY</td><td>API key ของ instance ที่ตั้งใน LICENSE_INSTANCE_ID</td></tr><tr><td>AUTH_ACCESS_JWT_KEYS</td><td>Signing key set ของ GMS access JWT ไม่ใช่ key set ของ License; issuer ที่ workflow ตั้งให้คือ <code>https://uat.gms-stone.com</code></td></tr><tr><td>PARTNER_SERVICE_TOKEN</td><td>Service token ที่ Compose บังคับให้มี</td></tr><tr><td>PARTNER_CONTAINER_DATABASE_URL<br>MASTER_AUTHZ_DATABASE_URL<br>INVENTORY_DATABASE_URL<br>INVENTORY_MIGRATE_DATABASE_URL<br>INVENTORY_AUTHZ_DATABASE_URL</td><td>Dedicated service DB roles ตามตาราง URL ในหัวข้อถัดไป</td></tr><tr><td>MASTER_AUTH_SERVICE_TOKEN<br>INVENTORY_MASTER_SERVICE_TOKEN<br>INVENTORY_AUTH_SERVICE_TOKEN<br>MASTER_INVENTORY_SERVICE_TOKEN</td><td>Service tokens แยกตามขอบเขต แต่ละค่าต้องอย่างน้อย 32 ตัวอักษรแบบ URL-safe workflow ส่งเป็นไฟล์ใน <code>/srv/gms/secrets</code></td></tr></tbody></table></div>
+<p>Workflow ใช้ job-scoped <code>GITHUB_TOKEN</code> สำหรับ GHCR จึงไม่ต้องเพิ่ม GHCR_PULL_TOKEN เมื่อ package access อนุญาต repository นี้ถูกต้อง Runtime Secrets ไม่ถูกส่งเป็น build arguments ของ image</p>
+</section>
+<section id="database"><h2>6. Database URL ต้องตรงกับ role ที่มีจริง</h2>
+<p>รูปแบบ: <code>postgresql://USER:PASSWORD@postgres:5432/gms_system?schema=SCHEMA</code> hostname <code>postgres</code> ใช้ภายใน Docker network ไม่ใช่ URL สำหรับเปิดจาก browser หรือเชื่อมจากเครื่องส่วนตัว</p>
+<div class="table-wrap"><table><thead><tr><th>Secret</th><th>User</th><th>Schema</th></tr></thead><tbody><tr><td>AUTH_DATABASE_URL</td><td>gms_uat_db (UAT ปัจจุบัน)</td><td>auth</td></tr><tr><td>PARTNER_CONTAINER_DATABASE_URL</td><td>gms_partner</td><td>partner</td></tr><tr><td>MASTER_AUTHZ_DATABASE_URL</td><td>gms_master_authz_reader</td><td>auth</td></tr><tr><td>INVENTORY_DATABASE_URL</td><td>gms_inventory_app</td><td>inventory</td></tr><tr><td>INVENTORY_MIGRATE_DATABASE_URL</td><td>gms_inventory_migrator</td><td>inventory</td></tr><tr><td>INVENTORY_AUTHZ_DATABASE_URL</td><td>gms_inventory_authz_reader</td><td>auth</td></tr></tbody></table></div>
+<pre><code>AUTH_DATABASE_URL=postgresql://gms_uat_db:&lt;POSTGRES_PASSWORD ที่ encode แล้ว&gt;@postgres:5432/gms_system?schema=auth</code></pre>
+<ul><li>แต่ละ service role ใช้รหัสที่ตั้งให้ role นั้น ไม่ต้องใช้รหัสเดียวกันทั้งหมด</li><li>รหัสที่มีอักขระสงวนใน URI ต้อง percent-encode เฉพาะ password ตอนประกอบ URL ค่า POSTGRES_PASSWORD เก็บรหัสจริงแบบไม่ encode</li><li><code>openssl rand -hex 32</code> สร้างค่าตั้งต้นได้ ตัวอักษร hex ไม่ต้อง encode เพิ่ม แต่ต้องนำไปตั้งให้ database role จริงด้วย</li><li>GitHub Secret เป็นสตริงสำเร็จรูป ไม่แทนค่า <code>&lt;password&gt;</code> หรือ expression อื่นให้เอง</li></ul>
+<div class="callout warn"><strong>อย่าแก้ POSTGRES_PASSWORD แล้วคิดว่าจบ</strong><p>Existing volume ไม่เปลี่ยน password ตาม env ต้องวางแผนซิงก์ database credential และ URL ของ consumer ที่ใช้ role นั้นด้วย ห้ามใช้ <code>docker compose down -v</code> เพื่อแก้รหัส เพราะจะลบข้อมูลถาวรใน volume</p></div>
+<p class="small">Auth บน UAT นี้ใช้ initial owner สำหรับ migrations และ runtime ตาม setup ปัจจุบัน เอกสารนี้บันทึกสภาพจริง ไม่ได้อ้างว่าแยก Auth runtime/migrator ตาม least privilege แล้ว การแยกในอนาคตเป็นงานออกแบบและ rollout อีกชุด</p>
+</section>
+<section id="license"><h2>7. License: แยก 4 เรื่องนี้ให้ออก</h2>
+<div class="grid-2"><article class="panel"><h3>1 · Instance credential</h3><p><code>LICENSE_INSTANCE_ID + LICENSE_INSTANCE_API_KEY</code> ระบุว่า GMS เครื่องไหนกำลังเรียก API ถ้าคู่นี้ผิดจะได้ 401 ก่อนถึงการตรวจ user</p></article><article class="panel"><h3>2 · License ของผู้ใช้</h3><p>สิทธิ์ที่ผูกกับ username/email ของแต่ละคน ระบบตอบ none / pending / active ได้ การมี key ของ user ไม่ได้ทดแทน instance API key</p></article><article class="panel"><h3>3 · Token verification</h3><p>เมื่อได้ token GMS ยังต้องตรวจ signature, kid, issuer, audience, instance, subject, status และอายุ token ด้วย active อย่างเดียวจึงยังไม่พอ</p></article><article class="panel"><h3>4 · GMS role / menu permission</h3><p>admin/user และสิทธิ์แต่ละ module เป็นของ GMS ไม่ได้อนุญาตตาม License โดยอัตโนมัติ</p></article></div>
+<h3>รูปแบบ public key ที่ GMS รับ</h3>
+<pre><code>{
+  "&lt;kid เดียวกับ token&gt;": "&lt;base64 ของ Ed25519 SPKI DER public key&gt;"
+}</code></pre>
+<p>อย่าใส่ JWKS ทั้งก้อน <code>{"keys":[...]}</code> ใน env นี้ ถ้า export มาจาก <code>/.well-known/license-keys.json</code> ต้องแปลง JWK → SPKI DER → base64 ก่อน โดยใช้ public key เดิม ตรวจแหล่งที่มาและ kid ให้ถูกต้อง ไม่ต้องนำ private key ของ License มาใส่ GMS</p>
+<div class="table-wrap"><table><thead><tr><th>ค่าที่ดูคล้ายกัน</th><th>ค่าปัจจุบันและความหมาย</th></tr></thead><tbody><tr><td>LICENSE_API_URL</td><td><code>https://license.gms-stone.com</code> URL ที่เชื่อมต่อจริง</td></tr><tr><td>LICENSE_JWT_ISSUER</td><td><code>license.gms-stone.com</code> ต้องตรงกับ iss ใน token ที่ยืนยันลายเซ็นแล้ว</td></tr><tr><td>AUTH_ACCESS_JWT_ISSUER</td><td><code>https://uat.gms-stone.com</code> issuer ของ GMS access JWT; workflow คำนวณจาก GMS_PUBLIC_HOST ไม่ใช่ issuer ของ License</td></tr></tbody></table></div>
+<p>GMS เรียก <code>/v1/licenses/lookup</code>, <code>/v1/licenses/activate</code> และ <code>/v1/licenses/refresh</code> บน License host ปัจจุบัน client ใช้ path ขึ้นต้น <code>/</code> ดังนั้นการเติม <code>/api/</code> ใน base URL อย่างเดียวไม่ได้ทำให้ request เปลี่ยนเป็น /api/v1 ต้องให้ URI ของทั้งสองฝั่งตรงกับ contract</p>
+<p>เมื่อ rotate Instance API key ให้แก้ Secret แล้ว deploy หากแก้ issuer/audience/public key ก็ต้อง deploy ให้ runtime รับค่าใหม่ ชื่อ/ค่าเหล่านี้ต้องตรงตัว รวมตัวเล็ก–ใหญ่ตาม contract และไม่มีช่องว่างเกิน GitHub Secret เปิดดูค่าเดิมไม่ได้ ถ้าหายให้ใช้กระบวนการ rotate</p>
+<h3>ผลตรวจสุดท้าย</h3><ul><li>developer_03@jeweal.co.th — role admin; lookup active; signature/claims ผ่าน; GMS status <strong>VALID</strong></li><li>developer_07@jeweal.co.th — role user; lookup active; signature/claims ผ่าน; GMS status <strong>VALID</strong></li><li>ผู้ใช้ยืนยันเข้าหน้าจัดการได้แล้ว เอกสารนี้ไม่บันทึกรหัสผ่านของทั้งสองบัญชี</li></ul>
+</section>
+<section id="first"><h2>8. ถ้าตั้ง VPS ใหม่ ต้องทำเพิ่มอะไร</h2>
+<ol><li>เตรียม VPS, DNS origin, SSH access และ firewall ให้ถูก ต้องมีช่องทาง SSH สำหรับ workflow และเปิด TCP 80/443 ให้ web traffic</li><li>เตรียม Variables/Secrets ตาม contract และให้ workflow อยู่ใน branch ที่จะรัน</li><li>รัน <code>bootstrap-postgres</code>: เปิด PostgreSQL เท่านั้น ถ้าเครื่องรองรับและยังไม่มี Docker/Compose helper จะติดตั้งให้</li><li>รัน <code>bootstrap-tls</code>: เตรียม certificate ก่อนเปิด production Nginx</li><li>ตั้ง service database URLs ให้ตรงกับ role/schema แล้ว deploy ครั้งแรกเพื่อให้ runtime bundle และ app images อยู่บน VPS</li><li>ถ้า app roles ยังไม่มี รัน <code>bootstrap-db-roles</code> เพื่อ sync owner credential, migrate Auth และ provision roles ตาม guard</li><li>ตรวจ first-run Master migration ก่อน deploy ต่อ เคสนี้ต้องจัดการ CREATE SCHEMA และ failed migration แบบมีผู้ดูแลตามหัวข้อ 4.7 ยังไม่เป็นขั้นอัตโนมัติใน workflow</li><li>รัน deploy ให้ครบ ตรวจทุก health check, migrations, HTTPS และ License จริงก่อนส่งต่อผู้ใช้</li></ol>
+<p><strong>ข้อจำกัดปัจจุบัน:</strong> ขั้น setup เริ่มต้นยังมี dependency วงรอบระหว่าง bundle/images กับ role bootstrap และมีการกู้ first Master migration แบบ manual การตั้งเครื่องใหม่จึงยังไม่ใช่ one-click provisioning ทั้งหมด</p>
+<div class="table-wrap"><table><thead><tr><th>Operation</th><th>ใช้เมื่อไร</th></tr></thead><tbody><tr><td>diagnose-host</td><td>อ่าน host/firewall/listener/container และ diagnostic ที่ workflow มี โดยไม่เปลี่ยนค่า</td></tr><tr><td>bootstrap-postgres</td><td>เตรียม PostgreSQL ครั้งแรก ไม่สร้าง user ของแอปและไม่ migrate app</td></tr><tr><td>bootstrap-tls</td><td>ออก cert/เตรียม renewal ครั้งแรก ไม่ต้องรันทุก deploy</td></tr><tr><td>bootstrap-db-roles</td><td>ฐานข้อมูลใหม่ที่ผ่าน guard; ไม่ใช้ rotate รหัสของ service roles เดิมทั้งหมด และไม่แก้ grants ทับ role เดิม</td></tr><tr><td>deploy</td><td>รอบปกติ: CI/build/publish → runtime config → migrations → start/health → public HTTPS</td></tr></tbody></table></div>
+</section>
+<section id="diagnosis"><h2>9. เห็น error นี้ ให้เช็กอะไรเป็นอย่างแรก</h2>
+<div class="table-wrap"><table><thead><tr><th>อาการ</th><th>ตรวจ / แก้ตรงไหน</th></tr></thead><tbody>
+<tr><td>SSH connection timed out</td><td>DEPLOY_HOST/PORT, provider firewall, source rules, host availability ตรวจว่า request ยังไม่ถึงขั้นส่ง bundle หรือไม่</td></tr><tr><td>Host key verification / no known_hosts entry</td><td>host/port/key entry และ fingerprint อย่าปิด StrictHostKeyChecking เพื่อข้าม error</td></tr><tr><td>P1000</td><td>ชื่อ DB role มีจริงไหม / password ถูกไหม / runtime URL ตรง GitHub ไหม / PostgreSQL DETAIL ว่าอะไร</td></tr><tr><td>P3009</td><td>อ่าน migration ที่ล้มและ logs ใน _prisma_migrations ตรวจ partial objects ก่อน resolve</td></tr><tr><td>permission denied for database/schema</td><td>สิทธิ์ของ migration role และคำสั่งต้นเหตุ อย่าให้ superuser ถาวรเพื่อแก้ทุก error</td></tr><tr><td>Container unhealthy</td><td>อ่าน health response + startup logs แยก migration/config/dependency ไม่สรุปว่า image เก่าเสมอไป</td></tr><tr><td>Cloudflare 522</td><td>origin IP, firewall, host listener, effective Docker published ports และ origin HTTPS</td></tr><tr><td>LICENSE_PUBLIC_KEYS_JSON invalid entry</td><td>รูปแบบ map/base64 SPKI Ed25519, kid และ public key ที่เชื่อถือได้</td></tr><tr><td>401 INVALID_INSTANCE_CREDENTIAL</td><td>LICENSE_INSTANCE_ID + LICENSE_INSTANCE_API_KEY คู่เดียวกัน และ container รับค่าล่าสุดแล้วหรือยัง</td></tr><tr><td>Lookup active แต่ GMS unverifiable</td><td>ตรวจ signature, issuer, audience, instance, subject, expiry และ contract ของ token อย่าปิด verifier</td></tr><tr><td>Pipeline เก่าแดง แต่เว็บเปิดได้</td><td>ดู commit/attempt ของ run และหลักฐาน runtime การซ่อมด้วย SSH ไม่เปลี่ยนผล run เก่าเป็นเขียว ต้องมี run ที่ใช้ source fix ผ่านจริง</td></tr></tbody></table></div>
+</section>
+<section id="checks"><h2>10. คำสั่งตรวจบน VPS ที่ใช้บ่อย</h2>
+<p>คำสั่งด้านล่างอ่านสถานะ ไม่ลบ volume และไม่พิมพ์ Secret ทั้งก้อน</p>
+<pre><code>cd /srv/gms/app
 
-  <main>
-    <section aria-labelledby="overview">
-      <h2 id="overview">สรุปสำหรับทีม</h2>
-      <p>GitHub Actions workflow สำหรับ UAT มีโหมดตรวจ VPS แบบอ่านอย่างเดียว, เปิด PostgreSQL แยกจาก deploy, ตั้ง DB roles แบบ one-time, ออก certificate และ deploy จาก image digest หลัง CI ผ่าน</p>
-      <p class="muted">ถ้าเว็บเข้าไม่ได้หรือพอร์ต timeout ให้เลือก <code>diagnose-host</code>; โหมดนี้รายงาน UFW, listener และ Docker port โดยไม่เปลี่ยนค่าบน VPS</p>
-      <div class="callout">
-        <strong>ไม่ต้องใส่ URL ทั้งห้าก่อน bootstrap PostgreSQL</strong>
-        <div>Workflow จะใช้ <code>bootstrap-postgres</code> เปิดเฉพาะ PostgreSQL ก่อน เมื่อฐานข้อมูลพร้อมแล้วจึงจัดการ roles/URLs และเก็บ URL เป็น GitHub Secrets ก่อนเลือก <code>deploy</code></div>
-      </div>
-      <div class="flow" aria-label="ลำดับ deploy">
-        <article class="step"><span class="step-num">1</span><strong>Workflow เข้า uat และ master</strong><p>นำ feature เข้า uat ก่อน; ต้องมีสำเนา workflow ใน default branch master จึงจะสั่ง Run workflow ได้</p></article>
-        <article class="step"><span class="step-num">2</span><strong>Bootstrap PostgreSQL</strong><p>รันเฉพาะ service <code>postgres</code> ด้วยฐานข้อมูลเริ่มต้น <code>gms_system</code></p></article>
-        <article class="step"><span class="step-num">3</span><strong>ออก TLS certificate</strong><p>ใช้ HTTP-01 ทาง port 80 และตั้ง Certbot ต่ออายุอัตโนมัติ</p></article>
-        <article class="step"><span class="step-num">4</span><strong>Bootstrap DB roles</strong><p>หลัง deploy รอบแรกอัปโหลด image/config แล้ว operation จะ sync owner, start Auth migration และ provision roles</p></article>
-        <article class="step"><span class="step-num">5</span><strong>Build และ deploy</strong><p>ผ่าน CI, publish image digest, migrate Inventory และเปิดบริการ</p></article>
-      </div>
-    </section>
+docker compose -p gms --env-file .env \
+  -f docker-compose.yml -f docker-compose.uat.yml config --quiet
 
-    <section aria-labelledby="changes">
-      <h2 id="changes">ไฟล์ที่เตรียม</h2>
-      <div class="file-list">
-        <div class="file"><a href="../../.github/workflows/deploy-uat.yml"><code>.github/workflows/deploy-uat.yml</code></a><span>workflow manual: diagnostics, PostgreSQL, DB role bootstrap, TLS และ deploy</span></div>
-        <div class="file"><a href="../../docker/bootstrap/provision-partner-role.sql"><code>docker/bootstrap/provision-partner-role.sql</code></a><span>ตั้ง role <code>gms_partner</code> และ owner schemas partner/stone ตามสัญญา</span></div>
-        <div class="file"><a href="../../docker-compose.uat.yml"><code>docker-compose.uat.yml</code></a><span>ตั้งค่า auth/master/inventory และ file-backed service tokens สำหรับ UAT</span></div>
-        <div class="file"><a href="../../.github/workflows/ci.yml"><code>.github/workflows/ci.yml</code></a><span>รองรับ reusable CI ที่ checkout source commit ที่เลือก และตรวจ UAT Compose</span></div>
-        <div class="file"><a href="github-configuration.md"><code>document/devops/github-configuration.md</code></a><span>รายการ variables, secrets และขั้นตอนเตรียม VPS</span></div>
-        <div class="file"><a href="service-index.md"><code>document/devops/service-index.md</code></a><span>บันทึกสถานะและผลตรวจ delivery workflow</span></div>
-      </div>
-      <p class="muted">ไม่มีการแก้ frontend/backend application code; role bootstrap เป็น operation แยกและหยุดหากพบ role/schema เดิม</p>
-    </section>
+docker compose -p gms --env-file .env \
+  -f docker-compose.yml -f docker-compose.uat.yml ps
 
-    <section aria-labelledby="workflow">
-      <h2 id="workflow">Workflow ทำอะไร</h2>
-      <div class="grid-2">
-        <article class="panel">
-          <h3><span class="tag ready">ช่วงแรก</span> <code>bootstrap-postgres</code></h3>
-          <ul>
-            <li>ส่ง Compose production, bootstrap env ชั่วคราว และ helper ผ่าน SSH</li>
-            <li>ถ้ายังไม่มี Docker/Compose จะติดตั้งจาก Docker apt repository ที่มีลายเซ็นบน Ubuntu/Debian; ปฏิเสธ OS อื่นหรือ package ที่ขัดแย้ง</li>
-            <li>สั่ง <code>docker compose up ... postgres</code> เท่านั้น</li>
-            <li>ตรวจ PostgreSQL health และ query พื้นฐาน</li>
-            <li>ไม่เริ่ม app, ไม่ run migration, ไม่สร้างหรือเปลี่ยน role</li>
-            <li>ยังไม่ต้องมี connection URL ของ app</li>
-          </ul>
-        </article>
-        <article class="panel">
-          <h3><span class="tag ready">one-time · DB owner</span> <code>bootstrap-db-roles</code></h3>
-          <ul>
-            <li>รับเฉพาะ username/schema ที่กำหนดไว้ใน contract และอ่าน password จาก URL secrets</li>
-            <li>สร้าง <code>gms_partner</code>, master/inventory authz readers และ inventory app/migrator roles</li>
-            <li>ก่อนเริ่มตรวจว่าไม่มี target roles/schemas เดิม; ถ้าพบจะหยุดก่อนเปลี่ยนค่าใด ๆ</li>
-            <li>ซิงก์รหัสผ่านของ initial PostgreSQL owner ให้ตรงกับ <code>POSTGRES_PASSWORD</code>; ไม่เปลี่ยนสิทธิ์ของ role นี้</li>
-            <li>อัปเดตเฉพาะ <code>AUTH_DATABASE_URL</code> และ <code>POSTGRES_PASSWORD</code> ใน runtime <code>.env</code> จาก GitHub Secrets ปัจจุบัน</li>
-            <li>เริ่ม Auth ให้ migrate schema ก่อน แล้วสร้าง roles/grants ใน transaction เดียว</li>
-            <li>ส่ง credentials ผ่าน SSH ในไฟล์ชั่วคราว mode 0600 และลบทิ้งหลังจบ; ไม่พิมพ์ค่า URL/password ลง Actions logs</li>
-          </ul>
-        </article>
-        <article class="panel">
-          <h3><span class="tag wait">หลัง DB พร้อม</span> <code>deploy</code></h3>
-          <ul>
-            <li>ตรวจ configuration และ URL ให้ใช้ host <code>postgres</code>, DB ที่ตั้งไว้ และ schema ที่ตรงกับบริการ</li>
-            <li>รัน reusable CI จาก source commit ที่ pin ไว้</li>
-            <li>Build/publish <code>backend-api-auth</code>, <code>api-master</code>, <code>backend-api-inventory</code>, <code>frontend</code> ไป GHCR</li>
-            <li>Deploy image ด้วย immutable digest; GHCR login ใช้ job-scoped <code>GITHUB_TOKEN</code></li>
-            <li>เริ่ม PostgreSQL/Auth/Master, run inventory migration แยก, แล้วเริ่ม Inventory/Frontend/Nginx</li>
-          </ul>
-        </article>
-      </div>
-      <div class="callout warn">
-        <strong>UAT deployment ปัจจุบันหยุดเพราะไม่มี role <code>gms_partner</code></strong>
-        <div>Auth ล้มด้วย P1000 เพราะรหัสผ่าน <code>gms_user</code> ใน PostgreSQL volume และ <code>AUTH_DATABASE_URL</code> ใน runtime <code>.env</code> เป็นค่าเก่า ให้รัน <code>bootstrap-db-roles</code> เพื่อซิงก์ owner password, อัปเดตสองค่าใน runtime env, migrate Auth และ provision roles แล้วเลือก <code>deploy</code> อีกครั้ง</div>
-      </div>
-    </section>
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+ss -lntp '( sport = :22 or sport = :80 or sport = :443 )'
 
-    <section aria-labelledby="urls">
-      <h2 id="urls">Connection URLs ที่ต้องใส่หลัง PostgreSQL พร้อม</h2>
-      <p>URL ทั้งห้าเป็นตัวกำหนด username/password ของ role ที่จะ provision หนึ่งครั้งด้วย operation <code>bootstrap-db-roles</code>; workflow ตรวจ host/database/schema/username ให้ตรง contract ก่อนเริ่ม</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>GitHub Secret</th><th>Schema ที่ workflow คาดไว้</th><th>ใช้โดย</th></tr></thead>
-          <tbody>
-            <tr><td><code>PARTNER_CONTAINER_DATABASE_URL</code></td><td><code>partner</code></td><td>Master ที่ดูแลข้อมูล partner</td></tr>
-            <tr><td><code>MASTER_AUTHZ_DATABASE_URL</code></td><td><code>auth</code></td><td>Master อ่านข้อมูล authorization</td></tr>
-            <tr><td><code>INVENTORY_DATABASE_URL</code></td><td><code>inventory</code></td><td>Inventory runtime</td></tr>
-            <tr><td><code>INVENTORY_MIGRATE_DATABASE_URL</code></td><td><code>inventory</code></td><td>Inventory migration role</td></tr>
-            <tr><td><code>INVENTORY_AUTHZ_DATABASE_URL</code></td><td><code>auth</code></td><td>Inventory อ่านข้อมูล authorization</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>ค่าเริ่มต้นของ DB คือ <code>gms_system</code>; ใช้ hostname <code>postgres</code> จากภายใน Docker network อย่าใช้ <code>localhost</code> และอย่าใช้ owner credential ของ PostgreSQL เป็น account ของ app</p>
-      <p><code>AUTH_DATABASE_URL</code> เป็น Secret เพิ่มเติมที่ workflow ใช้ตรวจ schema <code>auth</code> และ deploy ให้ Auth ด้วย</p>
-    </section>
+# ตรวจ origin โดยข้าม Cloudflare แต่ยังตรวจ TLS hostname/certificate
+curl --max-time 15 --resolve uat.gms-stone.com:443:127.0.0.1 \
+  -sS -o /dev/null -w 'Origin HTTP %{http_code}\n' https://uat.gms-stone.com/
 
-    <section aria-labelledby="github">
-      <h2 id="github">ค่าที่ต้องเตรียมใน GitHub</h2>
-      <div class="grid-2">
-        <article class="panel">
-          <h3>Repository Variables</h3>
-          <ul>
-            <li><code>DEPLOY_HOST</code>, <code>DEPLOY_USER=root</code>, <code>DEPLOY_PATH=/srv/gms/app</code></li>
-            <li><code>DEPLOY_PORT</code> ไม่บังคับ; ค่าเริ่มต้นคือ <code>22</code></li>
-            <li><code>DEPLOY_KNOWN_HOSTS</code> ใช้ host-key line ที่ fingerprint ตรงกับที่ยืนยันแล้ว</li>
-            <li><code>GMS_PUBLIC_HOST=uat.gms-stone.com</code></li>
-            <li><code>ENABLE_IMAGE_PUBLISH=true</code></li>
-            <li><code>UAT_DEPLOYMENT_ENABLED=true</code> เพื่อเปิด deploy ไป UAT</li>
-            <li><code>LICENSE_MODE=remote</code> และค่า <code>LICENSE_*</code> ที่ได้รับจาก license service</li>
-            <li><code>POSTGRES_DB</code> เว้นได้ ใช้ <code>gms_system</code></li>
-          </ul>
-        </article>
-        <article class="panel">
-          <h3>สิทธิ์ Registry</h3>
-          <ul>
-            <li>ไม่ต้องสร้าง GitHub Environment สำหรับ workflow นี้</li>
-            <li>อนุญาต package access ให้ Actions token อ่าน/เขียน GHCR ตาม job</li>
-            <li>ไม่ต้องสร้าง <code>GHCR_PULL_TOKEN</code> ถ้า package ให้สิทธิ์ repository token ครบ</li>
-            <li>workflow รับคำสั่งจาก branch <code>uat</code> เท่านั้น</li>
-          </ul>
-        </article>
-      </div>
-      <h3>Secrets ที่ deploy ต้องใช้</h3>
-      <p><code>DEPLOY_SSH_PRIVATE_KEY</code>, <code>POSTGRES_USER</code>, <code>POSTGRES_PASSWORD</code>, <code>AUTH_DATABASE_URL</code>, <code>AUTH_SECRET</code>, <code>CRM_API_KEY</code>, <code>LICENSE_INSTANCE_API_KEY</code>, <code>AUTH_ACCESS_JWT_KEYS</code>, <code>PARTNER_SERVICE_TOKEN</code>, URL ทั้งห้าด้านบน และ service tokens ด้านล่าง</p>
-      <p><code>MASTER_AUTH_SERVICE_TOKEN</code>, <code>INVENTORY_MASTER_SERVICE_TOKEN</code>, <code>INVENTORY_AUTH_SERVICE_TOKEN</code>, <code>MASTER_INVENTORY_SERVICE_TOKEN</code> ต้องเป็น secret แยกกัน แต่ละค่าอย่างน้อย 32 ตัวอักษร</p>
-    </section>
+# ตรวจเส้นทางจริงผ่าน Cloudflare
+curl --max-time 15 -sS -o /dev/null \
+  -w 'Public HTTP %{http_code}\n' https://uat.gms-stone.com/
 
-    <section aria-labelledby="host">
-      <h2 id="host">สิ่งที่ต้องพร้อมบน VPS</h2>
-      <ul class="checklist">
-        <li>host ต้องเป็น Ubuntu/Debian และ SSH เข้าด้วย root; operation bootstrap ติดตั้ง Docker Engine/Compose หากยังไม่มี</li>
-        <li>SSH account ที่ workflow ใช้ต้องเป็น root เพราะจัดการ Compose และ permission ของ secret files</li>
-        <li>DNS ของ <code>uat.gms-stone.com</code> ชี้มาที่ VPS และ firewall อนุญาต TCP 80/443 กับ SSH port ที่ตั้งไว้</li>
-        <li>ใช้ <code>bootstrap-tls</code> ออก certificate และตั้ง timer ต่ออายุอัตโนมัติ โดยไม่ต้องปิด Cloudflare Proxy ถ้า HTTP-01 วิ่งถึง VPS ได้</li>
-      </ul>
-      <div class="callout stop">
-        <strong>สิ่งที่ workflow จะทำ</strong>
-        <div>เริ่ม HTTP server ชั่วคราวเฉพาะ port 80 เพื่อออก certificate จาก Let's Encrypt ด้วย HTTP-01 แล้วติดตั้งไว้ที่ <code>/srv/gms/tls/fullchain.pem</code> และ <code>/srv/gms/tls/privkey.pem</code>; Certbot timer จะต่ออายุและ reload Nginx หลังต่ออายุสำเร็จ</div>
-      </div>
-    </section>
+# อ่าน locally; ตรวจและปิดข้อมูลส่วนบุคคล/credential ก่อนส่ง log ให้ผู้อื่น
+docker logs --tail 100 gms-backend-api-auth-1
+docker logs --tail 100 gms-api-master-1
 
-    <section aria-labelledby="run">
-      <h2 id="run">วิธีเริ่มเมื่อ prerequisites พร้อม</h2>
-      <ol>
-        <li>หลังจาก UAT ผ่านการตรวจ ให้เพิ่ม workflow file ไปที่ default branch <code>master</code> เพื่อให้ GitHub แสดง <code>workflow_dispatch</code></li>
-        <li>ไปที่ Actions → <strong>Deploy UAT</strong> → Run workflow; เลือก workflow branch <code>uat</code> และ source <code>uat</code></li>
-        <li>ถ้าพอร์ตเข้าไม่ได้ ให้เลือก <code>diagnose-host</code> ก่อน; ผลตรวจไม่เปลี่ยน firewall หรือ start service</li>
-        <li>เลือก operation <code>bootstrap-postgres</code> แล้วตรวจว่า PostgreSQL healthy</li>
-        <li>เลือก operation <code>bootstrap-tls</code> เพื่อออก certificate และเปิด auto-renewal</li>
-        <li>ตั้ง URL ทั้งห้าเป็น GitHub Secrets</li>
-        <li>รัน <code>deploy</code> รอบแรกเพื่ออัปโหลด config/images; ถ้าหยุดเพราะ DB roles ยังไม่มี ให้ทำขั้นถัดไป</li>
-        <li>เลือก <code>bootstrap-db-roles</code> หนึ่งครั้ง แล้วรัน <code>deploy</code> ซ้ำ</li>
-      </ol>
-      <p class="muted">รวม feature ทั้งชุดจาก <code>feat/license-indegration</code> เข้า <code>uat</code> แล้ว; CI เริ่มเมื่อ push และ UAT deployment ทำผ่าน workflow แบบ manual</p>
-    </section>
-
-    <section aria-labelledby="checks">
-      <h2 id="checks">ผลตรวจไฟล์ที่เตรียม</h2>
-      <ul>
-        <li><strong>ผ่าน:</strong> parse YAML ของ workflow ทั้งสองไฟล์ และตรวจ shell blocks ด้วย <code>bash -n</code></li>
-        <li><strong>ผ่าน:</strong> Compose config สำหรับ production, dev, GMS preview และ UAT ด้วยค่า synthetic</li>
-        <li><strong>ผ่าน:</strong> <code>git diff --check</code></li>
-        <li><strong>ยังไม่ได้ทำ:</strong> <code>actionlint</code> ไม่มีติดตั้งใน environment รอบนี้</li>
-        <li><strong>ยังไม่ได้ทำ:</strong> application tests, image build/publish, GitHub run, SSH deploy, TLS/DNS/firewall check หรือ live UAT login</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="references">
-      <h2 id="references">ไฟล์อ้างอิงใน repository</h2>
-      <ul>
-        <li><a href="../../.github/workflows/deploy-uat.yml">UAT deployment workflow</a></li>
-        <li><a href="../../docker-compose.yml">Production Compose</a> และ <a href="../../docker-compose.uat.yml">UAT overlay</a></li>
-        <li><a href="github-configuration.md">คู่มือ GitHub variables/secrets</a></li>
-        <li><a href="service-index.md">DevOps delivery service index</a></li>
-      </ul>
-    </section>
-  </main>
-  <footer>
-    GMS team handoff · สถานะ ณ 1 ธันวาคม 2026 · เอกสารนี้อธิบาย workflow ที่เตรียมไว้ ไม่ใช่หลักฐานว่า deploy สำเร็จ
-  </footer>
-</body>
-</html>
+systemctl list-timers --all 'certbot*'</code></pre>
+<p>อย่าใช้ <code>cat .env</code>, <code>docker inspect</code> ทั้งก้อน หรือ <code>docker compose config</code> แบบแสดง resolved config แล้วคัดลอกส่งทีม เพราะอาจมี Secret ใช้ <code>config --quiet</code> เมื่อต้องการตรวจ syntax อย่างเดียว</p>
+</section>
+<section id="files"><h2>11. สิ่งที่เปลี่ยน และสิ่งที่ต้องจำ</h2>
+<ul><li><code>.github/workflows/deploy-uat.yml</code>: manual operations, preflight, SSH/Secrets/runtime bundle, image digest deployment และ HTTPS check</li><li><code>docker/bootstrap/</code>: partner/service role bootstrap, guards, owner credential sync และ helper เริ่ม Auth ก่อน grant readers</li><li><code>docker-compose.yml</code>: Nginx join <code>public-ingress</code> เพื่อรับ host 80/443</li><li><code>docker-compose.uat.yml</code>: service wiring สำหรับ UAT และ service-token files</li><li>GitHub config: URL/username/password ของ Auth ให้ตรง role จริง, License public key format, HTTPS API URL, instance API key และ issuer ที่ตรง token</li><li>Database: รัน migrations, provision service roles และกู้ failed Master migration พร้อมถอน temporary CREATE แล้ว</li><li>สร้างบัญชีสองรายการตามคำขอ รหัสถูกเก็บเป็น Argon2id hash; ไม่ได้เปลี่ยน logic role permission หรือข้าม License verifier</li></ul>
+<p>งานแก้ deployment รอบนี้ไม่ได้แก้หน้า UX/UI หรือ business calculation code การตั้งค่าที่ใช้จริงถูกเก็บใน Compose/workflow และ GitHub ตามประเภทของข้อมูล</p>
+<div class="callout"><strong>ลำดับที่ช่วยประหยัดเวลาเวลาเกิดปัญหา</strong><p>ตรวจ “request ไปถึงที่ไหน” ก่อน: GitHub → SSH → Docker → DB/migration → Nginx/public HTTPS → instance authentication → token verification → permission ในแอป แล้วค่อยแก้เฉพาะจุดที่มีหลักฐานครับ</p></div>
+<p class="small">ขอบเขตผลตรวจ: UAT นี้ deploy/HTTPS/License ผ่านและผู้ใช้ยืนยันเข้าได้ ยังไม่ได้ยืนยัน backup restore, ทุกธุรกรรม, capacity/load หรือ full security audit จากงานนี้ การไม่มี host-published DB port เป็นการจำกัดเส้นทางเข้า ไม่ใช่คำรับรองว่าทั้งระบบไม่มีช่องโหว่</p>
+</section>
+</main><footer>GMS UAT deployment handoff · อัปเดต 2 ธันวาคม 2026 (Asia/Bangkok) · อ่านไฟล์นี้แบบ offline ได้ ไม่มี external scripts/fonts และไม่มี Secret จริง</footer>
+</body></html>
