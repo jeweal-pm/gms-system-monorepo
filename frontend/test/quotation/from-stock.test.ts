@@ -25,7 +25,8 @@ describe("UT-QT-09 From Stock rows", () => {
     expect(row).toMatchObject({ source: "STOCK", stockId: "", lot: "L-7", locationId: "Memo", stone: "Tourmaline", stoneCode: "", stoneCodeId: "",
       pcs: "2", weightCt: "1.360", unitPrice: "", priceUnit: "PER_CT", lotKey: STOCK, memoStockId: "", ownStockId: "", stockPendingPcs: "2", stockPendingWeightCt: "1.360" });
     expect(pickedStockIds([row, typed, emptyLine()])).toEqual(new Set([STOCK]));
-    expect(lotToStockLine(ownLot)).toMatchObject({ lotKey: ownLot.lotKey, priceUnit: "PER_PCS", locationId: "BKK-01", pcs: "3", weightCt: "2.100" });
+    // Owner 2026-12-02: our stock's Stone Code comes along with the row (Reserve / Quotation / Memo Out / Sale From Stock).
+    expect(lotToStockLine(ownLot)).toMatchObject({ lotKey: ownLot.lotKey, stoneCode: "RU-OV", stoneCodeId: "", priceUnit: "PER_PCS", locationId: "BKK-01", pcs: "3", weightCt: "2.100" });
   });
 
   it("Quotation stock rows take part of their item and hide Duplicate (kind.stockQuantity); Add row stays", () => {
