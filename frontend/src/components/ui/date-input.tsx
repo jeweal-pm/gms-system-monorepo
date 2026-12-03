@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 
 /**
  * English date field (owner 2026-10-28: no Thai placeholders). The browser `<input type="date">` shows its
@@ -69,10 +69,14 @@ export type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value"
   /** Earliest date the calendar offers (ISO); earlier days are greyed out (Due Date ≥ Doc Date, owner 2026-10-29). */
   min?: string;
   wrapperClassName?: string;
+  /** Calendar button before the text (report date range, owner Figma 2026-12-03); clicking the text also opens the calendar. */
+  iconStart?: boolean;
+  /** Replaces the calendar glyph. */
+  icon?: ReactNode;
 };
 
 export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function DateInput(
-  { value, onChange, onBlur, className, wrapperClassName, disabled, readOnly, min, placeholder = "dd/mm/yyyy", ...props },
+  { value, onChange, onBlur, onClick, className, wrapperClassName, disabled, readOnly, min, placeholder = "dd/mm/yyyy", iconStart, icon, ...props },
   ref,
 ) {
   const [text, setText] = useState(() => formatDateText(value));
@@ -109,9 +113,27 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const today = todayIso();
   const locked = disabled || readOnly;
   const tooEarly = (iso: string) => isBeforeDate(iso, min);
+  const toggle = () => {
+    setView(viewOf(value));
+    setOpen((current) => !current);
+  };
+  const calendarButton = (
+    <button
+      type="button"
+      aria-label="Open calendar"
+      aria-expanded={open}
+      disabled={locked}
+      // No hover background on an invalid or locked (disabled / read-only) field (owner 2026-10-29).
+      className={`${iconStart ? "shrink-0 text-gms-text" : "absolute top-1/2 right-2 -translate-y-1/2 text-gms-text-secondary"} rounded p-1 hover:bg-gms-page peer-aria-invalid:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-gms-primary`}
+      onClick={toggle}
+    >
+      {icon ?? <CalendarDays className="size-4" aria-hidden />}
+    </button>
+  );
 
   return (
     <div ref={boxRef} className={`relative ${wrapperClassName ?? ""}`}>
+      {iconStart && calendarButton}
       <input
         ref={ref}
         {...props}
@@ -122,7 +144,11 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
         disabled={disabled}
         readOnly={readOnly}
         value={text}
-        className={`peer ${className ?? ""} pr-10`}
+        className={`peer ${className ?? ""} ${iconStart ? "" : "pr-10"}`}
+        onClick={(event) => {
+          onClick?.(event);
+          if (iconStart && !locked && !open) toggle();
+        }}
         onChange={(event) => {
           const next = maskDateText(event.target.value);
           setText(next);
@@ -134,20 +160,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
           onBlur?.(event);
         }}
       />
-      <button
-        type="button"
-        aria-label="Open calendar"
-        aria-expanded={open}
-        disabled={locked}
-        // No hover background on an invalid or locked (disabled / read-only) field (owner 2026-10-29).
-        className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-gms-text-secondary hover:bg-gms-page peer-aria-invalid:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-gms-primary"
-        onClick={() => {
-          setView(viewOf(value));
-          setOpen((current) => !current);
-        }}
-      >
-        <CalendarDays className="size-4" aria-hidden />
-      </button>
+      {!iconStart && calendarButton}
       {open && !locked && (
         // Inside a Field <label>: keep clicks here from re-targeting the text input.
         <div

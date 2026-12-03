@@ -336,7 +336,9 @@ describe("UT-MOV-F2 empty and error states, access", () => {
   });
 
   it("vendor popover trigger shows the selection count", () => {
-    expect(html(VendorFilter, { vendors: [], loading: false, selected: [VENDOR], onChange: noop })).toContain("Vendor (1)");
+    // Owner Figma 2026-12-03: tinted, "Vendor 1".
+    expect(html(VendorFilter, { vendors: [], loading: false, selected: [VENDOR], onChange: noop })).toContain("bg-[#E3F0F0] font-medium text-gms-primary");
+    expect(html(VendorFilter, { vendors: [], loading: false, selected: [VENDOR], onChange: noop })).toContain("Vendor 1</button>");
     expect(html(VendorFilter, { vendors: [], loading: false, selected: [], onChange: noop })).toContain('aria-expanded="false"');
   });
 });

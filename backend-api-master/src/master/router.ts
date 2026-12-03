@@ -33,6 +33,8 @@ import type { PurchaseOrderService } from "../purchase-order/purchase-order.serv
 import { createPurchaseOrderSchema, purchaseOrderListSchema, updatePurchaseOrderSchema } from "../purchase-order/purchase-order.schemas";
 import type { PurchaseService } from "../purchase/purchase.service";
 import { PayableService } from "../payable/payable.service";
+import { OsPayableService } from "../os-payable/os-payable.service";
+import { osPayableOptionsSchema, osPayablePayablesSchema, osPayableRowsSchema } from "../os-payable/os-payable.schemas";
 import {
   createPayableSchema,
   payableIdSchema,
@@ -346,6 +348,7 @@ export type MasterServices = Pick<{
 }, "customer" | "vendor" | "companyProfile" | "stoneMaster" | "documentSetup" | "decimalSetup" | "approvalSetting" | "currency" | "locationMaster" | "quotation" | "memoOut" | "memoOutReturn" | "memoReceive" | "memoReturn" | "memoOutstanding" | "reserve" | "purchaseOrder" | "purchase" | "approval"> & {
   /** The lot pickers (default: the real service; tests inject a mock). */ lotStock?: LotStockService;
   /** Payable (ADR-0061; default: the real service, so existing router tests need no change). */ payable?: PayableService;
+  /** O/S Payable report (ADR-0064; default: the real service on the master report guard). */ osPayable?: OsPayableService;
 };
 
 function stoneProcedures(kind: StoneKind, service: StoneMasterService) {
@@ -371,7 +374,7 @@ export function hideStockIds<T extends { stockIds?: readonly (string | null)[] }
   return { ...result, stockIds: Array.isArray(result?.stockIds) ? result.stockIds.map(() => null) : [] };
 }
 
-export function createMasterRouter({ lotStock = new LotStockService(), payable = new PayableService(), customer, vendor, companyProfile, stoneMaster, documentSetup, decimalSetup, approvalSetting, currency, locationMaster, quotation, memoOut, memoOutReturn, memoReceive, memoReturn, memoOutstanding, reserve, purchaseOrder, purchase, approval }: MasterServices) {
+export function createMasterRouter({ lotStock = new LotStockService(), payable = new PayableService(), osPayable = new OsPayableService(), customer, vendor, companyProfile, stoneMaster, documentSetup, decimalSetup, approvalSetting, currency, locationMaster, quotation, memoOut, memoOutReturn, memoReceive, memoReturn, memoOutstanding, reserve, purchaseOrder, purchase, approval }: MasterServices) {
   // ADR-0052 D16: one From Stock list (Memo Stock + our stock), merged here; it reuses the Memo Stock query.
   return t.router({
     customer: t.router({
@@ -658,6 +661,16 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     }),
     // Memo Outstanding From Vendor report (memo-outstanding-vendor SA-MOV-01/10): read-only, VIEW on its own menu.
     // Purchase Outstanding (purchase-outstanding SA-POS-05, ADR-0044): read-only, VIEW on its own menu.
+    // os-payable SA rev 1 / ADR-0064 (owner 2026-12-03): read-only O/S Payable report. outstanding-payable:VIEW before
+    // validation and any query (purchase / payable grants do not grant it); queries only, so no CSRF.
+    osPayable: t.router({
+      options: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayableOptionsSchema)).input(osPayableOptionsSchema)
+        .query(() => domainCall(() => osPayable.options())),
+      rows: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayableRowsSchema)).input(osPayableRowsSchema)
+        .query(({ input }) => domainCall(() => osPayable.rows(input))),
+      payables: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayablePayablesSchema)).input(osPayablePayablesSchema)
+        .query(({ input }) => domainCall(() => osPayable.payables(input))),
+    }),
     purchaseOutstanding: t.router({
       summary: permitted("purchase-outstanding", "VIEW").use(withFieldErrors(memoOutstandingFiltersSchema)).input(memoOutstandingFiltersSchema)
         .query(({ input }) => domainCall(() => memoOutstanding.purchaseSummary(input))),

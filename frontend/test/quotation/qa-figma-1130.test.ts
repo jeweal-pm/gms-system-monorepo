@@ -63,3 +63,12 @@ describe("UT-QA-1201 Quotation QA fixes carried to the other transaction pages",
     expect(read("merge-split/components/result-table.tsx")).toContain('<tr className="h-10 bg-[#F9F9F9] font-semibold">');
   });
 });
+
+describe("UT-ROW-MORE More opens the row panel (owner 2026-12-02)", () => {
+  it("the item table's More is one button to the row panel, no dropdown menu", () => {
+    const src = readFileSync("src/features/quotation/components/items/ItemTable.tsx", "utf8");
+    expect(src).toContain("onClick={() => onSelectRow(index)}>");
+    expect(src).not.toContain("function RowMenu");
+    expect(src).not.toContain('"Clear row"');
+  });
+});

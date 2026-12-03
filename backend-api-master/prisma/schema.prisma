@@ -1900,6 +1900,8 @@ model Purchase {
   @@index([submittedAt, id], where: raw("(((status)::text = 'PENDING_APPROVAL'::text) AND (deleted_at IS NULL))"), map: "purchase_pending_idx")
   /// ADR-0050: sent-back documents (turn-OFF guard, Setup counts).
   @@index([id], where: raw("(((status)::text = 'REVISION_REQUESTED'::text) AND (deleted_at IS NULL))"), map: "purchase_revision_idx")
+  /// os-payable ADR-0064 D6 (SA-OP-14): open Purchases of the O/S Payable report (migration 20261203100000_os_payable).
+  @@index([docDate(sort: Desc), id(sort: Desc)], where: raw("(((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (paid_amount < grand_total))"), map: "purchase_os_payable_idx")
   @@map("purchase")
   @@schema("partner")
 }

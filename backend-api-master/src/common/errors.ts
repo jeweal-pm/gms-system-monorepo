@@ -126,6 +126,9 @@ const messages: Record<string, string> = {
   PAYABLE_REFERENCE_INVALID: "A selected item is missing or inactive",
   PAYABLE_EXCEEDS_OUTSTANDING: "A paid amount is more than the purchase still owes",
   PAYABLE_SLIP_INVALID: "The slip must be a JPEG or PNG image up to 5 MB",
+  // os-payable SA rev 1 / ADR-0064 error-handling.md (master report guard, SA-OP-15).
+  OS_PAYABLE_BUSY: "The report is busy; try again in a few seconds",
+  OS_PAYABLE_TIMEOUT: "The report took too long; narrow the filters and try again",
   CONFLICT: "The company profile was changed by someone else",
   PAYLOAD_TOO_LARGE: "The request body is too large",
   UNSUPPORTED_MEDIA_TYPE: "The request content type is not supported",
