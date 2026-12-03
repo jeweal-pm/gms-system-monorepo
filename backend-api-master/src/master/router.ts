@@ -32,6 +32,17 @@ import type { MemoOutstandingService } from "../trade-document/memo-outstanding.
 import type { PurchaseOrderService } from "../purchase-order/purchase-order.service";
 import { createPurchaseOrderSchema, purchaseOrderListSchema, updatePurchaseOrderSchema } from "../purchase-order/purchase-order.schemas";
 import type { PurchaseService } from "../purchase/purchase.service";
+import { PayableService } from "../payable/payable.service";
+import {
+  createPayableSchema,
+  payableIdSchema,
+  payableListSchema,
+  payableNextNumberSchema,
+  payableOptionsSchema,
+  payableOutstandingSchema,
+  payableVersionedIdSchema,
+  updatePayableSchema,
+} from "../payable/payable.schemas";
 import {
   createPurchaseSchema,
   purchaseListSchema,
@@ -332,7 +343,10 @@ export type MasterServices = Pick<{
   purchaseOrder: PurchaseOrderService;
   purchase: PurchaseService;
   approval: ApprovalService;
-}, "customer" | "vendor" | "companyProfile" | "stoneMaster" | "documentSetup" | "decimalSetup" | "approvalSetting" | "currency" | "locationMaster" | "quotation" | "memoOut" | "memoOutReturn" | "memoReceive" | "memoReturn" | "memoOutstanding" | "reserve" | "purchaseOrder" | "purchase" | "approval"> & { /** The lot pickers (default: the real service; tests inject a mock). */ lotStock?: LotStockService };
+}, "customer" | "vendor" | "companyProfile" | "stoneMaster" | "documentSetup" | "decimalSetup" | "approvalSetting" | "currency" | "locationMaster" | "quotation" | "memoOut" | "memoOutReturn" | "memoReceive" | "memoReturn" | "memoOutstanding" | "reserve" | "purchaseOrder" | "purchase" | "approval"> & {
+  /** The lot pickers (default: the real service; tests inject a mock). */ lotStock?: LotStockService;
+  /** Payable (ADR-0061; default: the real service, so existing router tests need no change). */ payable?: PayableService;
+};
 
 function stoneProcedures(kind: StoneKind, service: StoneMasterService) {
   const schemas = bodySchemasFor(kind);
@@ -357,7 +371,7 @@ export function hideStockIds<T extends { stockIds?: readonly (string | null)[] }
   return { ...result, stockIds: Array.isArray(result?.stockIds) ? result.stockIds.map(() => null) : [] };
 }
 
-export function createMasterRouter({ lotStock = new LotStockService(), customer, vendor, companyProfile, stoneMaster, documentSetup, decimalSetup, approvalSetting, currency, locationMaster, quotation, memoOut, memoOutReturn, memoReceive, memoReturn, memoOutstanding, reserve, purchaseOrder, purchase, approval }: MasterServices) {
+export function createMasterRouter({ lotStock = new LotStockService(), payable = new PayableService(), customer, vendor, companyProfile, stoneMaster, documentSetup, decimalSetup, approvalSetting, currency, locationMaster, quotation, memoOut, memoOutReturn, memoReceive, memoReturn, memoOutstanding, reserve, purchaseOrder, purchase, approval }: MasterServices) {
   // ADR-0052 D16: one From Stock list (Memo Stock + our stock), merged here; it reuses the Memo Stock query.
   return t.router({
     customer: t.router({
@@ -620,6 +634,27 @@ export function createMasterRouter({ lotStock = new LotStockService(), customer,
       restore: permitted("purchase", "DELETE", true).use(withFieldErrors(purchaseVersionedIdSchema)).input(purchaseVersionedIdSchema).mutation(({ ctx, input }) => domainCall(() => purchase.restore(ctx.userId, input.id, input.expectedVersion))),
       // SA-PU-09: the stock cut; the creator may approve; APPROVE + CSRF on every call.
       ...approvalProcedures("purchase", purchase, purchaseVersionedIdSchema),
+    }),
+    // payable SA rev 2 / ADR-0061 (owner 2026-12-01): pays approved Purchases in the company currency; ADR-0050 flow
+    // (type `payable`). VIEW = reads + picker; ADD / EDIT / DELETE + CSRF; submit ADD or EDIT; approve / reject / revise
+    // canApprove; get also for an approver of a PENDING_APPROVAL payable (read-only).
+    payable: t.router({
+      list: permitted("payable", "VIEW").use(withFieldErrors(payableListSchema)).input(payableListSchema).query(({ input }) => domainCall(() => payable.list(input))),
+      get: viewOrApprover("payable").input(payableIdSchema).query(({ ctx, input }) => domainCall(async () => {
+        const detail = await payable.get(input.id, ctx.principal);
+        if (ctx.approverOnly && (detail.flow.status !== "PENDING_APPROVAL" || detail.deletedAt)) throw permissionDenied();
+        return detail;
+      })),
+      nextNumber: permitted("payable", "VIEW").use(withFieldErrors(payableNextNumberSchema)).input(payableNextNumberSchema).query(({ input }) => domainCall(() => payable.nextNumber(input.docDate))),
+      options: permitted("payable", "VIEW").use(withFieldErrors(payableOptionsSchema)).input(payableOptionsSchema).query(({ input }) => domainCall(() => payable.options(input.vendorId))),
+      outstanding: permitted("payable", "VIEW").use(withFieldErrors(payableOutstandingSchema)).input(payableOutstandingSchema).query(({ input }) => domainCall(() => payable.outstanding(input))),
+      create: permitted("payable", "ADD", true).use(withFieldErrors(createPayableSchema)).input(createPayableSchema).mutation(({ ctx, input }) => domainCall(() => payable.create(ctx.userId, input))),
+      update: permitted("payable", "EDIT", true).use(withFieldErrors(updatePayableSchema)).input(updatePayableSchema).mutation(({ ctx, input }) => {
+        const { id, expectedVersion, ...body } = input;
+        return domainCall(() => payable.update(ctx.userId, id, expectedVersion, body));
+      }),
+      delete: permitted("payable", "DELETE", true).use(withFieldErrors(payableVersionedIdSchema)).input(payableVersionedIdSchema).mutation(({ ctx, input }) => domainCall(() => payable.delete(ctx.userId, input.id, input.expectedVersion))),
+      ...approvalProcedures("payable", payable, payableVersionedIdSchema),
     }),
     // Memo Outstanding From Vendor report (memo-outstanding-vendor SA-MOV-01/10): read-only, VIEW on its own menu.
     // Purchase Outstanding (purchase-outstanding SA-POS-05, ADR-0044): read-only, VIEW on its own menu.

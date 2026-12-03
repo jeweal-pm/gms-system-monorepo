@@ -102,6 +102,8 @@ vi.mock("../../src/database/prisma-client", () => {
       groupBy: vi.fn(async ({ where }: { where: { numberingId: { in: string[] } } }) =>
         where.numberingId.in.filter((id) => db.purchaseUsedIds.has(id)).map((numberingId) => ({ numberingId }))),
     },
+    // ADR-0061 SA-PA-16: payables also mark a numbering row used.
+    payable: { groupBy: vi.fn(async () => []) },
   });
   return { prisma: { ...tx, $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) } };
 });

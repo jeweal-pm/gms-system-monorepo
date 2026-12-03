@@ -54,10 +54,10 @@ const domainError = (domainCode: string, details?: Record<string, number>) =>
   TRPCClientError.from({ error: { message: domainCode, code: -32000, data: { code: "CONFLICT", httpStatus: 409, domainCode, details } } } as never);
 
 describe("UT-AS-01 rows", () => {
-  it("13 rows in sidebar order; every row has a page now (FE-MS-007 added Merge/Split)", () => {
+  it("15 rows in sidebar order; every row has a page now (FE-MS-007 added Merge/Split; FE-PA-014 Payable; FE-RC-009 Receivable)", () => {
     expect(SETUP_ROWS.map((entry) => entry.label)).toEqual([
       "Quotation", "Reserve", "Memo Receive", "Memo Return", "Memo Out", "Memo Out Return",
-      "Purchase Order (PO)", "Purchase", "Load to Stock", "Merge/Split Stock", "Transfer Location", "Sale", "Stock Adjustment",
+      "Purchase Order (PO)", "Purchase", "Load to Stock", "Merge/Split Stock", "Transfer Location", "Sale", "Stock Adjustment", "Payable", "Receivable",
     ]);
     expect(SETUP_ROWS.filter(isNotAvailable).map((entry) => entry.slug)).toEqual([]);
   });

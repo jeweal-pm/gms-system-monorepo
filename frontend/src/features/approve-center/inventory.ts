@@ -1,5 +1,9 @@
 import { loadToStockApi, type LoadOut } from "@/features/load-to-stock/api";
 import { saleApi, type SaleOut } from "@/features/sale/api";
+import { receivableApi } from "@/features/receivable/api";
+import { fromReceivable, toSettlementRow as receivableSettlementRow } from "@/features/receivable/form";
+import type { Receivable } from "@/features/receivable/types";
+import { buildSettlementPreview } from "./settlement-preview";
 import { stockTransferApi, type TransferOut } from "@/features/stock-transfer-location/api";
 import { stockAdjustmentApi, type AdjustmentOut } from "@/features/stock-adjustment/api";
 import { mergeSplitApi } from "@/features/merge-split/api";
@@ -258,6 +262,44 @@ export function stockTransferDocumentClient(calls: TransferCalls = stockTransfer
   const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => stockTransferPreview(await calls.get(id)) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
+    requestRevision: {
+      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note),
+    },
+  };
+}
+
+export const RECEIVABLE_PREVIEW_WORDS = { partyLabel: "Customer", documentLabel: "Sale No.", amountLabel: "Received", documentsNoun: "sales" } as const;
+
+/** receivable FE-RC-009 (ADR-0062): `GET /receivable/{id}` → the preview (settlement variant: sales + payment methods). */
+export function receivablePreview(detail: Receivable): PreviewDetail {
+  const values = fromReceivable(detail);
+  return {
+    id: detail.id,
+    docNo: detail.docNo,
+    status: detail.flow.status,
+    version: detail.version,
+    docDate: detail.docDate,
+    currency: detail.currency,
+    exchangeRate: null,
+    documentNote: detail.documentNote,
+    customer: { name: detail.customer.name },
+    lines: [],
+    totals: { grandTotal: detail.grandTotal },
+    deletedAt: detail.deletedAt,
+    revisionCount: detail.flow.revisionCount,
+    settlement: buildSettlementPreview(RECEIVABLE_PREVIEW_WORDS, detail.customer.name, detail.currency, values.lines.map(receivableSettlementRow), values.payments),
+  };
+}
+
+type ReceivableCalls = Pick<typeof receivableApi, "get" | "approve" | "reject" | "requestRevision">;
+
+/** The Approve menu's per-document client for Receivable (backend-api-inventory, same surface as master's). */
+export function receivableDocumentClient(calls: ReceivableCalls = receivableApi) {
+  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
+  return {
+    get: { query: async ({ id }: { id: string }) => receivablePreview(await calls.get(id)) },
     approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
     reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
     requestRevision: {

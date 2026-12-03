@@ -8,12 +8,12 @@ import type { MasterMenu } from "../master/authorization";
  * identifier used by the approval modules comes from this fixed map, never from input.
  */
 export const APPROVAL_TYPES = [
-  "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase",
+  "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "payable",
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
-/** The eight types with document pages (ADR-0050 scope). */
-export const APPROVAL_DOC_TYPES = ["quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase"] as const;
+/** The types with document pages (ADR-0050 scope; ADR-0061 D6 adds `payable`, last in sidebar order). */
+export const APPROVAL_DOC_TYPES = ["quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "payable"] as const;
 export type ApprovalDocType = (typeof APPROVAL_DOC_TYPES)[number];
 
 type DocTypeInfo = {
@@ -32,6 +32,7 @@ export const APPROVAL_DOC_TYPE_INFO: Readonly<Record<ApprovalDocType, DocTypeInf
   "memo-out-return": { menu: "memo-out-return", table: "memo_out_return" },
   "purchase-order": { menu: "purchase-order", table: "purchase_order" },
   purchase: { menu: "purchase", table: "purchase" },
+  payable: { menu: "payable", table: "payable" },
 };
 
 export function isApprovalDocType(type: ApprovalType): type is ApprovalDocType {

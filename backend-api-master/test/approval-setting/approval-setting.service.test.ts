@@ -88,7 +88,7 @@ describe("ApprovalSettingService", () => {
     service = new ApprovalSettingService();
   });
 
-  it("list: 8 items in sidebar order (ADR-0052 D8: no inventory keys); counts only when asked, capped at 100", async () => {
+  it("list: 9 items in sidebar order (ADR-0052 D8: no inventory keys; ADR-0061 adds payable); counts only when asked, capped at 100", async () => {
     const withoutCounts = await service.list({ withCounts: false });
     expect(withoutCounts.items.map((item) => item.type)).toEqual([...APPROVAL_TYPES]);
     expect(withoutCounts.items.every((item) => item.waiting === null)).toBe(true);
@@ -102,10 +102,11 @@ describe("ApprovalSettingService", () => {
     const counted = await service.list({ withCounts: true });
     const waiting = Object.fromEntries(counted.items.map((item) => [item.type, item.waiting]));
     expect(waiting).toMatchObject({ reserve: 3, purchase: 100, quotation: 0 });
-    // One statement for the eight document types; table names are fixed identifiers, the cap is a bound parameter.
+    // One statement for the nine document types; table names are fixed identifiers, the cap is a bound parameter.
     expect(db.raw).toHaveLength(1);
     expect(db.raw[0].sql).toContain(`FROM "partner"."memo_out_return" WHERE "status" = 'PENDING_APPROVAL' AND "deleted_at" IS NULL LIMIT`);
-    expect(db.raw[0].sql.match(/UNION ALL/g)).toHaveLength(7);
+    expect(db.raw[0].sql.match(/UNION ALL/g)).toHaveLength(8);
+    expect(withoutCounts.items.at(-1)?.type).toBe("payable");
     expect(db.raw[0].values).toContain(100);
   });
 

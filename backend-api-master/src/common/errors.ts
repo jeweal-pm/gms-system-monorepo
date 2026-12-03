@@ -115,6 +115,17 @@ const messages: Record<string, string> = {
   PURCHASE_APPROVAL_OFF: "Approval is off for this document type",
   PURCHASE_REVISE_LIMIT: "The purchase was already sent back for revision once",
   PURCHASE_IN_USE: "The purchase is used by another document",
+  // payable SA rev 2 / ADR-0061 error-handling.md.
+  PAYABLE_NOT_FOUND: "The payable was not found",
+  PAYABLE_CHANGED: "The payable was changed by someone else",
+  PAYABLE_DELETED: "The payable was deleted",
+  PAYABLE_STATUS_INVALID: "The payable can't be changed in its current status",
+  PAYABLE_APPROVAL_OFF: "Approval is off for this document type",
+  PAYABLE_REVISE_LIMIT: "The payable was already sent back for revision once",
+  PAYABLE_IN_USE: "The payable is used by another document",
+  PAYABLE_REFERENCE_INVALID: "A selected item is missing or inactive",
+  PAYABLE_EXCEEDS_OUTSTANDING: "A paid amount is more than the purchase still owes",
+  PAYABLE_SLIP_INVALID: "The slip must be a JPEG or PNG image up to 5 MB",
   CONFLICT: "The company profile was changed by someone else",
   PAYLOAD_TOO_LARGE: "The request body is too large",
   UNSUPPORTED_MEDIA_TYPE: "The request content type is not supported",
@@ -157,13 +168,22 @@ export function validationException(fieldErrors: FieldError[]) {
   return partnerException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, fieldErrors);
 }
 
-/** zod issues -> bounded field errors. Custom issues carry their code in `params.code`. */
+/**
+ * zod issues -> bounded field errors. Custom issues carry their code in `params.code` and, optionally, small display
+ * facts in `params.params` (payable SA rev 2: `payments` / `short` | `over` with `{difference}`; strings / numbers only).
+ */
 export function zodFieldErrors(error: z.ZodError): FieldError[] {
   return error.issues.slice(0, MAX_FIELD_ERRORS).map((issue) => {
-    const custom = issue.code === "custom" ? (issue.params as { code?: unknown } | undefined)?.code : undefined;
+    const customParams = issue.code === "custom" ? (issue.params as { code?: unknown; params?: unknown } | undefined) : undefined;
+    const custom = customParams?.code;
+    const facts = customParams?.params;
+    const params = typeof facts === "object" && facts !== null && !Array.isArray(facts)
+      ? Object.fromEntries(Object.entries(facts as Record<string, unknown>).filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number"))
+      : undefined;
     return {
       path: issue.path.map(String).join(".").slice(0, 128) || "(root)",
       code: (typeof custom === "string" ? custom : issue.code).slice(0, 64),
+      ...(params && Object.keys(params).length > 0 ? { params } : {}),
     };
   });
 }

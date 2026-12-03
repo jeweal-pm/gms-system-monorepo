@@ -1,5 +1,7 @@
 import { isLotDocumentType } from "@/features/trade-document/lot-stock";
 import type { AvailableMenu } from "./menus";
+import type { PayablePreview } from "./payable";
+import type { SettlementPreview } from "./settlement-preview";
 import { DASH, PENDING_STATUS, shortDate, submittedTime, submitterText, type ApprovalRow } from "./model";
 
 /**
@@ -39,6 +41,10 @@ export type PreviewDetail = {
   deletedAt?: string | null;
   /** ADR-0050 `Flow.revisionCount`: 1 = already sent back once (Revise is refused). */
   revisionCount?: number;
+  /** payable FE-PA-014: the payable variant of the preview (purchases + payment methods instead of stones). */
+  payable?: PayablePreview;
+  /** receivable FE-RC-009: the settlement variant (sales + payment methods instead of stones). */
+  settlement?: SettlementPreview;
 };
 
 // ---------- exact decimal maths (no floating point on money) ----------

@@ -15,7 +15,7 @@ export type ApprovalDocStatus = (typeof APPROVAL_DOC_STATUSES)[number];
  * The document types with a page (approval setting keys, kebab-case as `approvalSetting.list`). `load-to-stock` is an
  * inventory type (ADR-0052 D8): its setting is read from `backend-api-inventory`.
  */
-export type DocumentApprovalType = "quotation" | "reserve" | "memo-receive" | "memo-return" | "memo-out" | "memo-out-return" | "purchase-order" | "purchase" | "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split";
+export type DocumentApprovalType = "quotation" | "reserve" | "memo-receive" | "memo-return" | "memo-out" | "memo-out-return" | "purchase-order" | "purchase" | "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split" | "payable" | "receivable";
 
 /** Error code prefix (`<CODE>_*`) and the menu name used in messages ("Approval is now off for {Menu}."). */
 export const APPROVAL_DOCUMENTS: Record<DocumentApprovalType, { code: string; menu: string }> = {
@@ -35,6 +35,10 @@ export const APPROVAL_DOCUMENTS: Record<DocumentApprovalType, { code: string; me
   "stock-adjustment": { code: "STOCK_ADJUSTMENT", menu: "Stock Adjustment" },
   // merge-split FE-MS-007 (ADR-0060): served by backend-api-inventory; codes `MERGE_SPLIT_*`.
   "merge-split": { code: "MERGE_SPLIT", menu: "Merge/Split" },
+  // payable FE-PA-014 (ADR-0061): master router, codes `PAYABLE_*`.
+  payable: { code: "PAYABLE", menu: "Payable" },
+  // receivable FE-RC-009 (ADR-0062): served by backend-api-inventory, codes `RECEIVABLE_*`.
+  receivable: { code: "RECEIVABLE", menu: "Receivable" },
 };
 
 export type DocReview = { action: "REVISE" | "REJECT"; note: string; at: string; byName: string | null };

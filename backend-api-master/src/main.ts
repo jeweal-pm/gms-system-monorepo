@@ -14,6 +14,7 @@ import { PHOTO_MAX_BYTES, PHOTO_TYPES } from "./quotation/quotation-photo.storag
 import { MEMO_RECEIVE_PHOTO_ROUTE } from "./trade-document/memo-receive-photo.public.controller";
 import { PURCHASE_ORDER_PHOTO_ROUTE } from "./purchase-order/purchase-order-photo.public.controller";
 import { LINE_PHOTO_DOCUMENTS } from "./trade-document/line-photos";
+import { PAYABLE_SLIP_ROUTE } from "./payable/payable-slip.public.controller";
 import { createNotificationStreamGate, NOTIFICATION_STREAM_ROUTE } from "./notification/notification-stream";
 import type { MasterMenu } from "./master/authorization";
 
@@ -72,6 +73,8 @@ async function bootstrap() {
   for (const document of Object.values(LINE_PHOTO_DOCUMENTS)) {
     expressApp.use(document.route, photoMethodCheck, createPhotoAccessCheck(masterTrpc, document.menu as MasterMenu, sharedPhotoLimiters), photoBody, bodyErrorHandler);
   }
+  // ADR-0061 SA-PA-17: Payable bank-transfer slips (JPEG/PNG ≤ 5 MB), same chain and shared limiters.
+  expressApp.use(PAYABLE_SLIP_ROUTE, photoMethodCheck, createPhotoAccessCheck(masterTrpc, "payable", sharedPhotoLimiters), photoBody, bodyErrorHandler);
   // ADR-0049 D6: the notification stream is refused here (403/401/503) before Nest opens the event stream.
   expressApp.use(NOTIFICATION_STREAM_ROUTE, createNotificationStreamGate(masterTrpc));
   expressApp.use(express.json({ limit: "256kb" }));

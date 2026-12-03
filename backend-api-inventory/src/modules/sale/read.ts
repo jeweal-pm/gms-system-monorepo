@@ -5,6 +5,7 @@ import type { MasterApi, SalePrepared } from "../../platform/master-api";
 import { canApprove, hasGrant, type Principal } from "../../platform/auth/principal";
 import { resolveOwnLots } from "./own-stock";
 import { formatDocNo, nextRunningNo } from "./repository";
+import { usedBySql } from "../receivable/repository";
 
 /**
  * Sale reads (sale SA rev 1 architecture.md "Read paths", N+1 budgets IT-SL-B12):
@@ -30,6 +31,8 @@ export type HeaderRow = {
   approved_at: Date | null; approved_by: string | null; deleted_at: Date | null; deleted_by: string | null;
   created_at: Date; created_by: string; updated_at: Date; updated_by: string;
   sync_state: string; provisional: boolean; applied_revision: number; require_approval: boolean | null;
+  /** receivable ADR-0062 D4 / SA-RC-21: Sale counters (sale currency) and the first live non-rejected receivable (SA-RC-14). */
+  received_amount: string; receivable_reserved_amount: string; used_by: string | null;
 };
 type LineRow = {
   id: string; position: number; source: "RESERVE" | "STOCK" | "OWN_STOCK"; reserve_line_id: string | null; reserve_id: string | null; reserve_doc_no: string | null;
@@ -48,18 +51,30 @@ export function isEditable(row: Pick<HeaderRow, "status" | "auto_approved" | "de
 
 /**
  * UT-SL-B02 flow flags (api-contract `flow`): Edit (EDIT) and Delete (DELETE) while editable (Delete also REJECTED);
- * Submit (ADD or EDIT) for DRAFT / REVISION with approval ON; Restore (DELETE) of a deleted Sale. `usedBy` is null:
- * "used" is decided by master at apply (`SALE_IN_USE`), no later document names a Sale yet.
+ * Submit (ADD or EDIT) for DRAFT / REVISION with approval ON; Restore (DELETE) of a deleted Sale. `usedBy` (receivable
+ * SA-RC-14): the doc no of the first live, non-rejected receivable naming the Sale, else null; when set, Edit and Delete
+ * are off (master's "purchased" refusal stays decided at apply, `SALE_IN_USE {stockIds}`).
  */
-export function flowFlags(row: Pick<HeaderRow, "status" | "auto_approved" | "deleted_at" | "sync_state">, requireApproval: boolean, principal: Pick<Principal, "isSuperAdmin" | "grants">) {
+export function flowFlags(row: Pick<HeaderRow, "status" | "auto_approved" | "deleted_at" | "sync_state">, requireApproval: boolean, principal: Pick<Principal, "isSuperAdmin" | "grants">, usedBy: string | null = null) {
   const live = !row.deleted_at && row.sync_state !== "SYNCING";
-  const editable = isEditable(row);
+  const editable = isEditable(row) && usedBy === null;
   return {
     canEdit: editable && hasGrant(principal, "sale", "EDIT"),
     canDelete: live && (editable || row.status === "REJECTED") && hasGrant(principal, "sale", "DELETE"),
     canSubmit: live && (row.status === "DRAFT" || row.status === "REVISION_REQUESTED") && requireApproval && (hasGrant(principal, "sale", "ADD") || hasGrant(principal, "sale", "EDIT")),
     canRestore: Boolean(row.deleted_at) && row.sync_state !== "SYNCING" && hasGrant(principal, "sale", "DELETE"),
-    usedBy: null as string | null,
+    usedBy,
+  };
+}
+
+/** SA-RC-21: the Sale's received / reserved / outstanding amounts in the sale currency (decimal strings). */
+export function receivableAmounts(row: { grand_total: string; received_amount: string; receivable_reserved_amount: string }) {
+  const received = new Prisma.Decimal(row.received_amount);
+  const reserved = new Prisma.Decimal(row.receivable_reserved_amount);
+  return {
+    receivedAmount: received.toFixed(2),
+    receivableReservedAmount: reserved.toFixed(2),
+    outstandingAmount: new Prisma.Decimal(row.grand_total).minus(received).minus(reserved).toFixed(2),
   };
 }
 
@@ -74,7 +89,8 @@ export async function readHeader(db: Pick<Db, "$queryRaw">, id: string): Promise
       h."line_count", h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct", h."auto_approved", h."revision_count", h."submitted_at", h."submitted_by", h."submitted_by_name",
       h."review_action", h."review_note", h."reviewed_at", h."reviewed_by", h."reviewed_by_name", h."approved_at", h."approved_by", h."deleted_at", h."deleted_by",
       h."created_at", h."created_by", h."updated_at", h."updated_by", h."sync_state", h."provisional", h."applied_revision",
-      (SELECT a."require_approval" FROM "inventory"."approval_setting" a WHERE a."type" = 'sale') AS "require_approval"
+      (SELECT a."require_approval" FROM "inventory"."approval_setting" a WHERE a."type" = 'sale') AS "require_approval",
+      h."received_amount"::text AS "received_amount", h."receivable_reserved_amount"::text AS "receivable_reserved_amount", ${usedBySql("h")} AS "used_by"
     FROM "inventory"."sale" h WHERE h."id" = ${id}::uuid`;
   return header ?? null;
 }
@@ -182,7 +198,8 @@ export async function getDetail(db: Db, master: MasterApi, id: string, principal
       submitted: header.submitted_at ? { at: header.submitted_at.toISOString(), by: header.submitted_by ?? "", byName: header.submitted_by_name } : null,
       review: header.review_action ? { action: header.review_action, note: header.review_note ?? "", at: iso(header.reviewed_at), by: header.reviewed_by ?? "", byName: header.reviewed_by_name } : null,
     },
-    flow: flowFlags(header, requireApproval, principal),
+    ...receivableAmounts(header),
+    flow: flowFlags(header, requireApproval, principal, header.used_by),
     syncing: header.sync_state === "SYNCING",
     deleted: header.deleted_at ? { at: header.deleted_at.toISOString(), by: header.deleted_by ?? "" } : null,
     approvedAt: iso(header.approved_at), approvedBy: header.approved_by,
@@ -217,9 +234,10 @@ export async function listDocuments(db: Db, query: { status?: string; deleted?: 
     const after = decodeListCursor(query.cursor);
     where.push(Prisma.sql`(h."doc_date", h."created_at", h."id") < (${after.d}::date, ${after.c}::timestamptz, ${after.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; status: string; review_note: string | null; customer_name_snapshot: string; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; auto_approved: boolean; deleted: boolean; created_at: Date }[]>`
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; status: string; review_note: string | null; customer_name_snapshot: string; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; auto_approved: boolean; deleted: boolean; created_at: Date; received_amount: string; receivable_reserved_amount: string }[]>`
     SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."review_note", h."customer_name_snapshot", h."line_count", h."total_pcs",
-      h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."auto_approved", (h."deleted_at" IS NOT NULL) AS "deleted", h."created_at"
+      h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."auto_approved", (h."deleted_at" IS NOT NULL) AS "deleted", h."created_at",
+      h."received_amount"::text AS "received_amount", h."receivable_reserved_amount"::text AS "receivable_reserved_amount"
     FROM "inventory"."sale" h
     WHERE ${Prisma.join(where, " AND ")}
     ORDER BY h."doc_date" DESC, h."created_at" DESC, h."id" DESC
@@ -230,7 +248,7 @@ export async function listDocuments(db: Db, query: { status?: string; deleted?: 
     items: page.map((row) => ({
       id: row.id, docNo: row.doc_no, docDate: row.doc_date, status: row.status, reviewNote: row.review_note, customerName: row.customer_name_snapshot,
       lineCount: row.line_count, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, grandTotal: row.grand_total, currency: row.currency_code,
-      autoApproved: row.auto_approved, deleted: row.deleted,
+      autoApproved: row.auto_approved, deleted: row.deleted, ...receivableAmounts(row),
     })),
     nextCursor: rows.length > limit && last ? encode({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }) : null,
   };

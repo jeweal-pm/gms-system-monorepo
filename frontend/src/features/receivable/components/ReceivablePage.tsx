@@ -1,0 +1,494 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { BookOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FormProvider, useForm, useFormContext, useWatch, type FieldErrors, type Resolver } from "react-hook-form";
+import { ScanIcon } from "@/components/ui/scan-icon";
+import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
+import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
+import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
+import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
+import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
+import { toFixed } from "@/features/quotation/lib/decimal";
+import { OutstandingDocumentsDialog } from "@/features/settlement/components/outstanding-documents-dialog";
+import { PaymentMethodsPanel } from "@/features/settlement/components/payment-methods-panel";
+import { SettlementTable } from "@/features/settlement/components/settlement-table";
+import { emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
+import { focusField, paymentErrorMap, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import {
+  clearNotice,
+  daybookLoadError,
+  daybookState,
+  deletedInfo,
+  DocumentDaybook,
+  DocumentDeletedBanner,
+  handOverNotice,
+  peekNotice,
+  useDocumentAccess,
+  type DeletedInfo,
+} from "@/features/trade-document/document-api";
+import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
+import { ViewDetails } from "@/features/trade-document/view-details";
+import {
+  mapReceivableSaveError,
+  RECEIVABLE_DENIED,
+  RECEIVABLE_NOT_FOUND,
+  receivableLoadError,
+  receivableSlipUrl,
+  uploadReceivableSlip,
+  useReceivableDaybook,
+  useReceivableDetail,
+  useReceivableNextNumber,
+  useReceivableOptions,
+  useReceivableOutstanding,
+  useReceivableWrites,
+} from "../api";
+import {
+  addedToast,
+  CHOOSE_CUSTOMER_FIRST,
+  customerChangeConfirm,
+  emptyReceivable,
+  fromReceivable,
+  grandTotalOf,
+  outstandingToRow,
+  RECEIVABLE_HREF,
+  RECEIVABLE_LABELS,
+  receivableHref,
+  receivableSchema,
+  receivedToast,
+  saleDocumentHref,
+  toReceivableInput,
+  toSettlementRow,
+  validateReceivable,
+  type ReceivableFormValues,
+  type ReceivableRow,
+} from "../form";
+import type { Receivable, ReceivableOptions, ReceivableOutstandingInput, ReceivableOutstandingRow } from "../types";
+
+/**
+ * receivable UI rev 1 on SA rev 1 (ADR-0062, FE-RC-004…008): one receipt run from one customer in the company currency.
+ * Same composition as the Payable page (trade-document header, ADR-0050 `useDocumentFlow`, details card, deleted banner,
+ * note, confirm, toast, daybook) around the shared settlement table, Outstanding dialog and Payment Methods rail
+ * (`features/settlement/**`) with the Receivable labels and the inventory REST adapter.
+ */
+
+const message = "p-10 text-gms-body text-gms-text-secondary";
+
+export type ReceivableAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean };
+
+/** ADR-0050 `Flow` of a receivable (never "used"; no Restore). */
+export const receivableFlow = (detail: Receivable): DocFlow => ({
+  status: detail.flow.status,
+  autoApproved: detail.flow.autoApproved,
+  revisionCount: detail.flow.revisionCount,
+  canEdit: detail.flow.canEdit,
+  canDelete: detail.flow.canDelete,
+  canSubmit: detail.flow.canSubmit,
+  usedBy: null,
+  review: detail.flow.review,
+});
+
+/** `/account/receivable` — a new receivable. */
+export function ReceivablePage() {
+  const access = useDocumentAccess("receivable");
+  if (!access) return <p className={message}>Loading…</p>;
+  if (!access.view) return <p className={message}>{RECEIVABLE_DENIED}</p>;
+  return <ReceivableForm access={access} />;
+}
+
+/** `/account/receivable/[id]` — a saved receivable; it remounts on every new server version. */
+export function EditReceivablePage({ id }: { id: string }) {
+  const access = useDocumentAccess("receivable");
+  const detail = useReceivableDetail(access?.view ? id : null);
+  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access.view) return <p className={message}>{RECEIVABLE_DENIED}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? receivableLoadError(detail.error) : RECEIVABLE_NOT_FOUND}</p>;
+  const data = detail.data;
+  return (
+    <ReceivableForm
+      key={`${id}:${data.version}`}
+      access={access}
+      initial={fromReceivable(data)}
+      customerName={data.customer.name}
+      deleted={deletedInfo({ deletedAt: data.deletedAt, deletedBy: data.deletedBy })}
+      flow={receivableFlow(data)}
+    />
+  );
+}
+
+const saleIdOf = (row: ReceivableOutstandingRow) => row.saleId;
+
+export function ReceivableForm({
+  access,
+  initial,
+  customerName: savedCustomerName,
+  deleted: initialDeleted = null,
+  flow = null,
+}: {
+  access: ReceivableAccess;
+  initial?: ReceivableFormValues;
+  customerName?: string;
+  deleted?: DeletedInfo | null;
+  flow?: DocFlow | null;
+}) {
+  const replaceTab = useTabReplace();
+  const saved = initial;
+  const [mode, setMode] = useState<"view" | "edit">(initial ? "view" : "edit");
+  const [toast, setToast] = useState<string | null>(() => peekNotice(initial?.id));
+  const [balanceFailed, setBalanceFailed] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [daybookOpen, setDaybookOpen] = useState(false);
+  const pickerButton = useRef<HTMLSpanElement>(null);
+  const focusPicker = () => pickerButton.current?.querySelector("button")?.focus();
+  const { confirm, dialog } = useConfirm();
+
+  const form = useForm<ReceivableFormValues>({ resolver: zodResolver(receivableSchema as never) as unknown as Resolver<ReceivableFormValues>, defaultValues: initial ?? emptyReceivable() });
+  const { control, reset, resetField, getValues, setValue, handleSubmit, formState, setError, clearErrors } = form;
+  const values = useWatch({ control }) as ReceivableFormValues;
+  const lines = useMemo(() => values.lines ?? [], [values.lines]);
+  const payments = useMemo(() => values.payments ?? [], [values.payments]);
+  const grandTotal = useMemo(() => grandTotalOf(lines), [lines]);
+
+  const isDeleted = Boolean(initialDeleted && saved?.id);
+  const readOnly = mode === "view" || isDeleted;
+  const options = useReceivableOptions(saved?.customerId);
+  const next = useReceivableNextNumber(values.docDate ?? "", !saved?.docNo);
+  const writes = useReceivableWrites();
+  const companyCurrency = values.currency || options.data?.companyCurrency || "";
+  const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
+  const status = saved?.docNo ? ((flow?.status ?? saved.status) as Parameters<typeof QuotationHeader>[0]["status"]) : undefined;
+
+  const reload = async (text: string) => {
+    if (saved?.id) handOverNotice(saved.id, text);
+    setMode("view");
+    await writes.invalidate();
+  };
+  const approvalFlow = useDocumentFlow({
+    type: "receivable",
+    saved,
+    flow,
+    deleted: isDeleted,
+    access,
+    editing: !readOnly,
+    dirty: formState.isDirty,
+    busy: writes.busy,
+    submit: writes.submit,
+    confirm,
+    toast: setToast,
+    reload,
+    onError: (error) => showError(error),
+  });
+  useTabDocument(saved?.docNo);
+  useTabDirty(formState.isDirty && !readOnly);
+
+  // A new receivable is always in the company currency (read-only), set once the options arrive.
+  useEffect(() => {
+    const currency = options.data?.companyCurrency;
+    if (!saved && currency && getValues("currency") === "") resetField("currency", { defaultValue: currency });
+  }, [saved, options.data?.companyCurrency, getValues, resetField]);
+  useEffect(() => clearNotice(initial?.id), [initial?.id]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const setLines = (next: ReceivableRow[]) => setValue("lines", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+  const setPayments = (next: PaymentRow[]) => {
+    setValue("payments", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+    if (balanceFailed) setBalanceFailed(false);
+  };
+
+  function showError(error: unknown) {
+    const outcome = mapReceivableSaveError(error, getValues());
+    if (outcome.outstanding && outcome.outstanding.size > 0) {
+      setValue(
+        "lines",
+        getValues("lines").map((row, index) => (outcome.outstanding!.has(index) ? { ...row, outstanding: outcome.outstanding!.get(index)! } : row)),
+        { shouldDirty: true },
+      );
+    }
+    for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
+    if (outcome.balance) setBalanceFailed(true);
+    setToast(outcome.message);
+    focusField(outcome.fieldErrors[0]?.name);
+    if (outcome.deleted && saved?.id) {
+      handOverNotice(saved.id, outcome.message);
+      setMode("view");
+      void writes.invalidate();
+    }
+  }
+  const onWriteError = async (error: unknown, action: "save" | "delete") => {
+    if (!(await approvalFlow.handleError(error, action))) showError(error);
+  };
+
+  const customerLabel = (id: string) => options.data?.customers.find((customer) => customer.id === id)?.name ?? savedCustomerName ?? "";
+
+  const onSave = handleSubmit(
+    async (submitted) => {
+      setBalanceFailed(false);
+      const input = toReceivableInput(submitted);
+      const grand = (result: { grandTotal?: string }) => result.grandTotal ?? toFixed(grandTotalOf(submitted.lines));
+      try {
+        if (saved?.id && saved.version) {
+          const result = await writes.update({ ...input, id: saved.id, expectedVersion: saved.version });
+          const text = result.status === "APPROVED" ? receivedToast(saved.docNo ?? "", grand(result), companyCurrency, customerLabel(submitted.customerId)) : savedMessage(saved.docNo, result);
+          setToast(text);
+          handOverNotice(saved.id, text);
+          await writes.invalidate();
+        } else {
+          const result = await writes.create(input);
+          const text = result.status === "APPROVED" ? receivedToast(result.docNo ?? "", grand(result), companyCurrency, customerLabel(submitted.customerId)) : savedMessage(result.docNo, result);
+          handOverNotice(result.id, text);
+          await writes.invalidate();
+          replaceTab(receivableHref(result.id));
+        }
+      } catch (error) {
+        await onWriteError(error, "save");
+      }
+    },
+    () => {
+      const result = validateReceivable(getValues());
+      setBalanceFailed(Boolean(result.balance));
+      setToast(invalidToast(result));
+      focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
+    },
+  );
+
+  const onCancel = async () => {
+    if (formState.isDirty && !(await confirm(DISCARD_CHANGES_CONFIRM))) return;
+    reset(saved ?? emptyReceivable(companyCurrency));
+    setBalanceFailed(false);
+    setMode(saved ? "view" : "edit");
+  };
+
+  const onDelete = async () => {
+    if (!saved?.id || !saved.version || !(await confirm(deleteDocumentConfirm(saved.docNo)))) return;
+    try {
+      await writes.remove({ id: saved.id, expectedVersion: saved.version });
+      await writes.invalidate();
+      replaceTab(RECEIVABLE_HREF);
+    } catch (error) {
+      await onWriteError(error, "delete");
+    }
+  };
+
+  const onCustomer = async (customerId: string) => {
+    if (customerId === getValues("customerId")) return;
+    if (getValues("lines").length > 0 && !(await confirm(customerChangeConfirm))) return;
+    setValue("customerId", customerId, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+    if (getValues("lines").length > 0) {
+      setValue("lines", [], { shouldDirty: true });
+      setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+    }
+  };
+
+  const onPicked = (rows: ReceivableOutstandingRow[]) => {
+    const room = Math.max(0, SETTLEMENT_MAX_LINES - getValues("lines").length);
+    const added = rows.slice(0, room).map(outstandingToRow);
+    setLines([...getValues("lines"), ...added]);
+    setPickerOpen(false);
+    setToast(addedToast(added.length));
+    focusPicker();
+  };
+
+  const customerId = values.customerId;
+  const receivableId = saved?.id ?? null;
+  const toOutstandingInput = useMemo(() => outstandingInputFor(customerId, receivableId), [customerId, receivableId]);
+  const excluded = useMemo(() => new Set(lines.map((row) => row.saleId)), [lines]);
+  const rowErrors = rowErrorMap(formState.errors.lines, lines.length, "receivedAmount");
+  const paymentErrors = paymentErrorMap(formState.errors.payments);
+  const customerOptions = (options.data?.customers ?? []).map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` }));
+  if (saved?.customerId && savedCustomerName && !customerOptions.some((option) => option.value === saved.customerId)) customerOptions.unshift({ value: saved.customerId, label: savedCustomerName });
+
+  return (
+    <FormProvider {...form}>
+      <div className="relative min-h-full bg-gms-page pb-6">
+        {isDeleted && initialDeleted && <DocumentDeletedBanner info={initialDeleted} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
+        <QuotationHeader
+          noLabel="Receivable No.:"
+          newHref={RECEIVABLE_HREF}
+          docNo={docNo}
+          isPreview={!saved?.docNo}
+          status={status}
+          statusLabels={approvalFlow.statusLabels}
+          statusNote={approvalFlow.statusNote}
+          hideEditDelete={approvalFlow.hideEditDelete}
+          extraActions={approvalFlow.sendButton}
+          mode={isDeleted ? "view" : mode}
+          saving={writes.busy}
+          canSave={!isDeleted && (saved ? access.edit : access.add)}
+          canCreate={access.add}
+          canEdit={approvalFlow.canEdit}
+          canDelete={approvalFlow.canDelete}
+          canDuplicate={false}
+          actions={{
+            onCancel: () => void onCancel(),
+            onSave: () => void onSave(),
+            onEdit: () => setMode("edit"),
+            onDelete: () => void onDelete(),
+            onDuplicate: () => undefined,
+            onRefresh: () => void writes.invalidate().then(() => setToast("Refreshed")),
+          }}
+        />
+
+        <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
+          <ViewDetails view={readOnly} title="Receivable Details" inset>
+            <ReceivableHeaderFields options={options.data} customerOptions={customerOptions} currency={companyCurrency} errors={formState.errors} onCustomer={(id) => void onCustomer(id)} />
+          </ViewDetails>
+        </fieldset>
+
+        <div className="mx-6 mt-4 flex flex-col gap-6 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6 xl:flex-row">
+          <div className="min-w-0 flex-1">
+            <div className="mb-4 flex flex-wrap items-center gap-4">
+              <h2 className="text-base font-medium text-[#1C252E]">Receivable</h2>
+              <span className="-ml-2 text-xs text-gms-text-secondary">
+                {lines.length} {lines.length === 1 ? "document" : "documents"}
+              </span>
+              {!readOnly && (
+                <>
+                  <span ref={pickerButton} title={values.customerId ? "Pick this customer's sales still open" : CHOOSE_CUSTOMER_FIRST}>
+                    <Button variant="dark" size="sm" disabled={!values.customerId || lines.length >= SETTLEMENT_MAX_LINES} onClick={() => setPickerOpen(true)}>
+                      Outstanding Receivable
+                    </Button>
+                  </span>
+                  <IconButton label="Scan to add" className="bg-[#F6F7F8]">
+                    <ScanIcon />
+                  </IconButton>
+                </>
+              )}
+              {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+              <IconButton label="Daybook" className="ml-auto" onClick={() => setDaybookOpen(true)}>
+                <BookOpen className="size-4" />
+              </IconButton>
+            </div>
+            <SettlementTable
+              labels={RECEIVABLE_LABELS}
+              documentHref={saleDocumentHref}
+              rows={lines.map(toSettlementRow)}
+              companyCurrency={companyCurrency}
+              readOnly={readOnly}
+              errors={rowErrors}
+              onAmountChange={(index, value) => {
+                setValue(`lines.${index}.receivedAmount`, value, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+                clearErrors(`lines.${index}.receivedAmount`);
+              }}
+              onRemarkChange={(index, value) => setValue(`lines.${index}.remark`, value, { shouldDirty: true })}
+              onRemove={(index) => setLines(getValues("lines").filter((_, at) => at !== index))}
+            />
+            <fieldset disabled={readOnly} className="mt-6">
+              {readOnly ? (
+                <div>
+                  <h2 className="mb-2 text-sm font-medium text-[#1C252E]">Document Note</h2>
+                  <p className="text-sm whitespace-pre-line text-[#1C252E]">{values.documentNote?.trim() || "–"}</p>
+                </div>
+              ) : (
+                <DocumentNote max={SETTLEMENT_NOTE_MAX} hint="" placeholder="e.g. Received for the October sales." />
+              )}
+            </fieldset>
+          </div>
+          <div className="w-full shrink-0 border-t border-[#E3E6EA] pt-6 xl:w-[376px] xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
+            <PaymentMethodsPanel
+              labels={RECEIVABLE_LABELS}
+              payments={payments}
+              grandTotal={grandTotal}
+              currency={companyCurrency}
+              readOnly={readOnly}
+              failed={balanceFailed}
+              errors={paymentErrors}
+              onChange={setPayments}
+              onToast={setToast}
+              uploadSlip={uploadReceivableSlip}
+              slipUrl={receivableSlipUrl}
+            />
+          </div>
+        </div>
+
+        {daybookOpen && (
+          <div className="fixed top-20 right-6 bottom-6 z-30 w-[440px]">
+            <SidePanel title="Daybook" onClose={() => setDaybookOpen(false)} className="h-full">
+              <ReceivableDaybook />
+            </SidePanel>
+          </div>
+        )}
+      </div>
+      {pickerOpen && values.customerId && (
+        <OutstandingDocumentsDialog
+          labels={RECEIVABLE_LABELS}
+          rowId={saleIdOf}
+          toInput={toOutstandingInput}
+          useRows={useReceivableOutstanding}
+          excluded={excluded}
+          companyCurrency={companyCurrency}
+          onCancel={() => {
+            setPickerOpen(false);
+            focusPicker();
+          }}
+          onConfirm={onPicked}
+        />
+      )}
+      {dialog}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+    </FormProvider>
+  );
+}
+
+/** The `GET /receivable/outstanding` input of the dialog's filters; `receivableId` on edit adds back its own amounts. */
+export const outstandingInputFor =
+  (customerId: string, receivableId: string | null) =>
+  (filters: OutstandingFilters): ReceivableOutstandingInput | null => {
+    const shared = outstandingQuery(filters);
+    return shared ? { customerId, ...shared, ...(receivableId ? { receivableId } : {}) } : null;
+  };
+
+/** I-01…I-04: Doc Date, Customer, Currency (read-only company currency), Ref. */
+function ReceivableHeaderFields({
+  options,
+  customerOptions,
+  currency,
+  errors,
+  onCustomer,
+}: {
+  options: ReceivableOptions | undefined;
+  customerOptions: { value: string; label: string }[];
+  currency: string;
+  errors: FieldErrors<ReceivableFormValues>;
+  onCustomer: (id: string) => void;
+}) {
+  const { control, register } = useFormContext<ReceivableFormValues>();
+  const customerId = useWatch({ control, name: "customerId" });
+  return (
+    <div className="@container px-6 py-6" data-options={options ? "loaded" : "loading"}>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
+        <Field label="Doc Date" required error={errors.docDate?.message}>
+          <FormDateInput<ReceivableFormValues> name="docDate" />
+        </Field>
+        <Field label="Customer" required error={errors.customerId?.message}>
+          <SelectMenu value={customerId ?? ""} onChange={onCustomer} options={customerOptions} placeholder="Select customer..." invalid={Boolean(errors.customerId)} />
+        </Field>
+        <Field label="Currency" required>
+          <ReadonlyBox value={currency} />
+        </Field>
+        <Field label="Ref.">
+          <TextInput maxLength={REF_MAX} {...register("ref")} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+/** The right-rail Daybook: saved receivables, newest first. */
+function ReceivableDaybook() {
+  const daybook = useReceivableDaybook();
+  const { requireApproval } = useApprovalSetting("receivable");
+  return (
+    <DocumentDaybook
+      requireApproval={requireApproval}
+      plural="receivables"
+      href={receivableHref}
+      state={daybookState(withDaybookReview(daybook), (error) => daybookLoadError(error, "receivables"), (item) => item.customerName)}
+    />
+  );
+}

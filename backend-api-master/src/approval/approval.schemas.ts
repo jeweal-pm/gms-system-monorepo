@@ -66,7 +66,8 @@ export type ApprovalRow = {
   id: string;
   docNo: string;
   docDate: string;
-  dueDate: string;
+  /** ADR-0061: null only for `payable` (a payment has no due date). */
+  dueDate: string | null;
   version: number;
   status: "PENDING_APPROVAL";
   party: { id: string; code: string; name: string };
