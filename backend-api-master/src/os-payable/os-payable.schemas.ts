@@ -1,0 +1,84 @@
+import { z } from "zod";
+
+/**
+ * osPayable.* inputs (os-payable SA rev 1 api-contract.md "Types"; ADR-0064). Strict objects (unknown key → `unrecognized_keys`),
+ * `q` trimmed ≤ 100 (blank = absent), `YYYY-MM-DD` dates with `from ≤ to` (`to` / `before_from`) and a span ≤ 366 days
+ * (`to` / `range_too_long`), numbered paging 1..200 × 10 | 25 | 50, JSON uuid arrays de-duplicated and lower-cased
+ * (`vendorIds` ≤ 50, `[]` = absent; `purchaseIds` 1..25) with array-level codes `invalid` / `too_many` / `required`.
+ */
+export const OS_PAYABLE_SORTS = ["dueDate", "docNo", "docDate", "vendor", "amount", "paid", "balance"] as const;
+export type OsPayableSort = (typeof OS_PAYABLE_SORTS)[number];
+export const OS_PAYABLE_STATUSES = ["notSettled", "overdue", "open", "dueIn7Days"] as const;
+export type OsPayableStatusFilter = (typeof OS_PAYABLE_STATUSES)[number];
+export const OS_PAYABLE_MAX_VENDORS = 50;
+export const OS_PAYABLE_MAX_PURCHASE_IDS = 25;
+export const OS_PAYABLE_MAX_RANGE_DAYS = 366;
+export const OS_PAYABLE_MAX_PAGE = 200;
+export const OS_PAYABLE_PAGE_SIZES = [10, 25, 50] as const;
+
+export type OsPayableParams = {
+  q?: string; vendorIds?: string[]; status: OsPayableStatusFilter; from?: string; to?: string;
+  sort: OsPayableSort; dir: "asc" | "desc"; page: number; pageSize: 10 | 25 | 50;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const issue = (code: string, path: PropertyKey[] = []) => ({ code: "custom" as const, message: code, path, params: { code } });
+const blankToUndefined = (value: string | undefined) => (value ? value : undefined);
+
+/**
+ * A JSON uuid array with array-level error codes: `invalid` (not an array, or an item is not a uuid), `too_many` (more than
+ * `max` distinct ids), `required` (absent or empty when `required`). Items are de-duplicated (first kept) and lower-cased.
+ */
+function uuidArray(max: number, required: boolean) {
+  return z.custom<string[]>((value) => value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string" && UUID.test(item))), issue("invalid"))
+    .transform((value: string[] | undefined, ctx): string[] | undefined => {
+      const unique = [...new Set((value ?? []).map((item) => item.toLowerCase()))];
+      if (unique.length === 0) {
+        if (required) ctx.addIssue(issue("required"));
+        return undefined;
+      }
+      if (unique.length > max) { ctx.addIssue(issue("too_many")); return z.NEVER; }
+      return unique;
+    });
+}
+
+const date = z.string().trim().optional().transform(blankToUndefined).pipe(z.iso.date().optional());
+const DAY_MS = 86_400_000;
+
+function dateRange(value: { from?: string; to?: string }, ctx: z.RefinementCtx) {
+  if (!value.from || !value.to) return;
+  const days = (Date.parse(`${value.to}T00:00:00Z`) - Date.parse(`${value.from}T00:00:00Z`)) / DAY_MS;
+  if (days < 0) ctx.addIssue(issue("before_from", ["to"]));
+  else if (days > OS_PAYABLE_MAX_RANGE_DAYS) ctx.addIssue(issue("range_too_long", ["to"]));
+}
+
+export const osPayableRowsSchema = z.object({
+  q: z.string().trim().max(100).optional().transform(blankToUndefined),
+  vendorIds: uuidArray(OS_PAYABLE_MAX_VENDORS, false).optional(),
+  status: z.enum(OS_PAYABLE_STATUSES).default("notSettled"),
+  from: date,
+  to: date,
+  sort: z.enum(OS_PAYABLE_SORTS).default("dueDate"),
+  dir: z.enum(["asc", "desc"]).optional(),
+  page: z.number().int().min(1).max(OS_PAYABLE_MAX_PAGE).default(1),
+  pageSize: z.union([z.literal(10), z.literal(25), z.literal(50)]).default(25),
+}).strict().superRefine(dateRange).transform((value): OsPayableParams => {
+  const { q, vendorIds, from, to, dir, ...rest } = value;
+  return {
+    ...rest,
+    ...(q ? { q } : {}),
+    ...(vendorIds ? { vendorIds } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    dir: dir ?? (value.sort === "docDate" ? "desc" : "asc"),
+  };
+});
+export type OsPayableRowsInput = z.input<typeof osPayableRowsSchema>;
+
+export const osPayablePayablesSchema = z.object({
+  purchaseIds: uuidArray(OS_PAYABLE_MAX_PURCHASE_IDS, true),
+}).strict().transform((value) => ({ purchaseIds: value.purchaseIds ?? [] }));
+export type OsPayablePayablesInput = z.output<typeof osPayablePayablesSchema>;
+
+/** `osPayable.options` takes no input (an empty object is tolerated; any key is refused). */
+export const osPayableOptionsSchema = z.object({}).strict().optional();

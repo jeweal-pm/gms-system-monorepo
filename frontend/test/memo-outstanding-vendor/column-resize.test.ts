@@ -69,5 +69,10 @@ describe("UT-MOV-F3 column widths", () => {
     const subHeads = [...markup.matchAll(/<th scope="col" class="([^"]*)">(?:Pcs|Weight)/g)].map((m) => m[1]);
     expect(subHeads).toHaveLength(10);
     for (const cls of subHeads) expect(cls).toMatch(/text-right.*text-gms-body.*text-gms-text(?!-)/);
+    // Owner 2026-12-03: the header header follows the table guide: #E9EDED, frozen header cells included.
+    expect(markup).toContain('<thead class="gms-head bg-[#F2F4F4]">');
+    const frozenHeads = markup.match(/sticky z-\[3\][^"]*/g) ?? [];
+    expect(frozenHeads.length).toBeGreaterThan(0);
+    for (const cls of frozenHeads) expect(cls).toContain("bg-[#F2F4F4]");
   });
 });

@@ -22,14 +22,15 @@ const receivable = outstanding.children.find((item) => item.id === OS_RECEIVABLE
 const payable = outstanding.children.find((item) => item.id === "os-payable") as NavLink;
 
 describe("UT-OR-10 navigation", () => {
-  it("O/S Receivable opens its route; O/S Payable stays a placeholder", () => {
+  it("O/S Receivable opens its route; O/S Payable opens its own page", () => {
     expect(OS_RECEIVABLE_HREF).toBe("/account/account-outstanding/receivable");
     expect(REAL_PAGE_HREFS["os-receivable"]).toBe(OS_RECEIVABLE_HREF);
     expect(receivable.href).toBe(OS_RECEIVABLE_HREF);
     expect(navigationHref({ label: "O/S Receivable", slug: "os-receivable" })).toBe(OS_RECEIVABLE_HREF);
     expect(navigationLabelFor(OS_RECEIVABLE_HREF)).toBe("O/S Receivable");
     expect(isNavItemActive(receivable, OS_RECEIVABLE_HREF)).toBe(true);
-    expect(payable.href).toBe("/modules/os-payable");
+    // os-payable FE-OP-011: O/S Payable now opens its own page.
+    expect(payable.href).toBe("/account/account-outstanding/payable");
   });
 
   it("gated by the outstanding-receivable leaf (VIEW)", () => {

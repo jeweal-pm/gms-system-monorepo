@@ -1,15 +1,13 @@
 "use client";
 
-import { ArrowRight, Columns3, RotateCw, Search } from "lucide-react";
+import { Columns3, RotateCw, Search } from "lucide-react";
 import { type ReactNode, type RefObject } from "react";
 import { Button, cx, focusRing, IconButton } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
+import { ReportDateRange } from "@/components/ui/report-date-range";
 import { SortIcon } from "@/components/ui/sort-icon";
 import { pickerGroupTone, type PickerGroupTone } from "@/features/trade-document/picker-ui";
 import { PrintExcel } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { rangeProblem, SEARCH_MAX, type SortDir } from "../model";
-
-const dateBox = "h-9 w-[110px] bg-transparent text-gms-body placeholder:text-gms-text-secondary";
 
 /** Sortable column header: a button with the shared sort glyph; the `th` carries `aria-sort`. */
 export function SortTh<K extends string>({
@@ -121,11 +119,7 @@ export function DateRange({ from, to, onFrom, onTo, label }: { from: string; to:
   const problem = rangeProblem(from, to);
   return (
     <div>
-      <div role="group" aria-label={label} className="flex h-9 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm text-gms-text-heading">
-        <DateInput aria-label={`${label} from`} placeholder="Start" value={from} onChange={onFrom} className={dateBox} aria-invalid={problem ? true : undefined} />
-        <ArrowRight aria-hidden className="size-4 text-gms-text-muted" />
-        <DateInput aria-label={`${label} to`} placeholder="Due" value={to} onChange={onTo} className={dateBox} aria-invalid={problem ? true : undefined} />
-      </div>
+      <ReportDateRange label={label} from={from} to={to} onFrom={onFrom} onTo={onTo} invalid={Boolean(problem)} />
       {problem && (
         <p role="alert" className="mt-1 text-gms-label text-gms-danger">
           {problem}

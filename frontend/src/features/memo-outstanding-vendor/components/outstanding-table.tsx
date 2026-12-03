@@ -28,6 +28,7 @@ import {
 import { ResizeHandle, stickyOffsets, useColumnWidths, type TableColumn } from "./column-resize";
 import { useReportSpec } from "./report-context";
 import { DueLabel } from "./parts";
+import { COLUMN_TONE, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
 
 export type TableEntry = { row: VendorListRow; items: readonly VendorItem[] | undefined };
 
@@ -49,12 +50,21 @@ type TableProps = {
 // Frozen left part (expand · Doc · Due · Vendor); the bucket groups scroll sideways on narrow screens.
 // Their left offsets follow the column widths (`stickyOffsets`).
 // z-index keeps the frozen cells above the cells scrolling under them (owner 2026-12-01: headers showed through).
-const frozen = ["sticky", "sticky", "sticky", "sticky border-r border-gms-border"];
+const frozen = ["sticky", "sticky", "sticky", "sticky border-r border-[#E9EDED]"];
 const sticky = frozen.map((c) => `${c} z-[1]`);
 /** Frozen header cells sit above the frozen body cells and the scrolling header cells. */
 const stickyTh = frozen.map((c) => `${c} z-[3]`);
 /** Header cells (design 2026-10-31): 14 px semibold labels, grey 12 px sub-labels; each cell sets its own alignment. */
 const headCell = "overflow-hidden px-3 py-3 text-gms-body font-semibold text-gms-text";
+/**
+ * Owner table guide (2026-12-03, as the transaction tables): header #E9EDED (neutral 30 %), the Pcs / Weight sub-header
+ * #F2F4F4 (18 %), white 56 px rows; hover / active (open document) / ticked tints come from `.gms-row` + rowState.
+ * Frozen header cells carry the same colour so nothing shows through.
+ */
+// Owner 2026-12-03: both header rows #F2F4F4; every table line #E9EDED.
+const headBg = COLUMN_TONE.neutral.sub;
+const subHeadBg = COLUMN_TONE.neutral.sub;
+const ROW = TABLE_ROW.replace("border-[#EEF0F2]", "border-[#E9EDED]");
 const numCell = "overflow-hidden px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ellipsis";
 
 /** Column order of the table; the keys name the widths kept by `useColumnWidths`. */
@@ -87,16 +97,20 @@ function SortButton({ label, sortKey, sort, onSort, sub, align = "left" }: { lab
 
 const ariaSort = (sort: TableProps["sort"], key: SortKey) => (sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined);
 
-function BucketCells({ value, buckets }: { value: Pick<VendorListRow, Bucket>; buckets: readonly Bucket[] }) {
+/** Guide 2026-12-03: data text keeps the normal colour; document rows are medium weight. */
+function BucketCells({ value, buckets, doc = false }: { value: Pick<VendorListRow, Bucket>; buckets: readonly Bucket[]; doc?: boolean }) {
   const nf = useNumberFormat();
   return (
     <>
-      {buckets.map((bucket) => (
-        <Fragment key={bucket}>
-          <td className={cx(numCell, "border-l border-gms-border")}>{formatPcs(value[bucket].pcs)}</td>
-          <td className={numCell}>{formatWeight(value[bucket].weightCt, nf.weightPlaces)}</td>
-        </Fragment>
-      ))}
+      {buckets.map((bucket) => {
+        const tone = doc ? "font-medium" : undefined;
+        return (
+          <Fragment key={bucket}>
+            <td className={cx(numCell, "border-l border-[#E9EDED]", tone)}>{formatPcs(value[bucket].pcs)}</td>
+            <td className={cx(numCell, tone)}>{formatWeight(value[bucket].weightCt, nf.weightPlaces)}</td>
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -106,7 +120,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
   const spec = itemSpecParts(item, { colorClarity: isShown(prefs, "colorClarity"), cerType: isShown(prefs, "cerType") });
   const stockLot = [item.stockId, item.lot].filter(Boolean).join(" · ");
   return (
-    <tr className={cx("border-t border-gms-border", checked ? "bg-gms-surface-sunken" : "bg-gms-surface-muted")}>
+    <tr className={ROW} {...rowState({ checked })}>
       <td style={left[0]} className={cx(sticky[0], "bg-inherit px-2 py-2.5 align-top")}>
         <span className="relative inline-flex h-5 w-5 items-center justify-center" title="Show selected rows only.">
           <input
@@ -141,7 +155,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
       </th>
       <BucketCells value={item} buckets={buckets} />
       {showPrice && (
-        <td className={cx(numCell, "border-l border-gms-border")}>
+        <td className={cx(numCell, "border-l border-[#E9EDED]")}>
           <span className="block font-medium">{`${formatUnitPrice(item.netUnitPrice, nf.pricePlaces)} ${item.currency}`}</span>
           <span className="block text-gms-label text-gms-text-secondary">{unitCaption(item.priceUnit)}</span>
         </td>
@@ -175,47 +189,47 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
   const tableWidth = columns.reduce((sum, column) => sum + widths[column.key], 0);
   const handle = (key: string, label: string) => <ResizeHandle label={label} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;
   return (
-    <div ref={boxRef} className="overflow-x-auto rounded-gms-md border border-gms-border bg-gms-surface">
+    <div ref={boxRef} className="overflow-x-auto rounded-gms-md border border-[#E9EDED] bg-gms-surface">
       <table className="table-fixed border-collapse text-gms-body" style={{ width: tableWidth }}>
         <caption className="sr-only">{spec.tableCaption}</caption>
         <colgroup>
           {columns.map((column) => <col key={column.key} style={{ width: widths[column.key] }} />)}
         </colgroup>
-        <thead className="bg-gms-surface">
-          <tr className="border-b border-gms-border">
-            <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], "bg-gms-surface")}><span className="sr-only">Expand</span></th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, "bg-gms-surface text-left")}>
+        <thead className={cx("gms-head", headBg)}>
+          <tr className="border-b border-[#E9EDED]">
+            <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], headBg)}><span className="sr-only">Expand</span></th>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, headBg, "text-left")}>
               <SortButton label="Doc Number" sub="Doc Date" sortKey="docNo" sort={sort} onSort={onSort} />
               {handle("docNo", "Doc Number")}
             </th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "dueDate")} style={left[2]} className={cx(stickyTh[2], headCell, "bg-gms-surface text-left")}>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "dueDate")} style={left[2]} className={cx(stickyTh[2], headCell, headBg, "text-left")}>
               <SortButton label="Due Date" sub="Overdue" sortKey="dueDate" sort={sort} onSort={onSort} />
               {handle("dueDate", "Due Date")}
             </th>
-            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "vendorName")} style={left[3]} className={cx(stickyTh[3], headCell, "bg-gms-surface text-left")}>
+            <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "vendorName")} style={left[3]} className={cx(stickyTh[3], headCell, headBg, "text-left")}>
               <SortButton label={`${spec.party} Name`} sortKey="vendorName" sort={sort} onSort={onSort} />
               {handle("vendor", `${spec.party} Name`)}
             </th>
             {buckets.map((bucket) => (
-              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx("relative", headCell, "border-l border-gms-border text-center")}>
+              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx("relative", headCell, "border-l border-[#E9EDED] text-center")}>
                 <SortButton label={bucketLabel(spec, bucket)} sortKey={BUCKET_SORT[bucket]} sort={sort} onSort={onSort} />
               </th>
             ))}
             {showPrice && (
-              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, "border-l border-gms-border text-right")}>
+              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, "border-l border-[#E9EDED] text-right")}>
                 <SortButton label="PRICE" sub="UNIT" sortKey="openValue" sort={sort} onSort={onSort} align="right" />
                 {handle("price", "Price")}
               </th>
             )}
           </tr>
-          <tr className="border-b border-gms-border">
+          <tr className="border-b border-[#E9EDED]">
             {buckets.map((bucket) => (
               <Fragment key={bucket}>
-                <th scope="col" className="relative border-l border-gms-border px-3 py-2 text-right text-gms-body font-medium text-gms-text">
+                <th scope="col" className={cx("relative border-l border-[#E9EDED] px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
                   Pcs
                   {handle(`${bucket}.pcs`, `${bucketLabel(spec, bucket)} Pcs`)}
                 </th>
-                <th scope="col" className="relative px-3 py-2 text-right text-gms-body font-medium text-gms-text">
+                <th scope="col" className={cx("relative px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
                   Weight
                   {handle(`${bucket}.weight`, `${bucketLabel(spec, bucket)} Weight`)}
                 </th>
@@ -228,7 +242,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
             const open = isOpen(row.memoReceiveId);
             return (
               <Fragment key={row.memoReceiveId}>
-                <tr className={cx("border-t border-gms-border", open ? "bg-gms-primary-subtle" : "bg-gms-surface")}>
+                <tr className={ROW} {...rowState({ active: open })}>
                   <td style={left[0]} className={cx(sticky[0], "bg-inherit px-1.5 py-2.5")}>
                     <button
                       type="button"
@@ -252,16 +266,16 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
                   <td style={left[3]} className={cx(sticky[3], "overflow-hidden bg-inherit px-3 py-2.5")}>
                     <span className="block truncate" title={row.vendor.name}>{row.vendor.name}</span>
                   </td>
-                  <BucketCells value={row} buckets={buckets} />
+                  <BucketCells value={row} buckets={buckets} doc />
                   {showPrice && (
-                    <td className={cx(numCell, "border-l border-gms-border")}>
+                    <td className={cx(numCell, "border-l border-[#E9EDED]")}>
                       <span className="block font-semibold">{`${formatMoney(row.openValue, nf.pricePlaces)} ${row.currency}`}</span>
                       <span className="block text-gms-label text-gms-text-secondary">{spec.openValueCaption}</span>
                     </td>
                   )}
                 </tr>
                 {open && items === undefined && (
-                  <tr className="border-t border-gms-border bg-gms-surface-muted">
+                  <tr className="border-t border-[#E9EDED] bg-gms-surface-muted">
                     <td colSpan={columnCount} className="px-12 py-2.5 text-gms-label text-gms-text-secondary">
                       {itemsError && !itemsLoading ? (
                         <span role="alert">
@@ -275,7 +289,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
                   </tr>
                 )}
                 {open && items?.length === 0 && (
-                  <tr className="border-t border-gms-border bg-gms-surface-muted">
+                  <tr className="border-t border-[#E9EDED] bg-gms-surface-muted">
                     <td colSpan={columnCount} className="px-12 py-2.5 text-gms-label text-gms-text-secondary">No outstanding items in this document.</td>
                   </tr>
                 )}

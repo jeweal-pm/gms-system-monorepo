@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { inventoryNotificationApi, inventoryNotificationKeys } from "@/features/inventory/notifications";
 import { INVENTORY_QUERY_KEY } from "@/features/inventory/query-keys";
 import { approveMenuFor } from "@/features/approve-center/menus";
+import { OS_PAYABLE_QUERY_KEY } from "@/features/os-payable/model";
 import { renewAccess } from "@/lib/domain-trpc-fetch";
 import { newLeaseOwner } from "@/lib/tab-lease";
 import { masterTrpc } from "@/lib/master-trpc";
@@ -38,6 +39,8 @@ export function invalidateForNotification(queryClient: QueryClient, hint: Notifi
     ...(proc && hint?.type === "document.approved" ? [queryClient.invalidateQueries({ queryKey: [["memoStock"]] })] : []),
     // payable FE-PA-014: an approved payable lowers the purchases' outstanding.
     ...(proc === "payable" && hint?.type === "document.approved" ? [queryClient.invalidateQueries({ queryKey: [["purchase"]] })] : []),
+    // os-payable FE-OP-010 (Q-OP-24): any payable / purchase status change refreshes the O/S Payable report.
+    ...(proc === "payable" || proc === "purchase" ? [queryClient.invalidateQueries({ queryKey: OS_PAYABLE_QUERY_KEY })] : []),
   ]);
 }
 

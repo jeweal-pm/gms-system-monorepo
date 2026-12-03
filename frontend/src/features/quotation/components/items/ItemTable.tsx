@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronsUpDown, CircleMinus, Ellipsis, MessageSquare, Plus } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { lineAmount, lineDiscount, type QuotationTotals } from "../../lib/calculate";
 import { dec, ZERO } from "../../lib/decimal";
 import { formatMoney, formatMoneyText, formatWeight } from "../../lib/format";
@@ -186,7 +186,10 @@ export function ItemTable({
                   )}
 
                   <td className="gms-end px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                    <RowMenu disabled={readOnly} filled={filled} canDuplicate={!(kind.stockQuantity && line.source === "STOCK")} onAction={(a) => onRowAction(index, a)} />
+                    {/* Owner 2026-12-02: More opens the row panel on the right (no dropdown). */}
+                    <button type="button" aria-label={`More details of row ${index + 1}`} className="rounded p-1 hover:bg-[#EEF0F2]" onClick={() => onSelectRow(index)}>
+                      <Ellipsis className="size-5" />
+                    </button>
                   </td>
                 </tr>
                 {rowError && (
@@ -305,49 +308,5 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
         {lineDiscount(line) > ZERO && <div className="mt-1 text-xs text-[#E5484D]">Disc −{formatMoney(lineDiscount(line), nf.pricePlaces)}</div>}
       </td>
     </>
-  );
-}
-
-function RowMenu({ disabled, filled, canDuplicate, onAction }: { disabled: boolean; filled: boolean; canDuplicate: boolean; onAction: (a: RowAction) => void }) {
-  const [open, setOpen] = useState(false);
-  const items: { action: RowAction; label: string; danger?: boolean; hidden?: boolean }[] = [
-    { action: "edit", label: "Edit" },
-    { action: "duplicate", label: "Duplicate", hidden: !filled || !canDuplicate },
-    { action: "clear", label: "Clear row", hidden: !filled },
-    { action: "remove", label: "Remove row", danger: true },
-  ];
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label="More"
-        className="rounded p-1 hover:bg-[#EEF0F2]"
-        onClick={() => setOpen((o) => !o)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-      >
-        <Ellipsis className="size-5" />
-      </button>
-      {open && (
-        <ul className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-lg border border-[#E3E6EA] bg-white py-1 text-sm shadow-lg">
-          {items
-            .filter((i) => !i.hidden && (!disabled || i.action === "edit"))
-            .map((i) => (
-              <li key={i.action}>
-                <button
-                  type="button"
-                  className={cx("w-full px-3 py-2 text-left hover:bg-[#F6F7F8]", i.danger && "text-[#E5484D]")}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setOpen(false);
-                    onAction(i.action);
-                  }}
-                >
-                  {disabled && i.action === "edit" ? "View" : i.label}
-                </button>
-              </li>
-            ))}
-        </ul>
-      )}
-    </div>
   );
 }
