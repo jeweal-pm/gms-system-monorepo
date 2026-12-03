@@ -38,6 +38,7 @@ import { pendingQuerySchema as receivablePendingQuerySchema } from "./modules/re
 import { registerStockCardRoutes } from "./modules/reports/stock-card/routes";
 import { registerStockValueRoutes } from "./modules/reports/stock-value/routes";
 import { registerAgingStockRoutes } from "./modules/reports/aging-stock/routes";
+import { registerOsReceivableRoutes } from "./modules/reports/os-receivable/routes";
 import { ReportGuard } from "./modules/reports/guard";
 import { pendingQuerySchema as salePendingQuerySchema } from "./modules/sale/schemas";
 import { LoadToStockService } from "./modules/load-to-stock/service";
@@ -81,6 +82,8 @@ export type AppDeps = {
   stockValue?: { statementTimeoutMs?: number };
   /** Aging Stock report limits (tests lower the statement timeout); the guard is Stock Card's (aging-stock ADR-0061 D8). */
   agingStock?: { statementTimeoutMs?: number };
+  /** O/S Receivable report limits (tests lower the statement timeout); the guard is Stock Card's (os-receivable ADR-0063, SA-OR-15). */
+  osReceivable?: { statementTimeoutMs?: number };
 };
 
 const uuidParam = (value: string) => {
@@ -367,6 +370,8 @@ export function createApp(deps: AppDeps) {
   registerStockValueRoutes(api, { db: deps.db, ...deps.stockValue, guard: reportGuard });
   // aging-stock ADR-0061 D8 (BE-AG-003): third report module on the SAME guard.
   registerAgingStockRoutes(api, { db: deps.db, ...deps.agingStock, guard: reportGuard });
+  // os-receivable ADR-0063 (BE-OR-004): fourth report module on the SAME guard (2 report queries in flight across all four).
+  registerOsReceivableRoutes(api, { db: deps.db, master: deps.master, ...deps.osReceivable, guard: reportGuard });
 
   app.route("/api/inventory/v1", api);
   // api-master → inventory (not routed by nginx).

@@ -108,8 +108,12 @@ export function csrfAllowed(headers: { origin?: string; secFetchSite?: string },
   return site === "same-origin";
 }
 
-/** `aging-stock` (ADR-0061 aging stock) and `receivable` (ADR-0062 D10): auth catalog leaves (Account / Report groups). */
-export type Menu = "load-to-stock" | "approval-setup" | "merge-split" | "stock-transfer-location" | "sale" | "stock-adjustment" | "stock-card" | "stock-value" | "aging-stock" | "receivable";
+/**
+ * `aging-stock` (ADR-0061 aging stock), `receivable` (ADR-0062 D10) and `outstanding-receivable` (ADR-0063 D7, O/S Receivable report):
+ * auth catalog leaves (Account / Account Outstanding / Report groups).
+ */
+export type Menu = "load-to-stock" | "approval-setup" | "merge-split" | "stock-transfer-location" | "sale" | "stock-adjustment" | "stock-card" | "stock-value" | "aging-stock" | "receivable"
+  | "outstanding-receivable";
 export type Action = "VIEW" | "ADD" | "EDIT" | "DELETE" | "APPROVE";
 
 export function hasGrant(principal: Pick<Principal, "isSuperAdmin" | "grants">, menu: Menu, action: Action): boolean {
