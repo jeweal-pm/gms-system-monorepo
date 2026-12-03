@@ -25,7 +25,7 @@ export type AllocationLine = { purchaseLineId: string; pcs: number; weightCt: st
 export type AllocationRequest = { vendorId: string; lines: AllocationLine[]; newStockIdCount: number };
 export type AllocationResponse = { revision: number; stockIds: string[]; lines: { purchaseLineId: string; remainingPcs: number; remainingWeightCt: string }[]; replayed: boolean };
 export type Numbering = { id: string; prefix: string; separator: string; startNo: number };
-export type NumberingKey = "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split";
+export type NumberingKey = "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split" | "receivable";
 /** ADR-0060 D6 (transfer) / merge-split SA-MS-07: inventory document types that take Stock IDs from master per revision (not Load to Stock). */
 export type StockIdIssueType = "stock-transfer-location" | "merge-split";
 export type StockIdIssueResponse = { revision: number; stockIds: string[]; replayed: boolean };
@@ -77,6 +77,11 @@ export type SaleLineAllocation = { lineId: string; rows: { seq: number; source?:
 export type SaleConsumptionRequest = { saleDocNo: string; customerId: string; currency: string; lines: SaleConsumptionLine[] };
 export type SaleCapLine = { lineId: string; capPcs: number; capWeightCt: string };
 export type SaleConsumptionResponse = { revision: number; replayed: boolean; lines: SaleCapLine[]; allocations?: SaleLineAllocation[] };
+
+// ---------- receivable (ADR-0062 D9, api-contract "Master internal API", SA-RC-22) ----------
+export type ReceivableCustomer = { id: string; code: string; name: string; active: boolean };
+export type ReceivableReference = { customers: ReceivableCustomer[]; companyCurrency: string | null; numbering: { configured: boolean } };
+export type ReceivablePrepared = { customer: ReceivableCustomer | null; companyCurrency: string | null };
 
 /** Reads wrap failures as 503 MASTER_UNAVAILABLE; the allocation PUT/GET keep the raw outcome for the saga. */
 export class MasterApi {
@@ -145,6 +150,19 @@ export class MasterApi {
   /** Save / Submit / detail validation reads (≤ 4 master queries, no lock). */
   salePrepare(input: SalePrepareRequest, options?: CallOptions) {
     return this.read(() => this.transport.json<SalePrepared>("POST", "/sale/prepare", input, options));
+  }
+
+  // ---------- receivable SA rev 1 (BE-RC-003): read-only, before any inventory transaction ----------
+
+  /** Options / picker: active customers (≤ 1,000, plus `includeCustomerId`), company currency, numbering configured. */
+  receivableReference(includeCustomerId: string | undefined, options?: CallOptions) {
+    const suffix = includeCustomerId ? `?includeCustomerId=${encodeURIComponent(includeCustomerId)}` : "";
+    return this.read(() => this.transport.json<ReceivableReference>("GET", `/receivable/reference${suffix}`, undefined, options));
+  }
+
+  /** Save / Submit: one customer snapshot (null when missing) + the company currency. */
+  receivablePrepare(customerId: string, options?: CallOptions) {
+    return this.read(() => this.transport.json<ReceivablePrepared>("GET", `/receivable/prepare?customerId=${encodeURIComponent(customerId)}`, undefined, options));
   }
 
   /** Raw outcome (MasterRefusal / MasterUnavailable propagate) — the saga decides. */

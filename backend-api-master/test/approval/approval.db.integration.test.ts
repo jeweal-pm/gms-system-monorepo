@@ -169,7 +169,8 @@ describe.runIf(canRun)("approval.summary / approval.pending on PostgreSQL", () =
     await prisma.$executeRaw`UPDATE "partner"."quotation" SET deleted_at = now(), deleted_by = ${ACTOR} WHERE id = ${gone.id}::uuid`;
     const summary = await approval.summary(SUPER);
     expect(summary.countCap).toBe(100);
-    expect(summary.types.map((row) => row.type)).toEqual([...TYPES]);
+    // ADR-0061: Payable joins the registry last.
+    expect(summary.types.map((row) => row.type)).toEqual([...TYPES, "payable"]);
     expect(summary.items.find((row) => row.type === "purchase-order")).toEqual({ type: "purchase-order", count: 100 });
     expect(summary.items.find((row) => row.type === "quotation")).toEqual({ type: "quotation", count: Math.min(quoteBase + 2, 100) });
 

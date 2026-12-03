@@ -93,7 +93,8 @@ export type PendingApprovalItem = {
   id: string;
   docNo: string;
   docDate: string;
-  dueDate: string;
+  /** null for documents without a due date (payable, SA rev 2). */
+  dueDate: string | null;
   version: number;
   status: string;
   party: { id: string; code: string; name: string };
@@ -211,12 +212,18 @@ const lines = (count: number) => `${count} ${count === 1 ? "line" : "lines"}`;
 export function detailSubLine(menu: AvailableMenu, row: ApprovalRow): string {
   const parts = [
     menu.dueLabel && row.dueDate ? `${menu.dueLabel} ${shortDate(row.dueDate)}` : null,
-    // Inventory pending rows carry no line count (SA rev 1): no "0 lines".
-    row.lineCount > 0 ? lines(row.lineCount) : null,
+    // Inventory pending rows carry no line count (SA rev 1): no "0 lines". Payable shows its count in the quantity column.
+    row.lineCount > 0 && !isPaymentMenu(menu) ? lines(row.lineCount) : null,
     row.stoneNames.length > 0 ? stoneSummary(row.stoneNames, row.moreStoneCount) : null,
   ].filter((part): part is string => Boolean(part));
   return parts.join(" · ");
 }
+
+/** payable FE-PA-014 / receivable FE-RC-009: a payment document lists purchases / sales, not stones (no pcs / weight). */
+export const isPaymentMenu = (menu: Pick<AvailableMenu, "type">) => menu.type === "payable" || menu.type === "receivable";
+
+/** The quantity cell: "N documents" for a payment document, else pcs / weight. */
+export const documentsText = (count: number) => `${count} ${count === 1 ? "document" : "documents"}`;
 
 /** The submitter's name, or "—" when unknown. */
 export function submitterText(row: Pick<ApprovalRow, "submittedBy">): string {
@@ -256,7 +263,7 @@ export function nextSort(current: SortState, key: SortKey): SortState {
 export const SERVER_SORT = { document: "docNo", detail: "party", qty: "qty", value: "value", submitted: "submittedAt" } as const satisfies Record<SortKey, string>;
 
 /** Master's `approval.pending` types; Load to Stock is listed by backend-api-inventory with the same input (FE-LS-011). */
-export type MasterApprovalType = Exclude<DocumentApprovalType, "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split">;
+export type MasterApprovalType = Exclude<DocumentApprovalType, "load-to-stock" | "sale" | "stock-transfer-location" | "stock-adjustment" | "merge-split" | "receivable">;
 export type PendingInput = { type: MasterApprovalType; q?: string; sort: (typeof SERVER_SORT)[SortKey]; dir: SortDir; limit: number };
 
 /** The `approval.pending` input of one menu, search and sort (the cursor is added by the infinite query). */
@@ -433,6 +440,8 @@ export const EMPTY_TITLE = "Nothing waiting";
 export const EMPTY_TEXT = "Every document in this menu has been reviewed.";
 export const EMPTY_SEARCH_TITLE = "No matching documents";
 export const emptySearchText = (menu: ApproveMenu) =>
+  menu.type === "payable" ? "Try another document no., vendor or purchase no." :
+  menu.type === "receivable" ? "Try another document no., customer or sale no." :
   isLotDocumentType(menu.slug) ? `Try another document no., ${menu.party === "none" ? "" : `${menu.party}, `}stone or Lot.` : menu.party === "none" ? "Try another document no., stone or Stock ID." : `Try another document no., ${menu.party}, stone or Stock ID.`;
 export const NOT_AVAILABLE_TITLE = "Not available yet";
 export const notAvailableText = (menu: ApproveMenu) => `${menu.label} approvals will appear here once its page is built.`;

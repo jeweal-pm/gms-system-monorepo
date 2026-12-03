@@ -60,6 +60,16 @@ export const MESSAGES: Record<string, string> = {
   SALE_SOURCE_SHORT: "Some items no longer have enough available quantity",
   SALE_REFERENCE_INVALID: "Some items are no longer available",
   SALE_PHOTO_INVALID: "A photo is missing or is not a ready Sale photo",
+  // receivable SA rev 1 error-handling.md (ADR-0062): the Payable code set with prefix RECEIVABLE_ (SA-RC-19)
+  RECEIVABLE_NOT_FOUND: "Receivable not found",
+  RECEIVABLE_CHANGED: "The receivable was changed by someone else",
+  RECEIVABLE_DELETED: "The receivable was deleted",
+  RECEIVABLE_STATUS_INVALID: "The receivable can't be changed in its current status",
+  RECEIVABLE_APPROVAL_OFF: "Approval is turned off for Receivable; save the document instead",
+  RECEIVABLE_REVISE_LIMIT: "The receivable was already sent back for revision once",
+  RECEIVABLE_EXCEEDS_OUTSTANDING: "Some received amounts are more than the sale's outstanding",
+  RECEIVABLE_REFERENCE_INVALID: "Some references are no longer valid",
+  RECEIVABLE_SLIP_INVALID: "The slip is missing or is not a ready Receivable slip",
   // stock-transfer-location api-contract "Errors" (ADR-0060)
   // merge-split SA rev 1 error-handling.md
   MERGE_SPLIT_NOT_FOUND: "Merge/Split not found",

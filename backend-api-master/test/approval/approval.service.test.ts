@@ -68,8 +68,8 @@ beforeEach(() => {
 });
 
 describe("approval.summary (UT-AP-B11)", () => {
-  it("permittedApprovalTypes: canApprove types in registry order; Super Admin = 8; none without APPROVE", () => {
-    expect(permittedApprovalTypes({ isSuperAdmin: true, grants: [] })).toEqual(["quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase"]);
+  it("permittedApprovalTypes: canApprove types in registry order; Super Admin = 9 (ADR-0061 adds payable last); none without APPROVE", () => {
+    expect(permittedApprovalTypes({ isSuperAdmin: true, grants: [] })).toEqual(["quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "payable"]);
     expect(permittedApprovalTypes({ isSuperAdmin: false, grants: ["purchase:APPROVE", "reserve:APPROVE", "memo-out:VIEW", "memo-out:EDIT"] })).toEqual(["reserve", "purchase"]);
     expect(permittedApprovalTypes({ isSuperAdmin: false, grants: ["reserve:VIEW"] })).toEqual([]);
   });
@@ -91,7 +91,7 @@ describe("approval.summary (UT-AP-B11)", () => {
     expect(db.raw).toHaveLength(0);
   });
 
-  it("items = permitted ∩ ON (counts capped at 100), types = every permitted type with its setting; Super Admin sees all eight", async () => {
+  it("items = permitted ∩ ON (counts capped at 100), types = every permitted type with its setting; Super Admin sees all nine", async () => {
     db.summaryRows = [
       { type: "reserve", requireApproval: true, count: 4 },
       { type: "purchase", requireApproval: false, count: null },
@@ -106,7 +106,7 @@ describe("approval.summary (UT-AP-B11)", () => {
     expect(db.raw).toHaveLength(1);
     expect(db.raw[0].values.filter((value) => typeof value === "string")).toEqual(["reserve", "reserve", "memo-out", "memo-out", "purchase", "purchase"]);
     await new ApprovalService().summary({ isSuperAdmin: true, grants: [] });
-    expect(flat(db.raw[1].sql).match(/UNION ALL/g)).toHaveLength(7);
+    expect(flat(db.raw[1].sql).match(/UNION ALL/g)).toHaveLength(8);
   });
 
   it("an unavailable database → PARTNER_UNAVAILABLE 503", async () => {

@@ -15,6 +15,7 @@ import { consumeOwn, releaseOwn, resolveOwnLots, settleReserveOwn, writeSaleCard
 import { readHeader, readLines, isEditable, type HeaderRow } from "./read";
 import { APPROVED_AUTO, checkPhotos, explainMiss, formatDocNo, headerFields, insertParts, nextRunningNo, replaceParts, writeSaleAllocations } from "./repository";
 import type { SaleInput } from "./schemas";
+import { saleReceivableUsedBy } from "../receivable/repository";
 
 /**
  * Sale writes (sale SA rev 1 architecture.md "Write paths", ADR-0050 flow, ADR-0054 D6/D7):
@@ -23,6 +24,9 @@ import type { SaleInput } from "./schemas";
  * - approval OFF: Save applies at once (provisional until master confirms; a refusal deletes it); the auto-approved
  *   Sale stays editable / deletable until used (master refuses a release below `purchased` → SALE_IN_USE).
  * - Restore (SQ-SL-03) returns a deleted Sale as DRAFT with nothing applied (its number is kept).
+ * - receivable SA-RC-14 (ADR-0062 D7, amends ADR-0050 D4): an auto-approved Sale referenced by a live, non-rejected
+ *   receivable (drafts included) is "used": edit / delete answer 409 SALE_IN_USE {usedBy} inside tx0, right after the
+ *   guarded UPDATE locked the Sale row and before any saga op is written (no master consumption call).
  * Every master read happens BEFORE the local transaction (Save ≤ 2 calls: prepare + numbering); the approval switch is
  * read FOR SHARE inside it; no HTTP call runs while a transaction is open.
  */
@@ -278,6 +282,12 @@ export class SaleService {
     return refusalError(refusal, new Map(lines.map((line) => [line.id, line.position - 1])));
   }
 
+  /** SA-RC-14: one probe on receivable_line_sale_idx under the Sale row lock; used -> 409 SALE_IN_USE {usedBy} (tx0 rolls back). */
+  private async assertNotReceived(tx: Tx, id: string): Promise<void> {
+    const usedBy = await saleReceivableUsedBy(tx, id);
+    if (usedBy) throw new AppError(409, "SALE_IN_USE", { usedBy });
+  }
+
   // ---------- operations ----------
 
   /** POST /sale (ADD): ON → DRAFT; OFF → applied through the saga (provisional until master confirms). */
@@ -348,6 +358,7 @@ export class SaleService {
           AND ("status" IN ('DRAFT', 'REVISION_REQUESTED') OR ("status" = 'APPROVED' AND "auto_approved"))`;
       if (locked === 0) await explainMiss(tx, id, ["DRAFT", "REVISION_REQUESTED", APPROVED_AUTO]);
       const header = (await readHeader(tx, id))!;
+      if (header.status === "APPROVED") await this.assertNotReceived(tx, id);
       const consumption = { saleDocNo: header.doc_no, customerId: doc.customerId, currency: doc.currency, lines: consumptionLines(doc.lines) };
       if (header.status === "APPROVED") {
         const hadMaster = await this.hasMasterLines(tx, id);
@@ -473,6 +484,7 @@ export class SaleService {
       if (locked === 0) await explainMiss(tx, id, ["DRAFT", "REVISION_REQUESTED", "REJECTED", APPROVED_AUTO]);
       const header = (await readHeader(tx, id))!;
       status = header.status;
+      if (header.status === "APPROVED") await this.assertNotReceived(tx, id);
       if (header.status !== "APPROVED") {
         await tx.$executeRaw`UPDATE "inventory"."sale" SET "deleted_at" = now(), "deleted_by" = ${principal.userId} WHERE "id" = ${id}::uuid`;
         return;

@@ -18,7 +18,8 @@ import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import { APPROVE_MENUS, type ApprovalProc, type ApproveMenu, type AvailableMenu } from "./menus";
 import type { PreviewDetail } from "./preview";
-import { loadToStockDocumentClient, mergeSplitDocumentClient, saleDocumentClient, stockAdjustmentDocumentClient, stockTransferDocumentClient, toPendingItem } from "./inventory";
+import { payableDocumentClient } from "./payable";
+import { loadToStockDocumentClient, mergeSplitDocumentClient, receivableDocumentClient, saleDocumentClient, stockAdjustmentDocumentClient, stockTransferDocumentClient, toPendingItem } from "./inventory";
 import { approvalTotal, pendingInput, summaryCount, visibleMenus, type ApprovalSummary, type CountState, type Mine, type PendingInput, type ReviewAction, type SortState } from "./model";
 
 /**
@@ -60,6 +61,10 @@ export function documentClients(client: MasterClient): Record<ApprovalProc, Docu
     stockAdjustment: stockAdjustmentDocumentClient(),
     // merge-split FE-MS-007: served by backend-api-inventory.
     mergeSplit: mergeSplitDocumentClient(),
+    // payable FE-PA-014 (ADR-0061): master router; `get` adapted to the preview (payable variant).
+    payable: payableDocumentClient(client.payable),
+    // receivable FE-RC-009 (ADR-0062): served by backend-api-inventory; `get` adapted to the settlement preview.
+    receivable: receivableDocumentClient(),
   };
 }
 
@@ -160,12 +165,15 @@ export function invalidateAfterReview(queryClient: QueryClient, proc: ApprovalPr
   if (proc === "sale") return Promise.all([INVENTORY_QUERY_KEY, [["memoStock"]], [["reserve"]]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   // stock-transfer-location FE-STL-005: an approved transfer moves stock (Stock Card / Stock Value live under the inventory key).
   if (proc === "stockTransferLocation") return queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
-  if (proc === "stockAdjustment" || proc === "mergeSplit") return queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
+  // receivable FE-RC-009: every review changes the sales' held / received amounts (all under the inventory key).
+  if (proc === "stockAdjustment" || proc === "mergeSplit" || proc === "receivable") return queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: [["approval"]] }),
     queryClient.invalidateQueries({ queryKey: [[proc]] }),
     queryClient.invalidateQueries({ queryKey: [["approvalSetting"]] }),
     ...(action === "approve" ? [queryClient.invalidateQueries({ queryKey: [["memoStock"]] })] : []),
+    // payable FE-PA-014: every review changes the purchases' held / paid amounts (outstanding).
+    ...(proc === "payable" ? [queryClient.invalidateQueries({ queryKey: [["purchase"]] })] : []),
   ]);
 }
 
@@ -202,6 +210,7 @@ export function detailQueryKey(proc: ApprovalProc, id: string) {
   if (proc === "stockTransferLocation") return [...INVENTORY_QUERY_KEY, "stock-transfer-location", "preview", id] as const;
   if (proc === "stockAdjustment") return [...INVENTORY_QUERY_KEY, "stock-adjustment", "detail", id] as const;
   if (proc === "mergeSplit") return [...INVENTORY_QUERY_KEY, "merge-split", "preview", id] as const;
+  if (proc === "receivable") return [...INVENTORY_QUERY_KEY, "receivable", "preview", id] as const;
   return [[proc, "get"], { input: { id }, type: "query" }] as const;
 }
 

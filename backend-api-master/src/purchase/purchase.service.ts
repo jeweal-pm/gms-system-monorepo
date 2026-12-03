@@ -154,7 +154,8 @@ export class PurchaseService {
     },
     // ADR-0052 D9 (BE-LS-005): a Purchase is used once an applied Load to Stock took any of its lines (loaded > 0);
     // edit / delete then answer PURCHASE_IN_USE {usedBy: "Load to Stock"}. Drafts / pending loads hold nothing.
-    usedBy: purchaseUsedByLoad,
+    // ADR-0061 D7 / SA-PA-14: also while a live, non-rejected payable line references it (drafts included).
+    usedBy: purchaseUsedBy,
   };
 
   private readonly engine = new TradeDocumentEngine<EngineInput, VendorOut, PurchaseStatus>({
@@ -185,7 +186,10 @@ export class PurchaseService {
     detailExtra: (row: Row) => ({
       approvedAt: row.approvedAt ? (row.approvedAt as Date).toISOString() : null,
       approvedBy: (row.approvedBy as string | null) ?? null,
+      ...payableAmounts(row),
     }),
+    // ADR-0061 SA-PA-21: the payable counters on every list row (purchase currency).
+    listExtra: { select: { paidAmount: true, payableReservedAmount: true }, output: payableAmounts },
   });
 
   list(input: PurchaseListInput) {
@@ -295,7 +299,21 @@ export type PurchaseLineOut = EngineLineOut & {
   soldPartWeightCt: string | null;
 };
 /** api-contract `Purchase`. */
-export type PurchaseDetail = Omit<EngineDetail, "lines"> & { lines: PurchaseLineOut[]; approvedAt: string | null; approvedBy: string | null };
+export type PurchaseDetail = Omit<EngineDetail, "lines"> & { lines: PurchaseLineOut[]; approvedAt: string | null; approvedBy: string | null } & ReturnType<typeof payableAmounts>;
+
+/**
+ * ADR-0061 SA-PA-21: paid (APPROVED payables), reserved (PENDING / REVISION payables) and outstanding = grand total −
+ * paid − reserved, in the purchase currency.
+ */
+export function payableAmounts(row: Row): { paidAmount: string; payableReservedAmount: string; outstandingAmount: string } {
+  const paid = row.paidAmount as Dec;
+  const reserved = row.payableReservedAmount as Dec;
+  return {
+    paidAmount: paid.toFixed(2),
+    payableReservedAmount: reserved.toFixed(2),
+    outstandingAmount: (row.grandTotal as Dec).minus(paid).minus(reserved).toFixed(2),
+  };
+}
 
 /** Label returned as `usedBy` when an applied Load to Stock holds a line (master does not know the load's number). */
 export const PURCHASE_USED_BY_LOAD = "Load to Stock";
@@ -304,4 +322,21 @@ export const PURCHASE_USED_BY_LOAD = "Load to Stock";
 export async function purchaseUsedByLoad(client: Pick<Prisma.TransactionClient, "purchaseLine">, id: string): Promise<string | null> {
   const loaded = await client.purchaseLine.findFirst({ where: { purchaseId: id, OR: [{ loadedPcs: { gt: 0 } }, { loadedWeightCt: { gt: 0 } }] }, select: { id: true } });
   return loaded ? PURCHASE_USED_BY_LOAD : null;
+}
+
+/**
+ * ADR-0061 D7 / SA-PA-14 (amends ADR-0050 D4): the Load to Stock label, else the doc no of the first live (not deleted)
+ * non-rejected payable with a line on this purchase — drafts included (`payable_line_purchase_idx` probe, LIMIT 1).
+ * Race-free: every payable write locks this purchase row FOR UPDATE before it writes a line, and the purchase write
+ * locks the same row (guarded version update) before this probe.
+ */
+export async function purchaseUsedBy(client: Pick<Prisma.TransactionClient, "purchaseLine" | "$queryRaw">, id: string): Promise<string | null> {
+  const load = await purchaseUsedByLoad(client, id);
+  if (load) return load;
+  const [row] = await client.$queryRaw<{ docNo: string }[]>`
+    SELECT p."doc_no" AS "docNo"
+    FROM "partner"."payable_line" l JOIN "partner"."payable" p ON p."id" = l."payable_id"
+    WHERE l."purchase_id" = ${id}::uuid AND p."deleted_at" IS NULL AND p."status" <> 'REJECTED'
+    ORDER BY p."doc_no" LIMIT 1`;
+  return row?.docNo ?? null;
 }

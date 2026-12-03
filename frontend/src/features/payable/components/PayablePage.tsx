@@ -1,0 +1,465 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { BookOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FormProvider, useForm, useFormContext, useWatch, type FieldErrors, type Resolver } from "react-hook-form";
+import { ScanIcon } from "@/components/ui/scan-icon";
+import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
+import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
+import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
+import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
+import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import {
+  clearNotice,
+  daybookLoadError,
+  daybookState,
+  deletedInfo,
+  DocumentDaybook,
+  DocumentDeletedBanner,
+  handOverNotice,
+  peekNotice,
+  useDocumentAccess,
+  type DeletedInfo,
+} from "@/features/trade-document/document-api";
+import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
+import { ViewDetails } from "@/features/trade-document/view-details";
+import { focusField, paymentErrorMap, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
+import {
+  CHOOSE_VENDOR_FIRST,
+  emptyPayable,
+  emptyPayment,
+  fromPayable,
+  grandTotalOf,
+  invalidToast,
+  mapPayableSaveError,
+  outstandingToRow,
+  addedToast,
+  PAYABLE_DENIED,
+  PAYABLE_HREF,
+  PAYABLE_MAX_LINES,
+  PAYABLE_NOT_FOUND,
+  PAYABLE_NOTE_MAX,
+  payableHref,
+  payableLoadError,
+  payableSchema,
+  paidToast,
+  REF_MAX,
+  toPayableInput,
+  uploadSlip,
+  usePayableDaybook,
+  usePayableDetail,
+  usePayableNextNumber,
+  usePayableOptions,
+  usePayableWrites,
+  validatePayable,
+  vendorChangeConfirm,
+  type PayableFormValues,
+  type PayableOptions,
+  type PayableOutstandingRow,
+  type PayableRow,
+  type PaymentRow,
+} from "../api";
+import { OutstandingPayableDialog } from "./outstanding-payable-dialog";
+import { PayableTable } from "./payable-table";
+import { PaymentMethodsPanel } from "./payment-methods-panel";
+
+/**
+ * payable UI rev 2 on SA rev 2 (ADR-0061, FE-PA-003/006/007): one payment run to one vendor in the company currency.
+ * The page reuses the trade-document pieces (header, ADR-0050 `useDocumentFlow`, details card, deleted banner, note,
+ * confirm, toast, daybook) around its own purchase table and Payment Methods rail; `DocumentForm` is item-line based,
+ * so it is composed rather than extended.
+ */
+
+const message = "p-10 text-gms-body text-gms-text-secondary";
+
+export type PayableAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean };
+
+/** `/account/payable` — a new payable. */
+export function PayablePage() {
+  const access = useDocumentAccess("payable");
+  if (!access) return <p className={message}>Loading…</p>;
+  if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
+  return <PayableForm access={access} />;
+}
+
+/** `/account/payable/[id]` — a saved payable; it remounts on every new server version. */
+export function EditPayablePage({ id }: { id: string }) {
+  const access = useDocumentAccess("payable");
+  const detail = usePayableDetail(access?.view ? id : null);
+  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? payableLoadError(detail.error) : PAYABLE_NOT_FOUND}</p>;
+  const data = detail.data;
+  return (
+    <PayableForm
+      key={`${id}:${data.version}`}
+      access={access}
+      initial={fromPayable(data)}
+      vendorName={data.vendor.name}
+      deleted={deletedInfo(data)}
+      flow={data.flow as unknown as DocFlow}
+    />
+  );
+}
+
+export function PayableForm({
+  access,
+  initial,
+  vendorName: savedVendorName,
+  deleted: initialDeleted = null,
+  flow = null,
+}: {
+  access: PayableAccess;
+  initial?: PayableFormValues;
+  vendorName?: string;
+  deleted?: DeletedInfo | null;
+  flow?: DocFlow | null;
+}) {
+  const replaceTab = useTabReplace();
+  const saved = initial;
+  const [mode, setMode] = useState<"view" | "edit">(initial ? "view" : "edit");
+  const [toast, setToast] = useState<string | null>(() => peekNotice(initial?.id));
+  const [balanceFailed, setBalanceFailed] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [daybookOpen, setDaybookOpen] = useState(false);
+  const pickerButton = useRef<HTMLSpanElement>(null);
+  const focusPicker = () => pickerButton.current?.querySelector("button")?.focus();
+  const { confirm, dialog } = useConfirm();
+
+  const form = useForm<PayableFormValues>({ resolver: zodResolver(payableSchema as never) as unknown as Resolver<PayableFormValues>, defaultValues: initial ?? emptyPayable() });
+  const { control, reset, resetField, getValues, setValue, handleSubmit, formState, setError, clearErrors } = form;
+  const values = useWatch({ control }) as PayableFormValues;
+  const lines = useMemo(() => values.lines ?? [], [values.lines]);
+  const payments = useMemo(() => values.payments ?? [], [values.payments]);
+  const grandTotal = useMemo(() => grandTotalOf(lines), [lines]);
+
+  const isDeleted = Boolean(initialDeleted && saved?.id);
+  const readOnly = mode === "view" || isDeleted;
+  const options = usePayableOptions(saved?.vendorId);
+  const next = usePayableNextNumber(values.docDate ?? "", !saved?.docNo);
+  const writes = usePayableWrites();
+  const companyCurrency = values.currency || options.data?.companyCurrency || "";
+  const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
+  const status = saved?.docNo ? ((flow?.status ?? saved.status) as Parameters<typeof QuotationHeader>[0]["status"]) : undefined;
+
+  const reload = async (text: string) => {
+    if (saved?.id) handOverNotice(saved.id, text);
+    setMode("view");
+    await writes.invalidate();
+  };
+  const approvalFlow = useDocumentFlow({
+    type: "payable",
+    saved,
+    flow,
+    deleted: isDeleted,
+    access,
+    editing: !readOnly,
+    dirty: formState.isDirty,
+    busy: writes.busy,
+    submit: writes.submit,
+    confirm,
+    toast: setToast,
+    reload,
+    onError: (error) => showError(error),
+  });
+  useTabDocument(saved?.docNo);
+  useTabDirty(formState.isDirty && !readOnly);
+
+  // A new payable is always in the company currency (read-only), set once the options arrive.
+  useEffect(() => {
+    const currency = options.data?.companyCurrency;
+    if (!saved && currency && getValues("currency") === "") resetField("currency", { defaultValue: currency });
+  }, [saved, options.data?.companyCurrency, getValues, resetField]);
+  useEffect(() => clearNotice(initial?.id), [initial?.id]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const setLines = (next: PayableRow[]) => setValue("lines", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+  const setPayments = (next: PaymentRow[]) => {
+    setValue("payments", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+    if (balanceFailed) setBalanceFailed(false);
+  };
+
+  function showError(error: unknown) {
+    const outcome = mapPayableSaveError(error, getValues());
+    if (outcome.outstanding && outcome.outstanding.size > 0) {
+      setValue(
+        "lines",
+        getValues("lines").map((row, index) => (outcome.outstanding!.has(index) ? { ...row, outstanding: outcome.outstanding!.get(index)! } : row)),
+        { shouldDirty: true },
+      );
+    }
+    for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
+    if (outcome.balance) setBalanceFailed(true);
+    setToast(outcome.message);
+    focusField(outcome.fieldErrors[0]?.name);
+    if (outcome.deleted && saved?.id) {
+      handOverNotice(saved.id, outcome.message);
+      setMode("view");
+      void writes.invalidate();
+    }
+  }
+  const onWriteError = async (error: unknown, action: "save" | "delete") => {
+    if (!(await approvalFlow.handleError(error, action))) showError(error);
+  };
+
+  const vendorLabel = (id: string) => options.data?.vendors.find((vendor) => vendor.id === id)?.name ?? savedVendorName ?? "";
+
+  const onSave = handleSubmit(
+    async (submitted) => {
+      setBalanceFailed(false);
+      const input = toPayableInput(submitted);
+      try {
+        if (saved?.id && saved.version) {
+          const result = await writes.update({ ...input, id: saved.id, expectedVersion: saved.version });
+          const text = result.status === "APPROVED" ? paidToast(saved.docNo ?? "", result.grandTotal, companyCurrency, vendorLabel(submitted.vendorId)) : savedMessage(saved.docNo, result);
+          setToast(text);
+          handOverNotice(saved.id, text);
+          await writes.invalidate();
+        } else {
+          const result = await writes.create(input);
+          const text = result.status === "APPROVED" ? paidToast(result.docNo ?? "", result.grandTotal, companyCurrency, vendorLabel(submitted.vendorId)) : savedMessage(result.docNo, result);
+          handOverNotice(result.id, text);
+          await writes.invalidate();
+          replaceTab(payableHref(result.id));
+        }
+      } catch (error) {
+        await onWriteError(error, "save");
+      }
+    },
+    () => {
+      const result = validatePayable(getValues());
+      setBalanceFailed(Boolean(result.balance));
+      setToast(invalidToast(result));
+      focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
+    },
+  );
+
+  const onCancel = async () => {
+    if (formState.isDirty && !(await confirm(DISCARD_CHANGES_CONFIRM))) return;
+    reset(saved ?? emptyPayable(companyCurrency));
+    setBalanceFailed(false);
+    setMode(saved ? "view" : "edit");
+  };
+
+  const onDelete = async () => {
+    if (!saved?.id || !saved.version || !(await confirm(deleteDocumentConfirm(saved.docNo)))) return;
+    try {
+      await writes.remove({ id: saved.id, expectedVersion: saved.version });
+      await writes.invalidate();
+      replaceTab(PAYABLE_HREF);
+    } catch (error) {
+      await onWriteError(error, "delete");
+    }
+  };
+
+  const onVendor = async (vendorId: string) => {
+    if (vendorId === getValues("vendorId")) return;
+    if (getValues("lines").length > 0 && !(await confirm(vendorChangeConfirm))) return;
+    setValue("vendorId", vendorId, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+    if (getValues("lines").length > 0) {
+      setValue("lines", [], { shouldDirty: true });
+      setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+    }
+  };
+
+  const onPicked = (rows: PayableOutstandingRow[]) => {
+    const room = Math.max(0, PAYABLE_MAX_LINES - getValues("lines").length);
+    const added = rows.slice(0, room).map(outstandingToRow);
+    setLines([...getValues("lines"), ...added]);
+    setPickerOpen(false);
+    setToast(addedToast(added.length));
+    focusPicker();
+  };
+
+  const excluded = useMemo(() => new Set(lines.map((row) => row.purchaseId)), [lines]);
+  const rowErrors = rowErrorMap(formState.errors.lines, lines.length, "paidAmount");
+  const paymentErrors = paymentErrorMap(formState.errors.payments);
+  const vendorOptions = (options.data?.vendors ?? []).map((vendor) => ({ value: vendor.id, label: `${vendor.code} · ${vendor.name}` }));
+  if (saved?.vendorId && savedVendorName && !vendorOptions.some((option) => option.value === saved.vendorId)) vendorOptions.unshift({ value: saved.vendorId, label: savedVendorName });
+
+  return (
+    <FormProvider {...form}>
+      <div className="relative min-h-full bg-gms-page pb-6">
+        {isDeleted && initialDeleted && <DocumentDeletedBanner info={initialDeleted} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
+        <QuotationHeader
+          noLabel="Payable No.:"
+          newHref={PAYABLE_HREF}
+          docNo={docNo}
+          isPreview={!saved?.docNo}
+          status={status}
+          statusLabels={approvalFlow.statusLabels}
+          statusNote={approvalFlow.statusNote}
+          hideEditDelete={approvalFlow.hideEditDelete}
+          extraActions={approvalFlow.sendButton}
+          mode={isDeleted ? "view" : mode}
+          saving={writes.busy}
+          canSave={!isDeleted && (saved ? access.edit : access.add)}
+          canCreate={access.add}
+          canEdit={approvalFlow.canEdit}
+          canDelete={approvalFlow.canDelete}
+          canDuplicate={false}
+          actions={{
+            onCancel: () => void onCancel(),
+            onSave: () => void onSave(),
+            onEdit: () => setMode("edit"),
+            onDelete: () => void onDelete(),
+            onDuplicate: () => undefined,
+            onRefresh: () => void writes.invalidate().then(() => setToast("Refreshed")),
+          }}
+        />
+
+        <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
+          <ViewDetails view={readOnly} title="Payable Details" inset>
+            <PayableHeaderFields options={options.data} vendorOptions={vendorOptions} currency={companyCurrency} errors={formState.errors} onVendor={(id) => void onVendor(id)} />
+          </ViewDetails>
+        </fieldset>
+
+        <div className="mx-6 mt-4 flex flex-col gap-6 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6 xl:flex-row">
+          <div className="min-w-0 flex-1">
+            <div className="mb-4 flex flex-wrap items-center gap-4">
+              <h2 className="text-base font-medium text-[#1C252E]">Payable</h2>
+              <span className="-ml-2 text-xs text-gms-text-secondary">
+                {lines.length} {lines.length === 1 ? "document" : "documents"}
+              </span>
+              {!readOnly && (
+                <>
+                  <span ref={pickerButton} title={values.vendorId ? "Pick this vendor's purchases still owed" : CHOOSE_VENDOR_FIRST}>
+                    <Button variant="dark" size="sm" disabled={!values.vendorId || lines.length >= PAYABLE_MAX_LINES} onClick={() => setPickerOpen(true)}>
+                      Outstanding Payable
+                    </Button>
+                  </span>
+                  <IconButton label="Scan to add" className="bg-[#F6F7F8]">
+                    <ScanIcon />
+                  </IconButton>
+                </>
+              )}
+              {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+              <IconButton label="Daybook" className="ml-auto" onClick={() => setDaybookOpen(true)}>
+                <BookOpen className="size-4" />
+              </IconButton>
+            </div>
+            <PayableTable
+              rows={lines}
+              companyCurrency={companyCurrency}
+              readOnly={readOnly}
+              errors={rowErrors}
+              onPaidChange={(index, value) => {
+                setValue(`lines.${index}.paidAmount`, value, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+                clearErrors(`lines.${index}.paidAmount`);
+              }}
+              onRemarkChange={(index, value) => setValue(`lines.${index}.remark`, value, { shouldDirty: true })}
+              onRemove={(index) => setLines(getValues("lines").filter((_, at) => at !== index))}
+            />
+            <fieldset disabled={readOnly} className="mt-6">
+              {readOnly ? (
+                <div>
+                  <h2 className="mb-2 text-sm font-medium text-[#1C252E]">Document Note</h2>
+                  <p className="text-sm whitespace-pre-line text-[#1C252E]">{values.documentNote?.trim() || "–"}</p>
+                </div>
+              ) : (
+                <DocumentNote max={PAYABLE_NOTE_MAX} hint="" placeholder="e.g. Paid for the October purchases." />
+              )}
+            </fieldset>
+          </div>
+          <div className="w-full shrink-0 border-t border-[#E3E6EA] pt-6 xl:w-[376px] xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
+            <PaymentMethodsPanel
+              payments={payments}
+              grandTotal={grandTotal}
+              currency={companyCurrency}
+              readOnly={readOnly}
+              failed={balanceFailed}
+              errors={paymentErrors}
+              onChange={setPayments}
+              onToast={setToast}
+              uploadSlip={uploadSlip}
+            />
+          </div>
+        </div>
+
+        {daybookOpen && (
+          <div className="fixed top-20 right-6 bottom-6 z-30 w-[440px]">
+            <SidePanel title="Daybook" onClose={() => setDaybookOpen(false)} className="h-full">
+              <PayableDaybook />
+            </SidePanel>
+          </div>
+        )}
+      </div>
+      {pickerOpen && values.vendorId && (
+        <OutstandingPayableDialog
+          vendorId={values.vendorId}
+          payableId={saved?.id ?? null}
+          excluded={excluded}
+          companyCurrency={companyCurrency}
+          onCancel={() => {
+            setPickerOpen(false);
+            focusPicker();
+          }}
+          onConfirm={onPicked}
+        />
+      )}
+      {dialog}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+    </FormProvider>
+  );
+}
+
+/** I-01…I-04: Doc Date, Vendor, Currency (read-only company currency), Ref. */
+function PayableHeaderFields({
+  options,
+  vendorOptions,
+  currency,
+  errors,
+  onVendor,
+}: {
+  options: PayableOptions | undefined;
+  vendorOptions: { value: string; label: string }[];
+  currency: string;
+  errors: FieldErrors<PayableFormValues>;
+  onVendor: (id: string) => void;
+}) {
+  const { control, register } = useFormContext<PayableFormValues>();
+  const vendorId = useWatch({ control, name: "vendorId" });
+  return (
+    <div className="@container px-6 py-6" data-options={options ? "loaded" : "loading"}>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
+        <Field label="Doc Date" required error={errors.docDate?.message}>
+          <FormDateInput<PayableFormValues> name="docDate" />
+        </Field>
+        <Field label="Vendor" required error={errors.vendorId?.message}>
+          <SelectMenu value={vendorId ?? ""} onChange={onVendor} options={vendorOptions} placeholder="Select vendor..." invalid={Boolean(errors.vendorId)} />
+        </Field>
+        <Field label="Currency" required>
+          <ReadonlyBox value={currency} />
+        </Field>
+        <Field label="Ref.">
+          <TextInput maxLength={REF_MAX} {...register("ref")} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+/** The right-rail Daybook: saved payables, newest first. */
+function PayableDaybook() {
+  const daybook = usePayableDaybook();
+  const { requireApproval } = useApprovalSetting("payable");
+  return (
+    <DocumentDaybook
+      requireApproval={requireApproval}
+      plural="payables"
+      href={payableHref}
+      state={daybookState(payableDaybookList(daybook), (error) => daybookLoadError(error, "payables"), (item) => item.vendorName)}
+    />
+  );
+}
+
+/** `payable.list` rows carry `reviewAction` / `reviewNote`; the shared daybook reads `review`. */
+export function payableDaybookList(list: ReturnType<typeof usePayableDaybook>) {
+  return withDaybookReview(list);
+}
