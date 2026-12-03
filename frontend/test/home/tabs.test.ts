@@ -356,7 +356,8 @@ describe("App Shell routes (ADR-0037)", () => {
   const files = routeFiles(appDir);
 
   it("UT-TAB-05 the shared layout renders the App Shell once and every page goes through TabPage", () => {
-    expect(readFileSync(join(appDir, "layout.tsx"), "utf8")).toContain("<AppShell>");
+    expect(readFileSync(join(appDir, "layout.tsx"), "utf8")).toContain('dynamic = "force-dynamic"');
+    expect(readFileSync(join(appDir, "app-layout-client.tsx"), "utf8")).toContain("<AppShell>");
     expect(files.length).toBeGreaterThanOrEqual(24);
     for (const file of files) {
       const source = readFileSync(file, "utf8");
