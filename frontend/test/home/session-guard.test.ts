@@ -18,6 +18,11 @@ describe("UT-SHELL-S1 session guard", () => {
     expect(sessionView({ ...base, failed: true })).toBe("retry");
   });
 
+  it("keeps the authenticated shell mounted while a focus-triggered session check is pending", () => {
+    expect(sessionView({ ...base, isPending: true, hasLastSession: true })).toBe("ready");
+    expect(sessionView({ ...base, isPending: true, hasSession: true, hasLastSession: true })).toBe("ready");
+  });
+
   it("an explicit unauthorized session check signs out instead of retaining stale account state", () => {
     expect(sessionView({ ...base, failed: true, unauthorized: true, hasLastSession: true })).toBe("signed-out");
     expect(sessionView({ ...base, failed: true, unauthorized: true, hasSession: true, hasLastSession: true })).toBe("signed-out");

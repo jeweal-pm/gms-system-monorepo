@@ -8,7 +8,7 @@ import { authTrpc } from "@/lib/auth-trpc";
 import { AUTH_REFRESH_UNAUTHORIZED_EVENT, renewAccessResult } from "@/lib/domain-trpc-fetch";
 import { clearAccountCache } from "@/lib/session-cache";
 import { stopNotificationStreams } from "@/features/notifications/stream";
-import { appEntryDecision, initialSessionDecision, shouldResolveInitialDomainEntry, shouldStartInitialSessionCheck } from "./license-session-state";
+import { appEntryDecision, initialSessionDecision, sessionLoginPath, shouldResolveInitialDomainEntry } from "./license-session-state";
 
 type GateView = "checking" | "ready" | "restricted" | "retry" | "signed-out";
 
@@ -26,19 +26,18 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
   const authUtils = authTrpc.useUtils();
   const { data: session, isPending, error: sessionError, refetch } = authClient.useSession();
   const [view, setView] = useState<GateView>("checking");
-  const [sessionCheckDone, setSessionCheckDone] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [isRetryingSession, setIsRetryingSession] = useState(false);
   const resolving = useRef(false);
-  const sessionCheckStarted = useRef(false);
   const hasEntered = useRef(false);
+  const sessionState = useRef({ session, sessionError });
 
-  const finishSession = useCallback(async () => {
+  const finishSession = useCallback(async (sessionHadEnded = true) => {
     stopNotificationStreams();
     await authClient.signOut().catch(() => undefined);
     clearAccountCache(queryClient);
     setView("signed-out");
-    router.replace("/login?reason=session");
-    router.refresh();
+    router.replace(sessionLoginPath(sessionHadEnded));
   }, [queryClient, router]);
 
   const resolveUnauthorized = useCallback(async () => {
@@ -72,25 +71,22 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
   }, [resolveUnauthorized]);
 
   useEffect(() => {
-    if (!shouldStartInitialSessionCheck(isPending, sessionCheckDone, sessionCheckStarted.current)) return;
-    // Refetch toggles the pending state when there is no cached session. Keep this as a one-shot
-    // check so that pending-state changes cannot cancel completion and start an endless refetch loop.
-    sessionCheckStarted.current = true;
-    void refetch().catch(() => undefined).finally(() => setSessionCheckDone(true));
-  }, [isPending, refetch, sessionCheckDone]);
+    sessionState.current = { session, sessionError };
+  }, [session, sessionError]);
 
   useEffect(() => {
-    if (!shouldResolveInitialDomainEntry(hasEntered.current, isPending, sessionCheckDone)) return;
+    if (isRetryingSession || !shouldResolveInitialDomainEntry(hasEntered.current, isPending)) return;
     let cancelled = false;
     void (async () => {
       setView("checking");
-      const sessionDecision = initialSessionDecision(Boolean(session), sessionError);
+      const currentSession = sessionState.current;
+      const sessionDecision = initialSessionDecision(Boolean(currentSession.session), currentSession.sessionError);
       if (sessionDecision === "retry") {
         setView("retry");
         return;
       }
       if (sessionDecision === "signed-out") {
-        await finishSession();
+        await finishSession(false);
         return;
       }
       const readiness = await renewAccessResult(fetch, false);
@@ -103,11 +99,15 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
       else setView("retry");
     })();
     return () => { cancelled = true; };
-  }, [attempt, finishSession, isPending, resolveUnauthorized, session, sessionCheckDone, sessionError]);
+  }, [attempt, finishSession, isPending, isRetryingSession, resolveUnauthorized]);
 
   function retrySessionCheck() {
     setView("checking");
-    void refetch().finally(() => setAttempt((value) => value + 1));
+    setIsRetryingSession(true);
+    void refetch().catch(() => undefined).finally(() => {
+      setIsRetryingSession(false);
+      setAttempt((value) => value + 1);
+    });
   }
 
   if (view === "ready") return children;

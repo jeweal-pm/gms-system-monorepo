@@ -3,12 +3,12 @@ import type { AccessRefreshResult } from "@/lib/domain-trpc-fetch";
 export type LicenseAccessState = "VALID" | "EXPIRING" | "GRACE" | "EXPIRED" | "REVOKED" | "REQUIRED" | "UNVERIFIABLE";
 export type AppEntryDecision = "ready" | "restricted" | "sign-in" | "retry";
 
-/** The parent gate owns the single fresh Better Auth check before mounting the app shell. */
-export function shouldStartInitialSessionCheck(isPending: boolean, completed: boolean, started: boolean): boolean {
-  return !isPending && !completed && !started;
-}
-
 export type InitialSessionDecision = "continue" | "signed-out" | "retry";
+
+/** Show the ended-session reason only when this flow observed a previously established session. */
+export function sessionLoginPath(sessionHadEnded: boolean): string {
+  return sessionHadEnded ? "/login?reason=session" : "/login";
+}
 
 export function isUnauthenticatedSessionError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -25,9 +25,9 @@ export function initialSessionDecision(hasSession: boolean, error: unknown): Ini
   return isUnauthenticatedSessionError(error) ? "signed-out" : "retry";
 }
 
-/** Once the app shell has entered, focus/session refreshes must not run the entry gate again. */
-export function shouldResolveInitialDomainEntry(hasEntered: boolean, isPending: boolean, sessionCheckDone: boolean): boolean {
-  return !hasEntered && !isPending && sessionCheckDone;
+/** Better Auth owns its initial session fetch; resolve app entry when that request settles. */
+export function shouldResolveInitialDomainEntry(hasEntered: boolean, isPending: boolean): boolean {
+  return !hasEntered && !isPending;
 }
 
 const eligibleStates = new Set<LicenseAccessState>(["VALID", "EXPIRING", "GRACE"]);

@@ -34,7 +34,7 @@ export type SessionView = "loading" | "ready" | "retry" | "signed-out";
  */
 export function sessionView(state: { hasSession: boolean; hasLastSession: boolean; failed: boolean; unauthorized?: boolean; isPending: boolean; isChecked: boolean }): SessionView {
   if (state.unauthorized) return "signed-out";
-  if (state.failed && state.hasLastSession) return "ready";
+  if (state.hasLastSession && (state.isPending || state.failed)) return "ready";
   // The shared store can hold a stale result from another page, so wait for this mount's fresh check.
   if (state.isPending || !state.isChecked) return "loading";
   if (state.hasSession) return "ready";
@@ -45,9 +45,8 @@ const sidebarContainerId = "app-sidebar";
 /**
  * Authenticated application shell (C-01, FE-UP-017): Sidebar + Topbar (tab bar) + breadcrumbs + content.
  * app-shell-tabs (ADR-0037): rendered once by the `(app)` route-group layout; pages hand their content and
- * breadcrumbs over with `<TabPage>` and stay alive in their tabs. The session guard (fresh check, redirect
- * to /login, loading skeleton, sign-out) is as before, except that a signed-in shell is never swapped for
- * the skeleton again (that would drop every open tab).
+ * breadcrumbs over with `<TabPage>` and stay alive in their tabs. A signed-in shell stays mounted while a
+ * focus-triggered session check is pending, avoiding a loading-screen flash that would replace open tabs.
  */
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();

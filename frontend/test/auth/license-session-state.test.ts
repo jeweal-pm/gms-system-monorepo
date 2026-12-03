@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appEntryDecision, canActivateLicense, initialSessionDecision, resolveAppEntry, shouldResolveInitialDomainEntry, shouldStartInitialSessionCheck } from "@/features/auth/license-session-state";
+import { appEntryDecision, canActivateLicense, initialSessionDecision, resolveAppEntry, sessionLoginPath, shouldResolveInitialDomainEntry } from "@/features/auth/license-session-state";
 
 describe("license session gate state", () => {
-  it("starts one initial session check only after the hook finishes its initial load", () => {
-    expect(shouldStartInitialSessionCheck(true, false, false)).toBe(false);
-    expect(shouldStartInitialSessionCheck(false, false, false)).toBe(true);
-    // A refetch may toggle isPending again when there is no cached session; the latch prevents a loop.
-    expect(shouldStartInitialSessionCheck(true, false, true)).toBe(false);
-    expect(shouldStartInitialSessionCheck(false, false, true)).toBe(false);
-    expect(shouldStartInitialSessionCheck(false, true, false)).toBe(false);
-  });
-
   it("distinguishes a missing session from a refused or failed session check", () => {
     expect(initialSessionDecision(true, null)).toBe("continue");
     expect(initialSessionDecision(false, null)).toBe("signed-out");
@@ -22,11 +13,15 @@ describe("license session gate state", () => {
     expect(initialSessionDecision(false, new TypeError("network unavailable"))).toBe("retry");
   });
 
-  it("resolves domain readiness once and leaves later focus session updates to the mounted shell", () => {
-    expect(shouldResolveInitialDomainEntry(false, false, true)).toBe(true);
-    expect(shouldResolveInitialDomainEntry(true, false, true)).toBe(false);
-    expect(shouldResolveInitialDomainEntry(false, true, true)).toBe(false);
-    expect(shouldResolveInitialDomainEntry(false, false, false)).toBe(false);
+  it("resolves domain readiness after Better Auth's initial request and never re-enters after success", () => {
+    expect(shouldResolveInitialDomainEntry(false, false)).toBe(true);
+    expect(shouldResolveInitialDomainEntry(true, false)).toBe(false);
+    expect(shouldResolveInitialDomainEntry(false, true)).toBe(false);
+  });
+
+  it("shows the session-ended reason only after a session was established", () => {
+    expect(sessionLoginPath(false)).toBe("/login");
+    expect(sessionLoginPath(true)).toBe("/login?reason=session");
   });
 
   it("enters GMS only after refresh reports a usable domain session", () => {
