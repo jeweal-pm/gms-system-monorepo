@@ -61,8 +61,11 @@ export const masterDataResolveSchema = z.object({
 }).strict();
 export type MasterDataResolveInput = z.output<typeof masterDataResolveSchema>;
 
-/** Document Setup keys an inventory document may resolve (ADR-0052 D10; sale ADR-0054 D10, stock-adjustment ADR-0059 and stock-transfer-location ADR-0060 D10 widen the allow-list). */
-export const INVENTORY_NUMBERING_KEYS = ["load-to-stock", "sale", "stock-transfer-location", "stock-adjustment", "merge-split"] as const;
+/**
+ * Document Setup keys an inventory document may resolve (ADR-0052 D10; sale ADR-0054 D10, stock-adjustment ADR-0059,
+ * stock-transfer-location ADR-0060 D10 and receivable ADR-0062 D9 / SA-RC-16 widen the allow-list).
+ */
+export const INVENTORY_NUMBERING_KEYS = ["load-to-stock", "sale", "stock-transfer-location", "stock-adjustment", "merge-split", "receivable"] as const;
 
 export const numberingResolveSchema = z.object({
   transactionKey: z.enum(INVENTORY_NUMBERING_KEYS),
@@ -185,3 +188,13 @@ export const saleConsumptionPutSchema = z.object({
   });
 });
 export type SaleConsumptionPutInput = z.output<typeof saleConsumptionPutSchema>;
+
+// ---------- receivable SA rev 1 / ADR-0062 D9 (BE-RC-001, SA-RC-22) ----------
+
+/** Active customers (≤ 1,000) plus the included one even when inactive (edit of a stored receivable). */
+export const receivableReferenceQuerySchema = z.object({ includeCustomerId: z.uuid().optional() }).strict();
+export type ReceivableReferenceQuery = z.output<typeof receivableReferenceQuerySchema>;
+
+/** One customer snapshot + company currency, read before an inventory receivable transaction (no lock). */
+export const receivablePrepareQuerySchema = z.object({ customerId: z.uuid() }).strict();
+export type ReceivablePrepareQuery = z.output<typeof receivablePrepareQuerySchema>;

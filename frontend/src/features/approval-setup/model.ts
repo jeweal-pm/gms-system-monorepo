@@ -47,8 +47,9 @@ export function mergeSettings(master: readonly ApprovalSettingItem[] | undefined
   return [...own, ...fromInventory];
 }
 
-const INVENTORY_TYPES = new Set(["load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment"]);
-const AVAILABLE_INVENTORY_TYPES = new Set(["load-to-stock", "merge-split", "sale", "stock-transfer-location", "stock-adjustment"]);
+// receivable FE-RC-009 (ADR-0062): Receivable's setting row comes from backend-api-inventory.
+const INVENTORY_TYPES = new Set(["load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment", "receivable"]);
+const AVAILABLE_INVENTORY_TYPES = new Set(["load-to-stock", "merge-split", "sale", "stock-transfer-location", "stock-adjustment", "receivable"]);
 
 export const settingOf = (items: readonly ApprovalSettingItem[] | undefined, type: ApprovalSettingType) => items?.find((item) => item.type === type);
 

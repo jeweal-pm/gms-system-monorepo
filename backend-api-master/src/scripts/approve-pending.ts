@@ -40,7 +40,9 @@ import { ReserveService } from "../trade-document/reserve.service";
  * master has no approved-by name column, so the "System" name exists only in this command's output.
  */
 
-export const GO_LIVE_ORDER: readonly ApprovalDocType[] = ["memo-receive", "memo-return", "memo-out", "memo-out-return", "reserve", "purchase-order", "purchase", "quotation"];
+/** ADR-0061: Payable postdates go-live (no pending payable can predate it); it is not part of this one-time command. */
+export type GoLiveType = Exclude<ApprovalDocType, "payable">;
+export const GO_LIVE_ORDER: readonly GoLiveType[] = ["memo-receive", "memo-return", "memo-out", "memo-out-return", "reserve", "purchase-order", "purchase", "quotation"];
 export const DEFAULT_DRY_RUN_ACTOR = "system:go-live";
 export const ACTOR_PATTERN = /^[A-Za-z0-9:_.@-]{1,64}$/;
 const PAGE = 200;
@@ -50,13 +52,13 @@ const SKIP_SUFFIXES = ["_CHANGED", "_STATUS_INVALID", "_DELETED", "_NOT_FOUND"];
 
 export type Approver = { approveWithin(tx: Tx, actorId: string, id: string, expectedVersion: number): Promise<unknown> };
 export type Result = "APPROVED" | "DELETED" | "SKIPPED" | "WOULD_APPROVE" | "WOULD_DELETE";
-export type Outcome = { type: ApprovalDocType; id: string; docNo: string; submittedAt: string | null; result: Result; code: string | null };
-export type RunReport = { mode: "dry-run" | "apply"; actorId: string; outcomes: Outcome[]; aborted: { type: ApprovalDocType; docNo: string; message: string } | null };
+export type Outcome = { type: GoLiveType; id: string; docNo: string; submittedAt: string | null; result: Result; code: string | null };
+export type RunReport = { mode: "dry-run" | "apply"; actorId: string; outcomes: Outcome[]; aborted: { type: GoLiveType; docNo: string; message: string } | null };
 
 type PendingDoc = { id: string; docNo: string; version: number; submittedAt: Date | null };
 type Client = Tx | typeof prisma;
 
-export function defaultApprovers(): Record<ApprovalDocType, Approver> {
+export function defaultApprovers(): Record<GoLiveType, Approver> {
   return {
     "memo-receive": new MemoReceiveService(),
     "memo-return": new MemoReturnService(),
@@ -102,7 +104,7 @@ export function domainCodeOf(error: unknown): string | null {
 const isSkip = (code: string) => SKIP_SUFFIXES.some((suffix) => code.endsWith(suffix));
 
 class Abort extends Error {
-  constructor(readonly type: ApprovalDocType, readonly docNo: string, reason: unknown) {
+  constructor(readonly type: GoLiveType, readonly docNo: string, reason: unknown) {
     super(reason instanceof Error ? reason.message : String(reason));
   }
 }
@@ -112,19 +114,19 @@ class DryRunRollback extends Error {}
  * Runs the command. `apply: false` = dry run: each document's approve runs in its own transaction that is rolled back
  * right after (no lock outlives one document); every document is therefore checked against the pre-run state.
  */
-export async function approvePending(options: { apply: boolean; actorId: string; approvers?: Record<ApprovalDocType, Approver>; client?: typeof prisma; log?: Logger }): Promise<RunReport> {
+export async function approvePending(options: { apply: boolean; actorId: string; approvers?: Record<GoLiveType, Approver>; client?: typeof prisma; log?: Logger }): Promise<RunReport> {
   const { apply, actorId } = options;
   if (!ACTOR_PATTERN.test(actorId)) throw new Error("GO_LIVE_ACTOR_ID must be 1–64 characters of letters, digits, : _ . @ -");
   const client = options.client ?? prisma;
   const approvers = options.approvers ?? defaultApprovers();
   const log = options.log ?? new Logger("GoLive");
   const outcomes: Outcome[] = [];
-  const record = (type: ApprovalDocType, doc: PendingDoc, result: Result, code: string | null) => {
+  const record = (type: GoLiveType, doc: PendingDoc, result: Result, code: string | null) => {
     outcomes.push({ type, id: doc.id, docNo: doc.docNo, submittedAt: doc.submittedAt?.toISOString() ?? null, result, code });
     log.log({ event: `go_live.${result.toLowerCase()}`, mode: apply ? "apply" : "dry-run", actorId, type, id: doc.id, docNo: doc.docNo, code });
   };
 
-  const runType = async (type: ApprovalDocType, attempt: (doc: PendingDoc) => Promise<void>, reader: Client) => {
+  const runType = async (type: GoLiveType, attempt: (doc: PendingDoc) => Promise<void>, reader: Client) => {
     let after: PendingDoc | null = null;
     for (;;) {
       const page = await pendingPage(reader, type, after);
@@ -186,7 +188,7 @@ export async function approvePending(options: { apply: boolean; actorId: string;
 
 const LABEL: Record<ApprovalDocType, string> = {
   "memo-receive": "Memo Receive", "memo-return": "Memo Return", "memo-out": "Memo Out", "memo-out-return": "Memo Out Return",
-  reserve: "Reserve", "purchase-order": "Purchase Order", purchase: "Purchase", quotation: "Quotation",
+  reserve: "Reserve", "purchase-order": "Purchase Order", purchase: "Purchase", quotation: "Quotation", payable: "Payable",
 };
 
 /** The final table (approved / deleted / skipped and the error code of each refused document). */

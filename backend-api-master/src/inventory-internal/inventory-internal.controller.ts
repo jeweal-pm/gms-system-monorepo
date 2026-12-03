@@ -9,6 +9,8 @@ import {
   loadableSearchSchema,
   masterDataResolveSchema,
   numberingResolveSchema,
+  receivablePrepareQuerySchema,
+  receivableReferenceQuerySchema,
   saleConsumptionPutSchema,
   salePrepareSchema,
   saleReferenceQuerySchema,
@@ -144,6 +146,20 @@ export class InventoryInternalController {
   @Header("Cache-Control", "no-store")
   getSaleConsumption(@Param("saleId") saleId: string) {
     return this.service.getSaleConsumption(parseId(saleId));
+  }
+
+  // ---------- receivable SA rev 1 api-contract "Master internal API" (BE-RC-001, SA-RC-22) ----------
+
+  @Get("receivable/reference")
+  @Header("Cache-Control", "no-store")
+  receivableReference(@Query() query: unknown) {
+    return this.service.receivableReference(parseOrThrow(receivableReferenceQuerySchema, query));
+  }
+
+  @Get("receivable/prepare")
+  @Header("Cache-Control", "no-store")
+  receivablePrepare(@Query() query: unknown) {
+    return this.service.receivablePrepare(parseOrThrow(receivablePrepareQuerySchema, query));
   }
 
   @Get("purchase-lines/:id/photos")

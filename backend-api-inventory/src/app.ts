@@ -30,6 +30,11 @@ import { MergeSplitPhotoService } from "./modules/merge-split/photos";
 import { registerMergeSplitRoutes } from "./modules/merge-split/routes";
 import { approvalPending as mergeSplitPending, approvalSummary as mergeSplitSummary } from "./modules/merge-split/read";
 import { pendingQuerySchema as mergeSplitPendingQuerySchema } from "./modules/merge-split/schemas";
+import { ReceivableService } from "./modules/receivable/service";
+import { ReceivableSlipService } from "./modules/receivable/slips";
+import { registerReceivableRoutes } from "./modules/receivable/routes";
+import { approvalPending as receivablePending, approvalSummary as receivableSummary } from "./modules/receivable/read";
+import { pendingQuerySchema as receivablePendingQuerySchema } from "./modules/receivable/schemas";
 import { registerStockCardRoutes } from "./modules/reports/stock-card/routes";
 import { registerStockValueRoutes } from "./modules/reports/stock-value/routes";
 import { registerAgingStockRoutes } from "./modules/reports/aging-stock/routes";
@@ -103,6 +108,9 @@ export function createApp(deps: AppDeps) {
   // merge-split SA rev 1 (BE-MS-004): own stock converted in one inventory transaction, no saga; photos share the process limiters.
   const mergeSplitService = new MergeSplitService({ db: deps.db, master: deps.master, logger: deps.logger, hub, approvers: deps.approvers });
   const mergeSplitPhotos = new MergeSplitPhotoService(deps.db, deps.storageRoot, photos.writes, photos.reads);
+  // receivable ADR-0062 (BE-RC-008): one local transaction per write, master read before it; slips share the process limiters.
+  const receivableService = new ReceivableService({ db: deps.db, master: deps.master, logger: deps.logger, hub, approvers: deps.approvers });
+  const receivableSlips = new ReceivableSlipService(deps.db, deps.storageRoot, photos.writes, photos.reads);
   const app = new Hono<AppEnv>();
   app.use("*", requestContext(deps.logger));
   app.onError((error, c) => errorResponse(c, error, deps.logger));
@@ -127,7 +135,9 @@ export function createApp(deps: AppDeps) {
   api.use("/load-to-stock/photos", photoCap);
   api.use("/sale/photos", photoCap);
   api.use("/merge-split/photos", photoCap);
-  api.use("*", async (c, next) => (c.req.path.endsWith("/load-to-stock/photos") || c.req.path.endsWith("/sale/photos") || c.req.path.endsWith("/merge-split/photos") ? next() : jsonCap(c, next)));
+  api.use("/receivable/slips", photoCap);
+  const UPLOAD_PATHS = ["/load-to-stock/photos", "/sale/photos", "/merge-split/photos", "/receivable/slips"];
+  api.use("*", async (c, next) => (UPLOAD_PATHS.some((path) => c.req.path.endsWith(path)) ? next() : jsonCap(c, next)));
   api.use("*", session);
 
   // ---------- reference ----------
@@ -258,13 +268,19 @@ export function createApp(deps: AppDeps) {
     return c.json(await updateSetting(deps.db, c.get("principal"), parsedType.data, input));
   });
   api.get("/approval/summary", async (c) => {
-    const [load, sale, transfer, adjustment, mergeSplit] = await Promise.all([
+    const [load, sale, transfer, adjustment, mergeSplit, receivable] = await Promise.all([
       approvalSummary(deps.db, c.get("principal")), saleSummary(deps.db, c.get("principal")),
       transferSummary(deps.db, c.get("principal")), adjustmentSummary(deps.db, c.get("principal")), mergeSplitSummary(deps.db, c.get("principal")),
+      receivableSummary(deps.db, c.get("principal")),
     ]);
-    return c.json({ ...load, items: [...load.items, ...sale, ...transfer, ...adjustment, ...mergeSplit] });
+    return c.json({ ...load, items: [...load.items, ...sale, ...transfer, ...adjustment, ...mergeSplit, ...receivable] });
   });
   api.get("/approval/pending", async (c) => {
+    if (c.req.query("type") === "receivable") {
+      const query = parse(receivablePendingQuerySchema, queryObject(c));
+      if (!canApprove(c.get("principal"), "receivable")) throw new AppError(403, "PERMISSION_DENIED");
+      return c.json(await receivablePending(deps.db, query));
+    }
     if (c.req.query("type") === "merge-split") {
       const query = parse(mergeSplitPendingQuerySchema, queryObject(c));
       if (!canApprove(c.get("principal"), "merge-split")) throw new AppError(403, "PERMISSION_DENIED");
@@ -297,7 +313,7 @@ export function createApp(deps: AppDeps) {
     const query = parse(notificationList, queryObject(c));
     const principal = c.get("principal");
     if (query.scope === "all") {
-      const types = (["load-to-stock", "sale", "stock-transfer-location", "stock-adjustment", "merge-split"] as const).filter((type) => hasGrant(principal, type, "VIEW"));
+      const types = (["load-to-stock", "sale", "stock-transfer-location", "stock-adjustment", "merge-split", "receivable"] as const).filter((type) => hasGrant(principal, type, "VIEW"));
       return c.json(await listForTypes(deps.db, types, query.cursor, query.limit));
     }
     return c.json(await listForUser(deps.db, principal.userId, query.cursor, query.limit));
@@ -343,6 +359,7 @@ export function createApp(deps: AppDeps) {
   registerStockTransferRoutes(api, { db: deps.db, master: deps.master, service: transferService });
   registerStockAdjustmentRoutes(api, { db: deps.db, master: deps.master, service: stockAdjustmentService });
   registerMergeSplitRoutes(api, { db: deps.db, master: deps.master, service: mergeSplitService, photos: mergeSplitPhotos });
+  registerReceivableRoutes(api, { db: deps.db, master: deps.master, service: receivableService, slips: receivableSlips });
   // stock-card ADR-0056 (BE-SC-003): read-only report over the own-stock ledger; limits are the module's, overridable in tests.
   // stock-value ADR-0057 (BE-SV-004): second report module; ONE guard for both reports (at most 2 report queries in flight in total).
   const reportGuard = deps.stockCard?.guard ?? new ReportGuard();
@@ -354,5 +371,5 @@ export function createApp(deps: AppDeps) {
   app.route("/api/inventory/v1", api);
   // api-master → inventory (not routed by nginx).
   app.route("/internal/v1/master", createMasterRoutes({ db: deps.db, logger: deps.logger, tokenDigest: deps.internal?.tokenDigest ?? null, otherTokenDigest: deps.internal?.otherTokenDigest ?? null }));
-  return { app, service, hub, photos, saleService, salePhotos, transferService, stockAdjustmentService, mergeSplitService, mergeSplitPhotos };
+  return { app, service, hub, photos, saleService, salePhotos, transferService, stockAdjustmentService, mergeSplitService, mergeSplitPhotos, receivableService, receivableSlips };
 }

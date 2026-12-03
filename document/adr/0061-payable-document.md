@@ -1,0 +1,73 @@
+# ADR-0061: Payable document — paying approved Purchases with split payment methods
+
+- Status: **Accepted** (2026-12-01)
+- Date: 2026-12-01
+- Feature / source UI revision: `payable` / UI revision 2 (ui-spec, design screenshots of 2026-12-01)
+- SA revision: **2** (APPROVED) — [decisions](../apps/backend/master/payable/decisions.md); supersedes SA revision 1 (not approved)
+- Deciders: project owner
+- Approval evidence: owner chat 2026-12-01 "ตามแนะนำ" — accepts every recommendation of the rev 2 decision list (bank accounts deferred / free-text bank name; payable always in company currency with per-line purchase rate; approved Purchase only; Paid typed from 0.00; ADR-0050 approval type `payable`; reservation from Send to approve incl. Revise; Purchase used by any live non-rejected payable line incl. drafts; short/over refused; slip optional JPEG/PNG ≤ 5 MB; each method once). Approval date 2026-12-01.
+- Numbering note: `0060` is used twice (`0060-merge-split-own-stock.md`, `0060-stock-transfer-location-document.md`); this ADR takes the next free number, 0061. The duplicate is not renamed here.
+- Supersedes / related ADRs: amends [ADR-0050](0050-approval-setting-draft-send-to-approve.md) D1 (approval type list gains `payable`) and D4 (the Purchase "used" row gains "referenced by a live, non-rejected Payable line"); amends [ADR-0046](0046-approval-review-status-and-approve-center-api.md) Approve Center registry (`payable` entry, `ApprovalRow.dueDate` nullable); amends [ADR-0042](0042-purchase-document-and-stock-deduction.md) SA-PU-20 (payable posting was out of scope); extends [ADR-0049](0049-notifications-sse.md) document types. Follows [ADR-0016](0016-per-user-menu-action-permissions.md)/[ADR-0020](0020-username-login-and-permission-matrix-v2.md) (catalog leaf `payable` exists), [ADR-0024](0024-production-host-4gb-2vcpu.md), [ADR-0025](0025-gms-domain-routing-and-trpc.md), [ADR-0030](0030-permanent-retention-for-user-uploaded-files.md), [ADR-0031](0031-private-master-authorization-boundary.md), [ADR-0040](0040-global-decimal-setup.md), [ADR-0045](0045-transaction-document-soft-delete.md), [ADR-0048](0048-line-photos-on-stock-documents.md), [ADR-0052](0052-load-to-stock-in-backend-api-inventory.md) D9. No change to [ADR-0021](0021-company-profile-in-partner-service.md) in this revision.
+
+## Context
+
+Owner request (2026-12-01, Thai, translated): the Payable page takes the amounts owed from approved Purchase (PU) documents. **Outstanding Payable** opens a dialog listing that vendor's purchases still owed; several can be picked. The user types **Paid** per purchase; the rows sum to the **Grand Total**, which is split across payment methods (Bank/Mobile Transfer with Bank + Date & Time + optional slip; Cash; Credit/Debit Card with Note; Other with Describe). Methods must equal the Grand Total to save. Partial payment is allowed: a purchase leaves the Outstanding Payable list only when fully paid. Document no. like `PAGMS2609001` (Document Setup numbering). The design label reads "Company Currency".
+
+Current code (`feat/01-12-26-payable` from `dev` b516c29):
+
+- `partner.purchase` (`backend-api-master`) has `status`, `vendor_id`, `currency_code`, `exchange_rate numeric(18,6)` (NULL for the company currency, required for a foreign one; company units per 1 purchase unit — the reports compute `amount × COALESCE(exchange_rate, 1)`), `grand_total numeric(18,2)`, `auto_approved`, `deleted_at`, `version`; **no paid tracking**. Purchase is an ADR-0050 document; auto-approved purchases are editable "until used" (today: Load to Stock, `PURCHASE_IN_USE`).
+- The ADR-0050 framework lives in master: `approval_setting` (8 types), `approval-flow.ts` helpers, `approval.registry.ts` (Approve Center), `approvalProcedures()` in the router, notifications (`approval.pending`, `document.approved/rejected/revision_requested`) with approvers from `auth.permission_holders`.
+- Document Setup lists `payable` (code `PY`); `NumberedDocument` does not include it. Auth catalog leaf `payable` exists (all nine actions); `MasterMenu` does not include it.
+- Company Profile has only free-text `bank_details`.
+- Uploads use `@gms/storage` local-fs through `createPhotoStore(module)` + `PhotoEndpoint` (JPEG/PNG ≤ 5 MB, magic bytes, shared limiter, `stored_files`, permanent retention).
+
+Frontend TODO: [task/todo/payable.md](../task/todo/payable.md) (FE-PA by ui-spec, BE-PA by SA).
+
+## Decision
+
+**D1 — Owner and boundary.** New module `src/payable/` in `backend-api-master`, schema `partner`, tRPC router `payable` on `/api/master/trpc`, next to Purchase which it settles. No new service, container, gateway, queue or package. Not a `TradeDocumentEngine` document; it reuses numbering, the error factory, the ADR-0050 flow helpers, notifications, soft delete and the photo-upload boundary.
+
+**D2 — Sources.** Only **Purchase** documents: `status = 'APPROVED'`, not deleted, same vendor, outstanding > 0, usable rate. Any purchase currency. Load to Stock is not a source (double counting).
+
+**D3 — Company currency, per-line purchase rate.** A payable is always in the Company Profile currency read at create (stored on the header). Purchases of different currencies may be mixed. Each line stores the purchase currency, the rate (1 for the company currency, else the purchase's own `exchange_rate`, read-only now but stored so an editable rate is additive later), `paid_amount` (company, typed, 2 dp) and `paid_amount_doc` (purchase currency). Conversion `doc = company ÷ rate`, `company = doc × rate`, half-up to 2 dp. **Exact-settle rule:** when the typed Paid equals the converted outstanding, the line takes the whole remaining doc outstanding (no residual cents); otherwise the rounded doc amount must be > 0 and ≤ the doc outstanding. Purchase outstanding is tracked in the purchase currency. No FX gain/loss.
+
+**D4 — Counters and reservation.** Migration adds to `purchase`: `paid_amount` (APPROVED payables) and `payable_reserved_amount` (PENDING_APPROVAL and REVISION_REQUESTED payables), both `numeric(18,2) DEFAULT 0`, CHECK `0 ≤ each` and `paid + reserved ≤ grand_total`. Outstanding = `grand_total − paid − reserved`. Drafts and rejected payables hold nothing. Send to approve reserves (re-checked under lock), Revise keeps the reservation (its edits re-apply it under lock), Approve moves reserved → paid (re-checked under lock), Reject and delete release. With approval OFF, Save applies straight to `paid_amount`; edits reverse and re-apply under the locks; delete releases. Partial index `purchase_payable_open_idx` excludes fully covered purchases from the picker. A purchase at 0 outstanding is not locked or changed in status.
+
+**D5 — Concurrency.** Every payable write is one `WRITE_TX` (4 s / maxWait 2 s). Lock order: `approval_setting` row `FOR SHARE` → numbering lock (create) → payable header (guarded `version` update) → referenced purchase rows `SELECT … FOR UPDATE` **in id order** (old ∪ new) → counter updates in one `UPDATE … FROM (VALUES …)` per counter. Purchase rows are locked even for drafts so the "used" rule (D7) is race-free. Purchase writers lock their own row first; Load to Stock locks purchase headers `FOR SHARE` in id order — no cycle. Counter changes never bump `purchase.version`.
+
+**D6 — Approval (joins ADR-0050).** Approval type `payable` (setting row seeded ON; switchable in Approval Setup). Statuses DRAFT / PENDING_APPROVAL / REVISION_REQUESTED / APPROVED / REJECTED with the ADR-0046/0050 header columns and CHECKs. Router uses `approvalProcedures("payable", …)` (submit = ADD or EDIT; approve / reject / requestRevision = `canApprove` = `payable:APPROVE`). Approve Center registry gains a `payable` entry with a `payment` row shape (no due date, pcs, weight or stones; search includes the purchase doc nos; `qty` sort = line count); `ApprovalRow.dueDate` becomes nullable. Notifications use document type `payable`. Edit / delete only in DRAFT and REVISION_REQUESTED (ON), or APPROVED auto-approved (OFF; a payable is never "used", so always editable / deletable); PENDING is locked, reviewed APPROVED and REJECTED are read-only. Delete is the ADR-0045 soft delete; **no Restore** in this revision.
+
+**D7 — Purchase "used" (amends ADR-0050 D4).** A Purchase is also used while any payable line references it whose payable is not deleted and not REJECTED — drafts included. Auto-approved Purchase edit / delete then answer the existing `PURCHASE_IN_USE {usedBy: <payable doc no>}`.
+
+**D8 — Model.** `partner.payable` (number, doc date, vendor + snapshots, company currency, ref, note, `grand_total`, `line_count`, ADR-0050 status and review columns, audit, soft delete, version), `partner.payable_line` (≤ 50; purchase id + doc-no snapshot, purchase currency, rate, `paid_amount`, `paid_amount_doc`, remark; unique per purchase), `partner.payable_payment` (≤ 4, unique per method: `BANK_TRANSFER` with `bank_name` 1–100 + `paid_at` + optional `slip_file_id`; `CASH`; `CARD` with optional note; `OTHER` with required describe). Σ lines = Σ payments = grand total > 0, else `VALIDATION_ERROR payments short/over {difference}`. Slips: JPEG/PNG ≤ 5 MB via `@gms/storage` module `payable-slip`, `stored_files.source_type = 'payable.slip'`, route `/api/v1/payable/slips`, kept permanently. Number: Document Setup key `payable`.
+
+**D9 — Company Profile bank accounts deferred.** No `company_bank_account` table in this revision. BANK_TRANSFER stores the typed bank name. A later revision adds the account list and a nullable `bank_account_id` on `payable_payment` plus an optional `bankAccountId` input — additive, with `bank_name` kept as the snapshot.
+
+**D10 — Permissions.** `MasterMenu` gains `payable`. VIEW: list / get / options / nextNumber / outstanding / slip read; ADD: create (+ slip upload, submit); EDIT: update (+ slip upload, submit); DELETE: delete; APPROVE: approve / reject / requestRevision, Approve Center, read-only get and slip of pending payables. Mutations need CSRF. No auth migration.
+
+Editable diagrams: [sequence](../apps/backend/master/payable/sequence-diagram.md), [database](../apps/backend/master/payable/database-diagram.md), [main flow](../diagram/payable-flow.md). Dependencies: none new ([tech-stack](tech-stack.md) unchanged).
+
+## Alternatives
+
+- **Derive outstanding from live payable lines on every read.** No drift, but the picker becomes an aggregate with `HAVING` that no index can serve, and concurrency still needs per-purchase locks. Rejected; counters follow the proven `purchased_*` / `loaded_*` pattern.
+- **One counter for reserved + paid.** Simpler, but the future O/S Payable report and Purchase views could not tell paid from awaiting approval. Rejected for two columns.
+- **Reserve only in PENDING_APPROVAL (release on Revise).** Another payable could take the money while the first is being corrected, and the resubmit would then fail. Rejected (decisions SA-PA-03).
+- **Payable per purchase currency (rev 1 proposal).** Rejected by the owner: the payable is always the company currency.
+- **Payable rate entered at payment time.** Deferred; the per-line stored rate keeps it additive. FX gain/loss would need an accounting design.
+- **Structured Company Profile bank accounts now (rev 1 SA-PA-20).** Deferred by the owner; free-text bank name meanwhile.
+- **No approval (rev 1 proposal).** Rejected by the owner: Payable joins ADR-0050.
+- **Count only reserving payables as "use" of a Purchase.** Requires status reasoning in the Purchase guard and lets a draft point at a purchase that changes underneath it. Rejected; any live non-rejected line counts.
+- **Payable in a new Account service.** Would need a cross-service saga to write Purchase counters. Rejected: same owner, one transaction.
+
+## Consequences and capacity
+
+- Migration (additive, one file `20261201090000_payable`): two `purchase` counters + CHECK + partial index; `payable`, `payable_line`, `payable_payment` with CHECKs and indexes (incl. `payable_pending_idx`, `payable_revision_idx`); `approval_setting` CHECK + seed `payable = true`. Backfill: counters 0. Rollback: drop the new tables, seed row, CHECK change, columns and index while no payable exists; with data, forward-fix only.
+- Same-service code touched: approval type registry, Approve Center registry and pending SQL (payment shape), notification types, `MasterMenu`, `NumberedDocument`, Document Setup "used", Purchase used-by guard and additive output fields. The Approval Setup and Approve Center pages list one more type (frontend, via ui-spec / FE items).
+- Nginx: one new `location ^~ /api/v1/payable/slips` (≤ 5 MB body) to `api-master` in the dev and production profiles — **infra handoff** (no new container, network, volume, secret or egress; existing storage root, new prefix `files/payable-slip/`). Devops: no new image or variable.
+- Capacity (4 GB / 2 vCPU): no new process, pool, cache or job. A save locks ≤ 50 purchase rows and writes ≤ 55 rows in one transaction (< 50 ms expected); reads are keyset pages ≤ 50; the picker is one indexed query + one count; Approve Center counts are capped at 100 per type. Slip uploads use the existing limiter (3 × 5 MB). Storage ≈ slips × size; measure after go-live (M-PA-01).
+
+## Acceptance and approval
+
+- Observable checks: [testing](../apps/backend/master/payable/testing.md) — partial payment keeps the PU in the picker with the balance; exact settle of a foreign PU leaves 0.00 doc outstanding; submit reserves, reject / delete release, approve moves reserved → paid; concurrent submits on the same PU → one `PAYABLE_EXCEEDS_OUTSTANDING`; approval OFF edit / delete reverse exactly; methods ≠ grand total → `short` / `over`; duplicate method refused; a PU referenced by a draft refuses edit / delete with `PURCHASE_IN_USE`; Approve Center lists pending payables.
+- Covers SA revision 2: this ADR; [decisions](../apps/backend/master/payable/decisions.md) SA-PA-01…22; [api-contract](../apps/backend/master/payable/api-contract.md); [architecture](../apps/backend/master/payable/architecture.md); [authorization](../apps/backend/master/payable/authorization.md); [database-diagram](../apps/backend/master/payable/database-diagram.md); [sequence-diagram](../apps/backend/master/payable/sequence-diagram.md); [error-handling](../apps/backend/master/payable/error-handling.md); [dependencies](../apps/backend/master/payable/dependencies.md); [testing](../apps/backend/master/payable/testing.md); BE-PA-001…011 in [task/todo/payable.md](../task/todo/payable.md). No packages.
+- Accepted 2026-12-01 (evidence above). Approval starts backend implementation in TODO order; infra receives BE-PA-008 through the parent.

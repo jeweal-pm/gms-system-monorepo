@@ -3,7 +3,7 @@ import { APPROVE_MENUS, APPROVE_PERMISSIONS, approveBreadcrumbs, approveMenuFor,
 
 /** UT-AP-01 (FE-AP-002) registry and UT-AP-10 (FE-AP-001) routes / breadcrumbs. */
 describe("UT-AP-01 menu registry", () => {
-  it("lists 13 items in the sidebar order (owner Q-AP-03; Stock Adjustment FE-SAJ-007)", () => {
+  it("lists 15 items in the sidebar order (owner Q-AP-03; Stock Adjustment FE-SAJ-007; Payable FE-PA-014; Receivable FE-RC-009)", () => {
     expect(APPROVE_MENUS.map((menu) => menu.label)).toEqual([
       "Quotation",
       "Reserve",
@@ -18,6 +18,8 @@ describe("UT-AP-01 menu registry", () => {
       "Transfer Location",
       "Sale",
       "Stock Adjustment",
+      "Payable",
+      "Receivable",
     ]);
   });
 
@@ -48,21 +50,23 @@ describe("UT-AP-01 menu registry", () => {
       ["transfer-location", "stockTransferLocation"],
       ["sale", "sale"],
       ["stock-adjustment", "stockAdjustment"],
+      ["payable", "payable"],
+      ["receivable", "receivable"],
     ]);
   });
 
   it("uses the kebab-case approval setting keys as types (G13)", () => {
     expect(APPROVE_MENUS.map((menu) => menu.type)).toEqual([
-      "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment",
+      "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment", "payable", "receivable",
     ]);
   });
 
   it("uses the catalog leaves and parties of the documents", () => {
     expect(APPROVE_MENUS.map((menu) => menu.leaf)).toEqual([
-      "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment",
+      "quotation", "reserve", "memo-receive", "memo-return", "memo-out", "memo-out-return", "purchase-order", "purchase", "load-to-stock", "merge-split", "stock-transfer-location", "sale", "stock-adjustment", "payable", "receivable",
     ]);
     expect(APPROVE_PERMISSIONS).toContain("stock-transfer-location:APPROVE");
-    expect(APPROVE_MENUS.filter((menu) => menu.party === "vendor").map((menu) => menu.slug)).toEqual(["memo-receive", "memo-return", "purchase-order", "purchase", "load-to-stock"]);
+    expect(APPROVE_MENUS.filter((menu) => menu.party === "vendor").map((menu) => menu.slug)).toEqual(["memo-receive", "memo-return", "purchase-order", "purchase", "load-to-stock", "payable"]);
     expect(approveMenuFor("sale")).toMatchObject({ party: "customer", leaf: "sale", type: "sale", proc: "sale" });
     expect(approveMenuFor("stock-adjustment")).toMatchObject({ party: "none", leaf: "stock-adjustment", type: "stock-adjustment", proc: "stockAdjustment", documentBase: "/inventory/stock-adjustment" });
     // lot-based-stock (UT-LOT-FE-09, owner Q3): Quotation, Reserve, Memo Out, Purchase, Memo Return search by Lot; the rest keep the Stock ID.

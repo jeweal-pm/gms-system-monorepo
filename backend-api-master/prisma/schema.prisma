@@ -110,6 +110,7 @@ model Vendor {
   memoStocks     MemoStock[]
   memoReturns    MemoReturn[]
   purchases      Purchase[]
+  payables       Payable[]
 
   @@index([nameKey, id], map: "vendor_name_key_id_idx")
   @@index([active, nameKey, id], map: "vendor_active_name_key_id_idx")
@@ -206,6 +207,8 @@ model StoredFile {
   memoOutLinePhotos       MemoOutLinePhoto[]
   memoOutReturnLinePhotos MemoOutReturnLinePhoto[]
   purchaseLinePhotos      PurchaseLinePhoto[]
+  /// ADR-0061: the Payable bank-transfer slip (one payment per file).
+  payableSlips            PayablePayment[]
 
   @@unique([bucket, objectKey], map: "stored_files_bucket_object_key_key")
   @@index([sourceType, sourceId], map: "stored_files_source_idx")
@@ -482,6 +485,7 @@ model DocumentNumbering {
   purchaseOrders PurchaseOrder[]
   memoReturns    MemoReturn[]
   purchases      Purchase[]
+  payables       Payable[]
 
   @@unique([transactionKey, effectiveDate])
   @@map("document_numbering")
@@ -1843,6 +1847,10 @@ model Purchase {
   chargesAmount      Decimal            @map("charges_amount") @db.Decimal(18, 2)
   laborAmount        Decimal            @map("labor_amount") @db.Decimal(18, 2)
   grandTotal         Decimal            @map("grand_total") @db.Decimal(18, 2)
+  /// ADR-0061 D4 (purchase currency): sum of line doc amounts of live APPROVED payables.
+  paidAmount            Decimal          @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  /// ADR-0061 D4: sum of line doc amounts of live PENDING_APPROVAL / REVISION_REQUESTED payables.
+  payableReservedAmount Decimal          @default(0) @map("payable_reserved_amount") @db.Decimal(18, 2)
   approvedAt         DateTime?          @map("approved_at") @db.Timestamp(3)
   approvedBy         String?            @map("approved_by") @db.VarChar(64)
   deletedAt          DateTime?          @map("deleted_at") @db.Timestamp(3)
@@ -1876,6 +1884,9 @@ model Purchase {
   address            VendorAddress?     @relation(fields: [addressId], references: [id], onDelete: SetNull)
   lines              PurchaseLine[]
   charges            PurchaseCharge[]
+  /// ADR-0061: payable lines paying this purchase. CHECK purchase_payable_amounts_check and the partial index
+  /// purchase_payable_open_idx (picker) live in migration 20261201090000_payable (SQL only).
+  payableLines       PayableLine[]
 
   @@unique([numberingId, runningNo], map: "purchase_numbering_running_no_key")
   @@unique([runningNo], where: { numberingId: null }, map: "purchase_plain_running_no_key")
@@ -2244,5 +2255,102 @@ model MemoOutReturnLineAlloc {
   @@unique([lineId, memoOutLineAllocId], map: "memo_out_return_line_alloc_source_key")
   @@index([memoOutLineAllocId], map: "memo_out_return_line_alloc_source_idx")
   @@map("memo_out_return_line_alloc")
+  @@schema("partner")
+}
+
+/// ADR-0061 / payable SA rev 2: a payment of approved Purchases in the company currency (ADR-0050 status model).
+/// CHECKs (status, submitted, review, approved, revision count, deleted) are in migration 20261201090000_payable.
+model Payable {
+  id                 String             @id @db.Uuid
+  numberingId        String?            @map("numbering_id") @db.Uuid
+  runningNo          Int                @map("running_no")
+  docNo              String             @unique(map: "payable_doc_no_key") @map("doc_no") @db.VarChar(40)
+  status             String             @db.VarChar(20)
+  docDate            DateTime           @map("doc_date") @db.Date
+  vendorId           String             @map("vendor_id") @db.Uuid
+  vendorCodeSnapshot String             @map("vendor_code_snapshot") @db.VarChar(120)
+  vendorNameSnapshot String             @map("vendor_name_snapshot") @db.VarChar(200)
+  /// Company Profile currency read at create; never changed by update.
+  currencyCode       String             @map("currency_code") @db.Char(3)
+  ref                String             @default("") @db.VarChar(100)
+  documentNote       String             @default("") @map("document_note") @db.VarChar(500)
+  grandTotal         Decimal            @map("grand_total") @db.Decimal(18, 2)
+  lineCount          Int                @map("line_count") @db.SmallInt
+  autoApproved       Boolean            @default(false) @map("auto_approved")
+  revisionCount      Int                @default(0) @map("revision_count") @db.SmallInt
+  submittedAt        DateTime?          @map("submitted_at") @db.Timestamp(3)
+  submittedBy        String?            @map("submitted_by") @db.VarChar(64)
+  submittedByName    String?            @map("submitted_by_name") @db.VarChar(200)
+  reviewAction       String?            @map("review_action") @db.VarChar(10)
+  reviewNote         String?            @map("review_note") @db.VarChar(500)
+  reviewedAt         DateTime?          @map("reviewed_at") @db.Timestamp(3)
+  reviewedBy         String?            @map("reviewed_by") @db.VarChar(64)
+  reviewedByName     String?            @map("reviewed_by_name") @db.VarChar(200)
+  approvedAt         DateTime?          @map("approved_at") @db.Timestamp(3)
+  approvedBy         String?            @map("approved_by") @db.VarChar(64)
+  deletedAt          DateTime?          @map("deleted_at") @db.Timestamp(3)
+  deletedBy          String?            @map("deleted_by") @db.VarChar(64)
+  version            Int                @default(1)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamp(3)
+  createdBy          String             @map("created_by") @db.VarChar(64)
+  updatedAt          DateTime           @default(now()) @map("updated_at") @db.Timestamp(3)
+  updatedBy          String             @map("updated_by") @db.VarChar(64)
+  numbering          DocumentNumbering? @relation(fields: [numberingId], references: [id], onDelete: Restrict)
+  vendor             Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  lines              PayableLine[]
+  payments           PayablePayment[]
+
+  @@unique([numberingId, runningNo], map: "payable_numbering_running_no_key")
+  @@unique([runningNo], where: { numberingId: null }, map: "payable_plain_running_no_key")
+  @@index([docDate(sort: Desc), createdAt(sort: Desc), id(sort: Desc)], map: "payable_list_idx")
+  @@index([vendorId, docDate(sort: Desc)], map: "payable_vendor_idx")
+  @@index([docDate(sort: Desc), createdAt(sort: Desc), id(sort: Desc)], where: raw("(deleted_at IS NOT NULL)"), map: "payable_deleted_list_idx")
+  @@index([submittedAt, id], where: raw("(((status)::text = 'PENDING_APPROVAL'::text) AND (deleted_at IS NULL))"), map: "payable_pending_idx")
+  @@index([id], where: raw("(((status)::text = 'REVISION_REQUESTED'::text) AND (deleted_at IS NULL))"), map: "payable_revision_idx")
+  @@map("payable")
+  @@schema("partner")
+}
+
+/// ADR-0061 D3: one approved Purchase paid by a payable (company amount typed, doc amount computed under lock).
+model PayableLine {
+  id                    String   @id @db.Uuid
+  payableId             String   @map("payable_id") @db.Uuid
+  position              Int      @db.SmallInt
+  purchaseId            String   @map("purchase_id") @db.Uuid
+  purchaseDocNoSnapshot String   @map("purchase_doc_no_snapshot") @db.VarChar(40)
+  purchaseCurrencyCode  String   @map("purchase_currency_code") @db.Char(3)
+  /// Company units per 1 purchase-currency unit (1 for the company currency).
+  exchangeRate          Decimal  @map("exchange_rate") @db.Decimal(18, 6)
+  paidAmount            Decimal  @map("paid_amount") @db.Decimal(18, 2)
+  paidAmountDoc         Decimal  @map("paid_amount_doc") @db.Decimal(18, 2)
+  remark                String   @default("") @db.VarChar(250)
+  payable               Payable  @relation(fields: [payableId], references: [id], onDelete: Cascade)
+  purchase              Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
+  @@unique([payableId, purchaseId], map: "payable_line_purchase_key")
+  @@unique([payableId, position], map: "payable_line_position_key")
+  @@index([purchaseId], map: "payable_line_purchase_idx")
+  @@map("payable_line")
+  @@schema("partner")
+}
+
+/// ADR-0061 D8: one payment method of a payable (each method at most once; CHECK payable_payment_method_check in SQL).
+model PayablePayment {
+  id         String      @id @db.Uuid
+  payableId  String      @map("payable_id") @db.Uuid
+  position   Int         @db.SmallInt
+  method     String      @db.VarChar(20)
+  amount     Decimal     @db.Decimal(18, 2)
+  bankName   String?     @map("bank_name") @db.VarChar(100)
+  paidAt     DateTime?   @map("paid_at") @db.Timestamptz(3)
+  note       String      @default("") @db.VarChar(200)
+  slipFileId String?     @map("slip_file_id") @db.Uuid
+  payable    Payable     @relation(fields: [payableId], references: [id], onDelete: Cascade)
+  slipFile   StoredFile? @relation(fields: [slipFileId], references: [id], onDelete: Restrict)
+
+  @@unique([payableId, method], map: "payable_payment_method_key")
+  @@unique([payableId, position], map: "payable_payment_position_key")
+  @@unique([slipFileId], where: { slipFileId: { not: null } }, map: "payable_payment_slip_key")
+  @@map("payable_payment")
   @@schema("partner")
 }

@@ -97,7 +97,7 @@ function detailRow(patch: Row = {}): Row {
     vendorId: ID(2), vendorCodeSnapshot: "V001", vendorNameSnapshot: "Bangkok", addressId: null, addressSnapshot: "",
     currencyCode: "THB", exchangeRate: null, ref: "", documentNote: "", discountType: "NONE", discountValue: dec(0), taxEnabled: false, taxRate: dec(0), taxIncluded: false,
     laborWork: null, laborBasis: null, laborQty: null, laborRate: null,
-    subtotal: dec(0), discountAmount: dec(0), priceBeforeTax: dec(0), taxAmount: dec(0), chargesAmount: dec(0), laborAmount: dec(0), grandTotal: dec(0),
+    subtotal: dec(0), discountAmount: dec(0), priceBeforeTax: dec(0), taxAmount: dec(0), chargesAmount: dec(0), laborAmount: dec(0), grandTotal: dec(0), paidAmount: dec(0), payableReservedAmount: dec(0),
     approvedAt: null, approvedBy: null, deletedAt: null, deletedBy: null,
     createdAt: new Date("2026-11-06T01:00:00.000Z"), createdBy: "creator", updatedAt: new Date("2026-11-06T02:00:00.000Z"),
     lines: [], charges: [],
