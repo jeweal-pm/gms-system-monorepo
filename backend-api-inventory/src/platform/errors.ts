@@ -110,6 +110,9 @@ export const MESSAGES: Record<string, string> = {
   STOCK_VALUE_TOO_LARGE: "The stock card has too many transactions; narrow the date range",
   STOCK_VALUE_BUSY: "The report is busy; retry shortly",
   STOCK_VALUE_TIMEOUT: "The report took too long; narrow the date range or search",
+  // os-receivable SA rev 1 error-handling.md (ADR-0063)
+  OS_RECEIVABLE_BUSY: "The report is busy; retry shortly",
+  OS_RECEIVABLE_TIMEOUT: "The report took too long; narrow the filters or search",
 };
 
 export class AppError extends Error {

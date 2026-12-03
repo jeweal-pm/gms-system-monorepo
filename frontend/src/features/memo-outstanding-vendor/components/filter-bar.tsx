@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, Columns3, FileSpreadsheet, ListTree, Printer, RotateCw, Search, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, Columns3, ListTree, Printer, RotateCw, Search, X } from "lucide-react";
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { cx, focusRing, IconButton } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
+import { ReportDateRange } from "@/components/ui/report-date-range";
+import { ExcelIcon, PartyIcon } from "@/components/ui/report-icons";
 import { dateRangeProblem, SEARCH_MAX, VENDOR_FILTER_MAX, type SubtaskMode, type VendorOption } from "../model";
 import { useReportSpec } from "./report-context";
 import { trapTab, useDismiss } from "./parts";
@@ -33,11 +34,12 @@ export function VendorFilter({ vendors, loading, selected, onChange }: VendorFil
         aria-expanded={open}
         title={`Select a ${party.toLowerCase()} to filter the results.`}
         onClick={() => setOpen((current) => !current)}
-        className={cx("inline-flex h-9 items-center gap-2 rounded-gms-md border bg-gms-surface px-3 text-gms-body", selected.length ? "border-gms-primary text-gms-primary" : "border-gms-border text-gms-text", focusRing)}
+        // Owner Figma 2026-12-03: people icon; with a selection the button is tinted and reads "Vendor 2" (no chevron).
+        className={cx("inline-flex h-9 items-center gap-2 rounded-gms-md border px-3 text-gms-body", selected.length ? "border-transparent bg-[#E3F0F0] font-medium text-gms-primary" : open ? "border-[#1C252E] bg-gms-surface text-gms-text" : "border-gms-border bg-gms-surface text-gms-text", focusRing)}
       >
-        <UserRound size={16} aria-hidden />
-        {selected.length ? `${party} (${selected.length})` : party}
-        <ChevronDown size={16} aria-hidden />
+        <PartyIcon />
+        {selected.length ? `${party} ${selected.length}` : party}
+        {!selected.length && <ChevronDown size={16} aria-hidden />}
       </button>
       {open && (
         <div
@@ -94,8 +96,6 @@ type FiltersProps = {
   onTo: (value: string) => void;
 };
 
-const dateBox = "h-9 w-[140px] rounded-gms-md border border-gms-border bg-gms-surface px-3 text-gms-body placeholder:text-gms-text-secondary";
-
 /** Search "Search Doc No. / Vendor", Vendor popover, Doc Date range Start → Due (Q-MOV-03). */
 export function Filters({ query, onQuery, vendors, from, to, onFrom, onTo }: FiltersProps) {
   const searchLabel = `Search Doc No. / ${useReportSpec().party}`;
@@ -116,11 +116,7 @@ export function Filters({ query, onQuery, vendors, from, to, onFrom, onTo }: Fil
       </label>
       <VendorFilter {...vendors} />
       <div>
-        <div className="flex items-center gap-1.5" role="group" aria-label="Doc date range">
-          <DateInput aria-label="Doc date from" placeholder="Start" value={from} onChange={onFrom} className={dateBox} aria-invalid={problem ? true : undefined} />
-          <ArrowRight size={16} className="text-gms-text-secondary" aria-hidden />
-          <DateInput aria-label="Doc date to" placeholder="Due" value={to} onChange={onTo} className={dateBox} aria-invalid={problem ? true : undefined} />
-        </div>
+        <ReportDateRange label="Doc date range" fromLabel="Doc date from" toLabel="Doc date to" from={from} to={to} onFrom={onFrom} onTo={onTo} invalid={Boolean(problem)} />
         {problem && <p role="alert" className="mt-1 text-gms-label text-gms-danger">{problem}</p>}
       </div>
     </div>
@@ -226,7 +222,7 @@ export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel }: { c
         </IconButton>
       )}
       <IconButton label="Export to Excel" unavailableReason={EXCEL_UNAVAILABLE}>
-        <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
+        <ExcelIcon />
       </IconButton>
     </>
   );

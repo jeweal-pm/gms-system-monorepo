@@ -19,6 +19,8 @@ export const STOCK_CARD_CODES: ReportCodes = { busy: "STOCK_CARD_BUSY", timeout:
 export const STOCK_VALUE_CODES: ReportCodes = { busy: "STOCK_VALUE_BUSY", timeout: "STOCK_VALUE_TIMEOUT" };
 /** aging-stock ADR-0061 D8: the third report on the SAME guard instance (2 in flight across Stock Card, Stock Value, Aging Stock). */
 export const AGING_STOCK_CODES: ReportCodes = { busy: "AGING_STOCK_BUSY", timeout: "AGING_STOCK_TIMEOUT" };
+/** os-receivable ADR-0063 / SA-OR-15: the fourth report on the SAME guard instance (2 in flight across all four reports). */
+export const OS_RECEIVABLE_CODES: ReportCodes = { busy: "OS_RECEIVABLE_BUSY", timeout: "OS_RECEIVABLE_TIMEOUT" };
 
 type Waiter = { grant: () => void; timer: NodeJS.Timeout };
 

@@ -1,0 +1,243 @@
+"use client";
+
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
+import { Pager } from "@/features/memo-outstanding-vendor/components/parts";
+import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useDebouncedSearch } from "@/features/partner/hooks";
+import { EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "@/features/stock-card/components/parts";
+import { isPermissionDenied, loadErrorMessage, useOsReceivableAccess, useOsReceivableOptions, useOsReceivableRows, useRefreshOsReceivable, useSaleReceivables } from "../api";
+import {
+  activeSort,
+  clearFilters,
+  EMPTY_FILTERED_TEXT,
+  EMPTY_TEXT,
+  hasFilters,
+  NO_ACCESS,
+  PAGE_TITLE,
+  pageToClamp,
+  parseListState,
+  printFilters,
+  rangeProblem,
+  SEARCH_PLACEHOLDER,
+  stateToSearch,
+  toggleSort,
+  withFilters,
+  type ListState,
+} from "../model";
+import type { OsReceivableRow, SaleHistory } from "../types";
+import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
+import { CustomerFilter, DocDateRange, StatusSelect } from "./filters";
+import { OsReceivableTable } from "./os-receivable-table";
+import { OsReceivablePrintContent, OsReceivablePrintView } from "./print-view";
+import { OsReceivableViewPanel } from "./view-panel";
+
+const message = "p-10 text-gms-body text-gms-text-secondary";
+
+/** One store per browser tab; blocked storage falls back to memory. */
+let viewStore: ReturnType<typeof createViewStore> | undefined;
+const store = () => (viewStore ??= createViewStore(() => (typeof window === "undefined" ? undefined : window.localStorage)));
+const serverView = () => DEFAULT_VIEW;
+const NO_RECEIVABLES: ReadonlyMap<string, SaleHistory> = new Map();
+
+/** `/account/account-outstanding/receivable`: needs outstanding-receivable VIEW (the server checks every call). */
+export function OsReceivableListPage() {
+  const access = useOsReceivableAccess();
+  if (!access) return <p className={message}>Loading…</p>;
+  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  return <OsReceivableList canPrint={access.print} canOpenSale={access.saleView} canOpenReceivable={access.receivableView} />;
+}
+
+function OsReceivableList({ canPrint, canOpenSale, canOpenReceivable }: { canPrint: boolean; canOpenSale: boolean; canOpenReceivable: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const nf = useNumberFormat();
+  const state = useMemo(() => parseListState(params), [params]);
+  const search = stateToSearch(state);
+  const navigate = (next: ListState) => {
+    const query = stateToSearch(next);
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
+  // Search waits 300 ms after typing; the URL keeps the applied text.
+  const [query, setQuery] = useState(state.q);
+  const debounced = useDebouncedSearch(query);
+  const latest = useRef({ state, navigate });
+  useEffect(() => {
+    latest.current = { state, navigate };
+  });
+  useEffect(() => {
+    const current = latest.current;
+    if (debounced !== current.state.q.trim()) current.navigate(withFilters(current.state, { q: debounced }));
+  }, [debounced]);
+
+  const prefs = useSyncExternalStore(store().subscribe, store().read, serverView);
+  const setPrefs = (next: ViewPrefs) => store().write(next);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeRef = useRef<HTMLButtonElement>(null);
+
+  // While the date range shows a problem, no request is sent; the previous list stays (error-handling).
+  const problem = rangeProblem(state.from, state.to);
+  const page = useOsReceivableRows(state, problem === null);
+  const options = useOsReceivableOptions(true);
+  const refreshAll = useRefreshOsReceivable();
+  const [refreshing, setRefreshing] = useState(false);
+  const rows = useMemo(() => page.data?.items ?? [], [page.data]);
+  const total = page.data?.total ?? 0;
+  const summary = page.data?.summary;
+
+  // A filter can leave fewer pages than the URL asks for: back to page 1 (URL replaced).
+  const clamp = page.data ? pageToClamp(state.page, page.data.total, state.pageSize) : null;
+  useEffect(() => {
+    if (clamp !== null) latest.current.navigate({ ...latest.current.state, page: clamp });
+  }, [clamp]);
+
+  // Ticked and opened rows belong to the list they were made on; another page or filter starts empty.
+  const [selection, setSelection] = useState<{ scope: string; rows: ReadonlyMap<string, OsReceivableRow> }>({ scope: search, rows: new Map() });
+  const selected = useMemo(() => (selection.scope === search ? selection.rows : new Map<string, OsReceivableRow>()), [selection, search]);
+  const selectedKeys = useMemo(() => new Set(selected.keys()), [selected]);
+  const toggle = (row: OsReceivableRow) => {
+    const next = new Map(selected);
+    if (next.has(row.saleId)) next.delete(row.saleId);
+    else next.set(row.saleId, row);
+    setSelection({ scope: search, rows: next });
+  };
+  const togglePage = (checked: boolean) => setSelection({ scope: search, rows: checked ? new Map(rows.map((row) => [row.saleId, row])) : new Map() });
+
+  const [opened, setOpened] = useState<{ scope: string; ids: ReadonlySet<string> }>({ scope: search, ids: new Set() });
+  const openIds = useMemo(() => (opened.scope === search ? opened.ids : new Set<string>()), [opened, search]);
+  const toggleOpen = (saleId: string) => {
+    const next = new Set(openIds);
+    if (next.has(saleId)) next.delete(saleId);
+    else next.add(saleId);
+    setOpened({ scope: search, ids: next });
+  };
+  const openOnPage = rows.filter((row) => openIds.has(row.saleId)).map((row) => row.saleId);
+  const history = useSaleReceivables(openOnPage);
+
+  const [printedAt, setPrintedAt] = useState("");
+  useEffect(() => {
+    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
+    window.addEventListener("beforeprint", handler);
+    return () => window.removeEventListener("beforeprint", handler);
+  }, []);
+  const print = () => {
+    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
+    window.print();
+  };
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshAll();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const resetFilters = () => {
+    setQuery("");
+    navigate(clearFilters(state));
+  };
+
+  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
+
+  const loadFailed = page.isError && !page.data;
+  const printRows = selected.size > 0 ? rows.filter((row) => selectedKeys.has(row.saleId)) : rows;
+  const openHistory = history.data ?? NO_RECEIVABLES;
+  const printHistory = new Map([...openHistory].filter(([id]) => openIds.has(id)));
+
+  let content;
+  if (loadFailed) content = <ErrorBanner message={loadErrorMessage(page.error)} onRetry={() => void refresh()} />;
+  else if (!page.data && problem) content = <EmptyCard message={problem} onClear={resetFilters} />;
+  else if (page.isPending) content = <TableSkeleton label="Loading O/S Receivable" />;
+  else if (total === 0) content = hasFilters(state) ? <EmptyCard message={EMPTY_FILTERED_TEXT} onClear={resetFilters} /> : <EmptyCard message={EMPTY_TEXT} />;
+  else
+    content = (
+      <>
+        {page.isError && <ErrorBanner message={loadErrorMessage(page.error)} onRetry={() => void refresh()} />}
+        <OsReceivableTable
+          rows={rows}
+          page={state.page}
+          pageSize={state.pageSize}
+          prefs={prefs}
+          sort={activeSort(state)}
+          onSort={(key) => navigate(toggleSort(state, key))}
+          selected={selectedKeys}
+          onToggle={toggle}
+          onTogglePage={togglePage}
+          summary={summary}
+          canOpenSale={canOpenSale}
+          canOpenReceivable={canOpenReceivable}
+          isOpen={(saleId) => openIds.has(saleId)}
+          onToggleOpen={toggleOpen}
+          receivables={history.data}
+          receivablesLoading={history.isFetching}
+          receivablesError={history.isError}
+          onRetryReceivables={() => void history.refetch()}
+          money={nf.money}
+        />
+        <Pager page={state.page} pageSize={state.pageSize} total={total} onPage={(next) => navigate({ ...state, page: next })} onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })} />
+      </>
+    );
+
+  return (
+    <div className="space-y-4 p-4 sm:p-6">
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
+      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start gap-2.5">
+            <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
+            <StatusSelect value={state.status} counts={summary?.counts} onChange={(status) => navigate(withFilters(state, { status }))} />
+            <CustomerFilter
+              customers={options.data?.customers}
+              loading={options.isPending}
+              failed={options.isError}
+              onRetry={() => void options.refetch()}
+              selected={state.customerIds}
+              onChange={(customerIds) => navigate(withFilters(state, { customerIds }))}
+            />
+            <DocDateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} />
+          </div>
+          <div className="flex items-center gap-3">
+            {selected.size > 0 && (
+              <span className="text-gms-body font-medium" aria-live="polite">
+                {`${selected.size} selected`}
+              </span>
+            )}
+            <ToolIcons
+              customizeRef={customizeRef}
+              customizeOpen={customizeOpen}
+              onCustomize={() => setCustomizeOpen(true)}
+              canPrint={canPrint}
+              printDisabled={rows.length === 0}
+              printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+              onPrint={print}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+            />
+          </div>
+        </div>
+        {content}
+      </div>
+
+      <OsReceivableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+      {canPrint && rows.length > 0 && (
+        <OsReceivablePrintView>
+          <OsReceivablePrintContent
+            rows={printRows}
+            receivables={printHistory}
+            prefs={prefs}
+            scope={selected.size > 0 ? "Selected rows" : "Current page"}
+            filters={printFilters(state, options.data?.customers)}
+            printedAt={printedAt}
+            companyCurrency={summary?.companyCurrency ?? options.data?.companyCurrency ?? null}
+            money={nf.money}
+          />
+        </OsReceivablePrintView>
+      )}
+    </div>
+  );
+}
