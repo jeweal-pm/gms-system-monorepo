@@ -21,6 +21,8 @@ No role or permission grants were changed.
 
 ## Validation gap
 
-Pass 2 has not been deployed or exercised in an authenticated UAT browser. The ticket remains **needs-validation** until the corrected image is deployed and direct login, Chrome-tab return, and explicit 401 behavior are checked on `https://uat.gms-stone.com`. Any Network evidence should include request status only; do not share cookie values.
+Pass 2 was pushed as commit `871c697f435fb04e791be44b5714bf9424194fe1` and deployed successfully by [UAT workflow run 47038045485](https://github.com/jeweal-pm/gms-system-monorepo/actions/runs/47038045485). All app images deployed; containers were healthy, Inventory reported no pending migrations, and public HTTPS ingress returned HTTP 200. Direct unauthenticated probes of `/` and `/api/auth/get-session` also returned HTTP 200.
+
+The ticket remains **needs-validation** until an authenticated browser confirms first entry, Chrome-tab return, and explicit 401 behavior on `https://uat.gms-stone.com`. Public ingress checks do not validate the user's authenticated cookie/session. Any Network evidence should include request status only; do not share cookie values.
 
 See [INV-20261203-001](../investigation/INV-20261203-001-domain-session-gate-focus-and-transient-error.md) for source evidence and the corrective ledger.
