@@ -25,6 +25,7 @@
 - `origin/dev` was fetched and merged into `uat` at merge commit `52ab3b1`; it did not change the auth gate or Next cache configuration. Untracked user files were preserved.
 - New evidence after pass 3 deploy, 2026-12-03: user reports the fresh-start login failure still reproduces. Live UAT `GET /` and `GET /setup` return HTTP 200 with `private, no-cache, no-store, max-age=0, must-revalidate` and Cloudflare `DYNAMIC`; `GET /api/auth/get-session` returns HTTP 200 with `cache-control: no-store`. These confirm the protected-route cache change is active. An unauthenticated `POST /api/auth/refresh` probe without the browser's full CSRF context returned 403 and does not establish the authenticated browser failure cause. No user cookies or credentials were used.
 - Follow-up diagnostic with valid same-origin/CSRF headers and no cookie: `POST /api/auth/refresh` returns expected HTTP 401 `UNAUTHENTICATED`, `private, no-store`, and Cloudflare `DYNAMIC`. This confirms the refresh endpoint's unauthenticated path is reachable; it does not validate the user's browser cookie.
+- User clarified the sequence: after submitting login, the authenticated app page appears briefly, then the browser is redirected/signed out. This is evidence that sign-in can succeed before a later session/domain-refresh check changes state. Candidate boundaries are Better Auth `get-session`, issuance/presence of the HttpOnly access/refresh cookies, or the first domain API 401 → refresh path; no one is confirmed without the pending browser statuses.
 
 ## Proposed work and acceptance
 
