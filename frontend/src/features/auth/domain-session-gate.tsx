@@ -8,7 +8,7 @@ import { authTrpc } from "@/lib/auth-trpc";
 import { AUTH_REFRESH_UNAUTHORIZED_EVENT, renewAccessResult } from "@/lib/domain-trpc-fetch";
 import { clearAccountCache } from "@/lib/session-cache";
 import { stopNotificationStreams } from "@/features/notifications/stream";
-import { appEntryDecision, shouldStartInitialSessionCheck } from "./license-session-state";
+import { appEntryDecision, initialSessionDecision, shouldResolveInitialDomainEntry, shouldStartInitialSessionCheck } from "./license-session-state";
 
 type GateView = "checking" | "ready" | "restricted" | "retry" | "signed-out";
 
@@ -24,12 +24,13 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
   const router = useRouter();
   const queryClient = useQueryClient();
   const authUtils = authTrpc.useUtils();
-  const { data: session, isPending, refetch } = authClient.useSession();
+  const { data: session, isPending, error: sessionError, refetch } = authClient.useSession();
   const [view, setView] = useState<GateView>("checking");
   const [sessionCheckDone, setSessionCheckDone] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const resolving = useRef(false);
   const sessionCheckStarted = useRef(false);
+  const hasEntered = useRef(false);
 
   const finishSession = useCallback(async () => {
     stopNotificationStreams();
@@ -79,22 +80,35 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
   }, [isPending, refetch, sessionCheckDone]);
 
   useEffect(() => {
-    if (isPending || !sessionCheckDone) return;
+    if (!shouldResolveInitialDomainEntry(hasEntered.current, isPending, sessionCheckDone)) return;
     let cancelled = false;
     void (async () => {
       setView("checking");
-      if (!session) {
+      const sessionDecision = initialSessionDecision(Boolean(session), sessionError);
+      if (sessionDecision === "retry") {
+        setView("retry");
+        return;
+      }
+      if (sessionDecision === "signed-out") {
         await finishSession();
         return;
       }
       const readiness = await renewAccessResult(fetch, false);
       if (cancelled) return;
-      if (readiness === "ready") setView("ready");
+      if (readiness === "ready") {
+        hasEntered.current = true;
+        setView("ready");
+      }
       else if (readiness === "license-required" || readiness === "unauthorized") await resolveUnauthorized();
       else setView("retry");
     })();
     return () => { cancelled = true; };
-  }, [attempt, finishSession, isPending, resolveUnauthorized, session, sessionCheckDone]);
+  }, [attempt, finishSession, isPending, resolveUnauthorized, session, sessionCheckDone, sessionError]);
+
+  function retrySessionCheck() {
+    setView("checking");
+    void refetch().finally(() => setAttempt((value) => value + 1));
+  }
 
   if (view === "ready") return children;
   if (view === "retry") {
@@ -103,7 +117,7 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
         <div className="max-w-md space-y-4">
           <h1 className="text-gms-heading font-semibold text-gms-text">We couldn’t check your secure session.</h1>
           <p className="text-gms-body text-gms-text-secondary">Your GMS pages are paused until the session can be checked.</p>
-          <button type="button" onClick={() => setAttempt((value) => value + 1)} className="min-h-11 rounded-gms-md bg-gms-primary px-5 text-gms-body-strong text-white">Try again</button>
+          <button type="button" onClick={retrySessionCheck} className="min-h-11 rounded-gms-md bg-gms-primary px-5 text-gms-body-strong text-white">Try again</button>
         </div>
       </main>
     );

@@ -18,6 +18,7 @@ import { Topbar, topbarIconButton } from "./topbar";
 import { resetSidebarPreference, useIsNarrowScreen, useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { stopNotificationStreams } from "@/features/notifications/stream";
 import { finishSignOut, shouldRedirectSignedOut } from "./sign-out-flow";
+import { isUnauthenticatedSessionError } from "@/features/auth/license-session-state";
 
 export type { Breadcrumb } from "./navigation";
 
@@ -31,7 +32,8 @@ export type SessionView = "loading" | "ready" | "retry" | "signed-out";
  * that failed (rate limited, server down) keeps the last known session on screen, so unsaved work stays; with no known
  * session yet it shows a retry notice instead of the login page.
  */
-export function sessionView(state: { hasSession: boolean; hasLastSession: boolean; failed: boolean; isPending: boolean; isChecked: boolean }): SessionView {
+export function sessionView(state: { hasSession: boolean; hasLastSession: boolean; failed: boolean; unauthorized?: boolean; isPending: boolean; isChecked: boolean }): SessionView {
+  if (state.unauthorized) return "signed-out";
   if (state.failed && state.hasLastSession) return "ready";
   // The shared store can hold a stale result from another page, so wait for this mount's fresh check.
   if (state.isPending || !state.isChecked) return "loading";
@@ -63,6 +65,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     hasSession: Boolean(currentSession),
     hasLastSession: Boolean(lastSession),
     failed: Boolean(sessionError),
+    unauthorized: isUnauthenticatedSessionError(sessionError),
     isPending,
     isChecked: isSessionChecked,
   });
@@ -90,8 +93,20 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   }, []);
 
   useEffect(() => {
-    if (shouldRedirectSignedOut(view, signOutStarted.current)) router.replace("/login");
-  }, [router, view]);
+    if (!shouldRedirectSignedOut(view, signOutStarted.current)) return;
+    signOutStarted.current = true;
+    setIsSigningOut(true);
+    void finishSignOut({
+      stopStreams: stopNotificationStreams,
+      revokeSession: () => authClient.signOut(),
+      clearLocalState: () => {
+        if (lastSession) forgetTabsOnSignOut(lastSession.user.id);
+        resetSidebarPreference();
+        clearAccountCache(queryClient);
+      },
+      redirectToLogin: () => router.replace("/login?reason=session"),
+    });
+  }, [lastSession, queryClient, router, view]);
 
   // A refused check is retried quietly; the page stays as it is.
   useEffect(() => {

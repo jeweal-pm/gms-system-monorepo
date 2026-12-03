@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appEntryDecision, canActivateLicense, resolveAppEntry, shouldStartInitialSessionCheck } from "@/features/auth/license-session-state";
+import { appEntryDecision, canActivateLicense, initialSessionDecision, resolveAppEntry, shouldResolveInitialDomainEntry, shouldStartInitialSessionCheck } from "@/features/auth/license-session-state";
 
 describe("license session gate state", () => {
   it("starts one initial session check only after the hook finishes its initial load", () => {
@@ -9,6 +9,24 @@ describe("license session gate state", () => {
     expect(shouldStartInitialSessionCheck(true, false, true)).toBe(false);
     expect(shouldStartInitialSessionCheck(false, false, true)).toBe(false);
     expect(shouldStartInitialSessionCheck(false, true, false)).toBe(false);
+  });
+
+  it("distinguishes a missing session from a refused or failed session check", () => {
+    expect(initialSessionDecision(true, null)).toBe("continue");
+    expect(initialSessionDecision(false, null)).toBe("signed-out");
+    expect(initialSessionDecision(false, { status: 401 })).toBe("signed-out");
+    expect(initialSessionDecision(false, { data: { httpStatus: 401 } })).toBe("signed-out");
+    expect(initialSessionDecision(false, { shape: { data: { code: "UNAUTHENTICATED" } } })).toBe("signed-out");
+    expect(initialSessionDecision(false, { status: 429 })).toBe("retry");
+    expect(initialSessionDecision(false, { status: 503 })).toBe("retry");
+    expect(initialSessionDecision(false, new TypeError("network unavailable"))).toBe("retry");
+  });
+
+  it("resolves domain readiness once and leaves later focus session updates to the mounted shell", () => {
+    expect(shouldResolveInitialDomainEntry(false, false, true)).toBe(true);
+    expect(shouldResolveInitialDomainEntry(true, false, true)).toBe(false);
+    expect(shouldResolveInitialDomainEntry(false, true, true)).toBe(false);
+    expect(shouldResolveInitialDomainEntry(false, false, false)).toBe(false);
   });
 
   it("enters GMS only after refresh reports a usable domain session", () => {
