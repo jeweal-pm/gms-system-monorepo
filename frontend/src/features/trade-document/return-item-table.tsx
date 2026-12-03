@@ -193,24 +193,23 @@ export function returnItemTable(options: ReturnTableOptions) {
               })}
             </tbody>
             <tfoot className="sticky bottom-0 z-10">
-              <tr className="bg-[#F6F7F8] font-medium">
-                <td colSpan={lead + 1} className="px-3 py-3">Totals</td>
+              {/* As the Quotation Totals (QA 2026-11-30 TC-31): 40 px, #F9F9F9, 600; no unit. */}
+              <tr className="h-10 bg-[#F9F9F9] font-semibold">
+                <td colSpan={lead + 1} className="px-3">Totals</td>
                 <td colSpan={left.length - 1} />
-                <td className={cx("py-3", QTY, DIVIDER)}>{toFixed(outstandingPcs, 0)}</td>
-                <td className={cx("py-3", QTY)}>{formatWeight(outstandingWeight, nf.weightPlaces)}</td>
-                <td className={cx("py-3", QTY, DIVIDER)}>{toFixed(totals.totalPcs, 0)}</td>
-                <td className={cx("py-3", QTY)}>{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
+                <td className={cx(QTY, DIVIDER)}>{toFixed(outstandingPcs, 0)}</td>
+                <td className={QTY}>{formatWeight(outstandingWeight, nf.weightPlaces)}</td>
+                <td className={cx(QTY, DIVIDER)}>{toFixed(totals.totalPcs, 0)}</td>
+                <td className={QTY}>{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
                 <td className={DIVIDER} />
-                <td className="gms-end gms-end-solo bg-[#F6F7F8] px-3 py-3 text-right">
-                  {formatMoney(totals.subtotal, nf.pricePlaces)} {currency}
-                </td>
+                <td className="gms-end gms-end-solo bg-[#F9F9F9] px-3 text-right">{formatMoney(totals.subtotal, nf.pricePlaces)}</td>
               </tr>
             </tfoot>
           </table>
         </div>
         {options.addRow && !readOnly && (
-          <Button size="sm" className="mt-3 bg-[#F6F7F8]" onClick={onAddRow}>
-            <Plus className="size-4" /> Add row
+          <Button size="sm" className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal" onClick={onAddRow}>
+            <Plus className="size-3.5" /> Add row
           </Button>
         )}
       </div>

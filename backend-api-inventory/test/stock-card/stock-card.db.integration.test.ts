@@ -529,7 +529,7 @@ describe.runIf(canRun)("IT-SC stock card on PostgreSQL", () => {
         data: Array.from({ length: 300 }, (_, index) => ({
           id: randomUUID(), stock_id: `B${String(uniq() * 1000 + index).padStart(9, "0")}`.slice(0, 10), load_id: load.id, status: "ACTIVE", location: "Safe A", stone_code: `${tag}-m${index}`, lot: "L1", price_unit: "PER_CT",
           pcs: 1, weight_ct: "1", on_hand_pcs: 1, on_hand_weight_ct: "1", unit_cost_base: "0", cost_amount_base: "0", stock_price: "0", sale_price: "0", currency_code: "THB",
-          vendor_id: load.vendor_id, vendor_name_snapshot: "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no,
+          vendor_id: load.vendor_id, vendor_name_snapshot: "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no, aging_start_date: load.doc_date, aging_start_kind: "LOAD",
         })),
       });
       const many = await counts();

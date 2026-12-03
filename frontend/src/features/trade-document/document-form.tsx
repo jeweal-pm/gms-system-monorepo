@@ -156,14 +156,14 @@ export function ItemToolButtons({ primary, secondary, readOnly }: {
   return (
     <>
       <span title={primary.title}>
-        <Button variant="dark" size="sm" disabled={primary.disabled} onClick={primary.onClick}>
+        <Button variant="dark" className="px-4" disabled={primary.disabled} onClick={primary.onClick}>
           {primary.label}
         </Button>
       </span>
       {secondary &&
         (secondary.disabledReason ? (
           <span title={secondary.disabledReason}>
-            <Button variant="dark" size="sm" disabled aria-describedby={reasonId}>
+            <Button variant="dark" className="px-4" disabled aria-describedby={reasonId}>
               {secondary.label}
             </Button>
             <span id={reasonId} className="sr-only">
@@ -172,7 +172,7 @@ export function ItemToolButtons({ primary, secondary, readOnly }: {
           </span>
         ) : (
           <span title={secondary.hint}>
-            <Button variant="dark" size="sm" disabled={readOnly} onClick={secondary.onClick}>
+            <Button variant="dark" className="px-4" disabled={readOnly} onClick={secondary.onClick}>
               {secondary.label}
             </Button>
           </span>

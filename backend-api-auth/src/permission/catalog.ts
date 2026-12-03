@@ -1,10 +1,11 @@
 /**
  * Permission catalog v2 (ADR-0020 §3, user-permission SA revision 2).
- * 43 grantable leaves: Dashboard has VIEW/APPROVE/PRICE/PRINT/EXCEL, Document Setup has VIEW/EDIT
+ * 42 grantable leaves: Dashboard has VIEW/APPROVE/PRICE/PRINT/EXCEL, Document Setup has VIEW/EDIT
  * (document-setup SA rev 1, 2026-10-23), Decimal Setup has VIEW/EDIT (decimal-setup SA rev 1 / ADR-0040,
  * 2026-11-03), Approval has VIEW/EDIT (owner 2026-11-10), Stock Card has VIEW/PRINT/EXCEL (stock-card SA rev 1 /
- * ADR-0056, 2026-11-23), every other leaf has all nine actions, so
- * 5 + 2 + 2 + 2 + 3 + 38 x 9 = 356 applicable cells (Currency added by currency SA rev 1, 2026-10-26).
+ * ADR-0056, 2026-11-23), Aging Stock has VIEW/PRINT/EXCEL (aging-stock SA rev 1 / ADR-0061 D9, 2026-12-01: replaces the two
+ * Closing Stock leaves), every other leaf has all nine actions, so
+ * 5 + 2 + 2 + 2 + 3 + 3 + 36 x 9 = 341 applicable cells (Currency added by currency SA rev 1, 2026-10-26).
  * Owner 2026-11-10: menus follow the current modules — Setup rows in the Setup tile order, Approval added, and
  * labels renamed to what the app shows (keys, and so stored grants, unchanged). Sections and groups are UI structure only
  * and are never stored as grants. Changing the catalog is a code change; stored grants for
@@ -93,10 +94,9 @@ export const PERMISSION_CATALOG: readonly CatalogNode[] = [
       leaf("stock-card", "Stock Card", ["VIEW", "PRINT", "EXCEL"]),
       leaf("stock-value", "Stock Value"),
     ]),
-    group("closing-stock", "Closing Stock", [
-      leaf("closing-stock-primary", "Primary Stock"),
-      leaf("closing-stock-consignment", "Consignment Stock"),
-    ]),
+    // aging-stock ADR-0061 D9: replaces group closing-stock (closing-stock-primary / -consignment); grants copied once by
+    // migration 20261201100000_aging_stock_grants (union of VIEW / PRINT / EXCEL).
+    leaf("aging-stock", "Aging Stock", ["VIEW", "PRINT", "EXCEL"]),
     group("sale-report", "Sale Report", [
       leaf("sale-report-costing", "Compare With Costing"),
       leaf("sale-report-shareholder", "Shareholder Report"),

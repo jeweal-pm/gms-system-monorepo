@@ -113,16 +113,22 @@ export async function applyTransfer(tx: Tx, context: TransferContext, lines: rea
     FROM (VALUES ${Prisma.join(sourceValues)}) AS v(id, p, w, c) WHERE s."id" = v.id
     RETURNING s."id", s."version"`);
   const versionOf = new Map(updated.map((row) => [row.id, row.version]));
-  // 3. New rows copy every stone attribute of the source (incl. load, ref date / number = the lot's FIFO age).
+  // 3. New rows copy every stone attribute of the source (incl. load, ref date / number = the lot's FIFO age). aging-stock
+  //    ADR-0061 D3 / SQ-AG-01: the move restarts aging on the transfer's document date (never before the Load date). The header
+  //    is written earlier in the same transaction by every apply path, so the join reads the date being applied (no header:
+  //    greatest() ignores NULL, the row keeps its Load date).
   const newValues = moves.map((move) => Prisma.sql`(${move.newId}::uuid, ${move.stockId}::varchar, ${move.source.id}::uuid, ${move.toLocation}::varchar, ${move.pcs}::int, ${move.weight}::numeric, ${move.cost}::numeric)`);
   await tx.$executeRaw(Prisma.sql`
     INSERT INTO "inventory"."stock" ("id", "stock_id", "load_row_id", "load_id", "status", "location", "parcel", "stone_code_id", "stone_code", "stone", "shape", "size",
       "color", "clarity", "cutting", "quality", "lot", "cer_type", "cer_no", "price_unit", "pcs", "weight_ct", "on_hand_pcs", "on_hand_weight_ct", "unit_cost_base",
-      "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "item_note", "ref_doc_date", "ref_doc_no", "transferred_from_uuid")
+      "cost_amount_base", "stock_price", "sale_price", "currency_code", "vendor_id", "vendor_name_snapshot", "item_note", "ref_doc_date", "ref_doc_no", "transferred_from_uuid",
+      "aging_start_date", "aging_start_kind")
     SELECT v.id, v.stock_id, NULL, s."load_id", 'ACTIVE', v.location, s."parcel", s."stone_code_id", s."stone_code", s."stone", s."shape", s."size",
       s."color", s."clarity", s."cutting", s."quality", s."lot", s."cer_type", s."cer_no", s."price_unit", v.p, v.w, v.p, v.w, s."unit_cost_base",
-      v.c, s."stock_price", s."sale_price", s."currency_code", s."vendor_id", s."vendor_name_snapshot", s."item_note", s."ref_doc_date", s."ref_doc_no", s."id"
-    FROM (VALUES ${Prisma.join(newValues)}) AS v(id, stock_id, source, location, p, w, c) JOIN "inventory"."stock" s ON s."id" = v.source`);
+      v.c, s."stock_price", s."sale_price", s."currency_code", s."vendor_id", s."vendor_name_snapshot", s."item_note", s."ref_doc_date", s."ref_doc_no", s."id",
+      greatest(s."ref_doc_date", t."doc_date"), CASE WHEN t."doc_date" > s."ref_doc_date" THEN 'TRANSFER' ELSE 'LOAD' END
+    FROM (VALUES ${Prisma.join(newValues)}) AS v(id, stock_id, source, location, p, w, c) JOIN "inventory"."stock" s ON s."id" = v.source
+    LEFT JOIN "inventory"."stock_transfer" t ON t."id" = ${context.transferId}::uuid`);
   // 4. Photos by reference (ADR-0048: the stored file is shared, never copied).
   await tx.$executeRaw(Prisma.sql`
     INSERT INTO "inventory"."stock_photo" ("stock_uuid", "position", "file_id")

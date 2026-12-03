@@ -216,8 +216,8 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
         <div className="min-w-0 flex-1">
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <h2 className="text-lg font-medium text-[#1C252E]">Stock Adjustment</h2>
-            <span className="text-xs text-[#6B7480]">{rowCount} row{rowCount === 1 ? "" : "s"}</span>
-            <span ref={fromStockRef}><Button variant="dark" size="sm" disabled={readOnly} onClick={openPicker}>From Stock</Button></span>
+            <span className="-ml-2 text-xs text-[#6B7480]">{rowCount} row{rowCount === 1 ? "" : "s"}</span>
+            <span ref={fromStockRef}><Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>From Stock</Button></span>
             <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}><ScanIcon /></IconButton>
             {scanOpen && !readOnly && (
               <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void addScanned(); }}>

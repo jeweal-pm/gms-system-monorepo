@@ -3,10 +3,24 @@ import { APPLICABLE_COUNT, CATALOG_LEAF_KEYS, catalogResponse, isGrantInCatalog,
 
 /** UT-CAT: catalog v2 shape after decimal-setup SA rev 1 / ADR-0040 (owner 2026-11-03). */
 describe("permission catalog", () => {
-  it("UT-CAT-01 has 43 leaves and 356 applicable cells", () => {
-    expect(CATALOG_LEAF_KEYS).toHaveLength(43);
-    expect(APPLICABLE_COUNT).toBe(356);
-    expect(catalogResponse().applicableCount).toBe(356);
+  it("UT-CAT-01 has 42 leaves and 341 applicable cells (aging-stock ADR-0061 D9)", () => {
+    expect(CATALOG_LEAF_KEYS).toHaveLength(42);
+    expect(APPLICABLE_COUNT).toBe(341);
+    expect(catalogResponse().applicableCount).toBe(341);
+  });
+
+  it("UT-AG-CAT (aging-stock ADR-0061 D9) Report has leaf Aging Stock (VIEW, PRINT, EXCEL) between Stock Movement and Sale Report; no closing-stock key", () => {
+    const report = PERMISSION_CATALOG.find((node) => node.key === "report");
+    expect(report?.children?.map((node) => node.key)).toEqual(["stock-movement", "aging-stock", "sale-report"]);
+    expect(report?.children?.find((node) => node.key === "aging-stock")).toEqual({ key: "aging-stock", label: "Aging Stock", kind: "leaf", actions: ["VIEW", "PRINT", "EXCEL"] });
+    expect(CATALOG_LEAF_KEYS.some((key) => key.startsWith("closing-stock"))).toBe(false);
+    for (const action of PERMISSION_ACTIONS) {
+      expect(isGrantInCatalog("aging-stock", action)).toBe(action === "VIEW" || action === "PRINT" || action === "EXCEL");
+      expect(isGrantInCatalog("closing-stock-primary", action)).toBe(false);
+      expect(isGrantInCatalog("closing-stock-consignment", action)).toBe(false);
+    }
+    expect(parsePermissionKey("aging-stock:EDIT")).toBeNull();
+    expect(parsePermissionKey("aging-stock:PRINT")).toEqual({ menuKey: "aging-stock", action: "PRINT" });
   });
 
   it("UT-SC-C1 (stock-card ADR-0056 D9) Stock Movement holds Stock Card (VIEW, PRINT, EXCEL) and Stock Value (all nine); the two old leaves are gone", () => {

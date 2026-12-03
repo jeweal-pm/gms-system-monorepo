@@ -142,23 +142,30 @@ function valuationCtes(stockFilter: Prisma.Sql): Prisma.Sql {
 }
 
 /**
- * LATERAL probe of the latest applied Invoice line of the stone (`sale_line_item_key_idx`), converted to the card unit and the
- * company currency. The `pl_price IS NULL` test sits INSIDE the subquery so PostgreSQL skips the probe (one-time filter) for every
- * card that has a Price list. A latest line that cannot be converted (zero quantity) yields a NULL price: the card is NONE.
+ * LATERAL probe (alias `ls`) of the latest applied Invoice line of the stone (`sale_line_item_key_idx`), converted to the unit
+ * selected by `isPcs` and the company currency. Shared by Stock Value (per card) and Aging Stock (per Stock ID, aging-stock
+ * ADR-0061 D6). The `needed` test sits INSIDE the subquery so PostgreSQL skips the probe (one-time filter) for every row that has
+ * a Price list. A latest line that cannot be converted (zero quantity) yields a NULL price: the row is NONE. The three arguments
+ * are static SQL fragments over column names (never user text).
  */
-const LAST_SALE_JOIN = Prisma.sql`
+export function lastSaleJoin(needed: string, itemKey: string, isPcs: string): Prisma.Sql {
+  return Prisma.raw(`
   LEFT JOIN LATERAL (
     SELECT sa2."id" AS "sale_id", sa2."doc_no", to_char(sa2."doc_date", 'YYYY-MM-DD') AS "doc_date",
-      CASE WHEN sl."price_unit" = CASE WHEN v."is_pcs" THEN 'PER_PCS' ELSE 'PER_CT' END THEN sl."unit_price"
-        WHEN v."is_pcs" THEN CASE WHEN sl."pcs" > 0 THEN sl."unit_price" * sl."weight_ct" / sl."pcs" END
+      CASE WHEN sl."price_unit" = CASE WHEN ${isPcs} THEN 'PER_PCS' ELSE 'PER_CT' END THEN sl."unit_price"
+        WHEN ${isPcs} THEN CASE WHEN sl."pcs" > 0 THEN sl."unit_price" * sl."weight_ct" / sl."pcs" END
         ELSE CASE WHEN sl."weight_ct" > 0 THEN sl."unit_price" * sl."pcs" / sl."weight_ct" END
       END * COALESCE(sa2."exchange_rate", 1) AS "price"
     FROM "inventory"."sale_line" sl JOIN "inventory"."sale" sa2 ON sa2."id" = sl."sale_id"
-    WHERE v."pl_price" IS NULL AND v."item_key" IS NOT NULL AND sl."item_key" = v."item_key"
+    WHERE ${needed} AND ${itemKey} IS NOT NULL AND sl."item_key" = ${itemKey}
       AND sa2."status" = 'APPROVED' AND sa2."deleted_at" IS NULL AND NOT sa2."provisional"
     ORDER BY sa2."doc_date" DESC, sa2."created_at" DESC, sl."position" DESC
     LIMIT 1
-  ) ls ON true`;
+  ) ls ON true`);
+}
+
+/** Stock Value's card probe: skipped when the card has a Price list. */
+const LAST_SALE_JOIN = lastSaleJoin('v."pl_price" IS NULL', 'v."item_key"', 'v."is_pcs"');
 
 /** Static expression fragments over column names (never user text). */
 const raw = (text: string) => Prisma.raw(text);

@@ -99,7 +99,8 @@ export function lotToStockLine(item: FromStockItem, photoUrl?: (id: string) => s
     stockId: "",
     lot: item.lot,
     stoneCodeId: "",
-    stoneCode: "",
+    // Owner 2026-12-02: the picked lot's Stone Code shows in the row at once (the server stores the lot's own code on save).
+    stoneCode: item.stoneCode ?? "",
     locationId: item.location,
     stone: item.stone,
     shape: item.shape,

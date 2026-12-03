@@ -54,7 +54,7 @@ export function HomeDashboard() {
 /**
  * A shortcut card (owner design 2026-11-30): padding 24, white, title 14 semibold, 16 px under it; links 14 / 20,
  * 16 px apart. A card with several blocks has two columns: the last block on the right, the others on the left
- * (Report: Stock Movement then Closing Stock | Sale Report), 24 px between blocks.
+ * (Report: Stock Movement then Aging Stock | Sale Report), 24 px between blocks.
  */
 export function HomeCardView({ card }: Readonly<{ card: HomeCard }>) {
   const twoColumns = card.blocks.length > 1;

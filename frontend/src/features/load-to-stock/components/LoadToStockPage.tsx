@@ -458,9 +458,9 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
-                <span className="text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
+                <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromPurchaseRef} title={readOnly ? undefined : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST}>
-                  <Button variant="dark" size="sm" disabled={readOnly} onClick={openPicker}>
+                  <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
                     From Purchase
                   </Button>
                 </span>
@@ -474,7 +474,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Load</h2>
-                <span className="text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
+                <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <LoadModeChip mode={values.mode ?? ""} />
                 {checked.size > 0 && !readOnly && (
                   <Button size="sm" variant="danger-outline" onClick={() => apply(removeRows(getValues(), checked))}>
