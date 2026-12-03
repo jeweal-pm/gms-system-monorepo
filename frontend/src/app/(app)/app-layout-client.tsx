@@ -8,5 +8,5 @@ import { DomainSessionGate } from "@/features/auth/domain-session-gate";
  * alive across navigations. The login page stays outside this group.
  */
 export function AppLayoutClient({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <DomainSessionGate><AppShell>{children}</AppShell></DomainSessionGate>;
+  return <DomainSessionGate>{(sessionQuery) => <AppShell authSession={sessionQuery}>{children}</AppShell>}</DomainSessionGate>;
 }

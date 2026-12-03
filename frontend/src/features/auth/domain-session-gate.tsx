@@ -11,6 +11,7 @@ import { stopNotificationStreams } from "@/features/notifications/stream";
 import { appEntryDecision, initialSessionDecision, sessionLoginPath, shouldResolveInitialDomainEntry } from "./license-session-state";
 
 type GateView = "checking" | "ready" | "restricted" | "retry" | "signed-out";
+type AuthSessionQuery = ReturnType<typeof authClient.useSession>;
 
 function isUnauthenticated(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -20,11 +21,12 @@ function isUnauthenticated(error: unknown): boolean {
 }
 
 /** Holds the protected shell until the domain cookie is usable; this does not read or change role grants. */
-export function DomainSessionGate({ children }: Readonly<{ children: React.ReactNode }>) {
+export function DomainSessionGate({ children }: Readonly<{ children: (sessionQuery: AuthSessionQuery) => React.ReactNode }>) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const authUtils = authTrpc.useUtils();
-  const { data: session, isPending, error: sessionError, refetch } = authClient.useSession();
+  const sessionQuery = authClient.useSession();
+  const { data: session, isPending, error: sessionError, refetch } = sessionQuery;
   const [view, setView] = useState<GateView>("checking");
   const [attempt, setAttempt] = useState(0);
   const [isRetryingSession, setIsRetryingSession] = useState(false);
@@ -110,7 +112,7 @@ export function DomainSessionGate({ children }: Readonly<{ children: React.React
     });
   }
 
-  if (view === "ready") return children;
+  if (view === "ready") return children(sessionQuery);
   if (view === "retry") {
     return (
       <main role="alert" className="flex min-h-screen items-center justify-center bg-gms-surface p-6 text-center">

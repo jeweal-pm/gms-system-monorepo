@@ -48,12 +48,14 @@ const sidebarContainerId = "app-sidebar";
  * breadcrumbs over with `<TabPage>` and stay alive in their tabs. A signed-in shell stays mounted while a
  * focus-triggered session check is pending, avoiding a loading-screen flash that would replace open tabs.
  */
-export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
+type AuthSessionQuery = ReturnType<typeof authClient.useSession>;
+
+export function AppShell({ children, authSession }: Readonly<{ children: React.ReactNode; authSession: AuthSessionQuery }>) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const pathname = usePathname();
-  const { data: currentSession, isPending, error: sessionError, refetch } = authClient.useSession();
-  // DomainSessionGate has already performed the one fresh Better Auth check before mounting this shell.
+  const { data: currentSession, isPending, error: sessionError, refetch } = authSession;
+  // Use the exact Better Auth result that let DomainSessionGate mount the shell; do not start a competing session read.
   const isSessionChecked = true;
   // The last session this shell saw; kept while a session check fails (INV-20261102-001).
   const [lastSession, setLastSession] = useState(currentSession);

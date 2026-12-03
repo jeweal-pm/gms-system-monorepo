@@ -357,7 +357,13 @@ describe("App Shell routes (ADR-0037)", () => {
 
   it("UT-TAB-05 the shared layout renders the App Shell once and every page goes through TabPage", () => {
     expect(readFileSync(join(appDir, "layout.tsx"), "utf8")).toContain('dynamic = "force-dynamic"');
-    expect(readFileSync(join(appDir, "app-layout-client.tsx"), "utf8")).toContain("<AppShell>");
+    const layout = readFileSync(join(appDir, "app-layout-client.tsx"), "utf8");
+    const gate = readFileSync(join(appDir, "..", "..", "features", "auth", "domain-session-gate.tsx"), "utf8");
+    const shell = readFileSync(join(appDir, "..", "..", "features", "home", "app-shell.tsx"), "utf8");
+    expect(layout).toContain("<DomainSessionGate>{(sessionQuery) => <AppShell authSession={sessionQuery}>");
+    expect(gate).toContain("children(sessionQuery)");
+    expect(shell).toContain("} = authSession;");
+    expect(shell).not.toContain("authClient.useSession()");
     expect(files.length).toBeGreaterThanOrEqual(24);
     for (const file of files) {
       const source = readFileSync(file, "utf8");
