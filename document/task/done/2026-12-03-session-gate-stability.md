@@ -1,4 +1,4 @@
-# Session gate stability — 2026-12-03 (corrective pass 2)
+# Session gate stability — 2026-12-03 (corrective passes 2–3)
 
 ## Result
 
@@ -26,3 +26,18 @@ Pass 2 was pushed as commit `871c697f435fb04e791be44b5714bf9424194fe1` and deplo
 The ticket remains **needs-validation** until an authenticated browser confirms first entry, Chrome-tab return, and explicit 401 behavior on `https://uat.gms-stone.com`. Public ingress checks do not validate the user's authenticated cookie/session. Any Network evidence should include request status only; do not share cookie values.
 
 See [INV-20261203-001](../investigation/INV-20261203-001-domain-session-gate-focus-and-transient-error.md) for source evidence and the corrective ledger.
+
+## Pass 3 — fresh-browser cache failure
+
+After pass 2, the user reported that every browser/device needed Ctrl+F5 on the first visit after restarting the browser. Live UAT headers showed `/` was a static prerender cache hit with `s-maxage=31536000`, while `/login` used `private, no-cache, no-store`. Frontend source did not register a service worker.
+
+The protected `(app)` route layout now opts into `force-dynamic`, with the existing `DomainSessionGate` and `AppShell` kept in a client wrapper. This prevents protected HTML/RSC route payloads from being prerendered independently of the live session. No auth, role, or permission behavior changed.
+
+- Full frontend suite: 202 files, 1,844 tests passed; focused auth/cache suite: 3 files, 13 tests passed.
+- Frontend typecheck and lint passed.
+- Production build passed; Next classified `/` and all protected routes as dynamic. `/login` and `/license` remain outside the route group.
+- Focused `sec-auditor` and `security-auditor` reviews both clear; source patch SHA-256 `becfcb4689ba27b9dea20f5086202a747c6b5905937c11cd313fc0c879e9bc56`.
+- Merged latest `origin/dev` into `uat` at `52ab3b1`; fix commit `790bde4` was pushed.
+- UAT deploy [47144356415](https://github.com/jeweal-pm/gms-system-monorepo/actions/runs/47144356415) completed successfully. After deployment, `/` and `/setup` returned HTTP 200 and `private, no-cache, no-store, max-age=0, must-revalidate`; Cloudflare reported `DYNAMIC`. The prior one-year `/` cache header is gone.
+
+The fix is deployed. The ticket remains **needs-validation** until an authenticated browser confirms login after closing/reopening Chrome without Ctrl+F5. Public response headers cannot confirm the user's authenticated cookie/session flow.
