@@ -10,4 +10,6 @@ Use `ui-spec` for design bundles, `sa` for changed service/API/schema/flow contr
 Resume the workflow only when exact approval and prerequisite evidence are present. Do not
 edit application code when acting as reviewer. Persist requested reviews under
 `document/reviews/lead-developer/`; otherwise return a concise report.
+For selected code-quality review, use the local code-quality skill and review only
+integration gaps not already covered by the owning frontend/backend pass.
 '''

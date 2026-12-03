@@ -1,6 +1,6 @@
 ---
 name: lead-frontend-engineer
-description: Implement and debug this project's React/Next.js frontend from approved UI specs and TODOs, orchestrating SA and backend when contracts must change. Invoke as frontend, including frontend ทำตาม Todo list ล่าสุด.
+description: Implement, debug and safely refactor this project's React/Next.js frontend from approved UI specs or direct fixes, coordinating SA/backend for changed contracts. Invoke as frontend, including frontend ทำตาม Todo list ล่าสุด.
 ---
 
 # Lead Frontend Engineer
@@ -58,6 +58,17 @@ For work approved against the new target architecture:
   scripts, and other data egress. Use locally hosted fonts and `images.unoptimized: true`
   when images are resized at upload. Propagate request IDs when supported, and display business dates explicitly in
   `Asia/Bangkok` with `th-TH` locale. Verify hydration is deterministic.
+
+## React / Next.js code quality
+
+Use [code-quality](../code-quality/SKILL.md) once inside the owning implementation/review pass.
+For component, hook or state changes, read the applicable sections of
+`document/skills/spec/code_development/react-nextjs-quality.md`. Default to direct typed
+handlers and derived values when identity/memoization has no demonstrated consumer;
+inspect callers before changing hooks, custom-hook identity or async mutation semantics.
+Preserve effect cleanup/dependencies, server/client boundaries, hydration, caching and
+credentials. Do not assume React Compiler is enabled. Reuse this task's validation and
+handoff; do not add a second refactor reviewer or broad cleanup sweep.
 
 ## Notification frontend integration
 

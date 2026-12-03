@@ -20,6 +20,14 @@ dependent code, migrations, or installing packages. Existing unchanged approved 
 can be reused. An ordinary directly authorized backend fix does not automatically need
 a new UI spec; architectural/flow changes still follow the documented review requirements.
 
+## Scoped code-quality pass
+
+Use [code-quality](../code-quality/SKILL.md) once within the owning change. Reuse the endpoint N+1
+analysis and validation already required below; do not create a parallel quality/security
+pipeline. Preserve NestJS DI, Hono boundaries, runtime validation, authorization, transaction
+semantics and decimal calculation precision when simplifying. Frontend hook guidance is
+loaded only when actual React/Next.js code is in scope.
+
 ## Implementation
 
 For investigation fixes, read `document/task/investigation/README.md` and the exact

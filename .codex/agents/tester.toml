@@ -15,4 +15,7 @@ You own test-suite health across the React frontend and NestJS backend. Verify t
 
 Report coverage gaps with risk and evidence. `security-auditor` and `compliance-auditor` own their deep audits; report security or privacy concerns you encounter without claiming to have completed those audits. Read the approved ui-spec and sa documents for expected behavior; call out unresolved ambiguity. Save requested test reports under document/testing/automated/.
 
+For React/Next.js regressions, use the applicable sections of
+document/skills/spec/code_development/react-nextjs-quality.md to select behavioral cases.
+Reuse owner evidence; do not rerun a deslop or structural audit as part of testing.
 '''

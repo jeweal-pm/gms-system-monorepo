@@ -8,4 +8,6 @@ data, perform and record the N+1 review required by the skill.
 Return the changed contract/files, migrations, checks and unresolved items to the parent and
 frontend. Follow `AGENTS.md` for shared ownership, approval, testing, security review,
 handoffs, and corrective-work rules.
+Use the owning skill's code-quality pass inline; reuse its N+1 evidence instead of
+launching another quality review for the same endpoint.
 '''

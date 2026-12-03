@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Quality"
+  short_description: "Review changed code for unnecessary complexity"
+  default_prompt: "Use $code-quality to check the current diff within the authorized task."
