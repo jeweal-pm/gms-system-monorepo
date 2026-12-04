@@ -15,6 +15,9 @@ export const BANK_DETAILS_MAX_CHARS = 5_000;
 
 export type LogoChange = { kind: "unchanged" } | { kind: "new"; file: File; previewUrl: string } | { kind: "removed" };
 
+/** Owner 2026-12-04: the most characters Address No.1 and Address No.2 take. */
+export const ADDRESS_MAX = 50;
+
 const required = (label: string, max: number) =>
   z
     .string()
@@ -46,8 +49,9 @@ export const companyProfileSchema = z.object({
     .trim()
     .max(300, "Website must be 300 characters or fewer")
     .refine((value) => value === "" || /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(value), "Enter a web address starting with http:// or https://"),
-  address: required("the address", 300),
-  address2: optional("Address No.2", 300),
+  // Owner 2026-12-04: Address No.1 / No.2 at most 50 characters (shown as "n / 50" under each field).
+  address: required("the address", ADDRESS_MAX),
+  address2: optional("Address No.2", ADDRESS_MAX),
   roadStreet: optional("Road/Street", 300),
   countryCode: z.string().min(1, "Choose a country"),
   state: required("the state or province", 100),

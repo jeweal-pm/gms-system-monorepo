@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
+import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type CSSProperties } from "react";
 import { cx, focusRing } from "@/components/ui/button";
@@ -130,7 +130,6 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
             onChange={onToggle}
             className={cx("h-5 w-5 cursor-pointer appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
           />
-          {checked && <Check size={14} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
         </span>
       </td>
       <th scope="row" colSpan={3} style={left[1]} className={cx(sticky[1], "overflow-hidden bg-inherit py-2.5 pr-3 pl-1 text-left align-top font-normal break-words")}>

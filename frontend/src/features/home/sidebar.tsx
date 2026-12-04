@@ -118,7 +118,9 @@ export function Sidebar({
         <Link href="/" onNavigate={onNavigate} aria-label="GMS home" className={`flex h-[52px] shrink-0 items-start self-start rounded-gms-sm pt-0.5 ${sidebarFocusRing}`}>
           <GmsMark />
         </Link>
-        {headerAction}
+        {/* Owner 2026-12-04: the toggle lines up with the Home tab pin (centre 22 px below the top, as the 36 px tab in the
+            40 px tab bar): 6 px from the top, so 10 px above the 16 px padding. */}
+        {headerAction && <div data-sidebar-toggle-slot className="-mt-2.5">{headerAction}</div>}
       </div>
       <nav aria-label="Main menu" className="flex min-h-0 flex-1 flex-col">
         <div ref={listRef} className="scrollbar-none flex min-h-0 flex-1 flex-col gap-[15px] overflow-y-auto">

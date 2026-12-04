@@ -12,3 +12,12 @@ describe("breadcrumb row", () => {
     expect(readFileSync("src/app/globals.css", "utf8")).toMatch(/--color-gms-page:\s*#f9f9f9;/i);
   });
 });
+
+describe("UT-BREADCRUMB-TYPE (owner Figma 2026-12-04)", () => {
+  it("12 px / 16 px, current page 500 #1C252E", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/features/home/breadcrumbs.tsx", "utf8");
+    expect(src).toContain('<ol className="flex min-w-0 items-center gap-2 text-xs leading-4">');
+    expect(src).toContain('className="truncate text-xs leading-4 font-medium text-[#1C252E]"');
+  });
+});
