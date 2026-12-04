@@ -39,7 +39,8 @@ describe("UT-RC-03 rows and totals", () => {
     ]);
     const parsed = receivableSchema.safeParse(formValues({ payments: [bank({ amount: "1", typed: true })] }));
     expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues.map((issue) => issue.path.join("."))).toContain("payments");
+    // INV-20261204-001 P-2: the balance has its own key so it never replaces `payments.N.*` field errors.
+    expect(parsed.error?.issues.map((issue) => issue.path.join("."))).toContain("paymentSplit");
   });
 });
 

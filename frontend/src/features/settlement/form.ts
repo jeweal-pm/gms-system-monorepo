@@ -1,5 +1,6 @@
 import { add, dec, div, max, sub, toFixed, ZERO, type Dec } from "@/features/quotation/lib/decimal";
 import { formatMoneyText, todayIso } from "@/features/quotation/lib/format";
+import { slipNameOf } from "./slip";
 
 /**
  * receivable FE-RC-002 (Q-RC-23): the domain-neutral settlement rules shared by Payable (paid to a vendor against
@@ -357,10 +358,17 @@ export function invalidToast(result: SettlementValidation): string {
   return `Can't save. ${count} ${count === 1 ? "thing" : "things"} to fix.`;
 }
 
-/** A validation result → zod issues (resolver schema): field issues on their paths, the balance on `payments`. */
+/**
+ * The form-error key of the split (balance) problem. INV-20261204-001 P-2: it must not be `payments`, because the
+ * resolver nests `payments.N.bankName` under `payments` and an issue on `payments` itself replaced those field errors
+ * (the toast counted "Enter the bank." but the field never showed it).
+ */
+export const BALANCE_ERROR_KEY = "paymentSplit";
+
+/** A validation result → zod issues (resolver schema): field issues on their paths, the balance on `BALANCE_ERROR_KEY`. */
 export function addSettlementIssues(result: SettlementValidation, addIssue: (issue: { code: "custom"; path: (string | number)[]; message: string }) => void) {
   for (const issue of result.issues) addIssue({ code: "custom", path: issue.name.split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part)), message: issue.message });
-  if (result.balance) addIssue({ code: "custom", path: ["payments"], message: balanceToast(result.balance.kind, result.balance.difference) });
+  if (result.balance) addIssue({ code: "custom", path: [BALANCE_ERROR_KEY], message: balanceToast(result.balance.kind, result.balance.difference) });
 }
 
 // ---------- input / output mapping ----------
@@ -378,8 +386,6 @@ export function toPaymentInputs(payments: readonly PaymentRow[], grandTotal: Dec
   return result;
 }
 
-const slipName = (contentType: string) => (contentType === "image/png" ? "slip.png" : "slip.jpg");
-
 /** Saved payments → form methods (as saved; all typed when there are several). */
 export function fromSavedPayments(payments: readonly SettlementSavedPayment[]): PaymentRow[] {
   return [...payments]
@@ -393,7 +399,7 @@ export function fromSavedPayments(payments: readonly SettlementSavedPayment[]): 
         bankName: payment.bankName ?? "",
         paidDate: at.date,
         paidTime: at.time,
-        slip: payment.slip ? { fileId: payment.slip.fileId, name: slipName(payment.slip.contentType), sizeBytes: payment.slip.sizeBytes, url: payment.slip.url } : null,
+        slip: payment.slip ? { fileId: payment.slip.fileId, name: slipNameOf(payment.slip.fileId, payment.slip.contentType), sizeBytes: payment.slip.sizeBytes, url: payment.slip.url } : null,
         note: payment.note,
       };
     });

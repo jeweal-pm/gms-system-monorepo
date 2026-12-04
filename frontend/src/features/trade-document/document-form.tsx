@@ -25,6 +25,7 @@ import { useDocumentFlow } from "./approval-flow";
 import { clearNotice, DocumentDeletedBanner, handOverNotice, peekNotice, type DeletedInfo, type RestoreOutcome } from "./document-api";
 import type { DocumentPhotos } from "./document-photos";
 import { savedMessage, type DocFlow, type DocumentApprovalType } from "./flow-status";
+import { showStoredCopy, useDocumentToast } from "./refusal";
 import { withSyncingHint } from "./stock-row-errors";
 import { detailsTitle, ViewDetails } from "@/features/trade-document/view-details";
 
@@ -213,8 +214,9 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   const [editorOpen, setEditorOpen] = useState(false);
   const [railPanel, setRailPanel] = useState<RailPanel>(null);
   const [checkedKeys, setCheckedKeys] = useState<Set<string>>(new Set());
-  // A message handed over from the copy before this version (deleted elsewhere, restored).
-  const [toast, setToast] = useState<string | null>(() => peekNotice(initial?.id));
+  // A message handed over from the copy before this version (deleted elsewhere, restored); INV-20261204-002 E-2: a
+  // refused write stays until it is closed.
+  const { toast, setToast, refuse } = useDocumentToast(() => peekNotice(initial?.id));
   const [deleted, setDeleted] = useState<DeletedInfo | null>(initialDeleted);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -235,9 +237,19 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   /** FE-AS-010: the remounted copy shows the server's latest status; a reload hands its message over. */
   const reload = async (message: string) => {
     if (saved?.id) handOverNotice(saved.id, message);
-    setMode("view");
+    showStored();
     await api.invalidate();
   };
+  /**
+   * INV-20261204-002 E-2: a refused write goes read-only on the stored copy, never on the unsaved edit. A new server
+   * version remounts the page anyway; the same version (e.g. 409 in use) would otherwise keep the edited values.
+   */
+  const showStored = () =>
+    showStoredCopy(saved, { reset }, () => {
+      setMode("view");
+      setEditorOpen(false);
+      setCheckedKeys(new Set());
+    });
   const approvalFlow = useDocumentFlow({
     type: config.approvalType,
     saved,
@@ -249,7 +261,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
     busy: api.busy,
     submit: api.submit,
     confirm,
-    toast: setToast,
+    toast: refuse,
     reload,
     onError: (error) => showError(error),
   });
@@ -265,20 +277,15 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
 
   useEffect(() => clearNotice(initial?.id), [initial?.id]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   function showError(error: unknown) {
     const outcome = config.mapSaveError(error, getValues());
     for (const field of outcome.fieldErrors) setError(field.name as Path<V>, { type: "server", message: field.message });
-    setToast(outcome.message);
+    if (outcome.deleted) refuse(outcome.message);
+    else setToast(outcome.message);
     // FE-SD-003: deleted in another tab; reload it (the page remounts read-only with the banner) and keep the message.
     if (outcome.deleted && saved?.id) {
       handOverNotice(saved.id, outcome.message);
-      setMode("view");
+      showStored();
       void api.invalidate();
     }
   }

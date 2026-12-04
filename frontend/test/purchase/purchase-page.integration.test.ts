@@ -232,9 +232,13 @@ describe("IT-PU-02 purchase page composition (rev 2, wired)", () => {
     expect(button(html, "> Delete")).not.toContain('disabled=""');
     expect(button(html, "Send to approve")).toBe("");
     const used = withSetting(seeded(ALL), false);
-    used.setQueryData(getQueryKey(masterTrpc.purchase.get, { id: ID }, "query"), savedPurchase({ status: "APPROVED", autoApproved: true, usedBy: { docNo: "LS-1 (deleted)" } }));
+    // INV-20261204-002 E-6: master sends the Load to Stock label (no number) or the payable no.; the note names the type.
+    used.setQueryData(getQueryKey(masterTrpc.purchase.get, { id: ID }, "query"), savedPurchase({ status: "APPROVED", autoApproved: true, usedBy: { docNo: "PA-1" } }));
     const usedHtml = render(used, createElement(EditPurchasePage, { id: ID }));
-    expect(usedHtml).toContain("Used in LS-1 (deleted) · Read-only");
+    expect(usedHtml).toContain("Used in Payable PA-1 · Read-only");
+    const loaded = withSetting(seeded(ALL), false);
+    loaded.setQueryData(getQueryKey(masterTrpc.purchase.get, { id: ID }, "query"), savedPurchase({ status: "APPROVED", autoApproved: true, usedBy: { docNo: "Load to Stock" } }));
+    expect(render(loaded, createElement(EditPurchasePage, { id: ID }))).toContain("Used in Load to Stock · Read-only");
     expect(usedHtml).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*>Delete<\/button>/);
     // A Draft left from before the switch: Save approves it; no Send to approve while OFF.
     const draft = withSetting(seeded(ALL), false);

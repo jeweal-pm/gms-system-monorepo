@@ -22,7 +22,7 @@ type HeaderRow = {
   review_action: string | null; review_note: string | null; reviewed_at: Date | null; reviewed_by: string | null; reviewed_by_name: string | null;
   deleted_at: Date | null; deleted_by: string | null; created_at: Date; created_by: string; updated_at: Date; updated_by: string;
   sync_state: string; provisional: boolean; in_use: boolean; require_approval: boolean | null;
-  holders: { documentType: "reserve" | "memo-out" | "memo-out-return" | "stock-adjustment"; documentNo: string | null }[];
+  holders: { documentType: "reserve" | "memo-out" | "memo-out-return" | "stock-adjustment" | "sale"; documentNo: string | null }[];
 };
 
 export async function getDetail(db: Db, master: MasterApi, id: string, requestId: string) {
@@ -39,6 +39,10 @@ export async function getDetail(db: Db, master: MasterApi, id: string, requestId
               UNION
               SELECT 'stock-adjustment', ad."doc_no" FROM "inventory"."stock_adjustment_line" al2 JOIN "inventory"."stock_adjustment" ad ON ad."id" = al2."adjustment_id"
                 JOIN "inventory"."stock" s3 ON s3."id" = al2."stock_uuid" WHERE s3."load_id" = h."id" AND al2."applied_version" IS NOT NULL
+              UNION
+              -- INV-20261204-002 E-6 (additive): a Sale that took own stock of this load (its stored allocation, ADR-0058).
+              SELECT 'sale', sa."doc_no" FROM "inventory"."sale_line_alloc" sla JOIN "inventory"."sale_line" sl ON sl."id" = sla."sale_line_id"
+                JOIN "inventory"."sale" sa ON sa."id" = sl."sale_id" JOIN "inventory"."stock" s4 ON s4."id" = sla."own_stock_uuid" WHERE s4."load_id" = h."id"
               ORDER BY 1, 2 LIMIT 5) x), '[]'::json) AS "holders"
     FROM "inventory"."load_to_stock" h WHERE h."id" = ${id}::uuid`;
   if (!header) throw new AppError(404, "LOAD_TO_STOCK_NOT_FOUND");

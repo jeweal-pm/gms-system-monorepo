@@ -70,6 +70,11 @@ export function RefCell({ item }: { item: StockRefSource }) {
  *   on the document go to the server as `exclude` (stock UUIDs). Pcs / Weight are on hand, plus the Stock Price.
  */
 type PickerItem = MemoStockItem | FromStockItem;
+
+/** INV-20261204-002 E-4: a search or date filter that matches nothing says so, not that there is no stock at all. */
+export const NO_STOCK_MATCH_TEXT = "No stock matches your search.";
+export const pickerEmptyText = (emptyText: string, filter: { q: string; from: string; to: string }) =>
+  filter.q.trim() || filter.from || filter.to ? NO_STOCK_MATCH_TEXT : emptyText;
 type MemoStockModalProps = {
   title: string;
   showPrice: boolean;
@@ -314,7 +319,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
               </td>
             </tr>
           )}
-          {stock.isSuccess && items.length === 0 && !ownDown && <PickerMessage span={columns}>{emptyText}</PickerMessage>}
+          {stock.isSuccess && items.length === 0 && !ownDown && <PickerMessage span={columns}>{pickerEmptyText(emptyText, { q, from, to })}</PickerMessage>}
           {items.map((item, index) => {
             const key = keyOf(item);
             const ticked = checked.has(key);

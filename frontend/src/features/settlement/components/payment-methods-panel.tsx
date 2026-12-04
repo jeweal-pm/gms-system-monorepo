@@ -1,8 +1,9 @@
 "use client";
 
 import { Lock, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { DateInput } from "@/components/ui/date-input";
+import { useDismiss } from "@/features/memo-outstanding-vendor/components/parts";
 import { cx } from "@/features/quotation/components/ui";
 import { dec, toFixed, ZERO, type Dec } from "@/features/quotation/lib/decimal";
 import {
@@ -28,6 +29,9 @@ import {
 } from "../form";
 import { MoneyInput } from "./money-input";
 import { SlipAttachment } from "./slip-attachment";
+
+/** INV-20261204-001 P-8: the Bank Date box keeps a fixed width for "dd/mm/yyyy" + the calendar button. */
+export const PAID_DATE_WRAPPER = "w-[150px] shrink-0";
 
 const inputClass =
   "h-10 w-full rounded-gms-md border border-gms-border bg-gms-surface px-3 text-sm text-gms-text outline-none placeholder:text-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 disabled:cursor-not-allowed disabled:bg-gms-field-disabled aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:bg-[#FDECEC]";
@@ -168,12 +172,18 @@ function SplitPanel({
   );
 }
 
+/** INV-20261204-001 P-3: the menu closes on Esc (focus back on the button) and on a click outside, as other menus do. */
 function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method: PaymentMethod) => void }) {
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open && unused.length > 0, menuRef, triggerRef, close);
   if (unused.length === 0) return null;
   return (
     <div className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -183,7 +193,7 @@ function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method:
         <Plus aria-hidden className="size-4" /> Add method
       </button>
       {open && (
-        <ul role="menu" className="absolute z-20 mt-1 w-64 rounded-gms-md border border-gms-border bg-white py-1 shadow-lg">
+        <ul ref={menuRef} role="menu" className="absolute z-20 mt-1 w-64 rounded-gms-md border border-gms-border bg-white py-1 shadow-lg">
           {unused.map((method) => (
             <li key={method} role="none">
               <button
@@ -325,6 +335,8 @@ function MethodBlock({
                 value={payment.paidDate}
                 onChange={(date) => onField({ paidDate: date })}
                 aria-invalid={Boolean(error("paidAt")) || undefined}
+                // P-8: room for the whole dd/mm/yyyy (the time box used to squeeze it to "04/12/202").
+                wrapperClassName={PAID_DATE_WRAPPER}
                 className={cx(inputClass, "font-normal")}
               />
               <input
@@ -333,7 +345,7 @@ function MethodBlock({
                 value={payment.paidTime}
                 onChange={(event) => onField({ paidTime: event.target.value })}
                 aria-invalid={Boolean(error("paidAt")) || undefined}
-                className={cx(inputClass, "w-32 font-normal")}
+                className={cx(inputClass, "min-w-0 flex-1 font-normal")}
               />
             </div>
             <FieldError id={id("paid-at-error")} message={error("paidAt")} />

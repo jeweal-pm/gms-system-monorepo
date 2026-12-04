@@ -88,6 +88,14 @@ describe("UT-SL-02 picked rows: reserve line and memo stock mapping, price prefi
     expect(issues(valid([{ ...line, pcs: "4" }])).join()).toContain("More than the available 3 pcs");
   });
 
+  it("INV-20261204-002 E-3: a picked lot shows its stone code on the row before Save (not sent; the server keeps its own)", () => {
+    const line = lotToSaleLine(stockItem({ source: "OWN_STOCK", lotKey: "OS" + ID, stoneCode: "RUBRD-1221GAAVVSSQAAA", location: "SAFE1" }));
+    expect(line.stoneCode).toBe("RUBRD-1221GAAVVSSQAAA");
+    expect(lotToSaleLine(stockItem()).stoneCode).toBe("");
+    const input = toSaleInput({ ...emptySale(), customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, currency: "THB", lines: [{ ...line, unitPrice: "900" }] });
+    expect(input.lines[0]).not.toHaveProperty("stoneCode");
+  });
+
   it("a Memo Stock lot fills a From Stock row at its pending with an empty Sale Price, its Memo Receive No. and no Stock ID", () => {
     const line = lotToSaleLine(stockItem());
     expect(line).toMatchObject({
