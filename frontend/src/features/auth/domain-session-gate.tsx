@@ -12,6 +12,7 @@ import { appEntryDecision, initialSessionDecision, sessionLoginPath, shouldResol
 
 type GateView = "checking" | "ready" | "restricted" | "retry" | "signed-out";
 type AuthSessionQuery = ReturnType<typeof authClient.useSession>;
+type InitialSessionCheck = "idle" | "pending" | "confirmed" | "unavailable";
 
 function isUnauthenticated(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -32,6 +33,7 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
   const [isRetryingSession, setIsRetryingSession] = useState(false);
   const resolving = useRef(false);
   const hasEntered = useRef(false);
+  const initialSessionCheck = useRef<InitialSessionCheck>("idle");
   const sessionState = useRef({ session, sessionError });
 
   const finishSession = useCallback(async (sessionHadEnded = true) => {
@@ -41,6 +43,19 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
     setView("signed-out");
     router.replace(sessionLoginPath(sessionHadEnded));
   }, [queryClient, router]);
+
+  const recheckInitialSession = useCallback(() => {
+    initialSessionCheck.current = "pending";
+    setIsRetryingSession(true);
+    void refetch({ query: { disableCookieCache: true } }).then(() => {
+      initialSessionCheck.current = "confirmed";
+    }).catch(() => {
+      initialSessionCheck.current = "unavailable";
+    }).finally(() => {
+      setIsRetryingSession(false);
+      setAttempt((value) => value + 1);
+    });
+  }, [refetch]);
 
   const resolveUnauthorized = useCallback(async () => {
     if (resolving.current) return;
@@ -82,7 +97,16 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
     void (async () => {
       setView("checking");
       const currentSession = sessionState.current;
-      const sessionDecision = initialSessionDecision(Boolean(currentSession.session), currentSession.sessionError);
+      if (initialSessionCheck.current === "pending") return;
+      if (initialSessionCheck.current === "unavailable") {
+        setView("retry");
+        return;
+      }
+      const sessionDecision = initialSessionDecision(Boolean(currentSession.session), currentSession.sessionError, initialSessionCheck.current === "confirmed");
+      if (sessionDecision === "confirm") {
+        recheckInitialSession();
+        return;
+      }
       if (sessionDecision === "retry") {
         setView("retry");
         return;
@@ -101,15 +125,11 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
       else setView("retry");
     })();
     return () => { cancelled = true; };
-  }, [attempt, finishSession, isPending, isRetryingSession, resolveUnauthorized]);
+  }, [attempt, finishSession, isPending, isRetryingSession, recheckInitialSession, resolveUnauthorized]);
 
   function retrySessionCheck() {
     setView("checking");
-    setIsRetryingSession(true);
-    void refetch().catch(() => undefined).finally(() => {
-      setIsRetryingSession(false);
-      setAttempt((value) => value + 1);
-    });
+    recheckInitialSession();
   }
 
   if (view === "ready") return children(sessionQuery);

@@ -3,7 +3,7 @@ import type { AccessRefreshResult } from "@/lib/domain-trpc-fetch";
 export type LicenseAccessState = "VALID" | "EXPIRING" | "GRACE" | "EXPIRED" | "REVOKED" | "REQUIRED" | "UNVERIFIABLE";
 export type AppEntryDecision = "ready" | "restricted" | "sign-in" | "retry";
 
-export type InitialSessionDecision = "continue" | "signed-out" | "retry";
+export type InitialSessionDecision = "continue" | "confirm" | "signed-out" | "retry";
 
 /** Show the ended-session reason only when this flow observed a previously established session. */
 export function sessionLoginPath(sessionHadEnded: boolean): string {
@@ -19,9 +19,9 @@ export function isUnauthenticatedSessionError(error: unknown): boolean {
 }
 
 /** A missing session after a failed check is not proof that the user has signed out. */
-export function initialSessionDecision(hasSession: boolean, error: unknown): InitialSessionDecision {
+export function initialSessionDecision(hasSession: boolean, error: unknown, confirmedMissing = false): InitialSessionDecision {
   if (hasSession) return "continue";
-  if (error === null || error === undefined) return "signed-out";
+  if (error === null || error === undefined) return confirmedMissing ? "signed-out" : "confirm";
   return isUnauthenticatedSessionError(error) ? "signed-out" : "retry";
 }
 

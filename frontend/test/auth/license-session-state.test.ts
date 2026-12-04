@@ -4,7 +4,8 @@ import { appEntryDecision, canActivateLicense, initialSessionDecision, resolveAp
 describe("license session gate state", () => {
   it("distinguishes a missing session from a refused or failed session check", () => {
     expect(initialSessionDecision(true, null)).toBe("continue");
-    expect(initialSessionDecision(false, null)).toBe("signed-out");
+    expect(initialSessionDecision(false, null)).toBe("confirm");
+    expect(initialSessionDecision(false, null, true)).toBe("signed-out");
     expect(initialSessionDecision(false, { status: 401 })).toBe("signed-out");
     expect(initialSessionDecision(false, { data: { httpStatus: 401 } })).toBe("signed-out");
     expect(initialSessionDecision(false, { shape: { data: { code: "UNAUTHENTICATED" } } })).toBe("signed-out");
