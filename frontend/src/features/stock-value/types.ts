@@ -30,10 +30,19 @@ export const valuedShape = {
   profitLoss: nullableDecimal,
 };
 
+/**
+ * INV-20261204-002 E-5: the stock-value contract names the price unit `unit` (CT / PCS); Aging Stock names it `priceUnit`.
+ * The Stock Value schemas read either key and give the UI one `priceUnit`.
+ */
+const unitWire = { unit: nullableText };
+function withUnit<T extends { priceUnit: string | null; unit: string | null }>({ unit, ...rest }: T): Omit<T, "unit"> {
+  return { ...rest, priceUnit: rest.priceUnit ?? unit } as Omit<T, "unit">;
+}
+
 export { optionsSchema };
 export type StockValueOptions = z.infer<typeof optionsSchema>;
 
-export const valueRowSchema = cardRowSchema.extend(valuedShape);
+export const valueRowSchema = cardRowSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
 export type ValueRow = z.output<typeof valueRowSchema>;
 
 export const valueTotalsSchema = z.object({
@@ -58,13 +67,13 @@ export const valueCardsPageSchema = z.object({
 });
 export type ValueCardsPage = z.output<typeof valueCardsPageSchema>;
 
-export const valueHeaderSchema = cardHeaderSchema.extend(valuedShape);
+export const valueHeaderSchema = cardHeaderSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
 export type ValueHeader = z.output<typeof valueHeaderSchema>;
 
-export const valueTxnSchema = txnSchema.extend(valuedShape);
+export const valueTxnSchema = txnSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
 export type ValueTxn = z.output<typeof valueTxnSchema>;
 
-export const valueTxnTotalsSchema = totalsSchema.extend(valuedShape);
+export const valueTxnTotalsSchema = totalsSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
 export type ValueTxnTotals = z.output<typeof valueTxnTotalsSchema>;
 
 export const valueTransactionsPageSchema = z.object({

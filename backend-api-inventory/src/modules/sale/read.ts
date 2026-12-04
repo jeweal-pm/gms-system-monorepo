@@ -295,8 +295,8 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     const op = Prisma.raw(input.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${column}, h."id") ${op} ((SELECT ${Prisma.raw(`k."${SORT_COLUMN[input.sort]}"`)} FROM "inventory"."sale" k WHERE k."id" = ${body.i}::uuid AND k."status" = 'PENDING_APPROVAL'), ${body.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; revision_count: number }[]>`
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name", h."total_pcs",
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; revision_count: number }[]>`
+    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name", h."line_count", h."total_pcs",
       h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."revision_count"
     FROM "inventory"."sale" h
     WHERE ${Prisma.join(where, " AND ")}
@@ -307,7 +307,8 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
   return {
     items: page.map((row) => ({
       id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: row.customer_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
-      totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, value: row.grand_total, currency: row.currency_code, revisionCount: Math.min(row.revision_count, 1),
+      // INV-20261204-002 E-1 (additive): the row count the Approve Center confirm names ("Its 1 item is recorded as sold").
+      lineCount: row.line_count, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, value: row.grand_total, currency: row.currency_code, revisionCount: Math.min(row.revision_count, 1),
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };

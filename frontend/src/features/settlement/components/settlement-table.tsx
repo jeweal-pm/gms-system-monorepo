@@ -8,7 +8,24 @@ import { shortDate } from "@/features/approve-center/model";
 import { money, originalCurrencyText, overdueDays, REMARK_MAX, rowBalanceOf, settlementTotals, type SettlementLabels, type SettlementRow } from "../form";
 import { MoneyInput } from "./money-input";
 
-type Labels = Pick<SettlementLabels, "idPrefix" | "amountField" | "amount" | "documentNo" | "tableCaption" | "balanceLeft" | "emptyTable">;
+type Labels = Pick<SettlementLabels, "idPrefix" | "amountField" | "amount" | "documentNo" | "tableCaption" | "balanceLeft" | "emptyTable" | "messages">;
+
+/** INV-20261204-001 P-5: the Balance sub text. A negative balance is never "settled". */
+export const OVER_OUTSTANDING_LABEL = "More than outstanding";
+export function balanceLabel(balance: bigint, balanceLeft: string): { text: string; over: boolean } {
+  if (balance > BigInt(0)) return { text: balanceLeft, over: false };
+  if (balance < BigInt(0)) return { text: OVER_OUTSTANDING_LABEL, over: true };
+  return { text: "settled", over: false };
+}
+
+/**
+ * P-5: the row's message while editing: a Save / server message first, else the over-outstanding message as soon as the
+ * amount is above the outstanding (before, it appeared only on Save).
+ */
+export function rowMessage(saved: string | undefined, row: Pick<SettlementRow, "outstanding" | "amount">, labels: Pick<SettlementLabels, "messages">, readOnly: boolean): string | undefined {
+  if (saved) return saved;
+  return !readOnly && rowBalanceOf(row) < BigInt(0) ? labels.messages.amountOver(row.outstanding) : undefined;
+}
 
 /**
  * T-04 (payable UI rev 2, shared with receivable by FE-RC-002): the documents being settled. No row checkboxes (no bulk
@@ -71,10 +88,11 @@ export function SettlementTable({
             </tr>
           ) : (
             rows.map((row, index) => {
-              const error = errors.get(index);
+              const balance = rowBalanceOf(row);
+              const error = rowMessage(errors.get(index), row, labels, readOnly);
+              const sub = balanceLabel(balance, labels.balanceLeft);
               const errorId = `${labels.idPrefix}-row-${row.key}-error`;
               const late = overdueDays(row.dueDate, today);
-              const balance = rowBalanceOf(row);
               const original = originalCurrencyText(row.outstandingDoc, row.currency, row.rate, companyCurrency);
               return (
                 <tr key={row.key} data-row={index} className={error ? "bg-[#FDECEC]" : "bg-white"}>
@@ -125,8 +143,8 @@ export function SettlementTable({
                     )}
                   </td>
                   <td className={cx(td, "text-right tabular-nums")}>
-                    <span className="block pt-2 font-medium">{money(balance)}</span>
-                    <span className="block text-xs text-gms-text-secondary">{balance > BigInt(0) ? labels.balanceLeft : "settled"}</span>
+                    <span className={cx("block pt-2 font-medium", sub.over && "text-[#DF1016]")}>{money(balance)}</span>
+                    <span className={cx("block text-xs", sub.over ? "text-[#DF1016]" : "text-gms-text-secondary")}>{sub.text}</span>
                   </td>
                   <td className={td}>
                     {readOnly ? (

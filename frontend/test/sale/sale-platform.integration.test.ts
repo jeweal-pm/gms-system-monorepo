@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { mergeSettings } from "@/features/approval-setup/model";
 import { detailQueryKey, invalidateAfterReview } from "@/features/approve-center/api";
 import { salePreview, saleDocumentClient, toPendingItem } from "@/features/approve-center/inventory";
-import { approveMenuFor } from "@/features/approve-center/menus";
+import { approveMenuFor, type AvailableMenu } from "@/features/approve-center/menus";
+import { approveConfirm } from "@/features/approve-center/model";
 import { isInventoryApprovalType } from "@/features/inventory/approval";
 import { pendingPageSchema } from "@/features/load-to-stock/types";
 import { invalidateForNotification } from "@/features/notifications/api";
@@ -41,6 +42,17 @@ describe("IT-SL-06b Approve Center Sale menu", () => {
     });
     const row = toPendingItem(page.items[0]!, "THB", "sale");
     expect(row).toMatchObject({ type: "sale", docNo: "SL-1001", currency: "USD", grandTotal: "1225.15", party: { name: "Al Noor" }, version: 0 });
+  });
+
+  it("INV-20261204-002 E-1: the approve confirm counts the sale's rows from `lineCount` (singular / plural), never '0 items'", () => {
+    const menu = approveMenuFor("sale") as AvailableMenu;
+    const base = { id: ID, docNo: "4", docDate: "2026-12-04", partyName: "MTE2E1", submittedAt: "2026-12-04T02:00:00.000Z", submittedByName: "Ann", totalPcs: 3, totalWeightCt: "1.500", value: "45000.00", currency: "THB", revisionCount: 0 };
+    const page = pendingPageSchema.parse({ items: [{ ...base, lineCount: 1 }, { ...base, docNo: "7", lineCount: 3 }, base], nextCursor: null });
+    const [one, three, legacy] = page.items.map((item) => toPendingItem(item, "THB", "sale"));
+    expect(approveConfirm(menu, one!.docNo, one!.lineCount).body).toBe("Its 1 item is recorded as sold to the customer, and it can no longer be edited.");
+    expect(approveConfirm(menu, three!.docNo, three!.lineCount).body).toBe("Its 3 items are recorded as sold to the customer, and it can no longer be edited.");
+    // An older server without `lineCount`: no number rather than "0 items".
+    expect(approveConfirm(menu, legacy!.docNo, legacy!.lineCount).body).toBe("Its items are recorded as sold to the customer, and it can no longer be edited.");
   });
 
   it("the document client previews, and approves / revises / rejects with the current version (read first when the row has none)", async () => {

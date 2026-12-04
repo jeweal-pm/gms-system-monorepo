@@ -87,6 +87,10 @@ describe("IT-RC-02 page shell and access (FE-RC-004/006)", () => {
     expect(html).toContain("Select customer...");
     expect(html).toMatch(/aria-readonly="true"[^>]*>(?:(?!<\/div>).)*THB/);
     expect(button(html, "Outstanding Receivable")).toContain('disabled=""');
+    // INV-20261204-001 P-7: it looks disabled (grey, not solid dark) and the tooltip reaches the pointer.
+    expect(button(html, "Outstanding Receivable")).toContain("disabled:bg-[#F8F8F8]");
+    expect(button(html, "Outstanding Receivable")).toContain("disabled:pointer-events-none");
+    expect(button(html, "Outstanding Receivable")).toContain('title="Choose a customer first."');
     expect(html).toContain('title="Choose a customer first."');
     expect(html).toContain(">Sale No.<");
     expect(html).toMatch(/>Received<span/);
@@ -157,6 +161,8 @@ describe("IT-RC-05 Approve Center on the inventory platform (FE-RC-009)", () => 
     expect(INVENTORY_APPROVAL_TYPES).toContain("receivable");
     expect(isInventoryApprovalType("receivable")).toBe(true);
     expect(approveConfirm(menu, "REGMS2609001", 2).body).toBe("Its 2 sale receipts reduce the sales' outstanding, and it can no longer be edited.");
+    // INV-20261204-002 E-7: singular agrees.
+    expect(approveConfirm(menu, "REGMS2609001", 1).body).toBe("Its 1 sale receipt reduces the sale's outstanding, and it can no longer be edited.");
     expect(searchPlaceholder(menu)).toBe("Search no., customer, sale no.");
     expect(emptySearchText(menu)).toBe("Try another document no., customer or sale no.");
     expect(visibleMenus({ isSuperAdmin: false, permissions: ["receivable:VIEW"] }, [menu])).toEqual([]);
@@ -227,12 +233,13 @@ describe("IT-RC-05 Approval Setup and notifications", () => {
 describe("IT-RC-06 Sale in use by a receivable (FE-RC-010, existing mapping)", () => {
   it("SALE_IN_USE {usedBy} names the receivable; the {stockIds} variant keeps the generic text", () => {
     const used = new InventoryApiError(409, "SALE_IN_USE", "x", "r", { usedBy: "REGMS2609001" });
-    expect(mapFlowError(used, "sale", "SLGMS2609001", "save")?.message).toBe("SLGMS2609001 can't be changed: its items are used in REGMS2609001.");
+    // INV-20261204-002 E-6: "Used in <Type> <No.>".
+    expect(mapFlowError(used, "sale", "SLGMS2609001", "save")?.message).toBe("SLGMS2609001 can't be changed: its items are used in Receivable REGMS2609001.");
     expect(mapFlowError(used, "sale", "SLGMS2609001", "delete")?.refetch).toBe(true);
     const stock = new InventoryApiError(409, "SALE_IN_USE", "x", "r", { stockIds: ["S1"] });
     expect(mapFlowError(stock, "sale", "SLGMS2609001", "save")?.message).toBe("SLGMS2609001 can't be changed: its items are used in another document.");
   });
-  it("a Sale with flow.usedBy reads 'Used in {docNo} · Read-only'", () => {
+  it("a Sale with flow.usedBy reads 'Used in Receivable {docNo} · Read-only'", () => {
     const flow = saleFlow({
       status: "APPROVED",
       syncing: false,
@@ -240,6 +247,6 @@ describe("IT-RC-06 Sale in use by a receivable (FE-RC-010, existing mapping)", (
       flow: { canEdit: false, canDelete: false, canSubmit: false, canRestore: false, usedBy: "REGMS2609001" },
     } as never);
     expect(flow.usedBy).toEqual({ docNo: "REGMS2609001" });
-    expect(flowStatusNote(flow)?.text).toBe("Used in REGMS2609001 · Read-only");
+    expect(flowStatusNote(flow, "sale")?.text).toBe("Used in Receivable REGMS2609001 · Read-only");
   });
 });

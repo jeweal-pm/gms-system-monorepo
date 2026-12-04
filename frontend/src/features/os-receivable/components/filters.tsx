@@ -114,7 +114,8 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
   );
 }
 
-const dateBox = "h-9 w-[110px] bg-transparent text-gms-body placeholder:text-gms-text-secondary";
+/** INV-20261204-001 P-8: 132px fits "dd/mm/yyyy" beside the 40px calendar button (110px cut the year). */
+export const dateBox = "h-9 w-[132px] bg-transparent text-gms-body placeholder:text-gms-text-secondary";
 
 /** Start → Due on the Sale Doc date (Q-OR-11); the problem text shows under it and the list is not requested meanwhile. */
 export function DocDateRange({ from, to, onFrom, onTo }: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void }) {

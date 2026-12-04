@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPROVE_MENUS, APPROVE_PERMISSIONS, approveBreadcrumbs, approveMenuFor, approveMenuHref, searchPlaceholder } from "@/features/approve-center/menus";
+import { APPROVE_MENUS, APPROVE_PERMISSIONS, approveBreadcrumbs, approveMenuFor, approveMenuHref, items, searchPlaceholder } from "@/features/approve-center/menus";
 
 /** UT-AP-01 (FE-AP-002) registry and UT-AP-10 (FE-AP-001) routes / breadcrumbs. */
 describe("UT-AP-01 menu registry", () => {
@@ -104,5 +104,28 @@ describe("UT-AP-10 routes and breadcrumbs", () => {
   it("an unknown slug ends with Menu not found", () => {
     expect(approveMenuFor("no-such-menu")).toBeUndefined();
     expect(approveBreadcrumbs("no-such-menu").at(-1)).toEqual({ label: "Menu not found" });
+  });
+});
+
+describe("UT-AP-01b approve confirm counts (INV-20261204-002 E-1 / E-7)", () => {
+  it("one / many / unknown count", () => {
+    expect(items(1, "item is", "items are")).toBe("1 item is");
+    expect(items(3, "item is", "items are")).toBe("3 items are");
+    expect(items(0, "item is", "items are")).toBe("items are");
+  });
+
+  it("Sale, Purchase, Payable and Receivable confirms agree in number", () => {
+    const consequence = (slug: string) => {
+      const menu = approveMenuFor(slug)!;
+      if (menu.availability !== "available") throw new Error(slug);
+      return menu.consequence;
+    };
+    expect(consequence("sale")(1)).toBe("Its 1 item is recorded as sold to the customer, and it can no longer be edited.");
+    expect(consequence("sale")(0)).toBe("Its items are recorded as sold to the customer, and it can no longer be edited.");
+    expect(consequence("purchase")(2)).toBe("Its 2 items are recorded as bought, and it can no longer be edited.");
+    expect(consequence("payable")(1)).toBe("Its 1 purchase payment reduces the purchase's outstanding, and it can no longer be edited.");
+    expect(consequence("payable")(3)).toBe("Its 3 purchase payments reduce the purchases' outstanding, and it can no longer be edited.");
+    expect(consequence("receivable")(1)).toBe("Its 1 sale receipt reduces the sale's outstanding, and it can no longer be edited.");
+    expect(consequence("receivable")(2)).toBe("Its 2 sale receipts reduce the sales' outstanding, and it can no longer be edited.");
   });
 });

@@ -73,7 +73,11 @@ export type AvailableMenu = MenuBase & {
 export type NotAvailableMenu = MenuBase & { availability: "not-available" };
 export type ApproveMenu = AvailableMenu | NotAvailableMenu;
 
-const items = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+/**
+ * "1 item is" / "3 items are"; INV-20261204-002 E-1: an unknown count (0, a pending row without `lineCount`) reads
+ * "items are" instead of "0 items are".
+ */
+export const items = (count: number, one: string, many: string) => (count > 0 ? `${count} ${count === 1 ? one : many}` : many);
 const noLonger = "It can no longer be edited.";
 
 export const APPROVE_MENUS: readonly ApproveMenu[] = [
@@ -263,7 +267,8 @@ export const APPROVE_MENUS: readonly ApproveMenu[] = [
     proc: "payable",
     documentBase: "/account/payable",
     dueLabel: null,
-    consequence: (count) => `Its ${count} purchase payment${count === 1 ? "" : "s"} reduce the purchases' outstanding, and it can no longer be edited.`,
+    // INV-20261204-002 E-7: singular / plural agree ("Its 1 purchase payment reduces the purchase's outstanding").
+    consequence: (count) => `Its ${items(count, "purchase payment reduces the purchase's", "purchase payments reduce the purchases'")} outstanding, and it can no longer be edited.`,
   },
   // receivable FE-RC-009 (ADR-0062): a receipt run from one customer, served by backend-api-inventory; no due date.
   {
@@ -277,7 +282,7 @@ export const APPROVE_MENUS: readonly ApproveMenu[] = [
     proc: "receivable",
     documentBase: "/account/receivable",
     dueLabel: null,
-    consequence: (count) => `Its ${count} sale receipt${count === 1 ? "" : "s"} reduce the sales' outstanding, and it can no longer be edited.`,
+    consequence: (count) => `Its ${items(count, "sale receipt reduces the sale's", "sale receipts reduce the sales'")} outstanding, and it can no longer be edited.`,
   },
 ];
 

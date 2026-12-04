@@ -96,6 +96,10 @@ describe("IT-PA-01 page shell and access", () => {
     expect(html).toContain("Select vendor...");
     expect(html).toMatch(/aria-readonly="true"[^>]*>(?:(?!<\/div>).)*THB/);
     expect(button(html, "Outstanding Payable")).toContain('disabled=""');
+    // INV-20261204-001 P-7: it looks disabled (grey, not solid dark) and the tooltip reaches the pointer.
+    expect(button(html, "Outstanding Payable")).toContain("disabled:bg-[#F8F8F8]");
+    expect(button(html, "Outstanding Payable")).toContain("disabled:pointer-events-none");
+    expect(button(html, "Outstanding Payable")).toContain('title="Choose a vendor first."');
     expect(html).toContain('title="Choose a vendor first."');
     expect(html).toContain("0 documents");
     expect(html).toContain("Choose a Vendor above, then Outstanding Payable lists what is still open.");
