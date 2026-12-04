@@ -202,6 +202,8 @@ export function lotToSaleLine(item: FromStockItem, price?: SalePriceContext, pho
     photos: lotPhotos(item, photoUrl),
     lot: item.lot,
     locationId: item.location,
+    // INV-20261204-002 E-3: the picked lot's stone code shows on the row and in its panel before Save.
+    stoneCode: item.stoneCode ?? "",
     stone: item.stone,
     shape: item.shape,
     size: item.size,

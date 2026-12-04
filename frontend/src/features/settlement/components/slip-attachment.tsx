@@ -3,7 +3,7 @@
 import { Paperclip, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { fileSizeText, type SlipRef } from "../form";
-import { SlipUploadError, SLIP_UPLOAD_FAILED } from "../slip";
+import { rememberSlipName, SlipUploadError, SLIP_UPLOAD_FAILED } from "../slip";
 
 /**
  * R-06 Attach Slip (payable FE-PA-008, shared by receivable FE-RC-008): optional, one JPEG / PNG ≤ 5 MB on the Bank
@@ -39,6 +39,7 @@ export function SlipAttachment({
     try {
       if (!upload || !slipUrl) throw new SlipUploadError(SLIP_UPLOAD_FAILED);
       const fileId = await upload(file);
+      rememberSlipName(fileId, file.name);
       onChange({ fileId, name: file.name, sizeBytes: file.size, url: slipUrl(fileId) });
     } catch (caught) {
       if (caught instanceof SlipUploadError && caught.inline) setError(caught.message);

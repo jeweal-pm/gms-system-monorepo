@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: clear (no actionable finding; nothing to select or remediate)
+- Status: closed 2026-12-04 by owner ("ปิด 2 ใบที่ clear ไปเลย"); review was clear (no actionable finding)
 - Owner: none (advisory notes only, backend for awareness)
 - Priority: none
 - Auditor / mode / run ID: security-auditor / focused technical review (read-only, logic / authorization / concurrency) / no run tree
@@ -72,4 +72,4 @@ Advisory notes (not vulnerabilities, no ticket action required):
 
 ## Implementation and resolution
 
-- Final status / date: clear / 2026-11-18
+- Final status / date: closed / 2026-12-04 (clear review of 2026-11-18, closed by owner)

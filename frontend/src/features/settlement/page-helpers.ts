@@ -18,12 +18,13 @@ export function rowErrorMap(errors: unknown, count: number, amountField: string)
 
 /** `payments.N.<field>` → message. */
 export function paymentErrorMap(errors: unknown): Map<string, string> {
-  const rows = errors as readonly (Record<string, FieldMessage> | undefined)[] | undefined;
   const map = new Map<string, string>();
-  if (!Array.isArray(rows)) return map;
-  rows.forEach((row: Record<string, FieldMessage> | undefined, index: number) => {
-    for (const [field, error] of Object.entries(row ?? {})) if (error?.message) map.set(`payments.${index}.${field}`, error.message);
-  });
+  if (!errors || typeof errors !== "object") return map;
+  // An array, or an object with index keys (+ `root`) when the resolver nests a field-array error (P-2).
+  for (const [index, row] of Object.entries(errors as Record<string, unknown>)) {
+    if (!/^\d+$/.test(index) || !row || typeof row !== "object") continue;
+    for (const [field, error] of Object.entries(row as Record<string, FieldMessage>)) if (error?.message) map.set(`payments.${index}.${field}`, error.message);
+  }
   return map;
 }
 
@@ -48,3 +49,12 @@ export function withDaybookReview<Q extends { data?: { pages: readonly { items: 
     : undefined;
   return { ...list, data };
 }
+
+/**
+ * INV-20261204-001 P-7: the Outstanding Payable / Receivable button (dark) looks disabled until a party is chosen. The
+ * disabled button lets the pointer through so the wrapper's tooltip ("Choose a vendor first.") shows on hover.
+ */
+export const PICKER_BUTTON_DISABLED = "disabled:pointer-events-none disabled:bg-[#F8F8F8] disabled:text-[#A2A39E] disabled:hover:bg-[#F8F8F8]";
+
+/** P-7: the picker tooltip: the party hint until one is chosen. */
+export const pickerTitle = (partyChosen: boolean, enabledHint: string, chooseFirst: string) => (partyChosen ? enabledHint : chooseFirst);

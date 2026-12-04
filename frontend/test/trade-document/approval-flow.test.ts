@@ -138,7 +138,9 @@ describe("UT-AS-F04 new error codes (error-handling.md)", () => {
   it("maps every ADR-0050 code of each document type; other codes are left to the page", () => {
     for (const [type, { code, menu }] of Object.entries(APPROVAL_DOCUMENTS) as [keyof typeof APPROVAL_DOCUMENTS, { code: string; menu: string }][]) {
       expect(mapFlowError(domainError(`${code}_APPROVAL_OFF`), type, "X-1", "submit")).toEqual({ message: `Approval is now off for ${menu}. Save to approve it.`, refetch: true, settingChanged: true });
-      expect(mapFlowError(domainError(`${code}_IN_USE`, { usedBy: "MOR-7" }), type, "X-1", "save")).toEqual({ message: "X-1 can't be changed: its items are used in MOR-7.", refetch: true, settingChanged: false });
+      // INV-20261204-002 E-6: Sale is used only by a Receivable, Purchase by a Payable (or Load to Stock); others keep the number.
+      const usedIn = type === "sale" ? "Receivable MOR-7" : type === "purchase" ? "Payable MOR-7" : "MOR-7";
+      expect(mapFlowError(domainError(`${code}_IN_USE`, { usedBy: "MOR-7" }), type, "X-1", "save")).toEqual({ message: `X-1 can't be changed: its items are used in ${usedIn}.`, refetch: true, settingChanged: false });
       expect(mapFlowError(domainError(`${code}_STATUS_INVALID`), type, "X-1", "delete")?.message).toBe("X-1 can't be changed in its current status.");
       expect(mapFlowError(domainError(`${code}_STATUS_INVALID`), type, "X-1", "submit")?.message).toBe("X-1 can't be sent to approve in its current status.");
       expect(mapFlowError(domainError(`${code}_REVISE_LIMIT`), type, "X-1", "submit")?.message).toBe("X-1 was already sent back once. Approve or reject it.");

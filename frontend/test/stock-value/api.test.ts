@@ -66,6 +66,18 @@ describe("UT-SV-10 response validation", () => {
     expect(page.totals).toMatchObject({ amount: "59600.00", pricedCards: 2, unpricedCards: 1, noCostCards: 1 });
   });
 
+  it("INV-20261204-002 E-5: the contract's `unit` key (CT / PCS) is read as the row's price unit on every value shape", () => {
+    const { priceUnit, ...wire } = ROW_LIST;
+    void priceUnit;
+    expect(valueCardsPageSchema.parse(valuePage([{ ...wire, unit: "CT" } as never])).items[0].priceUnit).toBe("CT");
+    expect(valueCardsPageSchema.parse(valuePage([{ ...wire, unit: "PCS" } as never])).items[0]).not.toHaveProperty("unit");
+    expect(valueCardsPageSchema.parse(valuePage([{ ...wire, unit: "PCS" } as never])).items[0].priceUnit).toBe("PCS");
+    const { priceUnit: headerUnit, ...header } = HEADER_A as typeof HEADER_A & { priceUnit?: string };
+    void headerUnit;
+    expect(valueHeaderSchema.parse({ ...header, unit: "CT" }).priceUnit).toBe("CT");
+    expect(valueCardsPageSchema.parse(valuePage([{ ...wire } as never])).items[0].priceUnit).toBeNull();
+  });
+
   it("absent value fields mean no value; an unknown source or unit still renders; unknown keys are dropped", () => {
     const { price, priceUnit, priceSource, priceSourceLabel, priceRef, amount, profitLoss, ...bare } = ROW_LIST;
     void [price, priceUnit, priceSource, priceSourceLabel, priceRef, amount, profitLoss];

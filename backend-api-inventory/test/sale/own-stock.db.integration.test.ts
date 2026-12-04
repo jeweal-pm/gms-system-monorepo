@@ -4,6 +4,7 @@ import { Decimal } from "../../src/platform/db";
 import { classifyKind } from "../../src/modules/stock/card-kinds";
 import { allocate, type Locked } from "../../src/modules/sale/own-stock";
 import { consumptionLines } from "../../src/modules/sale/prepare";
+import { loadHolders } from "../../src/modules/stock/holds";
 import { saleInputSchema } from "../../src/modules/sale/schemas";
 import { canRun, masterFixtures, startHarness, type Harness } from "../support/harness";
 import { cleanupLoads, seedLoad } from "../stock-card/support";
@@ -146,6 +147,8 @@ describe.runIf(canRun)("IT-SO sale own stock on PostgreSQL", () => {
     const detail = await maker.call("GET", `/sale/${saved.result.body.id}`);
     expect(detail.body.lines[0]).toMatchObject({ source: "OWN_STOCK", lotKey: key, stockId: "", allocated: true, sourceDoc: { type: "LOAD", id: stock.loadId, docNo: stock.docNo }, capPcs: 5, capWeightCt: "2.500" });
     expect(await h.ownerDb.sale_line.findFirst({ where: { sale_id: saved.result.body.id }, select: { source: true, unit_price: true } })).toMatchObject({ source: "OWN_STOCK" });
+    // INV-20261204-002 E-6: the load's holders name the Sale that took its stock (LOAD_TO_STOCK_IN_USE / load detail).
+    expect(await loadHolders(h.ownerDb, stock.loadId)).toEqual([{ documentType: "sale", documentNo: saved.result.body.docNo }]);
   });
 
   it("IT-SO-02 edit down returns exactly what was taken; edit up takes more; delete returns everything; the ledger nets to zero", async () => {
@@ -171,6 +174,8 @@ describe.runIf(canRun)("IT-SO sale own stock on PostgreSQL", () => {
     expect(deleted.status).toBe(200);
     expect(await stockOf(stock.id)).toMatchObject({ onHand: 6, onHandW: "3.000", sold: 0, soldW: "0.000" });
     expect(await h.ownerDb.sale_line_alloc.count({ where: { sale_line: { sale_id: id } } })).toBe(0);
+    // INV-20261204-002 E-6: a deleted Sale gave the stock back, so it no longer holds the load.
+    expect(await loadHolders(h.ownerDb, stock.loadId)).toEqual([]);
     const net = (await h.ownerDb.stock_movement.aggregate({ where: { stock_uuid: stock.id, document_type: "sale" }, _sum: { pcs_delta: true } }))._sum.pcs_delta;
     expect(net).toBe(0);
   });

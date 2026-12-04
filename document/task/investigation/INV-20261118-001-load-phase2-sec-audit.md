@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: clear (no actionable finding; nothing to select or remediate)
+- Status: closed 2026-12-04 by owner ("ปิด 2 ใบที่ clear ไปเลย"); review was clear (no actionable finding)
 - Owner: backend (reference only; no work assigned)
 - Priority: none
 - Auditor / mode / run ID: sec-auditor / focused pre-handoff review (guidance mode, read-only, static) / no full-audit run
@@ -69,4 +69,4 @@ effect is a refused save, not an over-hold.
 ## Implementation and resolution
 
 - Corrective pass limit: not applicable; passes allocated: 0
-- Final status / date: clear / 2026-11-18
+- Final status / date: closed / 2026-12-04 (clear review of 2026-11-18, closed by owner)

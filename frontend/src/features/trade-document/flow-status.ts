@@ -91,8 +91,22 @@ export const FLOW_STATUS_LABELS: StatusLabels = {
 
 export type StatusNote = { text: string; tone: "warning" | "danger" | "muted" };
 
+/** Master's `usedBy` label when an applied Load to Stock holds a Purchase line (master does not know the load's number). */
+export const PURCHASE_USED_BY_LOAD = "Load to Stock";
+
+/**
+ * INV-20261204-002 E-6: "Used in <Type> <No.>". `usedBy` carries only the using document's number; the type follows
+ * from the used document where only one type can use it: a Sale is used by a Receivable, a Purchase by a Payable (or a
+ * Load to Stock, which master names without a number). Other types keep the number as sent.
+ */
+export function usedByText(type: DocumentApprovalType | undefined, usedBy: string): string {
+  if (type === "sale") return `Receivable ${usedBy}`;
+  if (type === "purchase") return usedBy === PURCHASE_USED_BY_LOAD ? usedBy : `Payable ${usedBy}`;
+  return usedBy;
+}
+
 /** The line under the badge: the revise / reject reason, or why the document is read-only. */
-export function flowStatusNote(flow: DocFlow | null): StatusNote | null {
+export function flowStatusNote(flow: DocFlow | null, type?: DocumentApprovalType): StatusNote | null {
   if (!flow) return null;
   switch (flow.status) {
     case "REVISION_REQUESTED":
@@ -102,7 +116,7 @@ export function flowStatusNote(flow: DocFlow | null): StatusNote | null {
     case "PENDING_APPROVAL":
       return { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" };
     case "APPROVED":
-      if (flow.usedBy) return { text: `Used in ${flow.usedBy.docNo} · Read-only`, tone: "muted" };
+      if (flow.usedBy) return { text: `Used in ${usedByText(type, flow.usedBy.docNo)} · Read-only`, tone: "muted" };
       return flow.autoApproved ? null : { text: "Approved · Read-only", tone: "muted" };
     default:
       return null;
@@ -194,7 +208,7 @@ export function mapFlowError(error: unknown, type: DocumentApprovalType, docNo: 
     case `${code}_APPROVAL_OFF`:
       return { message: `Approval is now off for ${menu}. Save to approve it.`, refetch: true, settingChanged: true };
     case `${code}_IN_USE`: {
-      const usedBy = typeof details?.usedBy === "string" && details.usedBy ? details.usedBy : null;
+      const usedBy = typeof details?.usedBy === "string" && details.usedBy ? usedByText(type, details.usedBy) : null;
       return { message: usedBy ? `${name} can't be changed: its items are used in ${usedBy}.` : `${name} can't be changed: its items are used in another document.`, refetch: true, settingChanged: false };
     }
     case `${code}_STATUS_INVALID`:

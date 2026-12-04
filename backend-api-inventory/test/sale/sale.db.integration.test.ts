@@ -218,7 +218,9 @@ describe.runIf(canRun)("IT-SL sale on PostgreSQL", () => {
     expect(summary.body.items).toEqual(expect.arrayContaining([{ type: "sale", count: expect.any(Number) }]));
     expect((await maker.call("GET", "/approval/summary")).body.items).toEqual([]);
     const pending = await approver.call("GET", `/approval/pending?type=sale&q=${encodeURIComponent(saved.body.docNo)}`);
-    expect(pending.body.items).toEqual([expect.objectContaining({ id: saved.body.id, partyName: `SL Inv Customer A ${TAG}`, totalPcs: 5, value: "6500.00", currency: "THB", revisionCount: 0 })]);
+    // INV-20261204-002 E-1 (additive): the row count for the Approve Center confirm.
+    expect(pending.body.items).toEqual([expect.objectContaining({ id: saved.body.id, partyName: `SL Inv Customer A ${TAG}`, lineCount: expect.any(Number), totalPcs: 5, value: "6500.00", currency: "THB", revisionCount: 0 })]);
+    expect(pending.body.items[0].lineCount).toBe((await h.ownerDb.sale.findUniqueOrThrow({ where: { id: saved.body.id }, select: { line_count: true } })).line_count);
     expect((await maker.call("GET", "/approval/pending?type=sale")).status).toBe(403);
     expect((await maker.call("POST", `/sale/${saved.body.id}/approve`, { expectedVersion: 2 })).status).toBe(403);
     expect((await maker.call("PUT", `/sale/${saved.body.id}`, { ...body([sLine(b.id, 1, "0.5")]), expectedVersion: 2 })).body.error).toMatchObject({ code: "SALE_STATUS_INVALID", details: { status: "PENDING_APPROVAL" } });

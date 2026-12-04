@@ -15,8 +15,9 @@ import { OutstandingDocumentsDialog } from "@/features/settlement/components/out
 import { PaymentMethodsPanel } from "@/features/settlement/components/payment-methods-panel";
 import { SettlementTable } from "@/features/settlement/components/settlement-table";
 import { emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
-import { focusField, paymentErrorMap, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
+import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
 import {
   clearNotice,
   daybookLoadError,
@@ -136,7 +137,8 @@ export function ReceivableForm({
   const replaceTab = useTabReplace();
   const saved = initial;
   const [mode, setMode] = useState<"view" | "edit">(initial ? "view" : "edit");
-  const [toast, setToast] = useState<string | null>(() => peekNotice(initial?.id));
+  // INV-20261204-002 E-2: a refused write (status, approval off, deleted …) stays on screen until it is closed.
+  const { toast, setToast, refuse } = useDocumentToast(() => peekNotice(initial?.id));
   const [balanceFailed, setBalanceFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [daybookOpen, setDaybookOpen] = useState(false);
@@ -162,9 +164,15 @@ export function ReceivableForm({
 
   const reload = async (text: string) => {
     if (saved?.id) handOverNotice(saved.id, text);
-    setMode("view");
+    showStored();
     await writes.invalidate();
   };
+  /** INV-20261204-002 E-2: read-only on the stored copy; the same server version does not remount the page. */
+  const showStored = () =>
+    showStoredCopy(saved, { reset }, () => {
+      setBalanceFailed(false);
+      setMode("view");
+    });
   const approvalFlow = useDocumentFlow({
     type: "receivable",
     saved,
@@ -176,7 +184,7 @@ export function ReceivableForm({
     busy: writes.busy,
     submit: writes.submit,
     confirm,
-    toast: setToast,
+    toast: refuse,
     reload,
     onError: (error) => showError(error),
   });
@@ -189,11 +197,6 @@ export function ReceivableForm({
     if (!saved && currency && getValues("currency") === "") resetField("currency", { defaultValue: currency });
   }, [saved, options.data?.companyCurrency, getValues, resetField]);
   useEffect(() => clearNotice(initial?.id), [initial?.id]);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const setLines = (next: ReceivableRow[]) => setValue("lines", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
   const setPayments = (next: PaymentRow[]) => {
@@ -212,11 +215,12 @@ export function ReceivableForm({
     }
     for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
     if (outcome.balance) setBalanceFailed(true);
-    setToast(outcome.message);
+    if (outcome.deleted) refuse(outcome.message);
+    else setToast(outcome.message);
     focusField(outcome.fieldErrors[0]?.name);
     if (outcome.deleted && saved?.id) {
       handOverNotice(saved.id, outcome.message);
-      setMode("view");
+      showStored();
       void writes.invalidate();
     }
   }
@@ -349,8 +353,15 @@ export function ReceivableForm({
               </span>
               {!readOnly && (
                 <>
-                  <span ref={pickerButton} title={values.customerId ? "Pick this customer's sales still open" : CHOOSE_CUSTOMER_FIRST}>
-                    <Button variant="dark" size="sm" disabled={!values.customerId || lines.length >= SETTLEMENT_MAX_LINES} onClick={() => setPickerOpen(true)}>
+                  <span ref={pickerButton} className="inline-flex" title={pickerTitle(Boolean(values.customerId), "Pick this customer's sales still open", CHOOSE_CUSTOMER_FIRST)}>
+                    <Button
+                      variant="dark"
+                      size="sm"
+                      className={PICKER_BUTTON_DISABLED}
+                      title={pickerTitle(Boolean(values.customerId), "Pick this customer's sales still open", CHOOSE_CUSTOMER_FIRST)}
+                      disabled={!values.customerId || lines.length >= SETTLEMENT_MAX_LINES}
+                      onClick={() => setPickerOpen(true)}
+                    >
                       Outstanding Receivable
                     </Button>
                   </span>
