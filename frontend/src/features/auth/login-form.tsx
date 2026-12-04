@@ -13,9 +13,10 @@ import { credentialsSchema, type CredentialsValues } from "./schemas";
 /**
  * Owner design 2026-12-04: 56 px filled fields (#F3F3F4, radius 8) with the 12 px label inside; hover = 1 px dark border,
  * focus = 2 px dark border; an invalid field keeps a red border and its message (14 px, red) sits under it.
+ * Typed text: IBM Plex Sans Thai 16 px / 24 px, 400, letter-spacing 0 (owner 2026-12-04).
  */
 const fieldClass =
-  "h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4] px-4 pt-5 text-base leading-6 text-[#1C252E] outline-none transition hover:border-[#1C252E] focus:border-[#1C252E] focus:ring-1 focus:ring-[#1C252E] aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:hover:border-[#DF1016] aria-[invalid=true]:focus:ring-[#DF1016]";
+  "h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4] px-4 pt-5 font-sans text-base leading-6 font-normal tracking-normal text-[#1C252E] outline-none transition hover:border-[#1C252E] focus:border-[#1C252E] focus:ring-1 focus:ring-[#1C252E] aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:hover:border-[#DF1016] aria-[invalid=true]:focus:ring-[#DF1016]";
 const labelClass = "pointer-events-none absolute top-2 left-4 text-xs leading-4 font-medium text-[#1C252E]";
 const errorClass = "mt-2 text-sm leading-5 font-normal text-[#DF1016]";
 export const WRONG_CREDENTIALS = "That email and password combination is incorrect.";

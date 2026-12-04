@@ -30,6 +30,8 @@ describe("UT-LOGIN-DESIGN", () => {
     const html = page();
     expect(html).toContain(">Email</label>");
     expect(html).toContain("h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4]");
+    // Owner 2026-12-04: typed text IBM Plex Sans Thai (font-sans) 16 / 24, 400, no letter spacing.
+    expect(html).toContain("font-sans text-base leading-6 font-normal tracking-normal");
     expect(html).toContain("focus:border-[#1C252E] focus:ring-1");
     expect(html).toMatch(/text-sm leading-5 font-normal text-\[#1C252E\]"><input type="checkbox"[^>]*>Remember this device/);
     expect(html).toContain("mt-10 h-14 w-full rounded-lg bg-[#006A70] text-base font-medium text-white");

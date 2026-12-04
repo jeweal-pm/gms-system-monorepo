@@ -5,7 +5,7 @@ import { cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { AmountText, PriceBlock } from "@/features/stock-value/components/value-cells";
-import { headCase } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import {
   pickerCell,
   pickerCheckbox,
@@ -73,7 +73,7 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.stockUuid));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.stockUuid));
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Aging stock: days each Stock ID has been held since its load or last location change</caption>
         <thead className={pickerHead}>

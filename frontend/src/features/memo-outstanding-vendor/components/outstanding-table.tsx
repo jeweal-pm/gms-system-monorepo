@@ -28,7 +28,7 @@ import {
 import { ResizeHandle, stickyOffsets, useColumnWidths, type TableColumn } from "./column-resize";
 import { useReportSpec } from "./report-context";
 import { DueLabel } from "./parts";
-import { COLUMN_TONE, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, REPORT_TABLE_SCROLL, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
 
 export type TableEntry = { row: VendorListRow; items: readonly VendorItem[] | undefined };
 
@@ -188,13 +188,13 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
   const tableWidth = columns.reduce((sum, column) => sum + widths[column.key], 0);
   const handle = (key: string, label: string) => <ResizeHandle label={label} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;
   return (
-    <div ref={boxRef} className="overflow-x-auto rounded-gms-md border border-[#E9EDED] bg-gms-surface">
+    <div ref={boxRef} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-[#E9EDED] bg-gms-surface")}>
       <table className="table-fixed border-collapse text-gms-body" style={{ width: tableWidth }}>
         <caption className="sr-only">{spec.tableCaption}</caption>
         <colgroup>
           {columns.map((column) => <col key={column.key} style={{ width: widths[column.key] }} />)}
         </colgroup>
-        <thead className={cx("gms-head", headBg)}>
+        <thead className={cx("gms-head sticky top-0 z-[4]", headBg)}>
           <tr className="border-b border-[#E9EDED]">
             <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], headBg)}><span className="sr-only">Expand</span></th>
             <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, headBg, "text-left")}>

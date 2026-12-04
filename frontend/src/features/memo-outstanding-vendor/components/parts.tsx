@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, type KeyboardEvent, type RefObject } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
@@ -84,43 +84,52 @@ export function KpiCards({ summary, loading }: { summary: VendorSummary | undefi
 
 type PagerProps = { page: number; pageSize: PageSize; total: number; onPage: (page: number) => void; onPageSize: (size: PageSize) => void };
 
-/** Footer: "Showing a–b out of n items", page size 10 / 25 / 50, numbered pager with ‹ ›. */
+/**
+ * Footer: "Showing a–b out of n items", page size 10 / 25 / 50, numbered pager with ‹ ›.
+ * Owner design 2026-12-04: every control 32 px high, 6 px radius, 1 px #EDEDED border on white, 8 px apart; the page size
+ * box hugs "25 / page" with 9 px side padding and an 8 px gap to a chevron; the current page #1C252E filled, the other
+ * numbers #637381, the arrows #1C252E.
+ */
 export function Pager({ page, pageSize, total, onPage, onPageSize }: PagerProps) {
   const pages = totalPages(total, pageSize);
-  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-gms-md border border-gms-border px-2 text-gms-body disabled:cursor-not-allowed disabled:opacity-40";
+  const step =
+    "inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] border border-[#EDEDED] text-sm leading-5 transition-colors hover:border-[#1C252E] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#EDEDED]";
   return (
     <nav aria-label="Pagination" className="mt-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
       <p className="text-gms-label text-gms-text-secondary">{showingText(page, pageSize, total)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="sr-only" htmlFor="mov-page-size">Rows per page</label>
-        <select
-          id="mov-page-size"
-          value={pageSize}
-          onChange={(event) => onPageSize(Number(event.target.value) as PageSize)}
-          className={cx("h-8 rounded-gms-md border border-gms-border bg-gms-surface px-2 text-gms-body", focusRing)}
-        >
-          {PAGE_SIZES.map((size) => <option key={size} value={size}>{`${size} / page`}</option>)}
-        </select>
-        <button type="button" aria-label="Previous page" className={cx(step, focusRing)} disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        <span className="relative inline-flex shrink-0">
+          <select
+            id="mov-page-size"
+            value={pageSize}
+            onChange={(event) => onPageSize(Number(event.target.value) as PageSize)}
+            className={cx("h-8 cursor-pointer appearance-none rounded-[6px] border border-[#EDEDED] bg-gms-surface pr-[33px] pl-[9px] text-sm leading-5 text-[#1C252E] transition-colors hover:border-[#1C252E]", focusRing)}
+          >
+            {PAGE_SIZES.map((size) => <option key={size} value={size}>{`${size} / page`}</option>)}
+          </select>
+          <ChevronDown size={16} strokeWidth={2} aria-hidden className="pointer-events-none absolute top-1/2 right-[9px] -translate-y-1/2 text-[#1C252E]" />
+        </span>
+        <button type="button" aria-label="Previous page" className={cx(step, "bg-gms-surface text-[#1C252E]", focusRing)} disabled={page <= 1} onClick={() => onPage(page - 1)}>
           <ChevronLeft size={16} aria-hidden />
         </button>
         {pageNumbers(page, pages).map((entry, index) =>
           entry === "…" ? (
-            <span key={`gap-${index}`} className="px-1 text-gms-text-secondary" aria-hidden>…</span>
+            <span key={`gap-${index}`} className="px-0.5 text-sm text-[#637381]" aria-hidden>…</span>
           ) : (
             <button
               key={entry}
               type="button"
               aria-label={`Page ${entry}`}
               aria-current={entry === page ? "page" : undefined}
-              className={cx(step, focusRing, entry === page ? "border-gms-text bg-gms-text text-gms-on-primary" : "bg-gms-surface")}
+              className={cx(step, focusRing, entry === page ? "border-[#1C252E] bg-[#1C252E] font-medium text-white hover:border-[#1C252E]" : "bg-gms-surface text-[#637381]")}
               onClick={() => onPage(entry)}
             >
               {entry}
             </button>
           ),
         )}
-        <button type="button" aria-label="Next page" className={cx(step, focusRing)} disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        <button type="button" aria-label="Next page" className={cx(step, "bg-gms-surface text-[#1C252E]", focusRing)} disabled={page >= pages} onClick={() => onPage(page + 1)}>
           <ChevronRight size={16} aria-hidden />
         </button>
       </div>

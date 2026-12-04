@@ -305,6 +305,11 @@ select:-webkit-autofill {
  * Modal open (owner 2026-11-30): the backdrop fades in, the dialog rises 12 px and scales from 98 %. Native <dialog>
  * backdrops fade too. Off for reduced motion.
  */
+/* Owner 2026-12-04: on hover a sidebar label and its icon spring up together (2 px, slight overshoot); none with reduced motion. */
+:is(.gms-nav-label, .gms-nav-icon) { transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+:is(a, button):hover > :is(.gms-nav-label, .gms-nav-icon) { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { :is(.gms-nav-label, .gms-nav-icon) { transition: none; } :is(a, button):hover > :is(.gms-nav-label, .gms-nav-icon) { transform: none; } }
+
 @keyframes gms-scrim-in { from { opacity: 0; } }
 @keyframes gms-modal-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 .gms-scrim-in { animation: gms-scrim-in 180ms ease-out; }

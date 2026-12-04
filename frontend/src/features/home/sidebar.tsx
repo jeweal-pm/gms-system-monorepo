@@ -26,8 +26,8 @@ function SidebarLink({ item, pathname, onNavigate, badge }: Readonly<{ item: Nav
   const Icon = item.icon;
   return (
     <Link href={item.href} aria-current={active ? "page" : undefined} onNavigate={onNavigate} className={`${sidebarRow} ${active ? "bg-gms-nav-active font-semibold" : ""}`}>
-      {Icon && <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="shrink-0" />}
-      <span className="truncate">{item.label}</span>
+      {Icon && <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />}
+      <span className="gms-nav-label truncate">{item.label}</span>
       {badge ? <SidebarCountBadge count={badge} /> : null}
     </Link>
   );
