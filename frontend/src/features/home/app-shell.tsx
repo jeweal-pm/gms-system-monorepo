@@ -24,17 +24,29 @@ export type { Breadcrumb } from "./navigation";
 
 /** A refused session check (429 / 5xx / network) is retried after this delay instead of signing out. */
 export const SESSION_RETRY_MS = 5_000;
+export const MAX_MISSING_SESSION_RECHECKS = 3;
+
+export function shouldRetryMissingSessionCheck(attempts: number): boolean {
+  return attempts < MAX_MISSING_SESSION_RECHECKS;
+}
 
 export type SessionView = "loading" | "ready" | "retry" | "signed-out";
+type MissingSessionCheck = { sessionId: string; result: "present" | "absent" | "unavailable" };
+
+export function isSessionVerificationUnavailable(lastSessionId: string | undefined, check: MissingSessionCheck | null, attempts: number): boolean {
+  return Boolean(lastSessionId && check?.sessionId === lastSessionId && check.result === "unavailable" && !shouldRetryMissingSessionCheck(attempts));
+}
 
 /**
  * What the shell shows (INV-20261102-001). Only a completed check that says "no session" signs the user out. A check
  * that failed (rate limited, server down) keeps the last known session on screen, so unsaved work stays; with no known
  * session yet it shows a retry notice instead of the login page.
  */
-export function sessionView(state: { hasSession: boolean; hasLastSession: boolean; failed: boolean; unauthorized?: boolean; isPending: boolean; isChecked: boolean }): SessionView {
+export function sessionView(state: { hasSession: boolean; hasLastSession: boolean; failed: boolean; unauthorized?: boolean; isPending: boolean; isChecked: boolean; missingSessionConfirmed?: boolean }): SessionView {
   if (state.unauthorized) return "signed-out";
   if (state.hasLastSession && (state.isPending || state.failed)) return "ready";
+  // A single successful null snapshot can be transient during hydration/cache updates; confirm it before revoking.
+  if (state.hasLastSession && !state.hasSession && !state.missingSessionConfirmed) return "ready";
   // The shared store can hold a stale result from another page, so wait for this mount's fresh check.
   if (state.isPending || !state.isChecked) return "loading";
   if (state.hasSession) return "ready";
@@ -59,6 +71,10 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
   const isSessionChecked = true;
   // The last session this shell saw; kept while a session check fails (INV-20261102-001).
   const [lastSession, setLastSession] = useState(currentSession);
+  const [missingSessionCheck, setMissingSessionCheck] = useState<MissingSessionCheck | null>(null);
+  const missingSessionConfirmed = Boolean(lastSession && !currentSession && missingSessionCheck?.sessionId === lastSession.session.id && missingSessionCheck.result === "absent");
+  const missingSessionCheckInFlight = useRef<string | null>(null);
+  const missingSessionCheckAttempts = useRef({ sessionId: "", count: 0 });
   const signOutStarted = useRef(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   if (currentSession && currentSession !== lastSession) setLastSession(currentSession);
@@ -69,8 +85,54 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
     unauthorized: isUnauthenticatedSessionError(sessionError),
     isPending,
     isChecked: isSessionChecked,
+    missingSessionConfirmed,
   });
   const session = currentSession ?? (view === "ready" ? lastSession : null);
+  const sessionVerificationUnavailable = isSessionVerificationUnavailable(
+    lastSession?.session.id,
+    missingSessionCheck,
+    missingSessionCheckAttempts.current.count,
+  );
+
+  // Do not revoke a previously authenticated session from one transient `null` snapshot. Confirm it with a fresh
+  // Better Auth request; preserve an explicit 401 as authoritative and retain the shell on transient request errors.
+  useEffect(() => {
+    if (currentSession || signOutStarted.current) {
+      return;
+    }
+    if (!lastSession || isPending || sessionError || missingSessionCheckInFlight.current) return;
+    const sessionId = lastSession.session.id;
+    if (missingSessionCheck?.sessionId === sessionId) return;
+    if (missingSessionCheckAttempts.current.sessionId !== sessionId) missingSessionCheckAttempts.current = { sessionId, count: 0 };
+    if (!shouldRetryMissingSessionCheck(missingSessionCheckAttempts.current.count)) return;
+    missingSessionCheckInFlight.current = sessionId;
+    void authClient.getSession({ query: { disableCookieCache: true } }).then(({ data, error }) => {
+      if (signOutStarted.current) return;
+      if (data) {
+        setLastSession(data);
+        setMissingSessionCheck({ sessionId, result: "present" });
+      } else if (error) {
+        const result = isUnauthenticatedSessionError(error) ? "absent" : "unavailable";
+        if (result === "unavailable") missingSessionCheckAttempts.current.count += 1;
+        setMissingSessionCheck({ sessionId, result });
+      } else {
+        setMissingSessionCheck({ sessionId, result: "absent" });
+      }
+    }).catch((error: unknown) => {
+      if (signOutStarted.current) return;
+      const result = isUnauthenticatedSessionError(error) ? "absent" : "unavailable";
+      if (result === "unavailable") missingSessionCheckAttempts.current.count += 1;
+      setMissingSessionCheck({ sessionId, result });
+    }).finally(() => {
+      if (missingSessionCheckInFlight.current === sessionId) missingSessionCheckInFlight.current = null;
+    });
+  }, [currentSession, isPending, lastSession, missingSessionCheck, sessionError]);
+
+  useEffect(() => {
+    if (!lastSession || missingSessionCheck?.sessionId !== lastSession.session.id || missingSessionCheck.result !== "unavailable" || !shouldRetryMissingSessionCheck(missingSessionCheckAttempts.current.count)) return;
+    const timer = setTimeout(() => setMissingSessionCheck((current) => current?.sessionId === lastSession.session.id ? null : current), SESSION_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [lastSession, missingSessionCheck]);
   // FE-NAV-003: expanded sidebar or collapsed rail at ≥ md (server/hydration render: expanded).
   const [isSidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const [animateSidebarWidth, setAnimateSidebarWidth] = useState(false);
@@ -135,6 +197,12 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
     });
   }
 
+  function handleRetrySessionVerification() {
+    if (!lastSession || missingSessionCheckInFlight.current) return;
+    missingSessionCheckAttempts.current = { sessionId: lastSession.session.id, count: 0 };
+    setMissingSessionCheck(null);
+  }
+
   // The toggle sits in a different place in each state (rail: its own top row; full sidebar: the logo row), so after a
   // switch focus is moved to the new one.
   const focusToggleRef = useRef(false);
@@ -196,6 +264,8 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
       <a
         href="#main-content"
         className="sr-only z-50 rounded-gms-md bg-gms-surface px-3 py-2 text-gms-body text-gms-text shadow-gms-overlay focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        inert={sessionVerificationUnavailable || undefined}
+        aria-hidden={sessionVerificationUnavailable || undefined}
       >
         Skip to content
       </a>
@@ -211,6 +281,8 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
       )}
       <aside
         id={sidebarContainerId}
+        inert={sessionVerificationUnavailable || undefined}
+        aria-hidden={sessionVerificationUnavailable || undefined}
         className={`h-screen shrink-0 overflow-hidden ${
           isNarrowExpanded
             ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[85vw] shadow-gms-overlay"
@@ -250,7 +322,11 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
       <DecimalSetupProvider>
         <ToastProvider>
           <TabsProvider key={session.user.id} userId={session.user.id}>
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div
+              className="flex min-w-0 flex-1 flex-col"
+              inert={sessionVerificationUnavailable || undefined}
+              aria-hidden={sessionVerificationUnavailable || undefined}
+            >
               <Topbar
                 tabs={<ShellTabBar />}
                 user={{ name: session.user.name, username: session.user.username ?? "" }}
@@ -265,6 +341,19 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
           </TabsProvider>
         </ToastProvider>
       </DecimalSetupProvider>
+      {sessionVerificationUnavailable && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gms-surface p-4" role="alertdialog" aria-modal="true" aria-labelledby="session-verification-title" aria-describedby="session-verification-description">
+          <div className="w-full max-w-md rounded-gms-lg border border-gms-border bg-gms-surface p-6 shadow-gms-overlay">
+            <h1 id="session-verification-title" className="text-gms-heading font-semibold text-gms-text">We couldn&apos;t verify your session</h1>
+            <p id="session-verification-description" className="mt-2 text-gms-body text-gms-text-secondary">
+              Your session is still being checked. Try again when your connection is available.
+            </p>
+            <button autoFocus type="button" onClick={handleRetrySessionVerification} className="mt-5 min-h-11 rounded-gms-md bg-gms-primary px-5 text-gms-body-strong text-gms-on-primary">
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

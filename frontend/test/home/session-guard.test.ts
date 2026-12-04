@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sessionView } from "@/features/home/app-shell";
+import { isSessionVerificationUnavailable, MAX_MISSING_SESSION_RECHECKS, sessionView, shouldRetryMissingSessionCheck } from "@/features/home/app-shell";
 
 const base = { hasSession: false, hasLastSession: false, failed: false, unauthorized: false, isPending: false, isChecked: true };
 
@@ -26,5 +26,25 @@ describe("UT-SHELL-S1 session guard", () => {
   it("an explicit unauthorized session check signs out instead of retaining stale account state", () => {
     expect(sessionView({ ...base, failed: true, unauthorized: true, hasLastSession: true })).toBe("signed-out");
     expect(sessionView({ ...base, failed: true, unauthorized: true, hasSession: true, hasLastSession: true })).toBe("signed-out");
+  });
+
+  it("confirms a null snapshot before signing out a shell that already had a session", () => {
+    expect(sessionView({ ...base, hasLastSession: true })).toBe("ready");
+    expect(sessionView({ ...base, hasLastSession: true, isPending: true })).toBe("ready");
+    expect(sessionView({ ...base, hasLastSession: true, missingSessionConfirmed: true })).toBe("signed-out");
+    expect(sessionView({ ...base, hasLastSession: true, failed: true, unauthorized: true })).toBe("signed-out");
+  });
+
+  it("caps automatic retries when a fresh session check is unavailable", () => {
+    expect(shouldRetryMissingSessionCheck(0)).toBe(true);
+    expect(shouldRetryMissingSessionCheck(MAX_MISSING_SESSION_RECHECKS - 1)).toBe(true);
+    expect(shouldRetryMissingSessionCheck(MAX_MISSING_SESSION_RECHECKS)).toBe(false);
+  });
+
+  it("activates the session verification fallback only for the exhausted session", () => {
+    const unavailableCheck = { sessionId: "session-1", result: "unavailable" as const };
+    expect(isSessionVerificationUnavailable("session-1", unavailableCheck, MAX_MISSING_SESSION_RECHECKS - 1)).toBe(false);
+    expect(isSessionVerificationUnavailable("session-1", unavailableCheck, MAX_MISSING_SESSION_RECHECKS)).toBe(true);
+    expect(isSessionVerificationUnavailable("session-2", unavailableCheck, MAX_MISSING_SESSION_RECHECKS)).toBe(false);
   });
 });
