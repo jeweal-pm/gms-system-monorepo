@@ -1,13 +1,15 @@
 "use client";
 
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf } from "@/features/trade-document/flow-status";
 
 import type { DocumentKind } from "@/features/quotation/document-kind";
 import { customerStockConfig } from "@/features/trade-document/customer-stock-config";
 import { daybookLoadError, daybookState, deletedInfo, DocumentDaybook, documentAccess, useDocumentAccess } from "@/features/trade-document/document-api";
 import { DocumentForm } from "@/features/trade-document/document-form";
-import { fromMemoOut, MEMO_OUT_HREF, mapMemoOutSaveError, memoOutHref, memoOutLoadError, memoOutRestoreError, useMemoOutApi, useMemoOutDaybook, useMemoOutDetail } from "../api";
+import { fromMemoOut, MEMO_OUT_HREF, mapMemoOutSaveError, memoOutHref, memoOutLoadError, memoOutRestoreError, useMemoOutApi, useMemoOutDaybook, useMemoOutDaybookCounts, useMemoOutDetail } from "../api";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
 
 export { MEMO_OUT_HREF };
@@ -18,10 +20,14 @@ export function canViewMemoOut(mine: Parameters<typeof documentAccess>[0]): bool
 }
 
 function MemoOutDaybook() {
-  const daybook = useMemoOutDaybook();
   const { requireApproval } = useApprovalSetting("memo-out");
+  const filters = useDaybook(DAYBOOK.memoOut, requireApproval);
+  const daybook = useMemoOutDaybook(filters);
+  const counts = useMemoOutDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="memo outs"
       href={memoOutHref}

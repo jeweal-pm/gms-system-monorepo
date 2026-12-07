@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList } from "../../platform/daybook";
 
 /**
  * Load to Stock inputs (api-contract "Documents", SA-LS-09): strict objects, decimals as strings with scale limits,
@@ -110,13 +111,19 @@ export const searchSchema = z.object({
   limit: z.number().int().min(1).max(PAGE_MAX).optional(),
 }).strict();
 
+/** Daybook list (daybook-filters SA-DBK-03/07/08): + `statuses` (comma list), `sort`, `from` / `to`, `vendorId`. */
 export const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   deleted: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-}).strict();
+  vendorId: z.uuid().optional(),
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
+export type ListQuery = z.output<typeof listQuerySchema>;
+/** `GET /load-to-stock/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery("vendorId");
 
 export const vendorsQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),

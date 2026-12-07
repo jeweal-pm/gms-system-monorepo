@@ -6,6 +6,7 @@ import { canApprove, hasGrant, type Principal } from "../../platform/auth/princi
 import { formatDocNo } from "../sale/repository";
 import { Dec, holdingOf, toCompany } from "./amounts";
 import { isEditableStatus, nextRunningNo, SLIP_ROUTE } from "./repository";
+import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, decodeDaybookCursor, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery, OutstandingQuery, OutstandingSort, PaymentMethod, PendingQuery, ReceivableStatus } from "./schemas";
 
 /**
@@ -79,40 +80,41 @@ function parseCursorJson(value: string): Record<string, unknown> {
   }
 }
 
-/** List cursor: base64url JSON `{d: doc date, c: created at, i: id, v: 1}`, strictly decoded (UT-RC-B05). */
+/**
+ * List cursor (UT-RC-B05): base64url JSON `{d, c, i}` (+ `o:"a"` for oldest), strictly decoded by platform/daybook.ts;
+ * the pre-Daybook `{d, c, i, v:1}` form still decodes as newest.
+ */
 export function encodeListCursor(docDate: string, createdAt: string, id: string): string {
-  return encode({ d: docDate, c: createdAt, i: id, v: 1 });
+  return encodeDaybookCursor({ d: docDate, c: createdAt, i: id });
 }
 export function decodeListCursor(value: string): { docDate: string; createdAt: string; id: string } {
-  const body = parseCursorJson(value);
-  if (Object.keys(body).sort().join(",") !== "c,d,i,v" || body.v !== 1 || typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d)
-    || typeof body.c !== "string" || Number.isNaN(Date.parse(body.c)) || typeof body.i !== "string" || !UUID.test(body.i)) throw invalidCursor();
-  return { docDate: body.d, createdAt: body.c, id: body.i };
+  const cursor = decodeDaybookCursor(value, "newest", { createdAt: true });
+  return { docDate: cursor.d, createdAt: cursor.c!, id: cursor.i };
 }
 
-/** `GET /receivable`: keyset `(doc_date desc, created_at desc, id desc)` on receivable_list_idx / receivable_deleted_list_idx + one count. */
+/**
+ * `GET /receivable`: keyset `(doc_date, created_at, id)` in the `sort` direction (daybook-filters SA-DBK-04) on
+ * receivable_list_idx / receivable_customer_idx / receivable_deleted_list_idx + one count over the same filters.
+ */
 export async function listDocuments(db: Db, query: ListQuery) {
   const where: Prisma.Sql[] = [query.deleted === "true" ? Prisma.sql`h."deleted_at" IS NOT NULL` : Prisma.sql`h."deleted_at" IS NULL`];
-  if (query.customerId) where.push(Prisma.sql`h."customer_id" = ${query.customerId}::uuid`);
+  where.push(...daybookFilters(DAYBOOK_TABLES.receivable, query));
   if (query.status) where.push(Prisma.sql`h."status" = ${query.status}`);
-  if (query.from) where.push(Prisma.sql`h."doc_date" >= ${query.from}::date`);
-  if (query.to) where.push(Prisma.sql`h."doc_date" <= ${query.to}::date`);
+  const sort = query.sort ?? "newest";
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`;
     where.push(Prisma.sql`(h."doc_no" ILIKE ${pattern} ESCAPE '\\' OR h."customer_name_snapshot" ILIKE ${pattern} ESCAPE '\\' OR h."ref" ILIKE ${pattern} ESCAPE '\\')`);
   }
   const page = [...where];
-  if (query.cursor) {
-    const after = decodeListCursor(query.cursor);
-    page.push(Prisma.sql`(h."doc_date", h."created_at", h."id") < (${after.docDate}::date, ${after.createdAt}::timestamptz, ${after.id}::uuid)`);
-  }
+  const after = daybookCursorWhere(DAYBOOK_TABLES.receivable, sort, query.cursor);
+  if (after) page.push(after);
   const [rows, count] = await Promise.all([
     db.$queryRaw<{ id: string; doc_no: string; doc_date: string; customer_name_snapshot: string; currency_code: string; grand_total: string; line_count: number; status: string; review_action: string | null; review_note: string | null; created_at: Date; updated_at: Date; deleted_at: Date | null }[]>`
       SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."currency_code", h."grand_total"::text AS "grand_total",
         h."line_count", h."status", h."review_action", h."review_note", h."created_at", h."updated_at", h."deleted_at"
       FROM "inventory"."receivable" h
       WHERE ${Prisma.join(page, " AND ")}
-      ORDER BY h."doc_date" DESC, h."created_at" DESC, h."id" DESC
+      ORDER BY ${daybookOrder(DAYBOOK_TABLES.receivable, sort)}
       LIMIT ${query.limit + 1}`,
     db.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS "total" FROM "inventory"."receivable" h WHERE ${Prisma.join(where, " AND ")}`,
   ]);
@@ -124,9 +126,14 @@ export async function listDocuments(db: Db, query: ListQuery) {
       lineCount: row.line_count, status: row.status as ReceivableStatus, reviewAction: (row.review_action as "REVISE" | "REJECT" | null) ?? null, reviewNote: row.review_note ?? null,
       updatedAt: row.updated_at.toISOString(), deletedAt: iso(row.deleted_at),
     })),
-    nextCursor: rows.length > query.limit && last ? encodeListCursor(last.doc_date, last.created_at.toISOString(), last.id) : null,
+    nextCursor: rows.length > query.limit && last ? encodeDaybookCursor({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }, sort) : null,
     total: Number(count[0]?.total ?? 0),
   };
+}
+
+/** `GET /receivable/daybook-counts` (daybook-filters SA-DBK-09): one GROUP BY over the non-deleted documents. */
+export function daybookCounts(db: Db, query: DaybookCountsQuery) {
+  return countByStatus(db, DAYBOOK_TABLES.receivable, query);
 }
 
 // ---------- detail ----------

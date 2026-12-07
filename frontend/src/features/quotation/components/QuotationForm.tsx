@@ -39,6 +39,7 @@ import { RailButtons, RailPanelView, type RailPanel } from "./rail/RightRail";
 import { SummaryValue } from "./summary/SummaryValue";
 import { Button, IconButton, Toast } from "./ui";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 
 /**
  * One quotation document (ADR-0025 layout, data from SA quotation rev 1). A saved quotation is remounted
@@ -331,7 +332,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
           </fieldset>
 
 
-          <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+          <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex items-center gap-4">
                 <h2 className="text-base font-medium text-[#20252B]">Item</h2>
@@ -394,6 +395,12 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
               </fieldset>
             </div>
 
+            {/* daybook-filters FE-DB-003: the rail's panel sits inside the Item card (inline ≥ 1280 px, overlay below). */}
+            {railPanel && editorIndex === null && (
+              <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={options.data}>
+                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} />
+              </RailPanelSlot>
+            )}
             {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
             {editorIndex !== null && (
               <ItemEditorDock>
@@ -413,11 +420,6 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
         </div>
 
-        {railPanel && editorIndex === null && (
-          <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-            <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} />
-          </fieldset>
-        )}
       </div>
 
       {fromStockOpen && (

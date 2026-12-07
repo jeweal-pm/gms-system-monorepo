@@ -3,7 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf, savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import {
@@ -46,6 +49,7 @@ import {
   uploadPurchaseOrderPhoto,
   useNextPurchaseOrderNo,
   usePurchaseOrderDaybook,
+  usePurchaseOrderDaybookCounts,
   usePurchaseOrderOptions,
   usePurchaseOrderWrites,
   type PurchaseOrderAccess,
@@ -342,7 +346,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -391,6 +395,11 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
                   </fieldset>
                 </div>
 
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={options.data}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<PurchaseOrderDaybook />} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -409,11 +418,6 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<PurchaseOrderDaybook />} />
-              </fieldset>
-            )}
           </div>
           {confirmDialog}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
@@ -424,12 +428,18 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
 }
 
 
-/** Saved purchase orders, newest first; orange = Pending Approval, green = Approved (Q-PO-10); grey = Deleted (FE-SD-001). */
+/** Saved purchase orders with the Daybook filters (daybook-filters); ADR-0050 dots. */
 function PurchaseOrderDaybook() {
-  const list = usePurchaseOrderDaybook();
+  const { requireApproval } = useApprovalSetting("purchase-order");
+  const daybook = useDaybook(DAYBOOK.purchaseOrder, requireApproval);
+  const list = usePurchaseOrderDaybook(daybook);
+  const counts = usePurchaseOrderDaybookCounts(daybook);
   return (
     <DocumentDaybook
       plural="purchase orders"
+      requireApproval={requireApproval}
+      daybook={daybook}
+      counts={counts}
       href={purchaseOrderHref}
       emptyText="No results found."
       state={daybookState(list, (error) => daybookLoadError(error, "purchase orders"), (item) => String(item.vendorName ?? ""))}

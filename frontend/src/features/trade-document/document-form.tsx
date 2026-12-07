@@ -14,6 +14,7 @@ import { ItemPhotoBox } from "@/features/quotation/components/items/ItemPhotoBox
 import { ItemTable, type RowAction } from "@/features/quotation/components/items/ItemTable";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
 import { RailButtons, RailPanelView, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "./daybook/rail-layout";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
 import { Button, IconButton, Toast } from "@/features/quotation/components/ui";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
@@ -486,7 +487,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               )}
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex items-center gap-4">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -556,6 +557,12 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                   </fieldset>
                 </div>
 
+                {/* daybook-filters FE-DB-003: the rail's panel sits inside the Item card (inline ≥ 1280 px, overlay below). */}
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={api.options}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} daybook={config.daybook} onClose={() => setRailPanel(null)} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -574,11 +581,6 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} daybook={config.daybook} onClose={() => setRailPanel(null)} />
-              </fieldset>
-            )}
           </div>
           {pickerOpen && config.picker?.render({ values: values as unknown as V, onClose: () => setPickerOpen(false), onAdd: addPicked })}
           {secondaryOpen &&

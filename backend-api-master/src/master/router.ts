@@ -31,6 +31,7 @@ import type { MemoReturnService } from "../trade-document/memo-return.service";
 import type { MemoOutstandingService } from "../trade-document/memo-outstanding.service";
 import type { PurchaseOrderService } from "../purchase-order/purchase-order.service";
 import { createPurchaseOrderSchema, purchaseOrderListSchema, updatePurchaseOrderSchema } from "../purchase-order/purchase-order.schemas";
+import { documentDaybookCountsSchema } from "../trade-document/document-engine";
 import type { PurchaseService } from "../purchase/purchase.service";
 import { PayableService } from "../payable/payable.service";
 import { OsPayableService } from "../os-payable/os-payable.service";
@@ -42,6 +43,7 @@ import {
   payableNextNumberSchema,
   payableOptionsSchema,
   payableOutstandingSchema,
+  payableDaybookCountsSchema,
   payableVersionedIdSchema,
   updatePayableSchema,
 } from "../payable/payable.schemas";
@@ -86,6 +88,7 @@ import {
 import {
   createQuotationSchema,
   nextNumberSchema,
+  quotationDaybookCountsSchema,
   quotationListSchema,
   reasonedIdSchema,
   updateQuotationSchema,
@@ -481,7 +484,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     }),
     // quotation SA rev 1 / ADR-0032 (owner 2026-10-26); joins the approval flow with approval-setup ADR-0050 (setting OFF by default).
     quotation: t.router({
-      list: permitted("quotation", "VIEW").input(quotationListSchema).query(({ input }) => domainCall(() => quotation.list(input))),
+      list: permitted("quotation", "VIEW").use(withFieldErrors(quotationListSchema)).input(quotationListSchema).query(({ input }) => domainCall(() => quotation.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("quotation", "VIEW").use(withFieldErrors(quotationDaybookCountsSchema)).input(quotationDaybookCountsSchema).query(({ input }) => domainCall(() => quotation.daybookCounts(input))),
       get: viewOrApprover("quotation").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => quotation.get(input.id, ctx.principal)))),
       nextNumber: permitted("quotation", "VIEW").input(nextNumberSchema).query(({ input }) => domainCall(() => quotation.nextNumber(input.docDate))),
       options: permitted("quotation", "VIEW").input(z.object({ customerId: z.uuid().optional() }).strict())
@@ -499,7 +504,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     }),
     // memo-out / memo-out-return SA rev 1 / ADR-0033 (owner 2026-10-28): numbers from Document Setup, drafts only.
     memoOut: t.router({
-      list: permitted("memo-out", "VIEW").input(memoOutListSchema).query(({ input }) => domainCall(() => memoOut.list(input))),
+      list: permitted("memo-out", "VIEW").use(withFieldErrors(memoOutListSchema)).input(memoOutListSchema).query(({ input }) => domainCall(() => memoOut.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("memo-out", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => memoOut.daybookCounts(input))),
       get: viewOrApprover("memo-out").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => memoOut.get(input.id, ctx.principal)))),
       nextNumber: permitted("memo-out", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => memoOut.nextNumber(input.docDate))),
       options: permitted("memo-out", "VIEW").input(z.object({ customerId: z.uuid().optional() }).strict())
@@ -518,7 +525,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // reserve SA rev 1 / ADR-0036 (owner 2026-11-02): holds stones for a later Sale; approval moves the stock lines into
     // Memo Stock Reserve (SA-RS-07). APPROVE is checked on every call.
     reserve: t.router({
-      list: permitted("reserve", "VIEW").input(reserveListSchema).query(({ input }) => domainCall(() => reserve.list(input))),
+      list: permitted("reserve", "VIEW").use(withFieldErrors(reserveListSchema)).input(reserveListSchema).query(({ input }) => domainCall(() => reserve.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("reserve", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => reserve.daybookCounts(input))),
       get: viewOrApprover("reserve").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => reserve.get(input.id, ctx.principal)))),
       nextNumber: permitted("reserve", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => reserve.nextNumber(input.docDate))),
       options: permitted("reserve", "VIEW").input(z.object({ customerId: z.uuid().optional() }).strict())
@@ -534,7 +543,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
       ...approvalProcedures("reserve", reserve, memoVersionedIdSchema),
     }),
     memoOutReturn: t.router({
-      list: permitted("memo-out-return", "VIEW").input(memoOutListSchema).query(({ input }) => domainCall(() => memoOutReturn.list(input))),
+      list: permitted("memo-out-return", "VIEW").use(withFieldErrors(memoOutListSchema)).input(memoOutListSchema).query(({ input }) => domainCall(() => memoOutReturn.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("memo-out-return", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => memoOutReturn.daybookCounts(input))),
       get: viewOrApprover("memo-out-return").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => memoOutReturn.get(input.id, ctx.principal)))),
       nextNumber: permitted("memo-out-return", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => memoOutReturn.nextNumber(input.docDate))),
       options: permitted("memo-out-return", "VIEW").input(z.object({ customerId: z.uuid().optional() }).strict())
@@ -554,7 +565,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     }),
     // memo-receive SA rev 1 / ADR-0034 (owner 2026-10-29): PENDING_APPROVAL → APPROVED; approval fills Memo Stock.
     memoReceive: t.router({
-      list: permitted("memo-receive", "VIEW").input(memoReceiveListSchema).query(({ input }) => domainCall(() => memoReceive.list(input))),
+      list: permitted("memo-receive", "VIEW").use(withFieldErrors(memoReceiveListSchema)).input(memoReceiveListSchema).query(({ input }) => domainCall(() => memoReceive.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("memo-receive", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => memoReceive.daybookCounts(input))),
       get: viewOrApprover("memo-receive").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => memoReceive.get(input.id, ctx.principal)))),
       nextNumber: permitted("memo-receive", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => memoReceive.nextNumber(input.docDate))),
       options: permitted("memo-receive", "VIEW").input(z.object({ vendorId: z.uuid().optional() }).strict())
@@ -582,7 +595,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     }),
     // memo-return SA rev 2 (owner 2026-10-29): Memo Stock items back to their vendor; approval reduces pending (Q-MR-15).
     memoReturn: t.router({
-      list: permitted("memo-return", "VIEW").input(memoReturnListSchema).query(({ input }) => domainCall(() => memoReturn.list(input))),
+      list: permitted("memo-return", "VIEW").use(withFieldErrors(memoReturnListSchema)).input(memoReturnListSchema).query(({ input }) => domainCall(() => memoReturn.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("memo-return", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => memoReturn.daybookCounts(input))),
       get: viewOrApprover("memo-return").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => memoReturn.get(input.id, ctx.principal)))),
       nextNumber: permitted("memo-return", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => memoReturn.nextNumber(input.docDate))),
       options: permitted("memo-return", "VIEW").input(z.object({ vendorId: z.uuid().optional() }).strict())
@@ -600,7 +615,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // purchase-order SA rev 1 / ADR-0041 (owner 2026-11-04): keyed-in vendor document; Approve on the page sends its
     // lines to Purchase (no stock written). The creator may approve; the server checks APPROVE on every call.
     purchaseOrder: t.router({
-      list: permitted("purchase-order", "VIEW").input(purchaseOrderListSchema).query(({ input }) => domainCall(() => purchaseOrder.list(input))),
+      list: permitted("purchase-order", "VIEW").use(withFieldErrors(purchaseOrderListSchema)).input(purchaseOrderListSchema).query(({ input }) => domainCall(() => purchaseOrder.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("purchase-order", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => purchaseOrder.daybookCounts(input))),
       get: viewOrApprover("purchase-order").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => purchaseOrder.get(input.id, ctx.principal)))),
       nextNumber: permitted("purchase-order", "VIEW").input(memoNextNumberSchema).query(({ input }) => domainCall(() => purchaseOrder.nextNumber(input.docDate))),
       options: permitted("purchase-order", "VIEW").input(z.object({ vendorId: z.uuid().optional() }).strict())
@@ -619,6 +636,8 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // (SA default D2). Grants per authorization.md; input is validated after the grant with contract field errors.
     purchase: t.router({
       list: permitted("purchase", "VIEW").use(withFieldErrors(purchaseListSchema)).input(purchaseListSchema).query(({ input }) => domainCall(() => purchase.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("purchase", "VIEW").use(withFieldErrors(documentDaybookCountsSchema)).input(documentDaybookCountsSchema).query(({ input }) => domainCall(() => purchase.daybookCounts(input))),
       get: viewOrApprover("purchase").input(idInput).query(({ ctx, input }) => domainCall(() => readForViewer(ctx.approverOnly, () => purchase.get(input.id, ctx.principal)))),
       nextNumber: permitted("purchase", "VIEW").input(purchaseNextNumberSchema).query(({ input }) => domainCall(() => purchase.nextNumber(input.docDate))),
       options: permitted("purchase", "VIEW").input(purchaseOptionsSchema).query(({ input }) => domainCall(() => purchase.options(input.vendorId))),
@@ -643,6 +662,8 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // canApprove; get also for an approver of a PENDING_APPROVAL payable (read-only).
     payable: t.router({
       list: permitted("payable", "VIEW").use(withFieldErrors(payableListSchema)).input(payableListSchema).query(({ input }) => domainCall(() => payable.list(input))),
+      // daybook-filters SA-DBK-09/13: chip counts; VIEW before validation and before any query.
+      daybookCounts: permitted("payable", "VIEW").use(withFieldErrors(payableDaybookCountsSchema)).input(payableDaybookCountsSchema).query(({ input }) => domainCall(() => payable.daybookCounts(input))),
       get: viewOrApprover("payable").input(payableIdSchema).query(({ ctx, input }) => domainCall(async () => {
         const detail = await payable.get(input.id, ctx.principal);
         if (ctx.approverOnly && (detail.flow.status !== "PENDING_APPROVAL" || detail.deletedAt)) throw permissionDenied();

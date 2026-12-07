@@ -3,6 +3,7 @@ import { LINES_MAX, lineInputSchema, tradeDocumentFields, tradeDocumentRules } f
 import { documentListFields } from "../trade-document/document-engine";
 import { discountBoundRules } from "../trade-document/memo-schemas";
 import { DOC_STATUSES } from "../approval/approval.schemas";
+import { refineDaybookList } from "../common/daybook";
 
 /**
  * purchase-order SA rev 1 / ADR-0041 (owner 2026-11-04): the vendor fields of memo receive with keyed-in quotation lines.
@@ -23,5 +24,6 @@ export type PurchaseOrderInput = z.output<typeof createPurchaseOrderSchema>;
 /** List status filter (ADR-0046 D2 + ADR-0050 DRAFT). */
 export const PURCHASE_ORDER_STATUSES = DOC_STATUSES;
 export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
-export const purchaseOrderListSchema = z.object({ ...documentListFields, status: z.enum(PURCHASE_ORDER_STATUSES).optional() }).strict();
+/** daybook-filters SA-DBK-03/07: Daybook fields from `documentListFields`, range and conflict rules. */
+export const purchaseOrderListSchema = z.object({ ...documentListFields, status: z.enum(PURCHASE_ORDER_STATUSES).optional() }).strict().superRefine(refineDaybookList);
 export type PurchaseOrderListInput = z.output<typeof purchaseOrderListSchema>;
