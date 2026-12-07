@@ -83,8 +83,18 @@ describe("UT-OP-B04 runReport", () => {
     expect(statements[0]).toContain("set_config('statement_timeout'");
     expect(statements[0]).toContain("set_config('transaction_read_only', 'on', true)");
     expect(statements[0]).toContain("set_config('jit', 'off', true)");
-    expect(tx.$queryRaw.mock.calls[0].slice(1)).toEqual(["5000"]);
+    expect((tx.$queryRaw.mock.calls[0] as unknown[])[1]).toBe("5000");
+    expect(((tx.$queryRaw.mock.calls[0] as unknown[])[2] as { sql: string }).sql).toBe(""); // no work_mem unless asked
     expect(options[0]).toEqual({ timeout: 8_000, maxWait: 2_000, isolationLevel: "ReadCommitted" });
+  });
+
+  it("workMemMb adds a transaction-local work_mem to the same set_config statement (bound value, no extra statement)", async () => {
+    const { db, statements, tx } = fakeDb();
+    await runReport(new ReportGuard(), { codes: OS_PAYABLE_CODES, noJit: true, workMemMb: 16 }, (client) => client.$queryRaw`SELECT 1`, db as never);
+    expect(statements).toHaveLength(2);
+    const workMem = (tx.$queryRaw.mock.calls[0] as unknown[])[2] as { sql: string; values: unknown[] };
+    expect(workMem.sql).toBe(", set_config('work_mem', ?, true)");
+    expect(workMem.values).toEqual(["16MB"]);
   });
 
   it("without noJit the JIT setting is left alone", async () => {

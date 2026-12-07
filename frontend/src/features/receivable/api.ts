@@ -123,6 +123,9 @@ export function useReceivableDaybook() {
   });
 }
 
+/** One Outstanding Receivable page on demand ("Receive now" hand-off from O/S Receivable, settlement/prefill.ts); never cached. */
+export const fetchReceivableOutstanding = (input: ReceivableOutstandingInput, cursor: string | null) => receivableApi.outstanding(input, cursor);
+
 /** Outstanding Receivable rows: only while the dialog is open (input set), 50 a page, never cached across openings. */
 export function useReceivableOutstanding(input: ReceivableOutstandingInput | null) {
   return useInfiniteQuery({

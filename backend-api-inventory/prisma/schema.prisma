@@ -577,6 +577,8 @@ model sale {
   @@index([sync_state], map: "sale_syncing_idx", where: raw("((sync_state)::text = 'SYNCING'::text)"))
   /// os-receivable ADR-0063 D6 (migration 20261203090000_os_receivable): open Sales of the O/S Receivable report.
   @@index([doc_date(sort: Desc), id(sort: Desc)], map: "sale_os_receivable_idx", where: raw("(((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (NOT provisional) AND (received_amount < grand_total))"))
+  /// os-receivable ADR-0063 R2-D7 (migration 20261207090000_os_receivable_due): approved live Sales by due date for the ranged report.
+  @@index([due_date, id], map: "sale_os_receivable_due_idx", where: raw("(((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (NOT provisional))"))
   @@schema("inventory")
 }
 

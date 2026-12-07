@@ -86,3 +86,26 @@ CREATE INDEX "purchase_os_payable_idx" ON "partner"."purchase" ("doc_date" DESC,
 - `schema.prisma` (preview `partialIndexes`, repository convention): on `Purchase`, `@@index([docDate(sort: Desc), id(sort: Desc)], where: raw("<predicate as PostgreSQL prints it>"), map: "purchase_os_payable_idx")`, so `prisma migrate diff` shows no difference for it.
 - Backfill: none. Rollback `backend-api-master/prisma/rollback/20261203100000_os_payable.down.sql`: `DROP INDEX IF EXISTS "partner"."purchase_os_payable_idx";` (no data effect).
 - Lock: plain `CREATE INDEX` inside the migration transaction takes a `SHARE` lock on `purchase` for the build (writes wait). Purchase is small today; PF-OP-04 records the build time on the seed. If production `purchase` exceeds ~500,000 rows before deploy, run it as `CREATE INDEX CONCURRENTLY` outside a transaction instead (no contract change).
+
+## Revision 2 (approved 2026-12-07; ADR-0064 R2-D7, SA-OP-24)
+
+No column, constraint or table change. One additive partial index:
+
+| Index | Status | Use |
+|---|---|---|
+| `purchase_os_payable_due_idx` ON `purchase (due_date, id)` WHERE `status = 'APPROVED' AND deleted_at IS NULL` | **new (rev 2)** | `rows` / `options` base scan when `dueFrom` / `dueTo` are given (≤ 367 days; open and settled Purchases) |
+| `purchase_os_payable_idx` | existing (rev 1) | unchanged; base scan without a range |
+
+Settled = `paid_amount = grand_total` (CHECK `paid + reserved ≤ grand_total` ⇒ pending 0); `grand_total > 0` evaluated on the qualified rows.
+
+- `backend-api-master/prisma/migrations/20261207100000_os_payable_due/migration.sql`:
+
+```sql
+-- os-payable SA rev 2 / ADR-0064 R2-D7: due-date index over approved live Purchases for the ranged O/S Payable report. No backfill.
+CREATE INDEX "purchase_os_payable_due_idx" ON "partner"."purchase" ("due_date", "id")
+  WHERE ("status" = 'APPROVED' AND "deleted_at" IS NULL);
+```
+
+- `schema.prisma`: `@@index([dueDate, id], where: raw("<predicate as PostgreSQL prints it>"), map: "purchase_os_payable_due_idx")` on `Purchase` (`prisma migrate diff` empty).
+- Rollback `backend-api-master/prisma/rollback/20261207100000_os_payable_due.down.sql`: `DROP INDEX IF EXISTS "partner"."purchase_os_payable_due_idx";`.
+- Lock / size: as rev 1 (short `SHARE` lock; `CONCURRENTLY` above ~500,000 rows); PF-OP-08 records the build time.

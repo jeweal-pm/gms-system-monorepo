@@ -662,10 +662,11 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // Memo Outstanding From Vendor report (memo-outstanding-vendor SA-MOV-01/10): read-only, VIEW on its own menu.
     // Purchase Outstanding (purchase-outstanding SA-POS-05, ADR-0044): read-only, VIEW on its own menu.
     // os-payable SA rev 1 / ADR-0064 (owner 2026-12-03): read-only O/S Payable report. outstanding-payable:VIEW before
-    // validation and any query (purchase / payable grants do not grant it); queries only, so no CSRF.
+    // validation and any query (purchase / payable grants do not grant it); queries only, so no CSRF. SA rev 2 (2026-12-07):
+    // `options` takes the optional due range (SA-OP-18 / SA-OP-23), validated after the grant.
     osPayable: t.router({
       options: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayableOptionsSchema)).input(osPayableOptionsSchema)
-        .query(() => domainCall(() => osPayable.options())),
+        .query(({ input }) => domainCall(() => osPayable.options(input))),
       rows: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayableRowsSchema)).input(osPayableRowsSchema)
         .query(({ input }) => domainCall(() => osPayable.rows(input))),
       payables: permitted("outstanding-payable", "VIEW").use(withFieldErrors(osPayablePayablesSchema)).input(osPayablePayablesSchema)

@@ -12,22 +12,22 @@ import type { OsPayableRow } from "../types";
 const sub = "mt-1 block text-xs leading-4";
 const toneClass: Record<DueTone, string> = { overdue: "text-gms-danger", soon: "text-gms-warning-text", later: "text-gms-text-secondary" };
 
-/** Due date with its caption (Q-OP-08): red overdue, amber due within 7 days, grey later. */
-export function DueCell({ dueDate, overdueDays }: { dueDate: string; overdueDays: number }) {
+/** Due date with its caption (none on a settled row, rev 2) (Q-OP-08): red overdue, amber due within 7 days, grey later. */
+export function DueCell({ dueDate, overdueDays, settled = false }: { dueDate: string; overdueDays: number; settled?: boolean }) {
   const { text, tone } = dueCaption(overdueDays);
   return (
     <>
       <span className="block">{formatShortDate(dueDate)}</span>
-      <span className={cx(sub, toneClass[tone])}>{text}</span>
+      {!settled && <span className={cx(sub, toneClass[tone])}>{text}</span>}
     </>
   );
 }
 
 const pill = "inline-flex h-6 items-center rounded-[6px] px-2 text-xs font-medium whitespace-nowrap";
 
-/** Overdue (danger) / Open (success); an unknown status is plain text in a neutral pill. */
+/** Overdue (danger) / Open (success) / Settled "Paid" (success, rev 2); an unknown status is plain text in a neutral pill. */
 export function StatusBadge({ status }: { status: string }) {
-  const tone = status === "OVERDUE" ? "bg-gms-danger-subtle text-gms-danger" : status === "OPEN" ? "bg-gms-success-subtle text-gms-success-text" : "bg-gms-surface-sunken text-gms-text";
+  const tone = status === "OVERDUE" ? "bg-gms-danger-subtle text-gms-danger" : status === "OPEN" || status === "SETTLED" ? "bg-gms-success-subtle text-gms-success-text" : "bg-gms-surface-sunken text-gms-text";
   return <span className={cx(pill, tone)}>{labelOf(STATUS_LABEL, status)}</span>;
 }
 

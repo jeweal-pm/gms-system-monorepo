@@ -75,7 +75,7 @@ export const SALE_NO_RATE: OsReceivableRow = {
 export const summary = (overrides: Partial<OsReceivableSummary> = {}): OsReceivableSummary => ({
   asOf: "2026-12-03",
   companyCurrency: "THB",
-  counts: { notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0 },
+  counts: { all: 3, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0, settled: 0 },
   totals: { amount: "40000.00", received: "14000.00", pending: "3500.00", balance: "26000.00" },
   excludedNoRate: 1,
   ...overrides,

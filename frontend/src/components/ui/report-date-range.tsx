@@ -11,7 +11,8 @@ const input = "h-7 w-[96px] bg-transparent text-gms-body text-gms-text outline-n
 
 /**
  * Report date range (owner Figma 2026-12-03): one bordered box "[cal] Start → [cal] Due". The caller validates the range and
- * shows its own message; `invalid` turns the box red.
+ * shows its own message; `invalid` turns the box red. `fromPlaceholder` / `toPlaceholder` rename the two halves (O/S
+ * Payable / Receivable rev 2: "Due from" → "Due to"); other reports keep "Start" → "Due".
  */
 export function ReportDateRange({
   label,
@@ -21,6 +22,8 @@ export function ReportDateRange({
   onTo,
   fromLabel = `${label} from`,
   toLabel = `${label} to`,
+  fromPlaceholder = "Start",
+  toPlaceholder = "Due",
   invalid,
 }: {
   label: string;
@@ -30,6 +33,8 @@ export function ReportDateRange({
   onTo: (value: string) => void;
   fromLabel?: string;
   toLabel?: string;
+  fromPlaceholder?: string;
+  toPlaceholder?: string;
   invalid?: boolean;
 }) {
   return (
@@ -39,9 +44,9 @@ export function ReportDateRange({
       data-invalid={invalid ? "" : undefined}
       className="flex h-9 items-center gap-1 rounded-gms-md border border-gms-border bg-gms-surface px-1 data-[invalid]:border-gms-danger"
     >
-      <DateInput aria-label={fromLabel} placeholder="Start" value={from} onChange={onFrom} wrapperClassName={part} className={input} iconStart icon={<CalendarIcon />} aria-invalid={invalid ? true : undefined} />
+      <DateInput aria-label={fromLabel} placeholder={fromPlaceholder} value={from} onChange={onFrom} wrapperClassName={part} className={input} iconStart icon={<CalendarIcon />} aria-invalid={invalid ? true : undefined} />
       <ArrowRight aria-hidden className="size-4 shrink-0 text-gms-text" />
-      <DateInput aria-label={toLabel} placeholder="Due" value={to} onChange={onTo} wrapperClassName={part} className={input} iconStart icon={<CalendarIcon />} aria-invalid={invalid ? true : undefined} />
+      <DateInput aria-label={toLabel} placeholder={toPlaceholder} value={to} onChange={onTo} wrapperClassName={part} className={input} iconStart icon={<CalendarIcon />} aria-invalid={invalid ? true : undefined} />
     </div>
   );
 }

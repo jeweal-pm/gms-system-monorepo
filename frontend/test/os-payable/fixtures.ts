@@ -74,7 +74,7 @@ export const PURCHASE_NO_RATE: OsPayableRow = {
 export const summary = (overrides: Partial<OsPayableSummary> = {}): OsPayableSummary => ({
   asOf: "2026-12-03",
   companyCurrency: "THB",
-  counts: { notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0 },
+  counts: { all: 3, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0, settled: 0 },
   totals: { amount: "40000.00", paid: "14000.00", pending: "3500.00", balance: "26000.00" },
   excludedNoRate: 1,
   ...overrides,

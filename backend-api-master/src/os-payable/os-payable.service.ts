@@ -1,16 +1,20 @@
 import { Prisma } from "../generated/prisma/client";
 import { escapeLike, type Tx } from "../common/persistence";
 import { masterReportGuard, OS_PAYABLE_CODES, runReport, type ReportDb, type ReportGuard, type ReportOptions } from "../common/report-guard";
-import type { OsPayableParams, OsPayableSort } from "./os-payable.schemas";
+import type { OsPayableDueRange, OsPayableParams, OsPayableSort } from "./os-payable.schemas";
 
 /**
- * O/S Payable report (os-payable SA rev 1 api-contract.md "Rules", architecture.md "Read path"; ADR-0064). Read-only SQL over
+ * O/S Payable report (os-payable SA rev 2 api-contract.md "Rules", architecture.md "Read path" + "Revision 2 read path"; ADR-0064
+ * + Revision 2). Read-only SQL over
  * `partner.purchase` (+ `purchase_line`, `payable_line`, `payable`, `company_profile`); every procedure is the `set_config`
  * round trip plus ONE statement on the master report guard (SA-OP-13), whatever the page size or filters, so the query count
  * never grows with the number of rows (N+1 review in testing.md).
  *
- * - Row set (SA-OP-02): `status = 'APPROVED' AND deleted_at IS NULL AND paid_amount < grand_total` — the predicate of
- *   `purchase_os_payable_idx`, applied in the base scan (never after grouping, INV-20261029-004).
+ * - Row set (SA-OP-02 / SA-OP-19): without a due range `status = 'APPROVED' AND deleted_at IS NULL AND paid_amount < grand_total`
+ *   (the predicate of `purchase_os_payable_idx`); with `dueFrom` / `dueTo` `status = 'APPROVED' AND deleted_at IS NULL AND
+ *   grand_total > 0 AND due_date BETWEEN dueFrom AND dueTo` (`purchase_os_payable_due_idx`; open AND settled Purchases). Always
+ *   applied in the base scan (never after grouping, INV-20261029-004).
+ * - SETTLED (SA-OP-20) = `paid_amount >= grand_total` (only reachable with a range); precedence over OVERDUE / OPEN.
  * - Balance = grand_total − paid_amount (APPROVED payables only, SA-OP-03); pending = payable_reserved_amount, not subtracted.
  * - Rate (SA-OP-05): 1 when the Purchase currency is the company currency (or no company currency and no stored rate), else
  *   the stored rate; NULL → company values NULL, excluded from totals, counted in `excludedNoRate`. The company currency is
@@ -19,7 +23,7 @@ import type { OsPayableParams, OsPayableSort } from "./os-payable.schemas";
  * - No user text enters SQL: sort / dir / status come from enumerations; `q`, ids and dates are bound parameters.
  */
 export type Money = string;
-export type OsPayableStatus = "OPEN" | "OVERDUE";
+export type OsPayableStatus = "OPEN" | "OVERDUE" | "SETTLED";
 
 export type OsPayableRow = {
   purchaseId: string; docNo: string; docDate: string; dueDate: string; ref: string;
@@ -33,7 +37,7 @@ export type OsPayableRow = {
 };
 export type OsPayableSummary = {
   asOf: string; companyCurrency: string | null;
-  counts: { notSettled: number; overdue: number; open: number; dueIn7Days: number };
+  counts: { all: number; notSettled: number; overdue: number; open: number; dueIn7Days: number; settled: number };
   totals: { amount: Money; paid: Money; pending: Money; balance: Money };
   excludedNoRate: number;
 };
@@ -47,11 +51,32 @@ export type OsPayableHistory = { items: { purchaseId: string; payables: OsPayabl
 
 export const OS_PAYABLE_OPTIONS_MAX = 1_000;
 export const OS_PAYABLE_HISTORY_MAX = 100;
+/**
+ * Transaction-local `work_mem` (SA-OP-15 conditional, applied after PF-OP-07: a 366-day due range of ~73,000 approved Purchases
+ * spilled ~7 MB at the 4 MB default). Bounded: the guard admits 2 reports at a time.
+ */
+export const OS_PAYABLE_WORK_MEM_MB = 16;
 const COMPANY_PROFILE_ID = 1;
 const LIVE_PAYABLE = `('APPROVED', 'PENDING_APPROVAL', 'REVISION_REQUESTED')`;
 
 /** The open-Purchase predicate over alias `p` (= the partial index predicate, SA-OP-14). */
 export const OPEN_PURCHASE = `p."status" = 'APPROVED' AND p."deleted_at" IS NULL AND p."paid_amount" < p."grand_total"`;
+/** Approved live Purchases (= the `purchase_os_payable_due_idx` predicate, SA-OP-24). */
+export const APPROVED_PURCHASE = `p."status" = 'APPROVED' AND p."deleted_at" IS NULL`;
+/** Settled over alias `p` (SA-OP-20; the CHECK keeps paid + reserved ≤ grand_total, so a settled Purchase has pending 0). */
+const SETTLED_PURCHASE = `p."paid_amount" >= p."grand_total"`;
+
+/** Has the (validated, both-or-neither) due range. */
+const hasRange = (range: OsPayableDueRange): range is { dueFrom: string; dueTo: string } => Boolean(range.dueFrom && range.dueTo);
+
+/**
+ * Base row-set predicate over alias `p` (SA-OP-19): no range → the open set (revision 1, unchanged); range → approved live
+ * Purchases with a positive total due inside `[dueFrom, dueTo]` (open and settled; overdue Purchases due earlier are not added).
+ */
+export function osPayableBase(range: OsPayableDueRange): Prisma.Sql {
+  if (!hasRange(range)) return Prisma.raw(OPEN_PURCHASE);
+  return Prisma.sql`${Prisma.raw(APPROVED_PURCHASE)} AND p."grand_total" > 0 AND p."due_date" BETWEEN ${range.dueFrom}::date AND ${range.dueTo}::date`;
+}
 const AS_OF = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
 const COMPANY = `(SELECT cp."currency_code" FROM "partner"."company_profile" cp WHERE cp."id" = ${COMPANY_PROFILE_ID})`;
 
@@ -70,16 +95,18 @@ export function osPayableOrderBy(sort: OsPayableSort, dir: "asc" | "desc", alias
   return `${col(SORT_COLUMN[sort])} ${d}${NULLABLE_SORTS.has(sort) ? " NULLS LAST" : ""}, ${tail}`;
 }
 
-/** Status filter (SA-OP-06) over `overdue_days` of the materialized set. */
+/** Status filter (SA-OP-06 / SA-OP-21) over `settled` / `overdue_days` of the materialized set; enumerated, never user text. */
 export function osPayableStatusFilter(status: OsPayableParams["status"]): string {
-  if (status === "overdue") return `"overdue_days" > 0`;
-  if (status === "open") return `"overdue_days" <= 0`;
-  if (status === "dueIn7Days") return `"overdue_days" BETWEEN -7 AND 0`;
+  if (status === "notSettled") return `NOT "settled"`;
+  if (status === "overdue") return `NOT "settled" AND "overdue_days" > 0`;
+  if (status === "open") return `NOT "settled" AND "overdue_days" <= 0`;
+  if (status === "dueIn7Days") return `NOT "settled" AND "overdue_days" BETWEEN -7 AND 0`;
+  if (status === "settled") return `"settled"`;
   return "true";
 }
 
-/** q / vendorIds / from / to over Purchase alias `p` (SA-OP-07); every value bound. */
-export function osPayableFilter(params: Pick<OsPayableParams, "q" | "vendorIds" | "from" | "to">): Prisma.Sql {
+/** q / vendorIds over Purchase alias `p` (SA-OP-07; the due range is part of `osPayableBase`); every value bound. */
+export function osPayableFilter(params: Pick<OsPayableParams, "q" | "vendorIds">): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (params.q) {
     const pattern = `%${escapeLike(params.q)}%`;
@@ -88,64 +115,65 @@ export function osPayableFilter(params: Pick<OsPayableParams, "q" | "vendorIds" 
       OR EXISTS (SELECT 1 FROM "partner"."purchase_line" l WHERE l."purchase_id" = p."id" AND l."stone_code_snapshot" ILIKE ${pattern} ESCAPE '\\'))`);
   }
   if (params.vendorIds && params.vendorIds.length > 0) parts.push(Prisma.sql`p."vendor_id" = ANY(${params.vendorIds}::uuid[])`);
-  if (params.from) parts.push(Prisma.sql`p."doc_date" >= ${params.from}::date`);
-  if (params.to) parts.push(Prisma.sql`p."doc_date" <= ${params.to}::date`);
   return parts.length > 0 ? Prisma.sql`AND ${Prisma.join(parts, " AND ")}` : Prisma.empty;
 }
 
 /**
- * The one statement of `osPayable.rows` (architecture.md "Read path"): company currency + materialized open set (base scan once)
- * → status counts (status filter NOT applied) → status-filtered totals / total → page (enumerated order, LIMIT / OFFSET) →
- * page-row laterals (first / extra stone codes, payable count; ≤ pageSize probes). With no page row, one row still carries
- * counts / totals with NULL page columns.
+ * The one statement of `osPayable.rows` (architecture.md "Read path"): company currency + ONE materialized row set (base scan
+ * once; only sort keys, amounts and status inputs, so a 366-day due range stays small) → status counts (status filter NOT
+ * applied) → status-filtered totals / total → page (enumerated order, LIMIT / OFFSET) → primary-key join of the page rows for
+ * the display columns + page-row laterals (first / extra stone codes, payable count); each ≤ pageSize probes. With no page row,
+ * one row still carries counts / totals with NULL page columns.
  */
 export function osPayableRowsSql(params: OsPayableParams): Prisma.Sql {
   const offset = (params.page - 1) * params.pageSize;
   const order = osPayableOrderBy(params.sort, params.dir);
   const pageOrder = osPayableOrderBy(params.sort, params.dir, "x.");
+  const status = Prisma.raw(osPayableStatusFilter(params.status));
   return Prisma.sql`
     WITH d AS (SELECT ${Prisma.raw(AS_OF)} AS "as_of", ${Prisma.raw(COMPANY)} AS "company"),
     f AS MATERIALIZED (
-      SELECT p."id", p."doc_no", p."doc_date", p."due_date", p."ref", p."vendor_id", p."vendor_code_snapshot", p."vendor_name_snapshot",
-        p."currency_code", p."line_count", p."grand_total", p."paid_amount", p."payable_reserved_amount",
-        CASE WHEN p."currency_code" = d."company" OR (d."company" IS NULL AND p."exchange_rate" IS NULL) THEN 1::numeric
-          ELSE p."exchange_rate" END AS "rate",
-        (d."as_of" - p."due_date") AS "overdue_days"
-      FROM "partner"."purchase" p CROSS JOIN d
-      WHERE ${Prisma.raw(OPEN_PURCHASE)} ${osPayableFilter(params)}
-    ),
-    v AS (
-      SELECT f.*, round(f."grand_total" * f."rate", 2) AS "amount", round((f."grand_total" - f."paid_amount") * f."rate", 2) AS "balance",
-        round(f."grand_total" * f."rate", 2) - round((f."grand_total" - f."paid_amount") * f."rate", 2) AS "paid",
-        round(f."payable_reserved_amount" * f."rate", 2) AS "pending"
-      FROM f
+      SELECT b.*, round(b."grand_total" * b."rate", 2) AS "amount", round((b."grand_total" - b."paid_amount") * b."rate", 2) AS "balance",
+        round(b."grand_total" * b."rate", 2) - round((b."grand_total" - b."paid_amount") * b."rate", 2) AS "paid",
+        round(b."payable_reserved_amount" * b."rate", 2) AS "pending"
+      FROM (
+        SELECT p."id", p."doc_no", p."doc_date", p."due_date", p."vendor_name_snapshot", p."grand_total", p."paid_amount", p."payable_reserved_amount",
+          CASE WHEN p."currency_code" = d."company" OR (d."company" IS NULL AND p."exchange_rate" IS NULL) THEN 1::numeric
+            ELSE p."exchange_rate" END AS "rate",
+          (d."as_of" - p."due_date") AS "overdue_days", (${Prisma.raw(SETTLED_PURCHASE)}) AS "settled"
+        FROM "partner"."purchase" p CROSS JOIN d
+        WHERE ${osPayableBase(params)} ${osPayableFilter(params)}
+      ) b
     ),
     c AS (
-      SELECT count(*)::int AS "c_not_settled", (count(*) FILTER (WHERE "overdue_days" > 0))::int AS "c_overdue",
-        (count(*) FILTER (WHERE "overdue_days" <= 0))::int AS "c_open", (count(*) FILTER (WHERE "overdue_days" BETWEEN -7 AND 0))::int AS "c_due7"
-      FROM v
+      SELECT count(*)::int AS "c_all", (count(*) FILTER (WHERE NOT "settled"))::int AS "c_not_settled",
+        (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" > 0))::int AS "c_overdue",
+        (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" <= 0))::int AS "c_open",
+        (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" BETWEEN -7 AND 0))::int AS "c_due7",
+        (count(*) FILTER (WHERE "settled"))::int AS "c_settled"
+      FROM f
     ),
-    sf AS (SELECT * FROM v WHERE ${Prisma.raw(osPayableStatusFilter(params.status))}),
     t AS (
       SELECT count(*)::int AS "total", (count(*) FILTER (WHERE "rate" IS NULL))::int AS "excluded_no_rate",
         COALESCE(sum("amount"), 0)::text AS "t_amount", COALESCE(sum("paid"), 0)::text AS "t_paid",
         COALESCE(sum("pending"), 0)::text AS "t_pending", COALESCE(sum("balance"), 0)::text AS "t_balance"
-      FROM sf
+      FROM f WHERE ${status}
     ),
     pg AS (
       SELECT x.*, row_number() OVER (ORDER BY ${Prisma.raw(pageOrder)}) AS "rn"
-      FROM (SELECT * FROM sf ORDER BY ${Prisma.raw(order)} LIMIT ${params.pageSize} OFFSET ${offset}) x
+      FROM (SELECT * FROM f WHERE ${status} ORDER BY ${Prisma.raw(order)} LIMIT ${params.pageSize} OFFSET ${offset}) x
     )
     SELECT c.*, t.*, to_char(d."as_of", 'YYYY-MM-DD') AS "as_of", btrim(d."company") AS "company",
-      pg."id"::text AS "purchase_id", pg."doc_no", to_char(pg."doc_date", 'YYYY-MM-DD') AS "doc_date", to_char(pg."due_date", 'YYYY-MM-DD') AS "due_date", pg."ref",
-      pg."overdue_days"::int AS "overdue_days", pg."vendor_id"::text AS "vendor_id", pg."vendor_code_snapshot", pg."vendor_name_snapshot",
-      pg."line_count"::int AS "line_count", pg."currency_code", pg."rate"::text AS "rate",
+      pg."id"::text AS "purchase_id", pg."doc_no", to_char(pg."doc_date", 'YYYY-MM-DD') AS "doc_date", to_char(pg."due_date", 'YYYY-MM-DD') AS "due_date", pu."ref",
+      pg."overdue_days"::int AS "overdue_days", pg."settled", pu."vendor_id"::text AS "vendor_id", pu."vendor_code_snapshot", pg."vendor_name_snapshot",
+      pu."line_count"::int AS "line_count", pu."currency_code", pg."rate"::text AS "rate",
       pg."grand_total"::text AS "amount_doc", pg."paid_amount"::text AS "paid_doc", pg."payable_reserved_amount"::text AS "pending_doc",
       (pg."grand_total" - pg."paid_amount")::text AS "balance_doc",
       pg."amount"::text AS "amount", pg."balance"::text AS "balance", pg."paid"::text AS "paid", pg."pending"::text AS "pending",
       sc."first_stone_code", sc."extra_stone_codes", pc."payable_count"
     FROM c CROSS JOIN t CROSS JOIN d
     LEFT JOIN pg ON true
+    LEFT JOIN "partner"."purchase" pu ON pu."id" = pg."id"
     LEFT JOIN LATERAL (
       SELECT (array_agg(z."code" ORDER BY z."pos"))[1] AS "first_stone_code", greatest(count(*) - 1, 0)::int AS "extra_stone_codes"
       FROM (SELECT l."stone_code_snapshot" AS "code", min(l."position") AS "pos" FROM "partner"."purchase_line" l
@@ -159,10 +187,10 @@ export function osPayableRowsSql(params: OsPayableParams): Prisma.Sql {
 }
 
 export type OsPayableDbRow = {
-  c_not_settled: number; c_overdue: number; c_open: number; c_due7: number;
+  c_all: number; c_not_settled: number; c_overdue: number; c_open: number; c_due7: number; c_settled: number;
   total: number; excluded_no_rate: number; t_amount: string; t_paid: string; t_pending: string; t_balance: string;
   as_of: string; company: string | null;
-  purchase_id: string | null; doc_no: string; doc_date: string; due_date: string; ref: string | null; overdue_days: number;
+  purchase_id: string | null; doc_no: string; doc_date: string; due_date: string; ref: string | null; overdue_days: number; settled: boolean | null;
   vendor_id: string; vendor_code_snapshot: string | null; vendor_name_snapshot: string | null; line_count: number; currency_code: string;
   rate: string | null; amount_doc: string; paid_doc: string; pending_doc: string; balance_doc: string;
   amount: string | null; balance: string | null; paid: string | null; pending: string | null;
@@ -180,7 +208,7 @@ export function mapOsPayableRow(row: OsPayableDbRow & { purchase_id: string }): 
   const overdueDays = Number(row.overdue_days);
   return {
     purchaseId: row.purchase_id, docNo: row.doc_no, docDate: row.doc_date, dueDate: row.due_date, ref: row.ref ?? "",
-    overdueDays, status: overdueDays > 0 ? "OVERDUE" : "OPEN",
+    overdueDays, status: row.settled ? "SETTLED" : overdueDays > 0 ? "OVERDUE" : "OPEN",
     vendorId: row.vendor_id, vendorCode: row.vendor_code_snapshot ?? "", vendorName: row.vendor_name_snapshot ?? "",
     lineCount: Number(row.line_count), firstStoneCode: row.first_stone_code ?? "", extraStoneCodes: Number(row.extra_stone_codes ?? 0),
     currency: row.currency_code.trim(), rate: row.rate === null ? null : fixed(row.rate, 6),
@@ -198,7 +226,10 @@ export function mapOsPayablePage(rows: OsPayableDbRow[], params: Pick<OsPayableP
     total: Number(head?.total ?? 0), page: params.page, pageSize: params.pageSize,
     summary: {
       asOf: head?.as_of ?? "", companyCurrency: head?.company ?? null,
-      counts: { notSettled: Number(head?.c_not_settled ?? 0), overdue: Number(head?.c_overdue ?? 0), open: Number(head?.c_open ?? 0), dueIn7Days: Number(head?.c_due7 ?? 0) },
+      counts: {
+        all: Number(head?.c_all ?? 0), notSettled: Number(head?.c_not_settled ?? 0), overdue: Number(head?.c_overdue ?? 0),
+        open: Number(head?.c_open ?? 0), dueIn7Days: Number(head?.c_due7 ?? 0), settled: Number(head?.c_settled ?? 0),
+      },
       totals: { amount: m2(head?.t_amount ?? "0"), paid: m2(head?.t_paid ?? "0"), pending: m2(head?.t_pending ?? "0"), balance: m2(head?.t_balance ?? "0") },
       excludedNoRate: Number(head?.excluded_no_rate ?? 0),
     },
@@ -247,19 +278,24 @@ export function mapOsPayableHistory(rows: OsPayableHistoryDbRow[]): OsPayableHis
 }
 
 /**
- * `osPayable.options` (SA-OP-12): one statement; company currency + vendors with ≥ 1 listed Purchase (latest Purchase snapshot
- * code / name), name order, ≤ 1,000. With no vendor one row still carries the company currency (vendor columns NULL).
+ * `osPayable.options` (SA-OP-12 / SA-OP-23): one statement; company currency + vendors with ≥ 1 open Purchase — with a due range
+ * also those with a settled Purchase due inside it (open set ∪ settled-in-range; two index-backed arms) — latest Purchase snapshot
+ * code / name, name order, ≤ 1,000. With no vendor one row still carries the company currency (vendor columns NULL).
  */
-export function osPayableOptionsSql(): Prisma.Sql {
+export function osPayableOptionsSql(range: OsPayableDueRange = {}): Prisma.Sql {
+  const columns = Prisma.sql`p."vendor_id", p."vendor_code_snapshot", p."vendor_name_snapshot", p."doc_date", p."id"`;
+  const settledInRange = hasRange(range)
+    ? Prisma.sql`UNION ALL SELECT ${columns} FROM "partner"."purchase" p WHERE ${osPayableBase(range)} AND ${Prisma.raw(SETTLED_PURCHASE)}`
+    : Prisma.empty;
   return Prisma.sql`
     SELECT btrim(${Prisma.raw(COMPANY)}) AS "company", v."id", v."code", v."name"
     FROM (SELECT 1) one
     LEFT JOIN (
       SELECT x."vendor_id"::text AS "id", x."vendor_code_snapshot" AS "code", x."vendor_name_snapshot" AS "name"
       FROM (
-        SELECT DISTINCT ON (p."vendor_id") p."vendor_id", p."vendor_code_snapshot", p."vendor_name_snapshot"
-        FROM "partner"."purchase" p WHERE ${Prisma.raw(OPEN_PURCHASE)}
-        ORDER BY p."vendor_id", p."doc_date" DESC, p."id" DESC
+        SELECT DISTINCT ON (u."vendor_id") u."vendor_id", u."vendor_code_snapshot", u."vendor_name_snapshot"
+        FROM (SELECT ${columns} FROM "partner"."purchase" p WHERE ${Prisma.raw(OPEN_PURCHASE)} ${settledInRange}) u
+        ORDER BY u."vendor_id", u."doc_date" DESC, u."id" DESC
       ) x
       ORDER BY x."vendor_name_snapshot", x."vendor_code_snapshot", x."vendor_id"
       LIMIT ${OS_PAYABLE_OPTIONS_MAX}
@@ -288,7 +324,10 @@ export class OsPayableService {
   constructor(deps: OsPayableDeps = {}) {
     this.guard = deps.guard ?? masterReportGuard;
     this.db = deps.db;
-    this.options_ = { codes: OS_PAYABLE_CODES, noJit: true, ...(deps.statementTimeoutMs ? { statementTimeoutMs: deps.statementTimeoutMs } : {}) };
+    this.options_ = {
+      codes: OS_PAYABLE_CODES, noJit: true, workMemMb: OS_PAYABLE_WORK_MEM_MB,
+      ...(deps.statementTimeoutMs ? { statementTimeoutMs: deps.statementTimeoutMs } : {}),
+    };
   }
 
   private report<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -303,7 +342,7 @@ export class OsPayableService {
     return this.report(async (tx) => mapOsPayableHistory(await tx.$queryRaw<OsPayableHistoryDbRow[]>(osPayableHistorySql(input.purchaseIds))));
   }
 
-  options(): Promise<OsPayableOptions> {
-    return this.report(async (tx) => mapOsPayableOptions(await tx.$queryRaw<OsPayableOptionsDbRow[]>(osPayableOptionsSql())));
+  options(range: OsPayableDueRange = {}): Promise<OsPayableOptions> {
+    return this.report(async (tx) => mapOsPayableOptions(await tx.$queryRaw<OsPayableOptionsDbRow[]>(osPayableOptionsSql(range))));
   }
 }

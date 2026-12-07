@@ -28,3 +28,7 @@ flowchart TD
 ```
 
 Open transitions (SA): Balance with or without pending receivables (Q-OR-05/06), foreign Sales without a rate (Q-OR-09), report concurrency guard and limits.
+
+## Revision 2 note (2026-12-07)
+
+The toolbar's date range filters the Sale **Due date** (`dueFrom` / `dueTo`, both ends required, presets This week / Next 7 days / This month / Next month in Asia/Bangkok). Without a range the flow is unchanged (open Sales only). With a range, `rows` and `options` receive it; open and fully settled Sales due in the range are listed, settled ones as "Received" with Balance "-". Status `all` is the default; `notSettled` / `settled` exist only with a range.

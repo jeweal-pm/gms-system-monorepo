@@ -46,8 +46,13 @@ describe("FE-OP-004 calls", () => {
 
   it("options: vendors and company currency", async () => {
     const server = transport({ options: { companyCurrency: "THB", vendors: [{ id: "v1", code: "V001", name: "Bangkok Gems" }] } });
-    const options = await osPayableCalls(server).options();
+    const options = await osPayableCalls(server).options(null);
     expect(server.options).toHaveBeenCalledTimes(1);
+    expect(server.options.mock.calls[0][0]).toBeUndefined();
+    await osPayableCalls(server).options({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(server.options.mock.calls[1][0]).toEqual({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(osPayableKeys.options(null)).toEqual(["master", "os-payable", "options", {}]);
+    expect(osPayableKeys.options({ dueFrom: "2026-12-01", dueTo: "2026-12-31" })).toEqual(["master", "os-payable", "options", { dueFrom: "2026-12-01", dueTo: "2026-12-31" }]);
     expect(options.vendors).toEqual([{ id: "v1", code: "V001", name: "Bangkok Gems" }]);
   });
 });
