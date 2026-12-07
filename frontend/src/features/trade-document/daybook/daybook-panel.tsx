@@ -151,7 +151,7 @@ export function DaybookPanel({
     const rows = printRows(items, selected, { hasGrandTotal: daybook.config.hasGrandTotal, pricePlaces: nf.pricePlaces, requireApproval: daybook.requireApproval });
     if (rows.length === 0) return;
     const partyLabel = daybook.filters.partyId ? (parties.find((option) => option.value === daybook.filters.partyId)?.label ?? null) : null;
-    const scope = printScope({ period: daybook.filters.period, partyLabel, chips: visibleChips(countData, daybook.requireApproval), off: daybook.filters.off, count: rows.length });
+    const scope = printScope({ from: daybook.filters.from, to: daybook.filters.to, partyLabel, chips: visibleChips(countData, daybook.requireApproval), off: daybook.filters.off, count: rows.length });
     setPrintJob({ rows, scope, printedAt: printDateFormatter.format(new Date()) });
   };
 

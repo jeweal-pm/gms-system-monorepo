@@ -14,7 +14,7 @@ import { DaybookHostContext } from "./daybook-panel";
  * A `fieldset` so a read-only document can disable the Summary Value panel only (`disabled`); the Daybook's filters
  * stay usable (form-guidelines). `onClose` and the page's options payload reach the Daybook through context.
  */
-export function RailPanelSlot({ children, onClose, disabled, partySource }: { children: ReactNode; onClose: () => void; disabled?: boolean; partySource?: unknown }) {
+export function RailPanelSlot({ children, onClose, disabled, partySource }: { children?: ReactNode; onClose: () => void; disabled?: boolean; partySource?: unknown }) {
   const host = useMemo(() => ({ onClose, partySource }), [onClose, partySource]);
   return (
     <DaybookHostContext.Provider value={host}>

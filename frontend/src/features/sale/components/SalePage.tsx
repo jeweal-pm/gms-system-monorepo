@@ -8,6 +8,8 @@ import { useConfirm, type ConfirmRequest } from "@/features/quotation/components
 import { QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { QuotationOptionsContext } from "@/features/quotation/options-context";
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { daybookLoadError, DocumentDaybook, documentAccess, useDocumentAccess, type DaybookState, type DeletedInfo, type RestoreOutcome } from "@/features/trade-document/document-api";
 import { DocumentForm, type DocumentApi, type DocumentFormConfig, type PickerRender, type SaveOutcome } from "@/features/trade-document/document-form";
 import type { DocumentPhotos } from "@/features/trade-document/document-photos";
@@ -40,6 +42,7 @@ import {
   saleRestoreError,
   useSaleApi,
   useSaleDaybook,
+  useSaleDaybookCounts,
   useSaleDetail,
   type SaleOptions,
 } from "../api";
@@ -118,6 +121,8 @@ export function saleDaybookState(list: ReturnType<typeof useSaleDaybook>): Daybo
         docDate: item.docDate,
         status: item.status,
         name: item.customerName,
+        grandTotal: item.grandTotal,
+        currency: item.currency,
         note: item.status === "REVISION_REQUESTED" || item.status === "REJECTED" ? (item.reviewNote ?? undefined) : undefined,
       })),
     ),
@@ -128,9 +133,11 @@ export function saleDaybookState(list: ReturnType<typeof useSaleDaybook>): Daybo
 }
 
 function SaleDaybook() {
-  const list = useSaleDaybook();
   const { requireApproval } = useApprovalSetting("sale");
-  return <DocumentDaybook requireApproval={requireApproval} plural="sales" href={saleHref} state={saleDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.sale, requireApproval);
+  const list = useSaleDaybook(daybook);
+  const counts = useSaleDaybookCounts(daybook);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} plural="sales" href={saleHref} state={saleDaybookState(list)} />;
 }
 
 /** `GET /sale/{id}` → the edit page's state (form values, version, deleted banner, `Flow`). */

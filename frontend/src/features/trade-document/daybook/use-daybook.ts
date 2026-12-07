@@ -76,7 +76,7 @@ export function daybookController(
   options: { requireApproval?: boolean; canPrint: boolean; now?: Date; setFilters?: (patch: Partial<DaybookFilters>) => void; dispatch?: (action: SelectionAction) => void },
 ): DaybookController {
   const requireApproval = options.requireApproval ?? true;
-  const fields = listFields(entry.filters, config.partyKey, requireApproval, options.now);
+  const fields = listFields(entry.filters, config.partyKey, requireApproval);
   return {
     config,
     requireApproval,
@@ -85,7 +85,7 @@ export function daybookController(
     selected: entry.selected,
     dispatch: options.dispatch ?? ((action) => daybookStore.dispatch(config.key, action)),
     fields,
-    countsInput: countsInput(entry.filters, config.partyKey, options.now),
+    countsInput: countsInput(entry.filters, config.partyKey),
     enabled: !fields.statuses || fields.statuses.length > 0,
     canPrint: options.canPrint,
   };

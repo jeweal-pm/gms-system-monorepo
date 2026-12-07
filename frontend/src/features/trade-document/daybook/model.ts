@@ -2,8 +2,8 @@ import { formatMoney } from "@/lib/number-format";
 import { flowDot } from "../flow-status";
 
 /**
- * daybook-filters FE-DB-001 (ui-spec S-01…S-11, SA api-contract ADR-0065): the Daybook's pure rules — period ranges
- * on the Asia/Bangkok calendar, status chips ↔ ADR-0050 statuses, the list / counts inputs, the selection reducer and
+ * daybook-filters FE-DB-001 (ui-spec S-01…S-11, SA api-contract ADR-0065): the Daybook's pure rules — the Doc date
+ * range (owner 2026-12-07), status chips ↔ ADR-0050 statuses, the list / counts inputs, the selection reducer and
  * the printed rows. No React, no I/O.
  */
 
@@ -11,7 +11,6 @@ export type DocStatus = "DRAFT" | "PENDING_APPROVAL" | "REVISION_REQUESTED" | "A
 export const DOC_STATUSES: readonly DocStatus[] = ["DRAFT", "PENDING_APPROVAL", "REVISION_REQUESTED", "APPROVED", "REJECTED"];
 
 export type DaybookSort = "newest" | "oldest";
-export type PeriodKey = "thisMonth" | "lastMonth" | "last3Months" | "thisYear" | "all";
 export type ChipKey = "reject" | "awaiting" | "approve" | "draft";
 
 /** `DaybookCounts` of `<router>.daybookCounts` / `GET /<path>/daybook-counts` (every key present, zero-filled). */
@@ -20,60 +19,50 @@ export type DaybookCounts = { counts: Record<DocStatus, number>; total: number }
 /** The list's party filter key per document (api-contract R-1); null = the type has no party (Merge/Split, adjustments, transfers). */
 export type PartyKey = "customerId" | "partyId" | "vendorId";
 
-export const PERIOD_OPTIONS: readonly { value: PeriodKey; label: string }[] = [
-  { value: "thisMonth", label: "This month" },
-  { value: "lastMonth", label: "Last month" },
-  { value: "last3Months", label: "Last 3 months" },
-  { value: "thisYear", label: "This year" },
-  { value: "all", label: "All time" },
-];
-
 export const SORT_OPTIONS: readonly { value: DaybookSort; label: string }[] = [
   { value: "newest", label: "Newest" },
   { value: "oldest", label: "Oldest" },
 ];
 
-// ---- period (S-01) ----
+// ---- date range (owner 2026-12-07: replaces the period presets) ----
 
-const bangkokParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" });
+/** Backend rule (ADR-0065): with both ends sent, the range spans at most 366 days, ends included. */
+export const MAX_RANGE_DAYS = 366;
 
-/** Today's calendar date in Asia/Bangkok. */
-export function bangkokDate(now: Date): { year: number; month: number } {
-  const parts = bangkokParts.formatToParts(now);
-  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-  return { year: get("year"), month: get("month") };
+const dayNumber = (isoDate: string) => Date.UTC(Number(isoDate.slice(0, 4)), Number(isoDate.slice(5, 7)) - 1, Number(isoDate.slice(8, 10))) / 86_400_000;
+
+/** Why a Doc date range cannot be sent, or null when it can ("" = that end is open). */
+export function rangeError(from: string, to: string): string | null {
+  if (!from || !to) return null;
+  if (from > to) return "Start date must be on or before the end date.";
+  if (dayNumber(to) - dayNumber(from) + 1 > MAX_RANGE_DAYS) return `Pick a range of up to ${MAX_RANGE_DAYS} days.`;
+  return null;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (year: number, month: number, day: number) => `${year}-${pad(month)}-${pad(day)}`;
-/** Last day of `month` (1-12), leap years included. */
-const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
-/** `month` moved by `delta` months (may cross years). */
-function shift(year: number, month: number, delta: number): { year: number; month: number } {
-  const index = year * 12 + (month - 1) + delta;
-  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+/** Inclusive `from` / `to` (ISO Doc dates) to send; an open end is left out, both open = all dates (SA Q-DBK-02). */
+export function rangeFields(filters: Pick<DaybookFilters, "from" | "to">): { from?: string; to?: string } {
+  return { ...(filters.from ? { from: filters.from } : {}), ...(filters.to ? { to: filters.to } : {}) };
 }
 
-/** Inclusive `from` / `to` (ISO dates, Doc date) of a period; All time sends neither (SA Q-DBK-02). */
-export function periodRange(period: PeriodKey, now: Date = new Date()): { from?: string; to?: string } {
-  const { year, month } = bangkokDate(now);
-  const monthEnd = iso(year, month, lastDay(year, month));
-  switch (period) {
-    case "thisMonth":
-      return { from: iso(year, month, 1), to: monthEnd };
-    case "lastMonth": {
-      const last = shift(year, month, -1);
-      return { from: iso(last.year, last.month, 1), to: iso(last.year, last.month, lastDay(last.year, last.month)) };
-    }
-    case "last3Months": {
-      const start = shift(year, month, -2);
-      return { from: iso(start.year, start.month, 1), to: monthEnd };
-    }
-    case "thisYear":
-      return { from: iso(year, 1, 1), to: iso(year, 12, 31) };
-    case "all":
-      return {};
-  }
+const displayDate = (isoDate: string) => `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}`;
+
+const shortDay = (isoDate: string) => `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}`;
+const shortYear = (isoDate: string) => isoDate.slice(2, 4);
+
+/** The compact filter button's text (owner 2026-12-07): "01/11 – 30/11/26", "From 01/11/26", "Until 30/11/26", "All dates". */
+export function rangeShortLabel(from: string, to: string): string {
+  if (from && to) return from.slice(0, 4) === to.slice(0, 4) ? `${shortDay(from)} – ${shortDay(to)}/${shortYear(to)}` : `${shortDay(from)}/${shortYear(from)} – ${shortDay(to)}/${shortYear(to)}`;
+  if (from) return `From ${shortDay(from)}/${shortYear(from)}`;
+  if (to) return `Until ${shortDay(to)}/${shortYear(to)}`;
+  return "All dates";
+}
+
+/** The range as printed: "01/11/2026 – 30/11/2026", "From …", "Until …" or "All dates". */
+export function rangeLabel(from: string, to: string): string {
+  if (from && to) return `${displayDate(from)} – ${displayDate(to)}`;
+  if (from) return `From ${displayDate(from)}`;
+  if (to) return `Until ${displayDate(to)}`;
+  return "All dates";
 }
 
 // ---- status chips (S-04, Q-DB-09) ----
@@ -128,17 +117,18 @@ export const documentsText = (n: number) => (n === 1 ? "1 document" : `${n} docu
 
 // ---- filters (S-01…S-05) ----
 
-export type DaybookFilters = { period: PeriodKey; partyId: string | null; sort: DaybookSort; off: readonly ChipKey[] };
-export const DEFAULT_FILTERS: DaybookFilters = { period: "thisMonth", partyId: null, sort: "newest", off: [] };
+/** `from` / `to`: ISO Doc dates, "" = open. Default all dates (owner 2026-12-07: "This month" hid most documents). */
+export type DaybookFilters = { from: string; to: string; partyId: string | null; sort: DaybookSort; off: readonly ChipKey[] };
+export const DEFAULT_FILTERS: DaybookFilters = { from: "", to: "", partyId: null, sort: "newest", off: [] };
 
 export type DaybookListFields = { from?: string; to?: string; sort: DaybookSort; statuses?: DocStatus[] } & Partial<Record<PartyKey, string>>;
 export type DaybookCountsInput = { from?: string; to?: string } & Partial<Record<PartyKey, string>>;
 
 /** `<doc>.list` filter fields (master input object; inventory turns `statuses` into a comma list). */
-export function listFields(filters: DaybookFilters, partyKey: PartyKey | null, requireApproval: boolean, now?: Date): DaybookListFields {
+export function listFields(filters: DaybookFilters, partyKey: PartyKey | null, requireApproval: boolean): DaybookListFields {
   const statuses = selectedStatuses(filters.off, requireApproval);
   return {
-    ...periodRange(filters.period, now),
+    ...rangeFields(filters),
     ...(partyKey && filters.partyId ? { [partyKey]: filters.partyId } : {}),
     sort: filters.sort,
     ...(statuses ? { statuses } : {}),
@@ -146,8 +136,8 @@ export function listFields(filters: DaybookFilters, partyKey: PartyKey | null, r
 }
 
 /** `daybookCounts` input: period + party only (counts ignore statuses, sort and search). */
-export function countsInput(filters: DaybookFilters, partyKey: PartyKey | null, now?: Date): DaybookCountsInput {
-  return { ...periodRange(filters.period, now), ...(partyKey && filters.partyId ? { [partyKey]: filters.partyId } : {}) };
+export function countsInput(filters: DaybookFilters, partyKey: PartyKey | null): DaybookCountsInput {
+  return { ...rangeFields(filters), ...(partyKey && filters.partyId ? { [partyKey]: filters.partyId } : {}) };
 }
 
 /** Inventory REST query: `statuses` as one comma-separated parameter. */
@@ -241,11 +231,11 @@ export function printTotal(value: string | null | undefined, currency: string | 
   return currency ? `${amount} ${currency}` : amount;
 }
 
-/** Print scope line: period · party · statuses on · "{n} documents". */
-export function printScope(parts: { period: PeriodKey; partyLabel: string | null; chips: readonly ChipKey[]; off: readonly ChipKey[]; count: number }): string[] {
-  const period = PERIOD_OPTIONS.find((option) => option.value === parts.period)?.label ?? "";
+/** Print scope line: date range · party · statuses on · "{n} documents". */
+export function printScope(parts: { from: string; to: string; partyLabel: string | null; chips: readonly ChipKey[]; off: readonly ChipKey[]; count: number }): string[] {
+  const range = rangeLabel(parts.from, parts.to);
   const on = parts.chips.filter((chip) => !parts.off.includes(chip)).map((chip) => CHIP_LABEL[chip]);
-  return [period, ...(parts.partyLabel ? [parts.partyLabel] : []), on.length === parts.chips.length ? "All statuses" : on.join(", "), documentsText(parts.count)];
+  return [range, ...(parts.partyLabel ? [parts.partyLabel] : []), on.length === parts.chips.length ? "All statuses" : on.join(", "), documentsText(parts.count)];
 }
 
 // ---- per-type config (ui-spec "Pages in scope", api-contract party keys) ----

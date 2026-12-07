@@ -6,9 +6,9 @@ import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
 import { transferStockPage } from "../stock/lots";
-import { getDetail, listDocuments, nextNumber } from "./read";
+import { daybookCounts, getDetail, listDocuments, nextNumber } from "./read";
 import type { StockTransferService } from "./service";
-import { EXCLUDE_MAX, listQuerySchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, transferInputSchema, transferUpdateSchema, versionSchema } from "./schemas";
+import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, transferInputSchema, transferUpdateSchema, versionSchema } from "./schemas";
 
 /**
  * `/api/inventory/v1/stock-transfer-location*` (api-contract "Public endpoints", ADR-0060 D1): every route checks its live grant on
@@ -77,6 +77,11 @@ export function registerStockTransferRoutes(api: Hono<AppEnv>, deps: { db: Db; m
   api.get("/stock-transfer-location", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
+  }));
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /stock-transfer-location/:id.
+  api.get("/stock-transfer-location/daybook-counts", route(async (c) => {
+    requireGrant(c.get("principal"), LEAF, "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
   }));
   api.post("/stock-transfer-location", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "ADD");

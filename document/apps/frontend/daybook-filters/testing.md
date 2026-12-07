@@ -17,3 +17,15 @@ Status: **pending-review**. Per [automated testing](../../../workflow/automated-
 | PG-DB-01…15 | page regression | each of the 15 pages | Daybook opens inline, uses the right party label, existing page tests stay green |
 
 Commands: frontend vitest (full), `tsc --noEmit`, eslint, build. Then `sec-auditor` + `security-auditor` once on the same source revision, and manual-tester on two pages (Quotation, Stock Transfer Location) plus print.
+
+## Evidence (2026-12-07, frontend)
+
+| Item | Result |
+|---|---|
+| UT-DB-01…04 | `frontend/test/trade-document/daybook/model.test.ts` (period ranges incl. Bangkok boundary / leap year, chips incl. approval OFF, list / counts inputs per party key, selection cap 100, print rows) |
+| UT-DB-05…09, FE-DB-002 | `frontend/test/trade-document/daybook/panel.test.ts` (panel markup, no Active / Deleted, PRINT gating, print view per type, rail slot on all pages, 15 callers pass filters + counts); `daybook-rail-layout.test.ts` (637 px, parent) |
+| IT-DB-01 | `frontend/test/trade-document/daybook/integration.test.ts` (inventory query strings + `/daybook-counts` for 6 modules, master tRPC list / `daybookCounts` inputs, cursor, Load to Stock totals, cap) |
+| PG-DB | existing page suites green; updated `page-surface`, `soft-delete`, `approval-flow.integration`, memo-return / memo-out-return access tests |
+| Commands | `npx vitest run` 207 files / 1902 tests passed; `npx tsc --noEmit` clean; `npx eslint .` clean. Build and manual-tester: parent. Security audits waived by the owner. |
+
+Print follows SA-DBK-11: no print endpoint, so the missing-ids toast check of IT-DB-01 does not apply.

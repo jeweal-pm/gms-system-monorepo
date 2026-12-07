@@ -27,6 +27,7 @@ const issue = (ctx: z.RefinementCtx, path: string[], code: string) => ctx.addIss
 export function statusesField<const T extends readonly [string, ...string[]]>(values: T) {
   const allowed = new Set<string>(values);
   const schema = z.array(z.string().max(32)).min(1).max(values.length).superRefine((list, ctx) => {
+    if (list.length > values.length) return; // already `too_big`
     if (list.some((value) => !allowed.has(value)) || new Set(list).size !== list.length) issue(ctx, [], "invalid");
   });
   return schema as unknown as z.ZodType<T[number][], T[number][]>;
