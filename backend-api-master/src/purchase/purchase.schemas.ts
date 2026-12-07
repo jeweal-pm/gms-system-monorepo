@@ -3,6 +3,7 @@ import { LINES_MAX, lineInputSchema, tradeDocumentFields, tradeDocumentRules } f
 import { documentListFields } from "../trade-document/document-engine";
 import { discountBoundRules } from "../trade-document/memo-schemas";
 import { DOC_STATUSES } from "../approval/approval.schemas";
+import { refineDaybookList, refineDaybookRange } from "../common/daybook";
 
 /**
  * purchase SA rev 1 / ADR-0042 (api-contract.md "Input rules"): the Purchase Order header (vendor + address, SA-PO-07)
@@ -107,17 +108,12 @@ export const purchaseOptionsSchema = z.object({ vendorId: uuid.optional() }).str
 export const PURCHASE_STATUSES = DOC_STATUSES;
 export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
 
-const DAY_MS = 86_400_000;
-/** `from ≤ to` (`to` / `before_from`) and a range of ≤ 366 days (`to` / `range_too_long`). */
-function dateRange(value: { from?: string; to?: string }, ctx: z.RefinementCtx) {
-  if (!value.from || !value.to) return;
-  const days = (Date.parse(value.to) - Date.parse(value.from)) / DAY_MS;
-  if (days < 0) ctx.addIssue({ code: "custom", path: ["to"], params: { code: "before_from" }, message: "before_from" });
-  else if (days > 366) ctx.addIssue({ code: "custom", path: ["to"], params: { code: "range_too_long" }, message: "range_too_long" });
-}
+/** `from ≤ to` (`to` / `before_from`) and a range of ≤ 366 days (`to` / `range_too_long`): the shared Daybook rule (SA-DBK-07). */
+const dateRange = refineDaybookRange;
 
 /** SA-PU-16: the engine keyset list with status, vendor, dates (≤ 366 days) and search. */
-export const purchaseListSchema = z.object({ ...documentListFields, status: z.enum(PURCHASE_STATUSES).optional() }).strict().superRefine(dateRange);
+/** daybook-filters: `statuses` / `sort` from `documentListFields`; range + `status`/`statuses` conflict. */
+export const purchaseListSchema = z.object({ ...documentListFields, status: z.enum(PURCHASE_STATUSES).optional() }).strict().superRefine(refineDaybookList);
 export type PurchaseListInput = z.output<typeof purchaseListSchema>;
 
 const pickerFields = {

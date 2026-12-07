@@ -12,7 +12,7 @@ import { errorResponse, jsonBody, parse, queryObject, requestContext, requireSes
 import { approvalTypeSchema, listSettings, settingUpdateSchema, updateSetting } from "./platform/approval/settings";
 import { NotificationHub } from "./platform/notification/hub";
 import { listForTypes, listForUser, markAllRead, markRead, NOTIFICATION_PAGE_MAX, unreadCount } from "./platform/notification/store";
-import { approvalPending, approvalSummary, getDetail, listDocuments, nextNumber } from "./modules/load-to-stock/read";
+import { approvalPending, approvalSummary, daybookCounts, getDetail, listDocuments, nextNumber } from "./modules/load-to-stock/read";
 import { approvalPending as salePending, approvalSummary as saleSummary } from "./modules/sale/read";
 import { SaleService } from "./modules/sale/service";
 import { SalePhotoService } from "./modules/sale/photos";
@@ -45,7 +45,7 @@ import { LoadToStockService } from "./modules/load-to-stock/service";
 import { PhotoService, PHOTO_MAX_BYTES } from "./modules/load-to-stock/photos";
 import { createMasterRoutes } from "./internal/master-routes";
 import {
-  listQuerySchema, loadInputSchema, loadUpdateSchema, nextNumberSchema, pendingQuerySchema, rejectSchema, reviseSchema, searchSchema, vendorsQuerySchema, versionSchema,
+  daybookCountsQuerySchema, listQuerySchema, loadInputSchema, loadUpdateSchema, nextNumberSchema, pendingQuerySchema, rejectSchema, reviseSchema, searchSchema, vendorsQuerySchema, versionSchema,
 } from "./modules/load-to-stock/schemas";
 
 /**
@@ -201,6 +201,11 @@ export function createApp(deps: AppDeps) {
   api.get("/load-to-stock", async (c) => {
     requireGrant(c.get("principal"), "load-to-stock", "VIEW");
     return c.json(await listDocuments(deps.db, parse(listQuerySchema, queryObject(c))));
+  });
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /load-to-stock/:id.
+  api.get("/load-to-stock/daybook-counts", async (c) => {
+    requireGrant(c.get("principal"), "load-to-stock", "VIEW");
+    return c.json(await daybookCounts(deps.db, parse(daybookCountsQuerySchema, queryObject(c))));
   });
   api.post("/load-to-stock", async (c) => {
     requireGrant(c.get("principal"), "load-to-stock", "ADD");

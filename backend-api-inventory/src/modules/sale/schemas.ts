@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isoDate } from "../load-to-stock/schemas";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList } from "../../platform/daybook";
 
 /**
  * Sale inputs (sale SA rev 1 api-contract "Shared types", ADR-0054 D3): strict objects, decimals as strings with scale
@@ -112,13 +113,19 @@ export const versionSchema = z.object({ expectedVersion: z.number().int().min(1)
 export const reviseSchema = z.object({ expectedVersion: z.number().int().min(1), note: z.string().trim().min(1).max(500) }).strict();
 export const rejectSchema = z.object({ expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) }).strict();
 
+/** Daybook list (daybook-filters SA-DBK-03/07/08): + `statuses` (comma list), `sort`, `from` / `to`, `customerId`. */
 export const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   deleted: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-}).strict();
+  customerId: uuid.optional(),
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
+export type SaleListQuery = z.output<typeof listQuerySchema>;
+/** `GET /sale/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery("customerId");
 
 export const optionsQuerySchema = z.object({ customerId: uuid.optional() }).strict();
 export const nextNumberSchema = z.object({ docDate: isoDate }).strict();

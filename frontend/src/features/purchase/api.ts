@@ -6,6 +6,8 @@ import { fromTradeDocument, toTradeDocumentInput, type TradeDocumentDetail } fro
 import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
 import { documentLoadError, mapDocumentSaveError, daybookInput, daybookQueryOptions, mapDocumentRestoreError } from "@/features/trade-document/document-api";
 import type { DocumentApi, SaveOutcome } from "@/features/trade-document/document-form";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { readDomainError, retryTransient } from "@/lib/trpc-error";
 import { lotPendingShortText, lotReferenceText, lotTooLargeMessage, sentLotLines } from "@/features/trade-document/lot-stock";
@@ -196,9 +198,14 @@ export function usePurchaseDetail(id: string | null) {
   return masterTrpc.purchase.get.useQuery(id === null ? skipToken : { id }, { staleTime: 30_000, retry: retryTransient });
 }
 
-/** FE-SD-001: the daybook's active or deleted purchases, newest first, 50 a page; a new view starts on page one. */
-export function usePurchaseDaybook() {
-  return masterTrpc.purchase.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** daybook-filters R-1: the Daybook's purchases with its filters (period, party, statuses, sort), 50 a page; deleted ones left out. */
+export function usePurchaseDaybook(daybook?: DaybookController) {
+  return masterTrpc.purchase.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + party. */
+export function usePurchaseDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.purchase).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 type MasterUtils = ReturnType<typeof masterTrpc.useUtils>;

@@ -4,7 +4,7 @@ import type { Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
 import { CustomerStockDocument, type CustomerStockInput } from "./customer-stock-document";
-import type { DocumentActor } from "./document-engine";
+import type { DocumentActor, DocumentDaybookCountsInput } from "./document-engine";
 import { LINE_PHOTO_DOCUMENTS } from "./line-photos";
 import type { MemoReceiveListInput } from "./memo-schemas";
 
@@ -57,6 +57,10 @@ export type { CustomerStockDetail as ReserveDetail } from "./customer-stock-docu
 export class ReserveService {
   list(input: MemoReceiveListInput) {
     return reserve.list(input);
+  }
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return reserve.daybookCounts(input);
   }
   get(id: string, viewer: FlowPrincipal | null = null) {
     return reserve.get(id, viewer);

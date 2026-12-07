@@ -4,7 +4,7 @@ import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import type { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
 import { CustomerStockDocument, type CustomerStockInput } from "./customer-stock-document";
-import type { DocumentActor } from "./document-engine";
+import type { DocumentActor, DocumentDaybookCountsInput } from "./document-engine";
 import type { MemoReceiveListInput } from "./memo-schemas";
 import { LINE_PHOTO_DOCUMENTS } from "./line-photos";
 
@@ -56,6 +56,10 @@ export { customerDocumentOptions, customerParty, type CustomerOut, type Customer
 export class MemoOutService {
   list(input: MemoReceiveListInput) {
     return memoOut.list(input);
+  }
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return memoOut.daybookCounts(input);
   }
   get(id: string, viewer: FlowPrincipal | null = null) {
     return memoOut.get(id, viewer);

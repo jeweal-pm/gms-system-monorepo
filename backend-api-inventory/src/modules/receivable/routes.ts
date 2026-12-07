@@ -6,11 +6,11 @@ import type { Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
-import { getDetail, listDocuments, nextNumber, options, outstanding } from "./read";
+import { daybookCounts, getDetail, listDocuments, nextNumber, options, outstanding } from "./read";
 import type { ReceivableService } from "./service";
 import type { ReceivableSlipService } from "./slips";
 import {
-  listQuerySchema, nextNumberSchema, optionsQuerySchema, outstandingQuerySchema, receivableInputSchema, receivableUpdateSchema, rejectSchema, reviseSchema, versionSchema,
+  daybookCountsQuerySchema, listQuerySchema, nextNumberSchema, optionsQuerySchema, outstandingQuerySchema, receivableInputSchema, receivableUpdateSchema, rejectSchema, reviseSchema, versionSchema,
 } from "./schemas";
 
 /**
@@ -76,6 +76,11 @@ export function registerReceivableRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
   api.get("/receivable", async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
+  });
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /receivable/:id.
+  api.get("/receivable/daybook-counts", async (c) => {
+    requireGrant(c.get("principal"), LEAF, "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
   });
   api.post("/receivable", async (c) => {
     requireGrant(c.get("principal"), LEAF, "ADD");

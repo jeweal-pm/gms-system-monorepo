@@ -12,6 +12,9 @@ import type { DocumentPhotos } from "@/features/trade-document/document-photos";
 import type { DocFlow } from "@/features/trade-document/flow-status";
 import { inventoryRequest, inventoryUrl, isInventoryApiError, type InventoryClientDeps } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { isFilledLine } from "@/features/quotation/schema";
 import { SALE_HREF, saleHref, type SaleFormValues, type SaleInput, type SaleLine, type SaleReserveLineRef } from "./form";
 import {
@@ -44,7 +47,8 @@ export const saleKeys = {
   all: KEY,
   options: (customerId: string | undefined) => [...KEY, "options", customerId ?? ""] as const,
   nextNumber: (docDate: string) => [...KEY, "next-number", docDate] as const,
-  list: () => [...KEY, "list"] as const,
+  /** daybook-filters: the filters are part of the key, so a filter change is a new list (and never reuses a cursor). */
+  list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
   reserveLines: (filter: ReserveLineFilter) => [...KEY, "reserve-lines", filter] as const,
 };
@@ -57,7 +61,9 @@ export function saleCalls(deps: InventoryClientDeps = {}) {
   return {
     options: (customerId?: string) => inventoryRequest("/sale/options", { query: { customerId }, schema: saleOptionsSchema }, deps),
     nextNumber: (docDate: string) => inventoryRequest("/sale/next-number", { query: { docDate }, schema: nextNumberSchema }, deps),
-    list: (cursor?: string | null) => inventoryRequest("/sale", { query: { deleted: false, cursor, limit: SALE_PAGE_SIZE }, schema: saleListPageSchema }, deps),
+    list: (cursor?: string | null, fields?: DaybookListFields) =>
+      inventoryRequest("/sale", { query: { deleted: false, cursor, limit: SALE_PAGE_SIZE, ...inventoryListQuery(fields) }, schema: saleListPageSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest("/sale/daybook-counts", { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: saleOutSchema }, deps),
     reserveLines: (filter: ReserveLineFilter, cursor?: string | null) =>
       inventoryRequest(
@@ -246,15 +252,22 @@ export function useSaleDetail(id: string | null) {
   return useQuery({ queryKey: saleKeys.get(id ?? ""), queryFn: () => saleApi.get(id ?? ""), enabled: id !== null, retry: retryTransient, staleTime: 0 });
 }
 
-export function useSaleDaybook() {
+/** The Daybook's sales with its filters (daybook-filters R-1). */
+export function useSaleDaybook(daybook?: DaybookController) {
   return useInfiniteQuery({
-    queryKey: saleKeys.list(),
-    queryFn: ({ pageParam }) => saleApi.list(pageParam),
+    queryKey: saleKeys.list(daybook?.fields),
+    queryFn: ({ pageParam }) => saleApi.list(pageParam, daybook?.fields),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 15_000,
     retry: retryTransient,
+    enabled: daybook?.enabled ?? true,
   });
+}
+
+/** daybook-filters R-2: `GET /sale/daybook-counts` for the Daybook's period + party. */
+export function useSaleDaybookCounts(daybook: DaybookController) {
+  return useInventoryDaybookCounts(saleKeys.all, saleApi.daybookCounts, daybook);
 }
 
 /** P-01: open Reserve lines of the customer in the currency, 50 a page with Load more. */

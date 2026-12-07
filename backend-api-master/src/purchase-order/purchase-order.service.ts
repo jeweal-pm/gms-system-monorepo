@@ -4,7 +4,7 @@ import type { Tx } from "../common/persistence";
 import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
-import { TradeDocumentEngine, type DocumentActor, type DocumentEffects, type LineHook } from "../trade-document/document-engine";
+import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook } from "../trade-document/document-engine";
 import { documentErrors } from "../trade-document/document-errors";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "../trade-document/memo-out-return.service";
 import { activeLocationNames, checkLineLocations } from "../location-master/location-master.service";
@@ -117,6 +117,10 @@ export class PurchaseOrderService {
 
   list(input: PurchaseOrderListInput) {
     return this.engine.list(input);
+  }
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return this.engine.daybookCounts(input);
   }
   get(id: string, viewer: FlowPrincipal | null = null) {
     return this.engine.get(id, viewer) as Promise<unknown> as Promise<PurchaseOrderDetail>;

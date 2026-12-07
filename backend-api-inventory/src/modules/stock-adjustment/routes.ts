@@ -5,9 +5,9 @@ import type { Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppEnv } from "../../platform/http";
-import { getDetail, listDocuments, nextNumber, stockPage } from "./read";
+import { daybookCounts, getDetail, listDocuments, nextNumber, stockPage } from "./read";
 import type { StockAdjustmentService } from "./service";
-import { inputSchema, listQuerySchema, nextNumberSchema, pendingQuerySchema, rejectSchema, reviseSchema, stockQuerySchema, updateSchema, versionSchema } from "./schemas";
+import { daybookCountsQuerySchema, inputSchema, listQuerySchema, nextNumberSchema, pendingQuerySchema, rejectSchema, reviseSchema, stockQuerySchema, updateSchema, versionSchema } from "./schemas";
 
 function idParam(value: string) {
   if (!z.uuid().safeParse(value).success) throw new AppError(404, "STOCK_ADJUSTMENT_NOT_FOUND");
@@ -46,6 +46,11 @@ export function registerStockAdjustmentRoutes(api: Hono<AppEnv>, deps: { db: Db;
   api.get("/stock-adjustment", async (c) => {
     requireGrant(c.get("principal"), "stock-adjustment", "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
+  });
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /stock-adjustment/:id.
+  api.get("/stock-adjustment/daybook-counts", async (c) => {
+    requireGrant(c.get("principal"), "stock-adjustment", "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
   });
   api.post("/stock-adjustment", async (c) => {
     requireGrant(c.get("principal"), "stock-adjustment", "ADD");

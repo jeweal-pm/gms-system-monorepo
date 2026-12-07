@@ -9,6 +9,8 @@ import { emptyQuotation, newKey } from "@/features/quotation/lib/defaults";
 import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type QuotationLine } from "@/features/quotation/schema";
 import { documentLoadError, mapDocumentSaveError, daybookInput, daybookQueryOptions, mapDocumentRestoreError } from "@/features/trade-document/document-api";
 import type { DocumentApi } from "@/features/trade-document/document-form";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { readDomainError, retryTransient } from "@/lib/trpc-error";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
@@ -187,9 +189,14 @@ export function useMemoOutReturnDetail(id: string | null) {
   return masterTrpc.memoOutReturn.get.useQuery(id === null ? skipToken : { id }, { staleTime: 30_000, retry: retryTransient, refetchInterval: syncRefetchInterval });
 }
 
-/** FE-SD-001: the daybook's active or deleted memo out returns, newest first, 50 a page; a new view starts on page one. */
-export function useMemoOutReturnDaybook() {
-  return masterTrpc.memoOutReturn.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** daybook-filters R-1: the Daybook's memo out returns with its filters (period, party, statuses, sort), 50 a page; deleted ones left out. */
+export function useMemoOutReturnDaybook(daybook?: DaybookController) {
+  return masterTrpc.memoOutReturn.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + party. */
+export function useMemoOutReturnDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.memoOutReturn).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 export type MemoOutstandingFilter = { customerId: string; currency: string; q: string; from: string; to: string; excludeReturnId?: string };

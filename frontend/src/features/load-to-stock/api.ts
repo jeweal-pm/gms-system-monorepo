@@ -6,6 +6,9 @@ import { PHOTO_MAX_BYTES, PHOTO_TYPES } from "@/features/quotation/api";
 import { INVENTORY_QUERY_KEY } from "@/features/inventory/query-keys";
 import { inventoryRequest, inventoryUrl, isInventoryApiError, type InventoryClientDeps } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import type { LoadFormValues, LoadInput } from "./form";
 import {
   deleteResultSchema,
@@ -63,7 +66,8 @@ export const loadKeys = {
   vendors: (q: string) => [...KEY, "vendors", q] as const,
   nextNumber: (docDate: string) => [...KEY, "next-number", docDate] as const,
   search: (input: SearchInput) => [...KEY, "search", input] as const,
-  list: () => [...KEY, "list"] as const,
+  /** daybook-filters: the filters are part of the key, so a filter change is a new list (and never reuses a cursor). */
+  list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
 };
 
@@ -90,8 +94,9 @@ export function loadToStockCalls(deps: InventoryClientDeps = {}) {
         { method: "POST", body: searchBody(input, cursor), schema: searchOutputSchema },
         deps,
       ),
-    list: (input: { status?: LoadStatus; deleted?: boolean; q?: string; cursor?: string | null; limit?: number }) =>
-      inventoryRequest("/load-to-stock", { query: { status: input.status, deleted: input.deleted ?? false, q: input.q, cursor: input.cursor, limit: input.limit ?? DAYBOOK_PAGE_SIZE }, schema: listPageSchema }, deps),
+    list: (input: { status?: LoadStatus; deleted?: boolean; q?: string; cursor?: string | null; limit?: number; fields?: DaybookListFields }) =>
+      inventoryRequest("/load-to-stock", { query: { status: input.status, deleted: input.deleted ?? false, q: input.q, cursor: input.cursor, limit: input.limit ?? DAYBOOK_PAGE_SIZE, ...inventoryListQuery(input.fields) }, schema: listPageSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest("/load-to-stock/daybook-counts", { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: loadOutSchema }, deps),
     create: (input: LoadInput) => inventoryRequest("/load-to-stock", { method: "POST", body: input, schema: writeResultSchema }, deps),
     update: (id: string, input: LoadInput & { expectedVersion: number }) => inventoryRequest(path(id), { method: "PUT", body: input, schema: writeResultSchema }, deps),
@@ -184,16 +189,22 @@ export function usePurchaseLineSearch(input: SearchInput, enabled = true) {
   });
 }
 
-/** R-01 Daybook: saved loads newest first, deleted ones left out. */
-export function useLoadDaybook() {
+/** R-01 Daybook: saved loads with the Daybook filters (daybook-filters R-1), deleted ones left out. */
+export function useLoadDaybook(daybook?: DaybookController) {
   return useInfiniteQuery({
-    queryKey: loadKeys.list(),
-    queryFn: ({ pageParam }) => loadToStockApi.list({ cursor: pageParam }),
+    queryKey: loadKeys.list(daybook?.fields),
+    queryFn: ({ pageParam }) => loadToStockApi.list({ cursor: pageParam, fields: daybook?.fields }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 15_000,
     retry: retryTransient,
+    enabled: daybook?.enabled ?? true,
   });
+}
+
+/** daybook-filters R-2: `GET /load-to-stock/daybook-counts` for the Daybook's period + party. */
+export function useLoadDaybookCounts(daybook: DaybookController) {
+  return useInventoryDaybookCounts(loadKeys.all, loadToStockApi.daybookCounts, daybook);
 }
 
 export function useLoadDetail(id: string | null) {

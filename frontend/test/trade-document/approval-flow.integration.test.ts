@@ -266,7 +266,7 @@ describe("IT-AS-F05 Daybook rows from reserve.list (FE-AS-012)", () => {
       (item) => String(item.customerName ?? ""),
     );
     const html = renderToStaticMarkup(createElement(DocumentDaybook, { plural: "reserves", href: (id) => `/pre-sale/reserve/${id}`, state, requireApproval: true }));
-    expect(html.match(/<li>/g)).toHaveLength(4);
+    expect(html.split("href=\"/pre-sale/reserve/").length - 1).toBe(4);
     expect(html).toContain('title="Revise"');
     expect(html).toContain('title="Pending approval"');
     expect(html).toContain('title="Approved"');

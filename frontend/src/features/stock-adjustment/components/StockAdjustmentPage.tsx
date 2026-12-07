@@ -8,15 +8,18 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { RailButtons, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { Button, DateBox, Field, IconButton, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
 import { useConfirm, DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm } from "@/features/quotation/components/use-confirm";
 import { todayIso } from "@/features/quotation/lib/format";
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { DeletedBanner, DocumentDaybook, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import { readDomainError } from "@/lib/trpc-error";
 import { mapAdjustmentWriteError } from "../errors";
-import { stockAdjustmentApi, useAdjustmentDetail, useAdjustmentInvalidation, useAdjustmentList, useAdjustmentNumber, useAdjustmentOptions, type AdjustmentOut, type StockLot } from "../api";
+import { stockAdjustmentApi, useAdjustmentDaybookCounts, useAdjustmentDetail, useAdjustmentInvalidation, useAdjustmentList, useAdjustmentNumber, useAdjustmentOptions, type AdjustmentOut, type StockLot } from "../api";
 import { adjustmentTotals, emptyAdjustment, lineFromStock, adjustmentSchema, ROW_MAX, type AdjustmentForm } from "../form";
 import { AdjustmentTable, type PhysicalField } from "./adjustment-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
@@ -73,9 +76,11 @@ export function adjustmentDaybookState(list: Pick<AdjustmentList, "isPending" | 
 }
 
 function AdjustmentDaybook() {
-  const list = useAdjustmentList();
   const { requireApproval } = useApprovalSetting("stock-adjustment");
-  return <DocumentDaybook requireApproval={requireApproval} plural="adjustments" href={adjustmentHref} state={adjustmentDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.stockAdjustment, requireApproval);
+  const list = useAdjustmentList(daybook);
+  const counts = useAdjustmentDaybookCounts(daybook);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} plural="adjustments" href={adjustmentHref} state={adjustmentDaybookState(list)} />;
 }
 
 function fromDetail(detail: AdjustmentOut): AdjustmentForm {
@@ -212,7 +217,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
         </ViewDetails>
       </fieldset>
 
-      <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+      <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
         <div className="min-w-0 flex-1">
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <h2 className="text-lg font-medium text-[#1C252E]">Stock Adjustment</h2>
@@ -238,31 +243,29 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
             </div>
           </div>
         </div>
+        {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
+        {rail && (
+          <RailPanelSlot onClose={() => setRail(null)}>
+              {rail === "daybook" ? (
+                  <AdjustmentDaybook />
+              ) : (
+                <SidePanel title="Summary Value" subtitle="Stock on hand against the physical count." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
+                  <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
+                    <dt className="text-[#6B7480]">Rows</dt><dd className="text-right">{totals.rowCount}</dd>
+                    <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
+                    <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
+                    <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
+                    <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
+                  </dl>
+                </SidePanel>
+              )}
+          </RailPanelSlot>
+        )}
         <RailButtons active={rail} onChange={setRail} />
       </div>
     </div>
-
-    {rail && (
-      <div className="absolute top-4 right-16 bottom-4 z-30 w-[440px] max-w-[calc(100%-5rem)]">
-        {rail === "daybook" ? (
-          <SidePanel title="Daybook" subtitle="Chronological daybook of all system activities." onClose={() => setRail(null)} className="h-full">
-            <AdjustmentDaybook />
-          </SidePanel>
-        ) : (
-          <SidePanel title="Summary Value" subtitle="Stock on hand against the physical count." onClose={() => setRail(null)} className="h-full">
-            <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-              <dt className="text-[#6B7480]">Rows</dt><dd className="text-right">{totals.rowCount}</dd>
-              <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
-              <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
-              <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
-              <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
-              <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
-              <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
-            </dl>
-          </SidePanel>
-        )}
-      </div>
-    )}
     {picker && <MemoStockModal title="From Stock" showPrice={false} emptyText="No own stock at this location." pickedIds={new Set(values.lines.map((line) => line.stockUuid))} source="stock-adjustment" location={values.location} onCancel={closePicker} onConfirm={(items) => { addStock(items); closePicker(); }} />}{dialog}{toast && <Toast message={toast} onClose={() => setToast(null)}/>}
   </div>;
 }

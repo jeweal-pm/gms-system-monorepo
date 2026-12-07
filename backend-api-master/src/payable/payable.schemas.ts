@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { balanceOf } from "./payable.amounts";
+import { daybookCountsSchema, daybookListFields, refineDaybookRange } from "../common/daybook";
 
 /**
  * payable SA rev 2 api-contract "Input rules" (SA-PA-06/07/13/15): strict objects; money strings with ≤ 2 decimals
@@ -130,12 +131,8 @@ export const payableIdSchema = z.object({ id: z.uuid() }).strict();
 export const payableNextNumberSchema = z.object({ docDate: z.iso.date() }).strict();
 export const payableOptionsSchema = z.object({ vendorId: z.uuid().optional() }).strict();
 
-/** `from` ≤ `to` (`to` / `before_from`), ≤ 366 days (`range_too_long`). */
-function refineRange(value: { from?: string; to?: string }, ctx: z.RefinementCtx) {
-  if (!value.from || !value.to) return;
-  if (value.to < value.from) custom(ctx, ["to"], "before_from");
-  else if ((Date.parse(`${value.to}T00:00:00Z`) - Date.parse(`${value.from}T00:00:00Z`)) / 86_400_000 > RANGE_DAYS_MAX) custom(ctx, ["to"], "range_too_long");
-}
+/** `from` ≤ `to` (`to` / `before_from`), ≤ 366 days (`range_too_long`): the shared Daybook rule (daybook-filters SA-DBK-07). */
+const refineRange = refineDaybookRange;
 
 const pageFields = {
   cursor: z.string().max(300).nullish(),
@@ -151,8 +148,13 @@ export const payableListSchema = z.object({
   to: z.iso.date().optional(),
   deleted: z.boolean().default(false),
   ...pageFields,
+  /** daybook-filters SA-DBK-03/04: status chips and newest / oldest (payable has no legacy single `status`). */
+  ...daybookListFields(PAYABLE_STATUSES),
 }).strict().superRefine(refineRange);
 export type PayableListInput = z.output<typeof payableListSchema>;
+/** daybook-filters SA-DBK-09: `payable.daybookCounts` (party = `vendorId`). */
+export const payableDaybookCountsSchema = daybookCountsSchema("vendorId");
+export type PayableDaybookCountsInput = z.output<typeof payableDaybookCountsSchema>;
 
 export const OUTSTANDING_SORTS = ["docDate", "dueDate", "docNo", "grandTotal", "outstanding"] as const;
 export type OutstandingSort = (typeof OUTSTANDING_SORTS)[number];

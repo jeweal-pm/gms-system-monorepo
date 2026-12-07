@@ -6,6 +6,9 @@ import { INVENTORY_QUERY_KEY } from "@/features/inventory/query-keys";
 import type { DocFlow } from "@/features/trade-document/flow-status";
 import { inventoryRequest, isInventoryApiError, type InventoryClientDeps } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { STOCK_TRANSFER_HREF, stockTransferHref, type TransferFormValues, type TransferInput } from "./form";
 import {
   createResultSchema,
@@ -39,7 +42,8 @@ export const transferKeys = {
   all: KEY,
   options: () => [...KEY, "options"] as const,
   nextNumber: (docDate: string) => [...KEY, "next-number", docDate] as const,
-  list: () => [...KEY, "list"] as const,
+  /** daybook-filters: the filters are part of the key, so a filter change is a new list (and never reuses a cursor). */
+  list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
   stock: (filter: StockFilter) => [...KEY, "stock", { q: filter.q.trim(), location: filter.location ?? "", exclude: [...filter.exclude] }] as const,
 };
@@ -55,8 +59,9 @@ export function stockTransferCalls(deps: InventoryClientDeps = {}) {
   return {
     options: () => inventoryRequest("/stock-transfer-location/options", { schema: optionsSchema }, deps),
     nextNumber: (docDate: string) => inventoryRequest("/stock-transfer-location/next-number", { query: { docDate }, schema: nextNumberSchema }, deps),
-    list: (input: { status?: TransferStatus; q?: string; cursor?: string | null } = {}) =>
-      inventoryRequest("/stock-transfer-location", { query: { status: input.status, deleted: false, q: input.q, cursor: input.cursor, limit: PAGE_SIZE }, schema: listPageSchema }, deps),
+    list: (input: { status?: TransferStatus; q?: string; cursor?: string | null; fields?: DaybookListFields } = {}) =>
+      inventoryRequest("/stock-transfer-location", { query: { status: input.status, deleted: false, q: input.q, cursor: input.cursor, limit: PAGE_SIZE, ...inventoryListQuery(input.fields) }, schema: listPageSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest("/stock-transfer-location/daybook-counts", { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: transferOutSchema }, deps),
     stock: (filter: StockFilter, cursor?: string | null, limit = PAGE_SIZE) =>
       inventoryRequest(
@@ -146,15 +151,22 @@ export function useTransferNextNumber(docDate: string, enabled: boolean) {
   });
 }
 
-export function useTransferDaybook() {
+/** The Daybook's transfers with its filters (daybook-filters R-1; no party). */
+export function useTransferDaybook(daybook?: DaybookController) {
   return useInfiniteQuery({
-    queryKey: transferKeys.list(),
-    queryFn: ({ pageParam }) => stockTransferApi.list({ cursor: pageParam }),
+    queryKey: transferKeys.list(daybook?.fields),
+    queryFn: ({ pageParam }) => stockTransferApi.list({ cursor: pageParam, fields: daybook?.fields }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 15_000,
     retry: retryTransient,
+    enabled: daybook?.enabled ?? true,
   });
+}
+
+/** daybook-filters R-2: `GET /stock-transfer-location/daybook-counts` for the Daybook's period. */
+export function useTransferDaybookCounts(daybook: DaybookController) {
+  return useInventoryDaybookCounts(transferKeys.all, stockTransferApi.daybookCounts, daybook);
 }
 
 export function useTransferDetail(id: string | null) {

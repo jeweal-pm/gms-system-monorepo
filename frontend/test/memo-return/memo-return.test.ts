@@ -73,7 +73,7 @@ describe("navigation and access (UT-MRT-01)", () => {
     expect(navigationHref({ label: "Memo Return", slug: "memo-return" })).toBe("/memo/memo-return");
     expect(MEMO_RETURN_HREF).toBe("/memo/memo-return");
     expect(memoReturnHref(ID)).toBe(`/memo/memo-return/${ID}`);
-    expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-return:VIEW"] }, "memo-return")).toEqual({ view: true, add: false, edit: false, delete: false, approve: false });
+    expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-return:VIEW"] }, "memo-return")).toEqual({ view: true, add: false, edit: false, delete: false, approve: false, print: false });
     expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-receive:VIEW"] }, "memo-return").view).toBe(false);
     expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-return:VIEW", "memo-return:APPROVE"] }, "memo-return").approve).toBe(true);
   });

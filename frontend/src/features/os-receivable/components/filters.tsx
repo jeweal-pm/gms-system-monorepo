@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, UserRound } from "lucide-react";
+import { ArrowRight, ChevronDown, UserRound } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -100,7 +100,6 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
                           onChange={(event) => toggle(customer.id, event.target.checked)}
                           className={cx("h-4 w-4 appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
                         />
-                        {checked && <Check size={12} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
                       </span>
                     </label>
                   </li>

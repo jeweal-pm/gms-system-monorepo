@@ -6,6 +6,8 @@ import { canApprove, hasGrant, type Principal } from "../../platform/auth/princi
 import { resolveOwnLots } from "./own-stock";
 import { formatDocNo, nextRunningNo } from "./repository";
 import { usedBySql } from "../receivable/repository";
+import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
+import type { SaleListQuery } from "./schemas";
 
 /**
  * Sale reads (sale SA rev 1 architecture.md "Read paths", N+1 budgets IT-SL-B12):
@@ -210,37 +212,31 @@ export async function getDetail(db: Db, master: MasterApi, id: string, principal
 
 // ---------- list / Daybook ----------
 
-type ListCursor = { d: string; c: string; i: string };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
-function decodeListCursor(value: string): ListCursor {
-  const invalid = () => validationError([{ path: "cursor", code: "invalid" }]);
-  if (!/^[A-Za-z0-9_-]{1,300}$/.test(value)) throw invalid();
-  let body: Partial<ListCursor>;
-  try { body = JSON.parse(Buffer.from(value, "base64url").toString("utf8")); } catch { throw invalid(); }
-  if (!body || typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d) || typeof body.c !== "string" || Number.isNaN(Date.parse(body.c)) || typeof body.i !== "string" || !/^[0-9a-f-]{36}$/.test(body.i)) throw invalid();
-  return { d: body.d, c: body.c, i: body.i };
-}
-
-/** Daybook: newest first, keyset on sale_list_idx / sale_deleted_list_idx, one statement. */
-export async function listDocuments(db: Db, query: { status?: string; deleted?: "true" | "false"; q?: string; cursor?: string; limit?: number }) {
+/**
+ * Daybook (daybook-filters SA rev 1): provisional and deleted rules, then customer, period and statuses, `q`, keyset in
+ * the `sort` direction on sale_list_idx / sale_customer_idx (newest DESC, oldest ASC = backward scan); one statement.
+ */
+export async function listDocuments(db: Db, query: Omit<SaleListQuery, "limit"> & { limit?: number }) {
   const limit = query.limit ?? 50;
+  const sort = query.sort ?? "newest";
+  const spec = DAYBOOK_TABLES.sale;
   const where: Prisma.Sql[] = [Prisma.sql`NOT h."provisional"`, query.deleted === "true" ? Prisma.sql`h."deleted_at" IS NOT NULL` : Prisma.sql`h."deleted_at" IS NULL`];
+  where.push(...daybookFilters(spec, query));
   if (query.status) where.push(Prisma.sql`h."status" = ${query.status}`);
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`;
     where.push(Prisma.sql`(h."doc_no" ILIKE ${pattern} ESCAPE '\\' OR h."customer_name_snapshot" ILIKE ${pattern} ESCAPE '\\')`);
   }
-  if (query.cursor) {
-    const after = decodeListCursor(query.cursor);
-    where.push(Prisma.sql`(h."doc_date", h."created_at", h."id") < (${after.d}::date, ${after.c}::timestamptz, ${after.i}::uuid)`);
-  }
+  const after = daybookCursorWhere(spec, sort, query.cursor);
+  if (after) where.push(after);
   const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; status: string; review_note: string | null; customer_name_snapshot: string; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; auto_approved: boolean; deleted: boolean; created_at: Date; received_amount: string; receivable_reserved_amount: string }[]>`
     SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."review_note", h."customer_name_snapshot", h."line_count", h."total_pcs",
       h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."auto_approved", (h."deleted_at" IS NOT NULL) AS "deleted", h."created_at",
       h."received_amount"::text AS "received_amount", h."receivable_reserved_amount"::text AS "receivable_reserved_amount"
     FROM "inventory"."sale" h
     WHERE ${Prisma.join(where, " AND ")}
-    ORDER BY h."doc_date" DESC, h."created_at" DESC, h."id" DESC
+    ORDER BY ${daybookOrder(spec, sort)}
     LIMIT ${limit + 1}`;
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
@@ -250,8 +246,13 @@ export async function listDocuments(db: Db, query: { status?: string; deleted?: 
       lineCount: row.line_count, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, grandTotal: row.grand_total, currency: row.currency_code,
       autoApproved: row.auto_approved, deleted: row.deleted, ...receivableAmounts(row),
     })),
-    nextCursor: rows.length > limit && last ? encode({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }) : null,
+    nextCursor: rows.length > limit && last ? encodeDaybookCursor({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }, sort) : null,
   };
+}
+
+/** `GET /sale/daybook-counts` (SA-DBK-09): one GROUP BY over non-deleted, non-provisional sales. */
+export function daybookCounts(db: Db, query: DaybookCountsQuery) {
+  return countByStatus(db, DAYBOOK_TABLES.sale, query);
 }
 
 /** `GET /sale/next-number`: preview, nothing reserved (master resolve with markUsed false + local max + 1). */

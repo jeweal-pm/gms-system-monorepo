@@ -6,6 +6,9 @@ import { INVENTORY_QUERY_KEY } from "@/features/inventory/query-keys";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from "@/features/quotation/api";
 import { inventoryRequest, inventoryUrl, isInventoryApiError, type InventoryClientDeps } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import type { MergeSplitInput, MsFormValues } from "./form";
 import {
   msActionResultSchema,
@@ -40,7 +43,8 @@ export const mergeSplitKeys = {
   options: () => [...KEY, "options"] as const,
   nextNumber: (docDate: string) => [...KEY, "next-number", docDate] as const,
   stock: (input: StockInput) => [...KEY, "stock", input] as const,
-  list: () => [...KEY, "list"] as const,
+  /** daybook-filters: the filters are part of the key, so a filter change is a new list (and never reuses a cursor). */
+  list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
 };
 
@@ -66,8 +70,9 @@ export function mergeSplitCalls(deps: InventoryClientDeps = {}) {
   return {
     options: () => inventoryRequest(`${base}/options`, { schema: msOptionsSchema }, deps),
     nextNumber: (docDate: string) => inventoryRequest(`${base}/next-number`, { query: { docDate }, schema: msNextNumberSchema }, deps),
-    list: (input: { status?: MsStatus; q?: string; cursor?: string | null } = {}) =>
-      inventoryRequest(base, { query: { status: input.status, deleted: false, q: input.q, cursor: input.cursor, limit: DAYBOOK_PAGE_SIZE }, schema: msListPageSchema }, deps),
+    list: (input: { status?: MsStatus; q?: string; cursor?: string | null; fields?: DaybookListFields } = {}) =>
+      inventoryRequest(base, { query: { status: input.status, deleted: false, q: input.q, cursor: input.cursor, limit: DAYBOOK_PAGE_SIZE, ...inventoryListQuery(input.fields) }, schema: msListPageSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest(`${base}/daybook-counts`, { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: msOutSchema }, deps),
     stock: (input: StockInput, cursor?: string | null) => inventoryRequest(`${base}/stock`, { query: stockQuery(input, cursor), schema: ownStockPageSchema }, deps),
     stockPhotos: (stockUuid: string) => inventoryRequest(`${base}/stock/${encodeURIComponent(stockUuid)}/photos`, { schema: msFileIdsSchema }, deps),
@@ -147,15 +152,22 @@ export function useOwnStock(input: StockInput, enabled = true) {
   });
 }
 
-export function useMergeSplitDaybook() {
+/** The Daybook's documents with its filters (daybook-filters R-1; no party). */
+export function useMergeSplitDaybook(daybook?: DaybookController) {
   return useInfiniteQuery({
-    queryKey: mergeSplitKeys.list(),
-    queryFn: ({ pageParam }) => mergeSplitApi.list({ cursor: pageParam }),
+    queryKey: mergeSplitKeys.list(daybook?.fields),
+    queryFn: ({ pageParam }) => mergeSplitApi.list({ cursor: pageParam, fields: daybook?.fields }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 15_000,
     retry: retryTransient,
+    enabled: daybook?.enabled ?? true,
   });
+}
+
+/** daybook-filters R-2: `GET /merge-split/daybook-counts` for the Daybook's period. */
+export function useMergeSplitDaybookCounts(daybook: DaybookController) {
+  return useInventoryDaybookCounts(mergeSplitKeys.all, mergeSplitApi.daybookCounts, daybook);
 }
 
 export function useMergeSplitDetail(id: string | null) {

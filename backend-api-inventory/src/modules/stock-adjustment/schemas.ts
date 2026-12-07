@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isoDate } from "../load-to-stock/schemas";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList } from "../../platform/daybook";
 
 export const PAGE_MAX = 50;
 export const LINES_MAX = 200;
@@ -29,7 +30,15 @@ export const updateSchema = z.object({ ...documentFields, expectedVersion: z.num
 export const versionSchema = z.object({ expectedVersion: z.number().int().min(1) }).strict();
 export const reviseSchema = z.object({ expectedVersion: z.number().int().min(1), note: z.string().trim().min(1).max(500) }).strict();
 export const rejectSchema = z.object({ expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) }).strict();
-export const listQuerySchema = z.object({ status: z.enum(["DRAFT", "PENDING_APPROVAL", "REVISION_REQUESTED", "APPROVED", "REJECTED"]).optional(), deleted: z.enum(["true", "false"]).optional(), q: z.string().trim().max(100).optional(), cursor: z.string().max(300).optional(), limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_MAX) }).strict();
+/** Daybook list (daybook-filters SA-DBK-03/04/07): + `statuses` (comma list), `sort`, `from` / `to`; no party. */
+export const listQuerySchema = z.object({
+  status: z.enum(["DRAFT", "PENDING_APPROVAL", "REVISION_REQUESTED", "APPROVED", "REJECTED"]).optional(), deleted: z.enum(["true", "false"]).optional(),
+  q: z.string().trim().max(100).optional(), cursor: z.string().max(300).optional(), limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_MAX),
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
+export type ListQuery = z.output<typeof listQuerySchema>;
+/** `GET /stock-adjustment/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery();
 export const nextNumberSchema = z.object({ docDate: isoDate }).strict();
 export const stockQuerySchema = z.object({ location: z.string().trim().min(1).max(40), q: z.string().trim().max(100).optional(), exclude: z.array(uuid).max(LINES_MAX).default([]), cursor: z.string().max(300).optional(), limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_MAX) }).strict();
 export const pendingQuerySchema = z.object({ type: z.literal("stock-adjustment"), q: z.string().trim().max(100).optional(), cursor: z.string().max(300).optional(), limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_MAX) }).strict();

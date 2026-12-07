@@ -3,6 +3,7 @@ import { Prisma } from "../generated/prisma/client";
 import { lineAmount, lineGross } from "../quotation/quotation.calculate";
 import { LINES_MAX, decimal, lineInputSchema, tradeDocumentFields, tradeDocumentRules } from "../quotation/quotation.schemas";
 import { documentListFields } from "./document-engine";
+import { refineDaybookList } from "../common/daybook";
 import { DOC_STATUSES } from "../approval/approval.schemas";
 import { lotKeySchema } from "./lot-key";
 
@@ -134,7 +135,8 @@ export type MemoReceiveLineInput = z.output<typeof receiveLineSchema>;
 /** List status filter (ADR-0046 D2 + ADR-0050 DRAFT): every status the approval documents can hold. */
 export const MEMO_RECEIVE_STATUSES = DOC_STATUSES;
 export type MemoReceiveStatus = (typeof MEMO_RECEIVE_STATUSES)[number];
-export const memoReceiveListSchema = z.object({ ...documentListFields, status: z.enum(MEMO_RECEIVE_STATUSES).optional() }).strict();
+/** daybook-filters SA-DBK-03/07: `statuses` / `sort` from `documentListFields`; range ≤ 366 days; `status` + `statuses` → conflict. */
+export const memoReceiveListSchema = z.object({ ...documentListFields, status: z.enum(MEMO_RECEIVE_STATUSES).optional() }).strict().superRefine(refineDaybookList);
 export type MemoReceiveListInput = z.output<typeof memoReceiveListSchema>;
 
 /**

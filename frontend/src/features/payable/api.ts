@@ -2,6 +2,8 @@
 
 import { skipToken } from "@tanstack/react-query";
 import { renewAccess } from "@/lib/domain-trpc-fetch";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { isCallerLicenseCode, readDomainError, retryTransient, type ServerFieldError } from "@/lib/trpc-error";
 import { retryAfterMs } from "@/features/quotation/api";
@@ -170,8 +172,17 @@ export function usePayableNextNumber(docDate: string, isNew: boolean) {
   return masterTrpc.payable.nextNumber.useQuery(isNew && /^\d{4}-\d{2}-\d{2}$/.test(docDate) ? { docDate } : skipToken, { staleTime: 10_000, retry: retryTransient });
 }
 
-export function usePayableDaybook() {
-  return masterTrpc.payable.list.useInfiniteQuery({ limit: DAYBOOK_PAGE_SIZE }, { getNextPageParam: pageParam, staleTime: 15_000, retry: retryTransient });
+/** daybook-filters R-1: the Daybook's payables with its filters (period, vendor, statuses, sort), 50 a page. */
+export function usePayableDaybook(daybook?: DaybookController) {
+  return masterTrpc.payable.list.useInfiniteQuery(
+    { limit: DAYBOOK_PAGE_SIZE, ...daybook?.fields },
+    { getNextPageParam: pageParam, staleTime: 15_000, retry: retryTransient, enabled: daybook?.enabled ?? true },
+  );
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + vendor. */
+export function usePayableDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.payable).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 /** Outstanding Payable rows: only while the dialog is open, 50 a page, never cached across openings. */

@@ -1,6 +1,8 @@
 "use client";
 
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf } from "@/features/trade-document/flow-status";
 
 import { useFormContext } from "react-hook-form";
@@ -23,7 +25,7 @@ import {
   pickedStockIds,
   toMemoReturnInput,
   useMemoReturnApi,
-  useMemoReturnDaybook,
+  useMemoReturnDaybook, useMemoReturnDaybookCounts,
   useMemoReturnDetail,
   type MemoReturnFormValues,
   type MemoReturnInput,
@@ -48,10 +50,14 @@ function MemoReturnInfoForm({ options }: { options: MemoReturnOptions | undefine
 }
 
 function MemoReturnDaybook() {
-  const daybook = useMemoReturnDaybook();
   const { requireApproval } = useApprovalSetting("memo-return");
+  const filters = useDaybook(DAYBOOK.memoReturn, requireApproval);
+  const daybook = useMemoReturnDaybook(filters);
+  const counts = useMemoReturnDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="memo returns"
       href={memoReturnHref}
