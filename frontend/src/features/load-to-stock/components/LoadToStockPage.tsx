@@ -18,6 +18,7 @@ import { toFixed } from "@/features/quotation/lib/decimal";
 import { todayIso } from "@/features/quotation/lib/format";
 import type { QuotationStatus } from "@/features/quotation/schema";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
 import { DAYBOOK, partyOptionsOf } from "@/features/trade-document/daybook/model";
 import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { clearNotice, DocumentDaybook, DocumentDeletedBanner, handOverNotice, peekNotice, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
@@ -72,10 +73,13 @@ export const LOAD_NOTE_HINT = "Kept with this load; not printed";
 export const CHOOSE_ACCOUNT_FIRST = "Choose an account first";
 export const ACCOUNT_LOCKED_HINT = "Empty the Load table to change the account";
 export const IN_USE_NOTE = "Some stock from this load is already used · Read-only";
-/** SA rev 2: the in-use note names the documents holding the stock (≤ 5) when the load detail lists them. */
+/**
+ * SA rev 2: the in-use note names the documents holding the stock (≤ 5) when the load detail lists them;
+ * INV-20261204-002 E-6: in the shared "Used in <Type> <No.> · Read-only" wording.
+ */
 export const inUseNote = (holders: Parameters<typeof holdersText>[0]) => {
   const by = holdersText(holders);
-  return by ? `Some stock from this load is already used by ${by} · Read-only` : IN_USE_NOTE;
+  return by ? `Used in ${by} · Read-only` : IN_USE_NOTE;
 };
 export const SYNCING_NOTE = "Saving in progress — refreshing";
 /** ADR-0052 D14: at most 3 photo transfers at a time. */
@@ -201,7 +205,8 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
   const [panelOpen, setPanelOpen] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [rail, setRail] = useState<RailPanel>(null);
-  const [toast, setToast] = useState<string | null>(() => peekNotice(detail?.id));
+  // INV-20261204-002 E-2: a refused write (in use, status …) stays on screen until it is closed.
+  const { toast, setToast, refuse } = useDocumentToast(() => peekNotice(detail?.id));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [picked, setPicked] = useState<PurchaseLineRef[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -225,14 +230,20 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
   const reload = async (text: string) => {
     if (detail) handOverNotice(detail.id, text);
-    setMode("view");
+    // INV-20261204-002 E-2: read-only on the stored copy; the same server version does not remount the page.
+    showStoredCopy(initial, { reset }, () => {
+      setMode("view");
+      setPanelOpen(false);
+      setChecked(new Set());
+    });
     await writes.invalidate();
   };
 
   const showError = (error: unknown) => {
     const outcome = mapLoadSaveError(error, getValues());
     for (const field of outcome.fieldErrors) setError(field.name as Path<LoadFormValues>, { type: "server", message: field.message });
-    setToast(outcome.message);
+    if (detail && readDomainError(error).domainCode === "LOAD_TO_STOCK_IN_USE") refuse(outcome.message);
+    else setToast(outcome.message);
     if (outcome.pendingId && !detail) {
       handOverNotice(outcome.pendingId, outcome.message);
       void writes.invalidate().then(() => replaceTab(loadToStockHref(outcome.pendingId!)));
@@ -251,7 +262,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
     busy: writes.busy,
     submit: writes.submit,
     confirm,
-    toast: setToast,
+    toast: refuse,
     reload,
     onError: showError,
   });
@@ -259,11 +270,6 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
   useTabDocument(detail?.docNo);
   useTabDirty(formState.isDirty && !readOnly);
   useEffect(() => clearNotice(detail?.id), [detail?.id]);
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(timer);
-  }, [toast]);
   // `syncing` (a master sync in progress): read-only, refetched after 5 s (error-handling LOAD_TO_STOCK_BUSY).
   const { invalidate } = writes;
   useEffect(() => {

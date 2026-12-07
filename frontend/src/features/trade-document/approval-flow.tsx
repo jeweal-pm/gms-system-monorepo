@@ -116,7 +116,7 @@ export function useDocumentFlow(input: {
   return {
     requireApproval: setting.requireApproval,
     statusLabels: FLOW_STATUS_LABELS,
-    statusNote: saved?.id && !deleted ? flowStatusNote(flow) : null,
+    statusNote: saved?.id && !deleted ? flowStatusNote(flow, type) : null,
     hideEditDelete: deleted || !actions.showEditDelete,
     canEdit: actions.canEdit,
     canDelete: actions.canDelete,

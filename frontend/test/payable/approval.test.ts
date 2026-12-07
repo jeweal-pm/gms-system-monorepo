@@ -23,7 +23,8 @@ describe("IT-PA-08 registry", () => {
     expect(menu).toMatchObject({ label: "Payable", leaf: "payable", type: "payable", party: "vendor", availability: "available", proc: "payable", documentBase: "/account/payable", dueLabel: null });
     expect(APPROVAL_DOCUMENTS.payable).toEqual({ code: "PAYABLE", menu: "Payable" });
     expect(approveConfirm(menu, "PAGMS2609001", 2).body).toBe("Its 2 purchase payments reduce the purchases' outstanding, and it can no longer be edited.");
-    expect(menu.consequence(1)).toBe("Its 1 purchase payment reduce the purchases' outstanding, and it can no longer be edited.");
+    // INV-20261204-002 E-7: singular agrees.
+    expect(menu.consequence(1)).toBe("Its 1 purchase payment reduces the purchase's outstanding, and it can no longer be edited.");
     expect(searchPlaceholder(menu)).toBe("Search no., vendor, purchase no.");
     expect(emptySearchText(menu)).toBe("Try another document no., vendor or purchase no.");
   });
@@ -112,11 +113,17 @@ describe("IT-PA-08 Approval Setup and notifications", () => {
 describe("IT-PA-09 Purchase in-use (FE-PA-010, existing mapping)", () => {
   it("PURCHASE_IN_USE with usedBy = payable no. names the payable", () => {
     const error = gatewayError({ domainCode: "PURCHASE_IN_USE", httpStatus: 409, details: { usedBy: "PAGMS2609001" } } as never);
-    expect(mapFlowError(error, "purchase", "PUGMS2609001", "save")?.message).toBe("PUGMS2609001 can't be changed: its items are used in PAGMS2609001.");
+    // INV-20261204-002 E-6: "Used in <Type> <No.>".
+    expect(mapFlowError(error, "purchase", "PUGMS2609001", "save")?.message).toBe("PUGMS2609001 can't be changed: its items are used in Payable PAGMS2609001.");
+    const load = gatewayError({ domainCode: "PURCHASE_IN_USE", httpStatus: 409, details: { usedBy: "Load to Stock" } } as never);
+    expect(mapFlowError(load, "purchase", "PUGMS2609001", "save")?.message).toBe("PUGMS2609001 can't be changed: its items are used in Load to Stock.");
     expect(mapFlowError(error, "purchase", "PUGMS2609001", "delete")?.refetch).toBe(true);
   });
-  it("a purchase used by a payable reads 'Used in {docNo} · Read-only'", () => {
+  it("a purchase used by a payable reads 'Used in Payable {docNo} · Read-only'", () => {
     const flow = { status: "APPROVED", autoApproved: true, revisionCount: 0, canEdit: false, canDelete: false, canSubmit: false, usedBy: { docNo: "PAGMS2609001" }, review: null };
+    expect(flowStatusNote(flow, "purchase")?.text).toBe("Used in Payable PAGMS2609001 · Read-only");
+    expect(flowStatusNote({ ...flow, usedBy: { docNo: "Load to Stock" } }, "purchase")?.text).toBe("Used in Load to Stock · Read-only");
+    // Without a type (callers that don't know it) the number is kept as sent.
     expect(flowStatusNote(flow)?.text).toBe("Used in PAGMS2609001 · Read-only");
   });
 });

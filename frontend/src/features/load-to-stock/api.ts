@@ -29,11 +29,21 @@ import {
   type LoadStatus,
 } from "./types";
 
-const HOLDER_TYPE_LABEL: Record<string, string> = { reserve: "Reserve", "memo-out": "Memo Out", "memo-out-return": "Memo Out Return", "stock-adjustment": "Stock Adjustment" };
+const HOLDER_TYPE_LABEL: Record<string, string> = { reserve: "Reserve", "memo-out": "Memo Out", "memo-out-return": "Memo Out Return", "stock-adjustment": "Stock Adjustment", sale: "Sale" };
 
-/** Load detail `holders` (SA rev 2): "RS-0001, MO-0002" — the document no., or its type when it has none yet. */
+/**
+ * Load detail `holders` (SA rev 2): "Reserve RS-0001, Memo Out MO-0002" — INV-20261204-002 E-6: the type and the
+ * document no. ("Used in <Type> <No.>"), or the type alone when it has no number yet.
+ */
 export function holdersText(holders: readonly LoadHolder[]): string {
-  return [...new Set(holders.map((holder) => holder.documentNo || HOLDER_TYPE_LABEL[holder.documentType] || holder.documentType))].join(", ");
+  return [
+    ...new Set(
+      holders.map((holder) => {
+        const label = HOLDER_TYPE_LABEL[holder.documentType] || holder.documentType;
+        return holder.documentNo ? `${label} ${holder.documentNo}` : label;
+      }),
+    ),
+  ].join(", ");
 }
 
 export * from "./form";
@@ -288,7 +298,7 @@ export function mapLoadSaveError(error: unknown, values?: Pick<LoadFormValues, "
     case "LOAD_TO_STOCK_IN_USE": {
       const holders = holderSchema.array().safeParse(details?.holders);
       const by = holders.success ? holdersText(holders.data) : "";
-      return { fieldErrors: [], message: `Some stock from this load is already used${by ? ` by ${by}` : ""}; it can't be changed.`, refetch: true };
+      return { fieldErrors: [], message: `Some stock from this load is already used${by ? ` in ${by}` : ""}; it can't be changed.`, refetch: true };
     }
     case "LOAD_TO_STOCK_BUSY":
       return { fieldErrors: [], message: "Saving in progress — refreshing.", refetch: true };

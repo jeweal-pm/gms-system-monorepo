@@ -26,7 +26,7 @@ import {
   type CustomerStockFormValues,
 } from "@/features/trade-document/customer-stock";
 import { fromStockInput, isOwnStockItem, ownStockUnavailable, pickKey, type FromStockItem } from "@/features/trade-document/from-stock-api";
-import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
+import { MemoStockModal, NO_STOCK_MATCH_TEXT, pickerEmptyText } from "@/features/trade-document/memo-stock-modal";
 import { MEMO_LOT, OWN_LOT, memoLot, ownLot } from "./lot-fixture";
 import { INVENTORY_UNAVAILABLE_TEXT, STOCK_BUSY_TEXT, SYNCING_HINT, syncRefetchInterval, withSyncingHint } from "@/features/trade-document/stock-row-errors";
 import { InventoryApiError } from "@/lib/inventory-client";
@@ -209,13 +209,15 @@ describe("UT-LS-P2-FE-04 Reserve / Memo Out / Memo Out Return errors (FE-LS-P2-0
 
 describe("UT-LS-P2-FE-05 Load in use names its holders (SA rev 2)", () => {
   it("the note and the IN_USE toast list the holding documents; none keeps the old text", () => {
-    expect(holdersText([{ documentType: "reserve", documentNo: "RS-1" }, { documentType: "memo-out", documentNo: null }, { documentType: "reserve", documentNo: "RS-1" }])).toBe("RS-1, Memo Out");
+    expect(holdersText([{ documentType: "reserve", documentNo: "RS-1" }, { documentType: "memo-out", documentNo: null }, { documentType: "reserve", documentNo: "RS-1" }])).toBe("Reserve RS-1, Memo Out");
     // INV-20261130-001: an applied Stock Adjustment is named like a hold
-    expect(holdersText([{ documentType: "stock-adjustment", documentNo: "SA-0001" }, { documentType: "stock-adjustment", documentNo: null }])).toBe("SA-0001, Stock Adjustment");
-    expect(inUseNote([{ documentType: "memo-out", documentNo: "MO-9" }])).toBe("Some stock from this load is already used by MO-9 · Read-only");
+    expect(holdersText([{ documentType: "stock-adjustment", documentNo: "SA-0001" }, { documentType: "stock-adjustment", documentNo: null }])).toBe("Stock Adjustment SA-0001, Stock Adjustment");
+    // INV-20261204-002 E-6: a Sale that took the load's own stock is named too, with type and number.
+    expect(holdersText([{ documentType: "sale", documentNo: "5" }])).toBe("Sale 5");
+    expect(inUseNote([{ documentType: "memo-out", documentNo: "MO-9" }])).toBe("Used in Memo Out MO-9 · Read-only");
     expect(inUseNote([])).toBe(IN_USE_NOTE);
     const error = new InventoryApiError(409, "LOAD_TO_STOCK_IN_USE", "in use", null, { stockIds: ["260010"], holders: [{ documentType: "reserve", documentNo: "RS-1" }] });
-    expect(mapLoadSaveError(error).message).toBe("Some stock from this load is already used by RS-1; it can't be changed.");
+    expect(mapLoadSaveError(error).message).toBe("Some stock from this load is already used in Reserve RS-1; it can't be changed.");
     expect(mapLoadSaveError(new InventoryApiError(409, "LOAD_TO_STOCK_IN_USE", "in use")).message).toBe("Some stock from this load is already used; it can't be changed.");
   });
 });
@@ -227,6 +229,16 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     return queryClient;
   };
   const picker = (pickedIds = new Set<string>()) => createElement(MemoStockModal, { title: "Add From Stock", fromStock: true, showPrice: false, emptyText: "No stock with anything pending.", pickedIds, onCancel: () => undefined, onConfirm: () => undefined });
+
+  it("INV-20261204-002 E-4: with nothing to list the dialog shows the page's empty text; a search or date with no match says so", () => {
+    expect(render(seed([{ items: [], nextCursor: null, ownStock: "OK" }]), picker())).toContain("No stock with anything pending.");
+    expect(pickerEmptyText("No stock with anything available.", { q: "", from: "", to: "" })).toBe("No stock with anything available.");
+    expect(pickerEmptyText("No stock with anything available.", { q: "5747033", from: "", to: "" })).toBe(NO_STOCK_MATCH_TEXT);
+    expect(pickerEmptyText("No stock with anything available.", { q: "  ", from: "", to: "" })).toBe("No stock with anything available.");
+    expect(pickerEmptyText("No stock with anything available.", { q: "", from: "2026-12-01", to: "" })).toBe(NO_STOCK_MATCH_TEXT);
+    expect(pickerEmptyText("No stock with anything available.", { q: "", from: "", to: "2026-12-31" })).toBe(NO_STOCK_MATCH_TEXT);
+    expect(NO_STOCK_MATCH_TEXT).toBe("No stock matches your search.");
+  });
 
   it("one list of lots: Memo rows show Memo, our rows their Location and the Load ref; no Stock ID anywhere, no cost, no tabs", () => {
     const html = render(seed([{ items: [ownItem, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
