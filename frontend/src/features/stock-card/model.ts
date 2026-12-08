@@ -15,7 +15,6 @@ export const stockCardHref = (cardKey: string) => `${STOCK_CARD_HREF}/${encodeUR
 export const CARD_KEY_PATTERN = /^SC[0-9a-f]{32}$/;
 
 export const NO_ACCESS = "You don't have access to Stock Card";
-export const EXCEL_UNAVAILABLE = "Excel export isn't available yet";
 export const LOCATION_MAX = 40;
 /** The server answers `page` above 200 with VALIDATION_ERROR (api-contract). */
 export const PAGE_MAX = 200;

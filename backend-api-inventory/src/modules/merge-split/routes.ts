@@ -7,10 +7,11 @@ import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
 import type { MergeSplitPhotoService } from "./photos";
-import { getDetail, listDocuments, nextNumber, stockPage, stockPhotos } from "./read";
+import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber, stockPage, stockPhotos } from "./read";
 import { LEAF } from "./repository";
 import type { MergeSplitService } from "./service";
-import { EXCLUDE_MAX, listQuerySchema, mergeSplitInputSchema, mergeSplitUpdateSchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, versionSchema } from "./schemas";
+import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, mergeSplitInputSchema, mergeSplitUpdateSchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, versionSchema } from "./schemas";
+import { printDetailQuerySchema } from "../../platform/print-detail";
 
 /**
  * `/api/inventory/v1/merge-split*` (merge-split api-contract "Public endpoints", authorization.md): every route checks its live grant
@@ -102,11 +103,23 @@ export function registerMergeSplitRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
     requireGrant(c.get("principal"), LEAF, "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
   }));
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /merge-split/:id.
+  api.get("/merge-split/daybook-counts", route(async (c) => {
+    requireGrant(c.get("principal"), LEAF, "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
+  }));
   api.post("/merge-split", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "ADD");
     const input = await jsonBody(c, mergeSplitInputSchema);
     const result = await service.create(c.get("principal"), input, c.get("requestId"));
     return c.json({ id: result.id, docNo: result.docNo, version: result.version, status: result.status, stockIds: result.stockIds }, 201);
+  }));
+  // export-print SA rev 1 (BE-EP-005): Daybook Report · Detail; VIEW then PRINT before parsing; registered before /merge-split/:id.
+  api.get("/merge-split/print-detail", route(async (c) => {
+    requireGrant(c.get("principal"), "merge-split", "VIEW");
+    requireGrant(c.get("principal"), "merge-split", "PRINT");
+    const { ids } = parse(printDetailQuerySchema, queryObject(c));
+    return c.json(await printDetail(db, ids));
   }));
   api.get("/merge-split/:id", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");

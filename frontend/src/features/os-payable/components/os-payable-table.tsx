@@ -5,9 +5,9 @@ import Link from "next/link";
 import { Fragment, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { headCase } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
-import { excludedCaption, EXPAND_TOOLTIP, formatShortDate, lineSummary, pendingCaption, rowNumber, purchaseHref, type Money, type SortDir, type SortKey } from "../model";
+import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, purchaseHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsPayableRow, OsPayableSummary, PurchaseHistory } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
 import { AmountCell, BalanceCell, DueCell, PaidCell, StatusBadge } from "./cells";
@@ -85,7 +85,7 @@ export function OsPayableTable(props: TableProps) {
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.purchaseId));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.purchaseId));
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
       <table aria-label="O/S Payable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">
@@ -161,7 +161,7 @@ export function OsPayableTable(props: TableProps) {
                     {showLines && <span className="block truncate text-gms-label text-gms-text-secondary">{lineSummary(row)}</span>}
                   </td>
                   <td className={cell}>
-                    <DueCell dueDate={row.dueDate} overdueDays={row.overdueDays} />
+                    <DueCell dueDate={row.dueDate} overdueDays={row.overdueDays} settled={isSettled(row)} />
                   </td>
                   <td className={numCell}>
                     <AmountCell row={row} companyCurrency={companyCurrency} money={money} />

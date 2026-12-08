@@ -2,15 +2,23 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { Pager } from "@/features/memo-outstanding-vendor/components/parts";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import type { ExportJob } from "@/features/export-print/model/job";
+import { stamp } from "@/features/export-print/model/format";
+import { exportOutputSchema, flatJob } from "@/features/export-print/targets/reports";
+import { OS_PAYABLE, osSettlementReport, type SettlementRow } from "@/features/export-print/targets/reports/os-settlement";
+import { masterRead } from "@/features/export-print/data/reads";
+import { exportInput } from "@/features/memo-outstanding-vendor/api";
+import { toInput } from "../model";
 import { useDebouncedSearch } from "@/features/partner/hooks";
 import { EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "@/features/stock-card/components/parts";
-import { isPermissionDenied, loadErrorMessage, useOsPayableAccess, useOsPayableOptions, useOsPayableRows, useRefreshOsPayable, usePurchasePayables } from "../api";
+import { isPermissionDenied, loadErrorMessage, rangeFieldError, useOsPayableAccess, useOsPayableOptions, useOsPayableRows, useRefreshOsPayable, usePurchasePayables } from "../api";
 import {
   activeSort,
+  appliedRange,
+  bangkokToday,
   clearFilters,
   EMPTY_FILTERED_TEXT,
   EMPTY_TEXT,
@@ -24,14 +32,16 @@ import {
   SEARCH_PLACEHOLDER,
   stateToSearch,
   toggleSort,
+  withSelectedVendors,
   withFilters,
   type ListState,
 } from "../model";
-import type { OsPayableRow, PurchaseHistory } from "../types";
+import type { OsPayableRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
-import { VendorFilter, DocDateRange, StatusSelect } from "./filters";
+import { VendorFilter, DueDateRange, StatusSelect } from "./filters";
+import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
+import { PAYABLE_HREF } from "@/features/payable/form";
 import { OsPayableTable } from "./os-payable-table";
-import { OsPayablePrintContent, OsPayablePrintView } from "./print-view";
 import { OsPayableViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -40,17 +50,19 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 let viewStore: ReturnType<typeof createViewStore> | undefined;
 const store = () => (viewStore ??= createViewStore(() => (typeof window === "undefined" ? undefined : window.localStorage)));
 const serverView = () => DEFAULT_VIEW;
-const NO_PAYABLES: ReadonlyMap<string, PurchaseHistory> = new Map();
+/** Asia/Bangkok "today" for the presets; "" on the server so the first client render matches (no preset pressed). */
+const noSubscribe = () => () => {};
+const serverToday = () => "";
 
 /** `/account/account-outstanding/payable`: needs outstanding-payable VIEW (the server checks every call). */
 export function OsPayableListPage() {
   const access = useOsPayableAccess();
   if (!access) return <p className={message}>Loading…</p>;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
-  return <OsPayableList canPrint={access.print} canOpenPurchase={access.purchaseView} canOpenPayable={access.payableView} />;
+  return <OsPayableList canPrint={access.print} canExcel={access.excel} canOpenPurchase={access.purchaseView} canOpenPayable={access.payableView} />;
 }
 
-function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint: boolean; canOpenPurchase: boolean; canOpenPayable: boolean }) {
+function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: { canPrint: boolean; canExcel: boolean; canOpenPurchase: boolean; canOpenPayable: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -80,9 +92,15 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
   const customizeRef = useRef<HTMLButtonElement>(null);
 
   // While the date range shows a problem, no request is sent; the previous list stays (error-handling).
-  const problem = rangeProblem(state.from, state.to);
+  const problem = rangeProblem(state.dueFrom, state.dueTo);
+  const range = appliedRange(state);
+  const today = useSyncExternalStore(noSubscribe, bangkokToday, serverToday);
   const page = useOsPayableRows(state, problem === null);
-  const options = useOsPayableOptions(true);
+  const options = useOsPayableOptions(range, true);
+  // Selected vendors missing from another range's options stay listed (their last known entry) so they can be cleared.
+  const [known, setKnown] = useState<{ data: typeof options.data; map: ReadonlyMap<string, NonNullable<typeof options.data>["vendors"][number]> }>({ data: undefined, map: new Map() });
+  if (options.data && options.data !== known.data) setKnown({ data: options.data, map: new Map([...known.map, ...options.data.vendors.map((entry) => [entry.id, entry] as const)]) });
+  const vendorsList = useMemo(() => withSelectedVendors(options.data?.vendors, state.vendorIds, known.map), [options.data, state.vendorIds, known.map]);
   const refreshAll = useRefreshOsPayable();
   const [refreshing, setRefreshing] = useState(false);
   const rows = useMemo(() => page.data?.items ?? [], [page.data]);
@@ -118,16 +136,40 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
   const openOnPage = rows.filter((row) => openIds.has(row.purchaseId)).map((row) => row.purchaseId);
   const history = usePurchasePayables(openOnPage);
 
-  const [printedAt, setPrintedAt] = useState("");
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
-  const print = () => {
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+  // export-print FE-EP-008 / 010: Print opens Export / Print (selected / page / all that match); Excel downloads.
+  const exporter = useExportPrint();
+  const toSettlement = (row: typeof rows[number]): SettlementRow => ({
+    ...row,
+    partyCode: row.vendorCode,
+    partyName: row.vendorName,
+    settled: row.paid,
+    history: openIds.has(row.purchaseId) ? history.data?.get(row.purchaseId)?.payables.map((item) => ({ docNo: item.docNo, docDate: item.docDate, remark: item.remark, amount: item.paidAmount, status: item.status })) : undefined,
+  });
+  const exportJob = (): ExportJob => {
+    const companyCurrency = page.data?.summary.companyCurrency ?? options.data?.companyCurrency ?? null;
+    const report = osSettlementReport(OS_PAYABLE, companyCurrency);
+    const chosen = selected.size > 0 ? rows.filter((row) => selectedKeys.has(row.purchaseId)) : [];
+    const totals = page.data?.summary;
+    return flatJob(
+      { ...report, hasCards: Boolean(totals) },
+      { selected: chosen.map(toSettlement), page: rows.map(toSettlement), total: page.data?.total ?? null, fetchAll: (limit, signal) => masterRead("osPayable.rowsExport", exportInput(toInput(state), limit), exportOutputSchema, { signal }).then((out) => (out.rows as OsPayableRow[]).map(toSettlement)) },
+      {
+        filters: printFilters(state, vendorsList),
+        cards: totals
+          ? [
+              { title: "Not settled", value: String(totals.counts.notSettled) },
+              { title: "Overdue", value: String(totals.counts.overdue) },
+              { title: "Due in 7 days", value: String(totals.counts.dueIn7Days) },
+              { title: `Balance${totals.companyCurrency ? ` (${totals.companyCurrency})` : ""}`, value: nf.money(totals.totals.balance), tint: true },
+            ]
+          : null,
+        asOf: totals?.asOf ?? null,
+        fileName: `${OS_PAYABLE.id}-${stamp(new Date())}`,
+      },
+    ) as ExportJob;
   };
+  const print = () => exporter.openPrint(exportJob());
+  const excel = canExcel ? { onExcel: () => void exporter.exportExcel(exportJob()), busy: exporter.excelBusy, disabled: rows.length === 0 } : undefined;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -145,9 +187,6 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
   if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
 
   const loadFailed = page.isError && !page.data;
-  const printRows = selected.size > 0 ? rows.filter((row) => selectedKeys.has(row.purchaseId)) : rows;
-  const openHistory = history.data ?? NO_PAYABLES;
-  const printHistory = new Map([...openHistory].filter(([id]) => openIds.has(id)));
 
   let content;
   if (loadFailed) content = <ErrorBanner message={loadErrorMessage(page.error)} onRetry={() => void refresh()} />;
@@ -190,22 +229,34 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-wrap items-start gap-2.5">
             <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
-            <StatusSelect value={state.status} counts={summary?.counts} onChange={(status) => navigate(withFilters(state, { status }))} />
+            <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
             <VendorFilter
-              vendors={options.data?.vendors}
+              vendors={vendorsList}
               loading={options.isPending}
               failed={options.isError}
               onRetry={() => void options.refetch()}
               selected={state.vendorIds}
               onChange={(vendorIds) => navigate(withFilters(state, { vendorIds }))}
             />
-            <DocDateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} />
+            <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
           </div>
           <div className="flex items-center gap-3">
             {selected.size > 0 && (
               <span className="text-gms-body font-medium" aria-live="polite">
                 {`${selected.size} selected`}
               </span>
+            )}
+            {canOpenPayable && (
+              <SettleNowButton
+                rows={[...selected.values()]}
+                partyKey="vendorId"
+                partyOf={(row) => row.vendorId}
+                idOf={(row) => row.purchaseId}
+                settled={(row) => row.status === "SETTLED"}
+                noRate={(row) => row.amount === null}
+                href={PAYABLE_HREF}
+                copy={{ label: "Pay now", party: "vendor", documents: "purchases", settledLabel: "Paid" }}
+              />
             )}
             <ToolIcons
               customizeRef={customizeRef}
@@ -215,6 +266,7 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
               printDisabled={rows.length === 0}
               printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
               onPrint={print}
+              excel={excel}
               refreshing={refreshing}
               onRefresh={() => void refresh()}
             />
@@ -224,20 +276,7 @@ function OsPayableList({ canPrint, canOpenPurchase, canOpenPayable }: { canPrint
       </div>
 
       <OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
-      {canPrint && rows.length > 0 && (
-        <OsPayablePrintView>
-          <OsPayablePrintContent
-            rows={printRows}
-            payables={printHistory}
-            prefs={prefs}
-            scope={selected.size > 0 ? "Selected rows" : "Current page"}
-            filters={printFilters(state, options.data?.vendors)}
-            printedAt={printedAt}
-            companyCurrency={summary?.companyCurrency ?? options.data?.companyCurrency ?? null}
-            money={nf.money}
-          />
-        </OsPayablePrintView>
-      )}
+      {exporter.element}
     </div>
   );
 }

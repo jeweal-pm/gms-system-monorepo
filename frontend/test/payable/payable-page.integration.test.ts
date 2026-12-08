@@ -22,6 +22,7 @@ import { formValues, PAYABLE_ID, savedPayable, VENDOR_ID } from "./fixtures";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/account/payable",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 

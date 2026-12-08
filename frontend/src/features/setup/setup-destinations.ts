@@ -1,4 +1,3 @@
-import { Factory } from "lucide-react";
 import type { IconComponent } from "@/components/ui/design-icon";
 import { MASTER_CODE_MENU_KEYS, menuKeyFor, setupPlaceholderLink } from "@/features/home/navigation";
 import { DEFAULT_STONE_SLUG, STONE_MENU_KEY, stonePageHref } from "@/features/stone-master/kinds";
@@ -14,6 +13,7 @@ import {
   PartnerMasterIcon,
   SalePersonIcon,
   ServiceFeeIcon,
+  StoneFactoryIcon,
   StoneMasterIcon,
   UserPermissionIcon,
 } from "./setup-icons";
@@ -60,7 +60,7 @@ export const setupLandingTiles: (SetupLinkDestination | SetupMasterCodeEntry | S
   { kind: "link", id: "approval-setup", label: "Approval", href: "/setup/approval", icon: ApprovalSetupIcon, color: "emerald", permission: ["approval-setup"] },
   // decimal-setup UI rev 2 (FE-DEC-103): its own `decimal-setup` leaf (Q-DEC-14). Owner design 2026-11-13: own SVG.
   { kind: "link", id: "decimal-setup", label: "Decimal Setup", href: "/setup/decimal-setup", icon: DecimalSetupIcon, color: "taupe", permission: ["decimal-setup"] },
-  { kind: "unavailable", id: "stone-factory", label: "Stone Factory", icon: Factory, color: "stone" },
+  { kind: "unavailable", id: "stone-factory", label: "Stone Factory", icon: StoneFactoryIcon, color: "stone" },
 ];
 
 /**

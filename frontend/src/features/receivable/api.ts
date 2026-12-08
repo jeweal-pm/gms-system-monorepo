@@ -7,6 +7,9 @@ import { slipFileError, SlipUploadError, SLIP_INVALID, SLIP_UPLOAD_FAILED } from
 import { DAYBOOK_PAGE_SIZE } from "@/features/trade-document/document-api";
 import { inventoryRequest, inventoryUrl, isInventoryApiError, type InventoryClientDeps, type InventoryFieldError } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { money } from "@/features/settlement/form";
 import type { ReceivableFormValues } from "./form";
 import {
@@ -32,7 +35,8 @@ export const receivableKeys = {
   all: KEY,
   options: (customerId: string | undefined) => [...KEY, "options", customerId ?? ""] as const,
   nextNumber: (docDate: string) => [...KEY, "next-number", docDate] as const,
-  list: () => [...KEY, "list"] as const,
+  /** daybook-filters: the filters are part of the key, so a filter change is a new list (and never reuses a cursor). */
+  list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
   outstanding: (input: ReceivableOutstandingInput | null) => [...KEY, "outstanding", input] as const,
 };
@@ -46,7 +50,9 @@ export function receivableCalls(deps: InventoryClientDeps = {}) {
     options: (customerId?: string) => inventoryRequest("/receivable/options", { query: { customerId }, schema: receivableOptionsSchema }, deps),
     nextNumber: (docDate: string) => inventoryRequest("/receivable/next-number", { query: { docDate }, schema: nextNumberSchema }, deps),
     outstanding: (input: ReceivableOutstandingInput, cursor?: string | null) => inventoryRequest("/receivable/outstanding", { query: { ...input, cursor }, schema: outstandingPageSchema }, deps),
-    list: (cursor?: string | null) => inventoryRequest("/receivable", { query: { cursor, limit: DAYBOOK_PAGE_SIZE }, schema: listPageSchema }, deps),
+    list: (cursor?: string | null, fields?: DaybookListFields) =>
+      inventoryRequest("/receivable", { query: { cursor, limit: DAYBOOK_PAGE_SIZE, ...inventoryListQuery(fields) }, schema: listPageSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest("/receivable/daybook-counts", { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: receivableSchema }, deps),
     create: (input: ReceivableInput) => inventoryRequest("/receivable", { method: "POST", body: input, schema: writeResultSchema }, deps),
     update: (id: string, input: ReceivableInput & { expectedVersion: number }) => inventoryRequest(path(id), { method: "PUT", body: input, schema: writeResultSchema }, deps),
@@ -112,16 +118,26 @@ export function useReceivableNextNumber(docDate: string, isNew: boolean) {
   });
 }
 
-export function useReceivableDaybook() {
+/** The Daybook's receivables with its filters (daybook-filters R-1). */
+export function useReceivableDaybook(daybook?: DaybookController) {
   return useInfiniteQuery({
-    queryKey: receivableKeys.list(),
-    queryFn: ({ pageParam }) => receivableApi.list(pageParam),
+    queryKey: receivableKeys.list(daybook?.fields),
+    queryFn: ({ pageParam }) => receivableApi.list(pageParam, daybook?.fields),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 15_000,
     retry: retryTransient,
+    enabled: daybook?.enabled ?? true,
   });
 }
+
+/** daybook-filters R-2: `GET /receivable/daybook-counts` for the Daybook's period + party. */
+export function useReceivableDaybookCounts(daybook: DaybookController) {
+  return useInventoryDaybookCounts(receivableKeys.all, receivableApi.daybookCounts, daybook);
+}
+
+/** One Outstanding Receivable page on demand ("Receive now" hand-off from O/S Receivable, settlement/prefill.ts); never cached. */
+export const fetchReceivableOutstanding = (input: ReceivableOutstandingInput, cursor: string | null) => receivableApi.outstanding(input, cursor);
 
 /** Outstanding Receivable rows: only while the dialog is open (input set), 50 a page, never cached across openings. */
 export function useReceivableOutstanding(input: ReceivableOutstandingInput | null) {

@@ -2,6 +2,7 @@ import { uuidV7 } from "@gms/storage";
 import { Injectable, Logger } from "@nestjs/common";
 import { validationException, type FieldError } from "../common/errors";
 import { READ_TX, WRITE_TX, escapeLike, type Tx } from "../common/persistence";
+import { countByStatus, daybookKeyset, daybookOrderBy, decodeDaybookCursor, docDateWhere, encodeDaybookCursor, statusWhere, type DaybookCounts } from "../common/daybook";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
 import { DOC_NO_MAX, formatDocNo, nextPlainRunningNo, nextRunningNo, numberingInEffect } from "../document-setup/document-numbering";
@@ -15,7 +16,8 @@ import { recordNotification } from "../notification/notification-store";
 import type { CreatorNotificationType, NotificationSignal } from "../notification/notification-types";
 import { counterDeltas, Dec, holdingOf, lineRate, ownHolding, settleLine, toCompany, type CounterDeltas, type Holding, type LineAmount } from "./payable.amounts";
 import { payableErrors, payableExceedsOutstanding } from "./payable.errors";
-import type { OutstandingSort, PayableInput, PayableListInput, PayableOutstandingInput, PayablePaymentInput, PayableStatus, PaymentMethod } from "./payable.schemas";
+import type { OutstandingSort, PayableDaybookCountsInput, PayableInput, PayableListInput, PayableOutstandingInput, PayablePaymentInput, PayableStatus, PaymentMethod } from "./payable.schemas";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /**
  * payable SA rev 2 / ADR-0061 (owner 2026-12-01): a payment of approved Purchases in the company currency, split over
@@ -107,25 +109,22 @@ export class PayableService {
     const where: Prisma.PayableWhereInput = {
       deletedAt: input.deleted ? { not: null } : null,
       ...(input.vendorId ? { vendorId: input.vendorId } : {}),
-      ...(input.from || input.to ? { docDate: { ...(input.from ? { gte: toDbDate(input.from) } : {}), ...(input.to ? { lte: toDbDate(input.to) } : {}) } } : {}),
+      ...statusWhere(input.statuses),
+      ...docDateWhere(input.from, input.to),
     };
+    const sort = input.sort ?? "newest";
     const and: Prisma.PayableWhereInput[] = [];
     if (input.q) {
       // Contract: `q` is LIKE-escaped (Prisma `contains` passes % and _ through as wildcards; `\` is PostgreSQL's default escape).
       const contains = { contains: escapeLike(input.q), mode: "insensitive" as const };
       and.push({ OR: [{ docNo: contains }, { vendorNameSnapshot: contains }, { ref: contains }] });
     }
-    if (input.cursor) {
-      const after = decodeListCursor(input.cursor);
-      const docDate = toDbDate(after.docDate);
-      const createdAt = new Date(after.createdAt);
-      and.push({ OR: [{ docDate: { lt: docDate } }, { docDate, createdAt: { lt: createdAt } }, { docDate, createdAt, id: { lt: after.id } }] });
-    }
+    if (input.cursor) and.push(daybookKeyset(sort, decodeDaybookCursor(input.cursor, sort, 300)));
     try {
       const [rows, total] = await Promise.all([
         prisma.payable.findMany({
           where: { ...where, AND: and },
-          orderBy: [{ docDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+          orderBy: daybookOrderBy(sort),
           take: input.limit + 1,
           select: {
             id: true, docNo: true, docDate: true, vendorNameSnapshot: true, currencyCode: true, grandTotal: true, lineCount: true,
@@ -151,11 +150,25 @@ export class PayableService {
           updatedAt: row.updatedAt.toISOString(),
           deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
         })),
-        nextCursor: rows.length > input.limit && last ? encodeListCursor(fromDbDate(last.docDate), last.createdAt.toISOString(), last.id) : null,
+        nextCursor: rows.length > input.limit && last ? encodeDaybookCursor({ docDate: fromDbDate(last.docDate), createdAt: last.createdAt.toISOString(), id: last.id }, sort) : null,
         total,
       };
     } catch (error) {
       throw payableErrors.map(error, "list");
+    }
+  }
+
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.payable, ids);
+  }
+
+  /** daybook-filters SA-DBK-09: chip counts for a period and vendor; one GROUP BY over the non-deleted payables. */
+  async daybookCounts(input: PayableDaybookCountsInput): Promise<DaybookCounts> {
+    try {
+      return await countByStatus(prisma.payable, { deletedAt: null, ...(input.vendorId ? { vendorId: input.vendorId } : {}), ...docDateWhere(input.from, input.to) });
+    } catch (error) {
+      throw payableErrors.map(error, "daybookCounts");
     }
   }
 
@@ -723,10 +736,10 @@ function sum(values: readonly Dec[]): Dec {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// List cursor: base64url JSON {d: doc date, c: created at, i: id, v: 1} (same shape as the trade documents).
+// List cursor: base64url JSON {d: doc date, c: created at, i: id, v: 1} (+ o:"a" for oldest), common/daybook.ts.
 
 export function encodeListCursor(docDate: string, createdAt: string, id: string): string {
-  return Buffer.from(JSON.stringify({ d: docDate, c: createdAt, i: id, v: 1 }), "utf8").toString("base64url");
+  return encodeDaybookCursor({ docDate, createdAt, id });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -743,12 +756,9 @@ function parseCursorJson(value: string): Record<string, unknown> {
   }
 }
 
+/** A newest-first list cursor (the list itself decodes with its `sort`). */
 export function decodeListCursor(value: string): { docDate: string; createdAt: string; id: string } {
-  const body = parseCursorJson(value);
-  const keys = Object.keys(body).sort().join(",");
-  if (keys !== "c,d,i,v" || body.v !== 1 || typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d)
-    || typeof body.c !== "string" || Number.isNaN(Date.parse(body.c)) || typeof body.i !== "string" || !UUID.test(body.i)) throw invalidCursor();
-  return { docDate: body.d, createdAt: body.c, id: body.i };
+  return decodeDaybookCursor(value, "newest", 300);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

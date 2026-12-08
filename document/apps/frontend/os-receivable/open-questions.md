@@ -30,3 +30,5 @@ Status: **approved** 2026-12-03 (UI rev 1). Each row has a **recommended default
 ## Owner answers
 
 None yet.
+
+- Q-OR-11 (Start → Due on Doc date) is **superseded** by revision 2 (2026-12-07): Due-date range with presets and settled Sales in range — see [TODO revision 2](../../../task/todo/os-receivable.md) and [ui-spec Revision 2 delta](ui-spec.md#revision-2-delta-approved-2026-12-07-todo-fe-or-012017).

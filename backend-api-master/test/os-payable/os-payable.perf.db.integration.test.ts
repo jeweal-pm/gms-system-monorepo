@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * PF-OP-01…05 (os-payable SA rev 1 testing.md, BE-OP-005): measurements on a dedicated disposable database with the master schema
+ * PF-OP-01…08 (os-payable SA rev 1 + rev 2 testing.md, BE-OP-005 / BE-OP-008): measurements on a dedicated disposable database with the master schema
  * migrated, seeded with 200,000 approved Purchases (20,000 open, 500 vendors; 3 lines per open Purchase, 2 per settled one =
  * 460,000 lines) and 102,500 payable lines (25 open Purchases carry 100 payables each). Opt-in: `PARTNER_PERF_DATABASE_URL`
  * (loopback, non-5432, database `f1_perf`); the seed TRUNCATEs the Purchase / Payable tables of that database. Results are
@@ -21,6 +21,7 @@ let prisma: PrismaClient;
 let svc: Service;
 let guardModule: Guard;
 let rowsSchema: typeof import("../../src/os-payable/os-payable.schemas").osPayableRowsSchema;
+let optionsSchema: typeof import("../../src/os-payable/os-payable.schemas").osPayableOptionsSchema;
 const say = (text: string) => console.info(`[PF-OP] ${text}`);
 const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * 0.95) - 1)];
 
@@ -30,7 +31,7 @@ async function measure<T>(name: string, run: (tx: Tx) => Promise<T>, target: num
   let last!: T;
   for (let i = 0; i < 22; i += 1) {
     const started = performance.now();
-    last = await guardModule.runReport(guard, { codes: guardModule.OS_PAYABLE_CODES, noJit: true }, run);
+    last = await guardModule.runReport(guard, { codes: guardModule.OS_PAYABLE_CODES, noJit: true, workMemMb: svc.OS_PAYABLE_WORK_MEM_MB }, run);
     if (i >= 2) latencies.push(performance.now() - started); // two warm-up calls
   }
   const value = Math.round(p95(latencies));
@@ -38,10 +39,14 @@ async function measure<T>(name: string, run: (tx: Tx) => Promise<T>, target: num
   return value;
 }
 
-/** EXPLAIN (ANALYZE, BUFFERS) of a bound statement inside a JIT-off transaction; returns the plan text. */
-async function explain(statement: { text: string; values: unknown[] }) {
+/**
+ * EXPLAIN (ANALYZE, BUFFERS) of a bound statement inside a JIT-off transaction with the service's transaction-local work_mem
+ * (`defaultWorkMem` = the database default instead, to record the spill that SA-OP-15 reacts to); returns the plan text.
+ */
+async function explain(statement: { text: string; values: unknown[] }, defaultWorkMem = false) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT set_config('jit', 'off', true)::text`;
+    if (!defaultWorkMem) await tx.$queryRaw`SELECT set_config('work_mem', ${`${svc.OS_PAYABLE_WORK_MEM_MB}MB`}, true)::text`;
     const rows = await tx.$queryRawUnsafe<{ "QUERY PLAN": string }[]>(`EXPLAIN (ANALYZE, BUFFERS) ${statement.text}`, ...statement.values);
     return rows.map((row) => row["QUERY PLAN"]).join("\n");
   }, { timeout: 60_000 });
@@ -54,7 +59,7 @@ describe.runIf(canRun)("PF-OP o/s payable measurements", { timeout: 900_000 }, (
     ({ prisma } = await import("../../src/database/prisma-client"));
     svc = await import("../../src/os-payable/os-payable.service");
     guardModule = await import("../../src/common/report-guard");
-    ({ osPayableRowsSchema: rowsSchema } = await import("../../src/os-payable/os-payable.schemas"));
+    ({ osPayableRowsSchema: rowsSchema, osPayableOptionsSchema: optionsSchema } = await import("../../src/os-payable/os-payable.schemas"));
     const started = performance.now();
     await prisma.$executeRawUnsafe(`TRUNCATE "partner"."payable_line", "partner"."payable_payment", "partner"."payable", "partner"."purchase_line", "partner"."purchase" CASCADE`);
     await prisma.$executeRawUnsafe(`DELETE FROM "partner"."vendor" WHERE "created_by" = 'pf'`);
@@ -144,5 +149,56 @@ describe.runIf(canRun)("PF-OP o/s payable measurements", { timeout: 900_000 }, (
     say(`EXPLAIN payables:\n${plan.split("\n").filter((line) => /Scan|Execution Time|temp/.test(line)).slice(0, 12).join("\n")}`);
     expect(plan).toContain("payable_line_purchase_idx");
     await measure("options", async (tx) => svc.mapOsPayableOptions(await tx.$queryRaw(svc.osPayableOptionsSql())), 500, (value) => `${value.vendors.length} vendors, company ${value.companyCurrency}`);
+  });
+
+  it("PF-OP-08 migration 20261207100000_os_payable_due index build time on the seed", async () => {
+    const migration = readFileSync(resolve(__dirname, "../../prisma/migrations/20261207100000_os_payable_due/migration.sql"), "utf8")
+      .split(/\r?\n/).filter((line) => !line.trim().startsWith("--")).join("\n").trim();
+    await prisma.$executeRawUnsafe(`DROP INDEX IF EXISTS "partner"."purchase_os_payable_due_idx"`);
+    const started = performance.now();
+    await prisma.$executeRawUnsafe(migration.replace(/;\s*$/, ""));
+    const [size] = await prisma.$queryRaw<{ s: string }[]>`SELECT pg_size_pretty(pg_relation_size('"partner"."purchase_os_payable_due_idx"'::regclass)) AS "s"`;
+    say(`due index build ${Math.round(performance.now() - started)} ms on 200,000 approved Purchases, size ${size.s}`);
+    await prisma.$executeRawUnsafe(`ANALYZE "partner"."purchase"`);
+  });
+
+  it("PF-OP-06/07 ranged rows / options p95 (< 1 s target), plan on purchase_os_payable_due_idx, unranged plan unchanged, no spill", async () => {
+    const month = { dueFrom: "2026-11-01", dueTo: "2026-11-30" };
+    const year = { dueFrom: "2026-01-01", dueTo: "2027-01-02" };
+    // Vendor 40 owns g % 1000 IN (40, 540): due 2027-01-02 - 40 = 2026-11-23, inside `month`.
+    const [first] = await prisma.$queryRaw<{ id: string }[]>`SELECT md5('v' || 40)::uuid::text AS "id"`;
+    const cases: [string, Record<string, unknown>][] = [
+      ["range month all", month], ["range month settled", { ...month, status: "settled" }], ["range month one vendor", { ...month, vendorIds: [first.id] }],
+      ["range month q stone code", { ...month, q: "ST123" }], ["range month balance desc", { ...month, sort: "balance", dir: "desc" }],
+      ["range 366 days all", year], ["range 366 days page 200", { ...year, page: 200 }],
+    ];
+    const results: number[] = [];
+    for (const [name, query] of cases) {
+      const params = rowsSchema.parse({ pageSize: 50, ...query });
+      results.push(await measure(`rows ${name}`, async (tx) => svc.mapOsPayablePage(await tx.$queryRaw(svc.osPayableRowsSql(params)), params), 1000,
+        (page) => `total ${page.total} (settled ${page.summary.counts.settled}), items ${page.items.length}`));
+    }
+    for (const [name, query] of [cases[0], cases[2], cases[5]]) {
+      const plan = await explain(svc.osPayableRowsSql(rowsSchema.parse({ pageSize: 50, ...query })));
+      const keep = plan.split("\n").filter((line) => /Scan|Execution Time|temp|Sort Method|loops=|Index Cond|Rows Removed/.test(line)).slice(0, 30);
+      say(`EXPLAIN ${name}:\n${keep.join("\n")}`);
+      expect(plan).not.toMatch(/temp (read|written)=/);
+      if (name === "range month all") expect(plan).toContain("purchase_os_payable_due_idx");
+    }
+    const atDefault = await explain(svc.osPayableRowsSql(rowsSchema.parse({ pageSize: 50, ...year })), true);
+    const spill = atDefault.split("\n").find((line) => /temp (read|written)=/.test(line));
+    say(`366-day range at the database default work_mem: ${spill ? `spills (${spill.trim()})` : "no spill"}; ${atDefault.split("\n").find((line) => line.includes("Execution Time"))?.trim()}`);
+    const unranged = await explain(svc.osPayableRowsSql(rowsSchema.parse({ pageSize: 50 })));
+    expect(unranged).toContain("purchase_os_payable_idx");
+    expect(unranged).not.toContain("purchase_os_payable_due_idx");
+    for (const [name, range] of [["month", month], ["366 days", year]] as const) {
+      const input = optionsSchema.parse(range);
+      results.push(await measure(`options range ${name}`, async (tx) => svc.mapOsPayableOptions(await tx.$queryRaw(svc.osPayableOptionsSql(input))), 1000,
+        (value) => `${value.vendors.length} vendors`));
+      const plan = await explain(svc.osPayableOptionsSql(input));
+      say(`EXPLAIN options range ${name}:\n${plan.split("\n").filter((line) => /Scan|Execution Time|temp/.test(line)).slice(0, 12).join("\n")}`);
+      expect(plan).not.toMatch(/temp (read|written)=/);
+    }
+    say(`ranged p95 max ${Math.max(...results)} ms`);
   });
 });

@@ -4,7 +4,7 @@ import type { Tx } from "../common/persistence";
 import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
-import { TradeDocumentEngine, type DocumentActor, type DocumentEffects, type LineHook, type TradeDocumentInput } from "../trade-document/document-engine";
+import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook, type TradeDocumentInput } from "../trade-document/document-engine";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "../trade-document/memo-out-return.service";
 import { purchaseOrderLines } from "./purchase-pickers";
 import { lockSourceHeaders } from "../trade-document/source-lock";
@@ -15,6 +15,7 @@ import { refuseNewItemReferences } from "../trade-document/stock-lines";
 import type { LineMemoGroup, PurchaseInput, PurchaseLineSource, PurchaseListInput, PurchaseOrderLinesInput, PurchaseStatus } from "./purchase.schemas";
 import { LINE_PHOTO_DOCUMENTS, withLinePhotos } from "../trade-document/line-photos";
 import { activeLocationNames, checkLineLocations } from "../location-master/location-master.service";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /** Statuses in which the lines show their current range (`limit*` / `min*`): the purchase can still be saved. */
 const LIMITED: readonly string[] = ["DRAFT", "REVISION_REQUESTED"];
@@ -194,6 +195,15 @@ export class PurchaseService {
 
   list(input: PurchaseListInput) {
     return this.engine.list(input);
+  }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.purchase, ids);
+  }
+
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return this.engine.daybookCounts(input);
   }
 
   /** SA-PU-16/26: `limit*` / `min*` only while the purchase can still be changed (DRAFT / REVISION_REQUESTED). */

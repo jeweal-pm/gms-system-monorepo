@@ -8,6 +8,7 @@ import { expectedVersionQuerySchema } from "./company-profile.schemas";
 import { parseOrThrow } from "../common/errors";
 import { unsupportedImage } from "./company-profile.errors";
 import { PublicRoute } from "../internal-auth/public.decorator";
+import { authorizeLogoRead } from "./company-logo.http";
 
 /** Public binary boundary replacing the gateway logo proxy. */
 @Controller("api/v1/company-profile/logo")
@@ -18,7 +19,8 @@ export class CompanyLogoPublicController {
   @Get()
   async get(@Req() request: Request, @Res() response: Response) {
     const context = await this.auth.createContext(request);
-    requireMasterGrant(context, "company-profile", "VIEW", false);
+    // export-print SA-EP-06: optional `for=<target>` also accepts `<target>:PRINT` (same rule as the route guard).
+    authorizeLogoRead(context, request.query.for);
     const logo = await this.profile.getLogo();
     const requested = typeof request.query.v === "string" ? request.query.v : "";
     response.setHeader("cache-control", requested !== "" && requested === logo.version ? "private, max-age=31536000, immutable" : "private, no-cache");

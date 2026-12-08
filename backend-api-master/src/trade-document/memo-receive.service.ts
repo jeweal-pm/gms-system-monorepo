@@ -6,9 +6,10 @@ import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
 import { documentErrors } from "./document-errors";
-import { TradeDocumentEngine, type DocumentActor, type DocumentEffects, type LineHook } from "./document-engine";
+import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook } from "./document-engine";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "./memo-out-return.service";
 import type { MemoReceiveInput, MemoReceiveListInput, MemoReceiveStatus } from "./memo-schemas";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 export const memoReceiveErrors = documentErrors("MEMO_RECEIVE", "MemoReceive", "memo_receive");
 /** SA-MR-16: an upload that isn't a JPEG/PNG ≤ 5 MB, or a saved photo id that isn't a ready Memo Receive photo. */
@@ -247,6 +248,15 @@ export class MemoReceiveService {
 
   list(input: MemoReceiveListInput) {
     return this.engine.list(input);
+  }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.memoReceive, ids);
+  }
+
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return this.engine.daybookCounts(input);
   }
   get(id: string, viewer: FlowPrincipal | null = null) {
     return this.engine.get(id, viewer) as Promise<unknown> as Promise<MemoReceiveDetail>;

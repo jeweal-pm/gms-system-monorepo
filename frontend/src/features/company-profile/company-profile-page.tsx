@@ -23,10 +23,12 @@ import { useRegionData } from "@/lib/regions";
 import { readDomainError } from "@/lib/trpc-error";
 import { fieldErrorMessage, formFieldFor, logoErrorMessage, LogoUploadError, logoUrl, toFormValues, toSaveInput, uploadLogo, type CompanyProfile } from "./api";
 import { LogoUploadTile } from "./components/logo-upload-tile";
-import { ProfileSection, fieldGrid } from "./components/profile-section";
+import { ProfileSection, fieldGrid, sectionTitle } from "./components/profile-section";
 import { PlainTextField } from "./components/plain-text-field";
 import { useCompanyProfile, useCompanyProfileCache, useCompanyProfileOptions, useRemoveCompanyLogo, useSaveCompanyProfile } from "./hooks";
-import { COMPANY_PROFILE_FIELD_ORDER, companyProfileSchema, emptyCompanyProfileForm, normalizeWebsite, type CompanyProfileFormValues, type LogoChange } from "./schema";
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { recordPairs } from "@/features/export-print/targets/setup";
+import { ADDRESS_MAX, COMPANY_PROFILE_FIELD_ORDER, companyProfileSchema, emptyCompanyProfileForm, normalizeWebsite, type CompanyProfileFormValues, type LogoChange } from "./schema";
 
 const FORM_ID = "company-profile-form";
 /** Existing permission catalog leaf `company-profile` (D-09); wording for the shared partner components. */
@@ -105,7 +107,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
     handleSubmit,
     formState: { errors, isDirty, isSubmitted },
   } = form;
-  const [countryCode, companyName, state, city] = useWatch({ control, name: ["countryCode", "name", "state", "city"] });
+  const [countryCode, companyName, state, city, address, address2] = useWatch({ control, name: ["countryCode", "name", "state", "city", "address", "address2"] });
   const region = useRegionData(countryCode);
   function setRegion(next: RegionValue) {
     const opts = { shouldDirty: true, shouldValidate: isSubmitted };
@@ -226,9 +228,19 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
   const optionsStatus = options.isPending ? "loading" : options.isError ? "error" : "ready";
   const optionList = { status: optionsStatus, onRetry: () => void options.refetch() } as const;
   const fieldProps = { readOnly };
+  // export-print FE-EP-011 (S7): Print = the saved profile as a record; Excel = the profile as one sheet.
+  const exporter = useSetupExport({
+    id: "company-profile",
+    context: "Setup › Company Profile",
+    record: () => (saved ? { title: saved.name, sections: [{ title: "", pairs: recordPairs(saved, ["logo", "bankDetails", "showBankDetailsOnInvoice"]) }, { title: "Bank details", pairs: [["Bank details", saved.bankDetails ?? ""], ["Show on invoice", saved.showBankDetailsOnInvoice ? "Yes" : "No"]] }] } : null),
+    list: { title: "Company Profile", fetchPage: async () => ({ items: saved ? [saved] : [], nextCursor: null }) },
+  });
+
   return (
-    <div className="min-h-full bg-gms-surface px-4 pb-12 sm:px-6">
+    // Owner design 2026-12-04: grey page; heading 20 / 24 / 16 px; the form is a white card 24 px from the sides.
+    <div className="min-h-full bg-gms-page px-4 pb-6 sm:px-6">
       <CompanyProfileHeader
+        exporter={{ canPrint: access.print, canExcel: access.excel, saved: Boolean(saved), print: exporter.print, excel: exporter.excel, excelBusy: exporter.excelBusy }}
         mode={mode}
         canEdit={canEdit}
         submitting={submitting}
@@ -239,9 +251,9 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
       />
 
       {/* UI revision 3: Company Logo in a 200 px left column; the sections stack in the second column. */}
-      <form id={FORM_ID} noValidate onSubmit={handleSubmit(save, focusFirstError)} className="grid grid-cols-1 gap-x-12 pt-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:pl-10">
+      <form id={FORM_ID} noValidate onSubmit={handleSubmit(save, focusFirstError)} className="grid grid-cols-1 gap-x-10 rounded-gms-lg bg-gms-surface px-6 pt-12 pb-6 sm:px-10 lg:grid-cols-[200px_minmax(0,1fr)]">
         <div className="mb-8 lg:mb-0">
-          <p className="mb-6 text-gms-heading font-medium text-gms-text">Company Logo</p>
+          <p className={sectionTitle}>Company Logo</p>
           <LogoUploadTile id="cp-logo" value={logo} savedUrl={logoUrl(saved)} onChange={setLogo} readOnly={readOnly} uploading={submitting && logo.kind === "new"} />
         </div>
 
@@ -278,8 +290,15 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
 
         <ProfileSection id="company-address" title="Address">
           <div className={fieldGrid}>
-            <TextField id="cp-address" label="Address No.1" required autoComplete="address-line1" className="md:col-span-2" error={errors.address?.message} {...fieldProps} {...register("address")} />
-            <TextField id="cp-address2" label="Address No.2" autoComplete="address-line2" className="md:col-span-2" error={errors.address2?.message} {...fieldProps} {...register("address2")} />
+            {/* Owner 2026-12-04: Address No.1 / No.2 take at most 50 characters, with a "n / 50" count under the field. */}
+            <div className="md:col-span-2">
+              <TextField id="cp-address" label="Address No.1" required autoComplete="address-line1" maxLength={ADDRESS_MAX} error={errors.address?.message} {...fieldProps} {...register("address")} />
+              <p aria-live="polite" className="mt-1 text-right text-xs leading-4 text-gms-text-secondary">{`${(address ?? "").length} / ${ADDRESS_MAX}`}</p>
+            </div>
+            <div className="md:col-span-2">
+              <TextField id="cp-address2" label="Address No.2" autoComplete="address-line2" maxLength={ADDRESS_MAX} error={errors.address2?.message} {...fieldProps} {...register("address2")} />
+              <p aria-live="polite" className="mt-1 text-right text-xs leading-4 text-gms-text-secondary">{`${(address2 ?? "").length} / ${ADDRESS_MAX}`}</p>
+            </div>
             <TextField id="cp-roadStreet" label="Road/Street" autoComplete="off" error={errors.roadStreet?.message} {...fieldProps} {...register("roadStreet")} />
             {/* Searchable (owner 2026-10-19). Controlled: the options load after the form (owner screenshot 2026-10-16). */}
             <Controller
@@ -401,6 +420,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
           void reload();
         }}
       />
+      {exporter.element}
     </div>
   );
 }
@@ -417,17 +437,33 @@ function CompanyProfileHeader({
   onCancel,
   onEdit,
   onRefresh,
-}: Readonly<{ mode: Mode; canEdit: boolean; submitting: boolean; refreshing: boolean; onCancel: () => void; onEdit: () => void; onRefresh: () => void }>) {
+  exporter,
+}: Readonly<{
+  mode: Mode;
+  canEdit: boolean;
+  submitting: boolean;
+  refreshing: boolean;
+  onCancel: () => void;
+  onEdit: () => void;
+  onRefresh: () => void;
+  exporter: { canPrint: boolean; canExcel: boolean; saved: boolean; print: () => void; excel?: () => void; excelBusy: boolean };
+}>) {
   const editing = mode !== "view" && canEdit;
   return (
-    <div className="sticky top-0 z-20 -mx-4 mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 bg-gms-surface px-4 pt-6 pb-3 sm:-mx-6 sm:px-6">
+    <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 bg-gms-page px-4 pt-5 pb-4 sm:-mx-6 sm:px-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading">Company Profile</h1>
       <div className="flex flex-col items-end gap-3">
         <div className="flex items-center gap-1">
-          <IconButton label="Print company profile" unavailableReason="Printing isn't available yet">
+          <IconButton label="Print company profile" onClick={exporter.print} disabled={!exporter.canPrint || !exporter.saved}>
             <Printer size={18} aria-hidden />
           </IconButton>
-          <IconButton label="Export to Excel" unavailableReason="Excel export isn't available yet">
+          <IconButton
+            label="Export to Excel"
+            onClick={exporter.excel}
+            disabled={!exporter.saved || exporter.excelBusy}
+            aria-busy={exporter.excelBusy || undefined}
+            unavailableReason={exporter.canExcel ? undefined : "You don't have permission to export to Excel"}
+          >
             <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
           </IconButton>
           <span className="w-3" aria-hidden />

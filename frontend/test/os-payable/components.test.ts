@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { NumberFormatContext, numberFormatFor } from "@/features/decimal-setup/number-format-provider";
 import { AmountCell, DueCell, PayableStatusBadge, PaidCell, StatusBadge } from "@/features/os-payable/components/cells";
 import { columnCount, isRowToggleClick, OsPayableTable } from "@/features/os-payable/components/os-payable-table";
-import { OsPayablePrintContent } from "@/features/os-payable/components/print-view";
+import { buildFlatReport, flatTarget } from "@/features/export-print/targets/reports";
+import { OS_PAYABLE, osSettlementReport } from "@/features/export-print/targets/reports/os-settlement";
+import { composeInput, texts } from "../export-print/compose";
 import { PayableRows } from "@/features/os-payable/components/payable-rows";
 import type { PurchaseHistory } from "@/features/os-payable/types";
+import { DueDateRange } from "@/features/os-payable/components/filters";
 import { DEFAULT_VIEW, type ViewPrefs } from "@/features/os-payable/view-prefs";
 import { formatMoney } from "@/lib/number-format";
 import { PAYABLE_APPROVED, PAYABLE_PENDING, PURCHASE_NO_RATE, PURCHASE_THB_OVERDUE, PURCHASE_USD, summary } from "./fixtures";
@@ -63,7 +66,7 @@ describe("UT-OP-03 money cells", () => {
   });
   it("badges and due caption tones", () => {
     expect(html(createElement(StatusBadge, { status: "OVERDUE" }))).toContain("Overdue");
-    expect(html(createElement(StatusBadge, { status: "OPEN" }))).toContain("Open");
+    expect(html(createElement(StatusBadge, { status: "OPEN" }))).toContain("Upcoming");
     expect(html(createElement(StatusBadge, { status: "NEW_THING" }))).toContain("NEW_THING");
     expect(html(createElement(PayableStatusBadge, { status: "PENDING_APPROVAL" }))).toContain("Pending approval");
     expect(html(createElement(PayableStatusBadge, { status: "REVISION_REQUESTED" }))).toContain("Revision requested");
@@ -115,7 +118,7 @@ describe("UT-OP-04 table", () => {
     const markup = table({ prefs });
     expect(markup).not.toContain("Sort by Paid");
     expect(markup).not.toContain("3 lines");
-    expect(markup).not.toContain(">Open<");
+    expect(markup).not.toContain(">Upcoming<");
     expect(columnCount(prefs)).toBe(8);
     expect(columnCount(DEFAULT_VIEW)).toBe(11);
   });
@@ -194,29 +197,54 @@ describe("UT-OP-05 expansion", () => {
 });
 
 /** UT-OP-08 (FE-OP-008, print part): printed rows, open expansions, Total of printed rows. */
-describe("UT-OP-08 print content", () => {
-  it("prints the rows, open payables and their own total", () => {
-    const markup = html(
-      createElement(OsPayablePrintContent, {
-        rows: [PURCHASE_USD, PURCHASE_NO_RATE],
-        payables: new Map([[PURCHASE_USD.purchaseId, { payables: [PAYABLE_APPROVED], truncated: false }]]),
-        prefs: DEFAULT_VIEW,
-        scope: "Selected rows",
-        filters: ["Status: Overdue"],
-        printedAt: "3 Dec 2026, 10:00",
-        companyCurrency: "THB",
-        money,
-      }),
-    );
-    expect(markup).toContain("O/S Payable");
-    expect(markup).toContain("Selected rows · Status: Overdue");
-    expect(markup).toContain("PA2612-0001<span class=\"block\">Payable</span>");
-    expect(markup).toContain(">02/12/2026<");
-    expect(markup).toContain(">Bank transfer<");
-    expect(markup).toContain(">Approved<");
-    expect(markup).toContain("No exchange rate");
-    expect(markup).toContain("Excludes 1 purchase without an exchange rate");
-    expect(markup).toContain(">35,000.00<");
-    expect(markup).toContain(">21,000.00<");
+describe("UT-OP-08 Export / Print report (export-print FE-EP-008)", () => {
+  it("prints the rows, the open settlements under their row and the Total of the printed rows", () => {
+    const report = osSettlementReport(OS_PAYABLE, "THB");
+    const toRow = (row: typeof PURCHASE_USD) => ({ ...row, partyCode: row.vendorCode, partyName: row.vendorName, settled: row.paid, history: row.purchaseId === PURCHASE_USD.purchaseId ? [{ docNo: PAYABLE_APPROVED.docNo, docDate: PAYABLE_APPROVED.docDate, remark: PAYABLE_APPROVED.remark, amount: PAYABLE_APPROVED.paidAmount, status: PAYABLE_APPROVED.status }] : undefined });
+    const doc = buildFlatReport(report, [PURCHASE_USD, PURCHASE_NO_RATE].map(toRow), composeInput(flatTarget(report)), { filters: ["Status: Overdue"] });
+    const text = texts(doc);
+    expect(doc.title).toBe("O/S Payable");
+    expect(text).toContain("Status: Overdue");
+    expect(text).toContain(PAYABLE_APPROVED.docNo);
+    expect(text).toContain("without an exchange rate left out");
+    expect(text).toContain("02/12/2026");
+    expect(text).toContain("Bank transfer");
+    expect(text).toContain("Approved");
+    expect(text).toContain("No exchange rate");
+    expect(text).toContain("35,000.00");
+    expect(text).toContain("21,000.00");
+  });
+});
+
+/** UT-OP-04/05/08 rev 2: a SETTLED row and the Due range control. */
+describe("rev 2 settled rows and Due range", () => {
+  const settled = { ...PURCHASE_THB_OVERDUE, purchaseId: "settled-1", status: "SETTLED", balance: "0.00", balanceDoc: "0.00", pending: "0.00", pendingDoc: "0.00", paid: PURCHASE_THB_OVERDUE.amount, paidDoc: PURCHASE_THB_OVERDUE.amountDoc };
+
+  it("pill Paid, balance -, no pending line, no due caption; the expansion still lists its documents", () => {
+    const markup = table({ summary: undefined, rows: [settled], isOpen: () => true, payables: new Map([["settled-1", { payables: [PAYABLE_APPROVED], truncated: false }]]) });
+    expect(markup).toContain(">Paid</span>");
+    expect(markup).not.toContain("overdue</span>");
+    expect(markup).not.toContain(" pending<");
+    expect(markup).toContain('font-semibold">-</span>');
+    expect(markup).toContain("PA2612-0001");
+  });
+
+  it("print: no due caption and Paid on a settled row (export-print PDF target)", () => {
+    const report = osSettlementReport(OS_PAYABLE, "THB");
+    const row = { ...settled, partyCode: settled.vendorCode, partyName: settled.vendorName, settled: settled.paid };
+    const text = texts(buildFlatReport(report, [row], composeInput(flatTarget(report)), { filters: ["Due: 01/12/26 – 31/12/26"] }));
+    expect(text).toContain("Due: 01/12/26 – 31/12/26");
+    expect(text).toContain("Paid");
+    expect(text).not.toContain("overdue");
+  });
+
+  it("Due range: labels, no presets (removed 2026-12-07), hint and problem", () => {
+    const markup = html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "2026-12-31", today: "2026-12-07", onChange: vi.fn() }));
+    expect(markup).toContain('aria-label="Due from"');
+    expect(markup).toContain('aria-label="Due to"');
+    for (const preset of ["This week", "Next 7 days", "This month", "Next month"]) expect(markup).not.toContain(preset);
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "", today: "", onChange: vi.fn() }))).toContain("Choose both dates.");
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "2026-12-31", today: "", serverProblem: "Check the due dates.", onChange: vi.fn() }))).toContain("Check the due dates.");
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-31", dueTo: "2026-12-01", today: "", onChange: vi.fn() }))).toContain("Due from must be on or before Due to.");
   });
 });

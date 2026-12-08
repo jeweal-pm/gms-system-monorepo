@@ -142,6 +142,10 @@ const messages: Record<string, string> = {
   // lot-based-stock SA rev 1 error-handling.md (ADR-0055).
   STOCK_LOT_TOO_LARGE: "This lot is too large to pick in one document; contact an administrator",
   STOCK_LOT_UNAVAILABLE: "This lot has nothing left",
+  // export-print SA rev 1 error-handling.md (ADR-0066).
+  PRINT_TOO_LARGE: "Too many lines to print; select fewer documents",
+  EXPORT_TOO_LARGE: "Too many rows to export; narrow the filters",
+  VALIDATION_FAILED: "The request is invalid",
   INTERNAL_SERVER_ERROR: "The request could not be completed",
 };
 

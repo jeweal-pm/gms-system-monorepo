@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isoDate } from "../load-to-stock/schemas";
 import { balanceOf } from "./amounts";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList, refineDaybookRange } from "../../platform/daybook";
 
 /**
  * receivable SA rev 1 api-contract "Input rules" (SA-RC-06/07/13/15): strict objects; money strings with ≤ 2 decimals
@@ -130,12 +131,8 @@ export const rejectSchema = z.object({ expectedVersion: z.number().int().min(1),
 export const optionsQuerySchema = z.object({ customerId: z.uuid().optional() }).strict();
 export const nextNumberSchema = z.object({ docDate: isoDate }).strict();
 
-/** `from` ≤ `to` (`to` / `before_from`), ≤ 366 days (`range_too_long`). */
-function refineRange(value: { from?: string; to?: string }, ctx: z.RefinementCtx) {
-  if (!value.from || !value.to) return;
-  if (value.to < value.from) custom(ctx, ["to"], "before_from");
-  else if ((Date.parse(`${value.to}T00:00:00Z`) - Date.parse(`${value.from}T00:00:00Z`)) / 86_400_000 > RANGE_DAYS_MAX) custom(ctx, ["to"], "range_too_long");
-}
+/** `from` ≤ `to` (`to` / `before_from`), ≤ 366 days (`range_too_long`): the shared Daybook rule (SA-DBK-07). */
+const refineRange = refineDaybookRange;
 
 const pageFields = {
   cursor: z.string().max(300).optional(),
@@ -146,12 +143,14 @@ export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   customerId: z.uuid().optional(),
   status: z.enum(RECEIVABLE_STATUSES).optional(),
-  from: isoDate.optional(),
-  to: isoDate.optional(),
   deleted: z.enum(["true", "false"]).default("false"),
   ...pageFields,
-}).strict().superRefine(refineRange);
+  /** daybook-filters SA-DBK-03/04/07: `statuses` (comma list), `sort`, `from` / `to`. */
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
 export type ListQuery = z.output<typeof listQuerySchema>;
+/** `GET /receivable/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery("customerId");
 
 export const OUTSTANDING_SORTS = ["docDate", "dueDate", "docNo", "grandTotal", "outstanding"] as const;
 export type OutstandingSort = (typeof OUTSTANDING_SORTS)[number];

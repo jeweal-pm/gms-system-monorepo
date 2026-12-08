@@ -71,3 +71,10 @@ The base scan happens once; counts, totals and the page read the materialized se
 ## Capacity (4 GB / 2 vCPU)
 
 No new process, pool, cache or job. Inventory container 0.20 vCPU / 256 MiB, pool 5 + authz 1 unchanged; the four reports together hold ≤ 2 connections for ≤ 5 s each. Estimated open set ≤ 20,000 Sales (target PF-OR-01: rows ≤ 500 ms p95 on a 200,000-Sale / 20,000-open seed); response ≤ 50 rows (~45 KB). Measurements still needed: real open-set size and PF-OR timings on the production-like seed; the `q` stone-code `EXISTS` cost on that seed (PF-OR-01 case).
+
+## Revision 2 read path (approved 2026-12-07; SA-OR-18…24)
+
+- `schemas.ts`: `dueFrom` / `dueTo` replace `from` / `to` (both-or-neither, ≤ 366 days); `status` enum + `all` / `settled`, default `all`; new strict `osReceivableOptionsQuerySchema` (`dueFrom` / `dueTo`). `routes.ts`: `options` validates its query before the guard (as `rows`).
+- `read.ts` base predicate is chosen once from the parameters (never user text): no range → `OPEN_SALE` (rev 1, `sale_os_receivable_idx`); range → `s.status = 'APPROVED' AND s.deleted_at IS NULL AND NOT s.provisional AND s.grand_total > 0 AND s.due_date BETWEEN $dueFrom AND $dueTo` (`sale_os_receivable_due_idx`). `f` adds `settled = (received_amount >= grand_total)`; `c` adds `all` and `settled` counts and restricts `overdue` / `open` / `due7` / `not_settled` to `NOT settled`; the status filter map gains `all` (`true`) and `settled`; the mapper returns `SETTLED` when `settled`. Statement count, laterals, guard, timeout and JIT setting unchanged.
+- `options` with a range: `DISTINCT ON (customer_id)` over `(open set) UNION ALL (settled Sales due in the range)`, latest snapshot, ≤ 1,000 — still one statement.
+- `receivables` unchanged.

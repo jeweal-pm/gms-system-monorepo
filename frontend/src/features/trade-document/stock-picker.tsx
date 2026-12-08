@@ -17,7 +17,11 @@ import {
   pickerIndexCell,
   pickerMarkedCell,
   pickerRowClass,
+  nextPickerSort,
+  sortPickerRows,
   type PickerHeaderCell,
+  type PickerSortState,
+  type PickerSortValue,
 } from "./picker-ui";
 
 /**
@@ -34,8 +38,11 @@ import {
 export type PickerFilter<S extends string> = { status: S; q: string; from: string; to: string };
 export type PickerTab<S extends string> = { id: S; label: string; count: number | undefined };
 export type PickerGroup<R> = { id: string; label: string; count: number; tone: "sold" | "neutral"; rows: R[] };
-/** One header cell (design 136: no vertical dividers; groups are shown by tint, not by lines). */
-export type PickerColumn = Omit<PickerHeaderCell, "rowSpan">;
+/**
+ * One header cell (design 136: no vertical dividers; groups are shown by tint, not by lines). `sortValue` makes the
+ * column sortable (owner 2026-12-07): rows sort inside their group, over the rows loaded so far.
+ */
+export type PickerColumn<R = unknown> = Omit<PickerHeaderCell, "rowSpan" | "sort"> & { sortValue?(row: R): PickerSortValue };
 /** What a picker's data hook returns: the loaded rows (all pages) and the server's counts for the current filters. */
 export type PickerData<R> = {
   rows: R[];
@@ -57,7 +64,7 @@ export type StockPickerProps<R, S extends string> = {
   searchPlaceholder: string;
   searchLabel: string;
   dateLabels: { from: string; to: string };
-  columns: PickerColumn[];
+  columns: PickerColumn<R>[];
   /** The loaded rows (already without the excluded ones) → groups in display order. */
   groups: (rows: R[]) => PickerGroup<R>[];
   rowKey: (row: R) => string;
@@ -172,8 +179,10 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
   const groupId = useId();
   const dialog = useRef<HTMLDivElement>(null);
   const tabs = props.tabs;
+  const [sort, setSort] = useState<PickerSortState>(null);
   const rows = state.data.rows.filter((row) => !props.excluded.has(props.rowKey(row)));
-  const groups = shownGroups(props.groups(rows));
+  const sortValues = Object.fromEntries(props.columns.flatMap((column) => (column.sortValue ? [[column.title, (row: R) => column.sortValue!(row)] as const] : [])));
+  const groups = shownGroups(props.groups(rows)).map((group) => ({ ...group, rows: sortPickerRows(group.rows, sort, sortValues) }));
   const starts = groupStarts(groups);
   const visible = expandedRows(groups, state.collapsed);
   const all = selectAllState(visible, state.checked, props.rowKey);
@@ -242,8 +251,12 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
               <input type="checkbox" aria-label="Select all" className={pickerCheckbox} checked={all.checked} disabled={all.disabled} onChange={on.onToggleAll} />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
-            {props.columns.map((column) => (
-              <PickerTh key={column.title} {...column} />
+            {props.columns.map(({ sortValue, ...column }) => (
+              <PickerTh
+                key={column.title}
+                {...column}
+                sort={sortValue ? { direction: sort?.key === column.title ? sort.dir : undefined, onSort: () => setSort((current) => nextPickerSort(current, column.title)) } : undefined}
+              />
             ))}
           </tr>
         </thead>

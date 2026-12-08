@@ -6,6 +6,8 @@ import type { InferQueryLikeData } from "@trpc/react-query/shared";
 import { customerStockSaveError, fromCustomerStock, type toCustomerStockInput } from "@/features/trade-document/customer-stock";
 import { documentLoadError, daybookInput, daybookQueryOptions, mapDocumentRestoreError } from "@/features/trade-document/document-api";
 import type { DocumentApi } from "@/features/trade-document/document-form";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
@@ -33,9 +35,14 @@ export function useReserveDetail(id: string | null) {
   return masterTrpc.reserve.get.useQuery(id === null ? skipToken : { id }, { staleTime: 30_000, retry: retryTransient, refetchInterval: syncRefetchInterval });
 }
 
-/** FE-SD-001: the daybook's active or deleted reserves, newest first, 50 a page; a new view starts on page one. */
-export function useReserveDaybook() {
-  return masterTrpc.reserve.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** daybook-filters R-1: the Daybook's reserves with its filters (period, party, statuses, sort), 50 a page; deleted ones left out. */
+export function useReserveDaybook(daybook?: DaybookController) {
+  return masterTrpc.reserve.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + party. */
+export function useReserveDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.reserve).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 /** Options, number preview, writes and approval for the shared document form. */

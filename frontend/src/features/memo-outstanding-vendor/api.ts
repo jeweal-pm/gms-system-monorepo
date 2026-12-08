@@ -8,6 +8,8 @@ import { can, type PermissionMine } from "@/features/partner/access";
 import { authTrpc } from "@/lib/auth-trpc";
 import { masterTrpc } from "@/lib/master-trpc";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
+import { masterRead } from "@/features/export-print/data/reads";
+import { exportOutputSchema } from "@/features/export-print/targets/reports";
 import {
   itemsCacheRoot,
   ITEMS_STALE_MS,
@@ -19,6 +21,7 @@ import {
   type FetchItems,
   type ListState,
   type ReportSpec,
+  type VendorItem,
   type VendorListRow,
   type VendorOption,
   type VendorSummary,
@@ -119,14 +122,31 @@ type Read<T> = { data?: T; isPending: boolean; isError: boolean; error: unknown;
 /** What the shared report page needs from one report: its spec and its four reads. */
 export type OutstandingReport = {
   spec: ReportSpec;
+  /** export-print FE-EP-008 (SA api-contract §4): every memo that matches + its items, up to `limit`. */
+  exportAll: (state: ListState, limit: number, signal: AbortSignal) => Promise<{ rows: VendorListRow[]; items: VendorItem[]; total: number }>;
   useSummary: (state: ListState, enabled: boolean) => Read<VendorSummary>;
   useList: (state: ListState, enabled: boolean) => Read<{ items: VendorListRow[]; total: number }>;
   useOptions: (enabled: boolean) => Read<{ vendors: VendorOption[] }>;
   useFetchItems: () => FetchItems;
 };
 
+/** `<page input> − page/pageSize + limit` (SA api-contract §4). */
+export function exportInput<T extends { page?: number; pageSize?: number }>(input: T, limit: number) {
+  const rest: Partial<T> = { ...input };
+  delete rest.page;
+  delete rest.pageSize;
+  return { ...(rest as Omit<T, "page" | "pageSize">), limit };
+}
+
+/** Export read output; rows / items keep the page reads' types (re-check once the backend types land). */
+export async function readExport<Row, Item>(path: string, input: unknown, signal: AbortSignal) {
+  const out = await masterRead(path, input, exportOutputSchema, { signal });
+  return { rows: out.rows as Row[], items: (out.items ?? []) as Item[], total: out.total };
+}
+
 export const VENDOR_REPORT: OutstandingReport = {
   spec: VENDOR_SPEC,
+  exportAll: (state, limit, signal) => readExport<VendorListRow, VendorItem>("memoOutstanding.vendorExport", exportInput(toListInput(state), limit), signal),
   useSummary: useVendorSummary,
   useList: useVendorList,
   useOptions: useVendorOptions,

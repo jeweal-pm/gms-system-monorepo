@@ -38,8 +38,12 @@ describe("FE-OR-004 calls", () => {
 
   it("options: customers and company currency", async () => {
     const server = controlledInventory(() => ({ body: { companyCurrency: "THB", customers: [{ id: "c1", code: "C001", name: "Siam" }] } }));
-    const options = await osReceivableCalls({ fetch: server.fetch, renew }).options();
+    const options = await osReceivableCalls({ fetch: server.fetch, renew }).options(null);
     expect(server.calls[0].path).toBe("/api/inventory/v1/os-receivable/options");
+    expect(server.calls[0].query).toEqual({});
+    await osReceivableCalls({ fetch: server.fetch, renew }).options({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(server.calls[1].query).toEqual({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(osReceivableKeys.options(null)).toEqual(["inventory", "os-receivable", "options", {}]);
     expect(options.customers).toHaveLength(1);
   });
 });

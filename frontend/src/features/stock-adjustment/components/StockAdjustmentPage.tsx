@@ -8,18 +8,23 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { RailButtons, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { Button, DateBox, Field, IconButton, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
 import { useConfirm, DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm } from "@/features/quotation/components/use-confirm";
 import { todayIso } from "@/features/quotation/lib/format";
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { DeletedBanner, DocumentDaybook, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import { readDomainError } from "@/lib/trpc-error";
 import { mapAdjustmentWriteError } from "../errors";
-import { stockAdjustmentApi, useAdjustmentDetail, useAdjustmentInvalidation, useAdjustmentList, useAdjustmentNumber, useAdjustmentOptions, type AdjustmentOut, type StockLot } from "../api";
+import { stockAdjustmentApi, useAdjustmentDaybookCounts, useAdjustmentDetail, useAdjustmentInvalidation, useAdjustmentList, useAdjustmentNumber, useAdjustmentOptions, type AdjustmentOut, type StockLot } from "../api";
 import { adjustmentTotals, emptyAdjustment, lineFromStock, adjustmentSchema, ROW_MAX, type AdjustmentForm } from "../form";
 import { AdjustmentTable, type PhysicalField } from "./adjustment-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -73,9 +78,11 @@ export function adjustmentDaybookState(list: Pick<AdjustmentList, "isPending" | 
 }
 
 function AdjustmentDaybook() {
-  const list = useAdjustmentList();
   const { requireApproval } = useApprovalSetting("stock-adjustment");
-  return <DocumentDaybook requireApproval={requireApproval} plural="adjustments" href={adjustmentHref} state={adjustmentDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.stockAdjustment, requireApproval);
+  const list = useAdjustmentList(daybook);
+  const counts = useAdjustmentDaybookCounts(daybook);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} plural="adjustments" href={adjustmentHref} state={adjustmentDaybookState(list)} />;
 }
 
 function fromDetail(detail: AdjustmentOut): AdjustmentForm {
@@ -188,13 +195,22 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
   const docNo = detail?.docNo ?? nextNumber.data?.docNo ?? "SA —";
 
   const totals = adjustmentTotals(values.lines);
+  // export-print FE-EP-006: Print / Excel of the saved adjustment (physical quantities per Stock ID).
+  const exporter = useDocumentExport({
+    target: "stock-adjustment",
+    saved: Boolean(detail?.docNo),
+    editing: editing || !detail,
+    deleted,
+    source: () =>
+      movementSource("stock-adjustment", { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.note }, values.lines.map((line) => ({ attrs: line.attrs, lot: line.attrs.lot, pcs: line.physicalPcs, weightCt: line.physicalWeightCt, location: line.attrs.location || values.location, remark: line.remark }))),
+  });
   const rowCount = values.lines.length;
   const toggle = (key: string, checked: boolean) => setSelected((old) => { const next = new Set(old); if (checked) next.add(key); else next.delete(key); return next; });
 
   return <div className="relative flex h-full bg-gms-page">
     <div className="min-w-0 flex-1 overflow-y-auto">
       {deleted && <DeletedBanner text={DELETED_TEXT} canRestore={Boolean(detail?.flow.canRestore && access.delete)} busy={busy} onRestore={() => void restore()} />}
-      <QuotationHeader docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
+      <QuotationHeader exportActions={exporter.exportActions} docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
 
       <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
         <ViewDetails view={readOnly} title="Stock Adjustment Details">
@@ -212,7 +228,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
         </ViewDetails>
       </fieldset>
 
-      <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+      <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
         <div className="min-w-0 flex-1">
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <h2 className="text-lg font-medium text-[#1C252E]">Stock Adjustment</h2>
@@ -238,31 +254,29 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
             </div>
           </div>
         </div>
+        {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
+        {rail && (
+          <RailPanelSlot onClose={() => setRail(null)}>
+              {rail === "daybook" ? (
+                  <AdjustmentDaybook />
+              ) : (
+                <SidePanel title="Summary Value" subtitle="Stock on hand against the physical count." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
+                  <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
+                    <dt className="text-[#6B7480]">Rows</dt><dd className="text-right">{totals.rowCount}</dd>
+                    <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
+                    <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
+                    <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
+                    <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
+                  </dl>
+                </SidePanel>
+              )}
+          </RailPanelSlot>
+        )}
         <RailButtons active={rail} onChange={setRail} />
       </div>
     </div>
-
-    {rail && (
-      <div className="absolute top-4 right-16 bottom-4 z-30 w-[440px] max-w-[calc(100%-5rem)]">
-        {rail === "daybook" ? (
-          <SidePanel title="Daybook" subtitle="Chronological daybook of all system activities." onClose={() => setRail(null)} className="h-full">
-            <AdjustmentDaybook />
-          </SidePanel>
-        ) : (
-          <SidePanel title="Summary Value" subtitle="Stock on hand against the physical count." onClose={() => setRail(null)} className="h-full">
-            <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-              <dt className="text-[#6B7480]">Rows</dt><dd className="text-right">{totals.rowCount}</dd>
-              <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
-              <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
-              <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
-              <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
-              <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
-              <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
-            </dl>
-          </SidePanel>
-        )}
-      </div>
-    )}
-    {picker && <MemoStockModal title="From Stock" showPrice={false} emptyText="No own stock at this location." pickedIds={new Set(values.lines.map((line) => line.stockUuid))} source="stock-adjustment" location={values.location} onCancel={closePicker} onConfirm={(items) => { addStock(items); closePicker(); }} />}{dialog}{toast && <Toast message={toast} onClose={() => setToast(null)}/>}
+    {picker && <MemoStockModal title="From Stock" showPrice={false} emptyText="No own stock at this location." pickedIds={new Set(values.lines.map((line) => line.stockUuid))} source="stock-adjustment" location={values.location} onCancel={closePicker} onConfirm={(items) => { addStock(items); closePicker(); }} />}{dialog}{exporter.element}{toast && <Toast message={toast} onClose={() => setToast(null)}/>}
   </div>;
 }

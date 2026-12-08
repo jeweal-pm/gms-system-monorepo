@@ -11,12 +11,15 @@ import { QuotationHeader } from "@/features/quotation/components/header/Quotatio
 import { ItemEditorDock } from "@/features/quotation/components/items/ItemEditorPanel";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
 import { RailButtons, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { Button, Field, FormDateInput, IconButton, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { todayIso } from "@/features/quotation/lib/format";
 import type { QuotationStatus } from "@/features/quotation/schema";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { clearNotice, DocumentDaybook, handOverNotice, peekNotice, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
@@ -50,6 +53,7 @@ import {
   toMergeSplitInput,
   totalsMismatch,
   useMergeSplitDaybook,
+  useMergeSplitDaybookCounts,
   useMergeSplitDetail,
   useMergeSplitNumber,
   useMergeSplitOptions,
@@ -64,6 +68,9 @@ import { MergeSplitResultTable, MergeSplitModeChip } from "./result-table";
 import { MergeSplitPhotoBox, MergeSplitRowPanel } from "./result-row-panel";
 import { MergeSplitSourceTable } from "./source-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
+import { mergeSplitPhotoUrl } from "../api";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -136,8 +143,10 @@ export function mergeSplitDaybookState(list: ReturnType<typeof useMergeSplitDayb
 }
 
 function MergeSplitDaybook({ requireApproval }: { requireApproval: boolean | undefined }) {
-  const list = useMergeSplitDaybook();
-  return <DocumentDaybook requireApproval={requireApproval} plural="documents" href={mergeSplitHref} state={mergeSplitDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.mergeSplit, requireApproval);
+  const list = useMergeSplitDaybook(daybook);
+  const counts = useMergeSplitDaybookCounts(daybook);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} plural="documents" href={mergeSplitHref} state={mergeSplitDaybookState(list)} />;
 }
 
 function rowFieldErrors(errors: unknown, index: number): Partial<Record<string, string>> {
@@ -375,6 +384,18 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
   const sourceSum = sourceTotals({ sources });
   const resultSum = resultTotals({ mode, rows, sources });
   const status = detail ? (detail.status as QuotationStatus) : undefined;
+  // export-print FE-EP-006: the saved document (sources + results) replaces the old browser print of the view.
+  const exporter = useDocumentExport({
+    target: "merge-split",
+    saved: Boolean(detail?.docNo),
+    editing: !readOnly,
+    deleted,
+    source: () =>
+      movementSource("merge-split", { docNo: detail?.docNo, status: detail?.status, docDate: detail?.docDate ?? values.docDate, ref: detail?.ref, note: detail?.note }, [
+        ...(detail?.sources ?? []).map((line) => ({ attrs: line.attrs, lot: line.lot, pcs: line.availPcs, weightCt: line.availWeightCt, location: line.location, side: "Source" as const })),
+        ...(detail?.results ?? []).map((line) => ({ attrs: line.attrs, lot: line.lot, pcs: line.pcs, weightCt: line.weightCt, location: line.location, side: "Result" as const, photo: line.photoIds[0] ? mergeSplitPhotoUrl(line.photoIds[0]) : null, remark: line.itemNote })),
+      ]),
+  });
   let statusNote = approvalFlow.statusNote;
   if (deleted) statusNote = { text: MS_DELETED_TEXT, tone: "muted" };
   else if (detail?.results.some((row) => row.inUse)) statusNote = { text: MS_IN_USE_NOTE, tone: "muted" };
@@ -410,7 +431,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
             canEdit={approvalFlow.canEdit}
             canDelete={approvalFlow.canDelete}
             canDuplicate={false}
-            onPrint={detail && !deleted ? () => window.print() : undefined}
+            exportActions={exporter.exportActions}
             actions={{
               onCancel: () => void onCancel(),
               onSave: () => void onSave(),
@@ -434,7 +455,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
             </ViewDetails>
           </fieldset>
 
-          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+          <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -508,6 +529,31 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
               </fieldset>
             </div>
 
+            {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
+            {rail && !panelOpen && (
+              <RailPanelSlot onClose={() => setRail(null)}>
+                  {rail === "daybook" ? (
+                      <MergeSplitDaybook requireApproval={approvalFlow.requireApproval} />
+                  ) : (
+                    <SidePanel title="Summary Value" subtitle="Source stocks against the new stocks." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
+                      <dl className="grid grid-cols-3 gap-y-3 px-5 py-4 text-sm" data-ms-summary>
+                        <dt className="text-[#6B7480]" />
+                        <dd className="text-right text-[#6B7480]">Source</dd>
+                        <dd className="text-right text-[#6B7480]">Result</dd>
+                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dd className="text-right tabular-nums">{sourceSum.pcs}</dd>
+                        <dd className="text-right tabular-nums">{resultSum.pcs}</dd>
+                        <dt className="text-[#6B7480]">Weight (ct)</dt>
+                        <dd className="text-right tabular-nums">{nf.weight(toFixed(sourceSum.weightCt, 3))}</dd>
+                        <dd className="text-right tabular-nums">{nf.weight(toFixed(resultSum.weightCt, 3))}</dd>
+                        <dt className="font-medium">Cost ({currency})</dt>
+                        <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(sourceSum.cost, 2))}</dd>
+                        <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(resultSum.cost, 2))}</dd>
+                      </dl>
+                    </SidePanel>
+                  )}
+              </RailPanelSlot>
+            )}
             {!panelOpen && <RailButtons active={rail} onChange={setRail} />}
             {panelOpen && selectedRow && (
               <ItemEditorDock>
@@ -530,33 +576,6 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
             )}
           </div>
         </div>
-
-        {rail && !panelOpen && (
-          <div className="absolute top-4 right-16 bottom-4 z-30 w-[440px] max-w-[calc(100%-5rem)]">
-            {rail === "daybook" ? (
-              <SidePanel title="Daybook" subtitle="Chronological daybook of all system activities." onClose={() => setRail(null)} className="h-full">
-                <MergeSplitDaybook requireApproval={approvalFlow.requireApproval} />
-              </SidePanel>
-            ) : (
-              <SidePanel title="Summary Value" subtitle="Source stocks against the new stocks." onClose={() => setRail(null)} className="h-full">
-                <dl className="grid grid-cols-3 gap-y-3 px-5 py-4 text-sm" data-ms-summary>
-                  <dt className="text-[#6B7480]" />
-                  <dd className="text-right text-[#6B7480]">Source</dd>
-                  <dd className="text-right text-[#6B7480]">Result</dd>
-                  <dt className="text-[#6B7480]">Pcs</dt>
-                  <dd className="text-right tabular-nums">{sourceSum.pcs}</dd>
-                  <dd className="text-right tabular-nums">{resultSum.pcs}</dd>
-                  <dt className="text-[#6B7480]">Weight (ct)</dt>
-                  <dd className="text-right tabular-nums">{nf.weight(toFixed(sourceSum.weightCt, 3))}</dd>
-                  <dd className="text-right tabular-nums">{nf.weight(toFixed(resultSum.weightCt, 3))}</dd>
-                  <dt className="font-medium">Cost ({currency})</dt>
-                  <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(sourceSum.cost, 2))}</dd>
-                  <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(resultSum.cost, 2))}</dd>
-                </dl>
-              </SidePanel>
-            )}
-          </div>
-        )}
       </div>
 
       {pickerOpen && (
@@ -577,6 +596,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
         <MergeSplitModeDialog picked={picked} existing={sources} documentMode={mode} currency={currency} busy={adding} onBack={() => setPicked(null)} onCreate={(pickMode) => void onCreate(pickMode)} />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

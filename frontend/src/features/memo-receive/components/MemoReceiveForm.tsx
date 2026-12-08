@@ -4,7 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf, savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import {
   daybookLoadError,
@@ -46,6 +49,7 @@ import {
   toMemoReceiveInput,
   uploadMemoReceivePhoto,
   useMemoReceiveDaybook,
+  useMemoReceiveDaybookCounts,
   useMemoReceiveOptions,
   useMemoReceiveWrites,
   useNextMemoReceiveNo,
@@ -56,6 +60,8 @@ import { emptyMemoReceive, MEMO_RECEIVE_KIND } from "../defaults";
 import { MAX_MEMO_LINES, memoReceiveSchema, type MemoReceiveFormValues } from "../schema";
 import { MemoReceiveInfoForm } from "./MemoReceiveInfoForm";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 export const MEMO_RECEIVE_HREF = "/memo/memo-receive";
 const APPROVAL_TYPE = "memo-receive";
@@ -101,6 +107,14 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
   }, [filledCount, formState.isSubmitted, trigger]);
   const status = (flow?.status ?? saved?.status) as MemoReceiveFormValues["status"];
   const options = useMemoReceiveOptions(saved?.vendorId);
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: "memo-receive",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () => tradeSource("memo-receive", { ...values, docNo: saved?.docNo }, totals, { status: status ?? null, options: options.data, party: partyRefOf("memo-receive", values.vendorId, values) }),
+  });
   const next = useNextMemoReceiveNo(values.docDate ?? "", !saved?.id);
   const writes = useMemoReceiveWrites();
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
@@ -308,6 +322,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
             <div className="min-w-0 flex-1 overflow-y-auto">
               {isDeleted && deleted && <DocumentDeletedBanner info={deleted} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
               <QuotationHeader
+                exportActions={exporter.exportActions}
                 noLabel="Memo Receive No.:"
                 newHref={MEMO_RECEIVE_HREF}
                 statusLabels={approvalFlow.statusLabels}
@@ -340,7 +355,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -392,6 +407,11 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
                   </fieldset>
                 </div>
 
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={options.data}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<MemoDaybook />} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -410,13 +430,9 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<MemoDaybook />} />
-              </fieldset>
-            )}
           </div>
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>
@@ -425,12 +441,18 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
 }
 
 
-/** Saved memo receives, newest first; orange = Pending Approval, green = Approved; grey = Deleted (FE-SD-001). */
+/** Saved memo receives with the Daybook filters (daybook-filters); ADR-0050 dots. */
 function MemoDaybook() {
-  const list = useMemoReceiveDaybook();
+  const { requireApproval } = useApprovalSetting("memo-receive");
+  const daybook = useDaybook(DAYBOOK.memoReceive, requireApproval);
+  const list = useMemoReceiveDaybook(daybook);
+  const counts = useMemoReceiveDaybookCounts(daybook);
   return (
     <DocumentDaybook
       plural="memo receives"
+      requireApproval={requireApproval}
+      daybook={daybook}
+      counts={counts}
       href={memoReceiveHref}
       emptyText="No results found."
       state={daybookState(list, (error) => daybookLoadError(error, "memo receives"), (item) => String(item.vendorName ?? ""))}

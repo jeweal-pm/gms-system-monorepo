@@ -1,14 +1,17 @@
 import { Decimal, Prisma, type Client } from "../../../platform/db";
 import { likePattern } from "../../stock/card";
-import type { OsReceivableParams, OsReceivableSort } from "./schemas";
+import type { OsReceivableDueRange, OsReceivableParams, OsReceivableSort } from "./schemas";
 
 /**
- * O/S Receivable read functions (os-receivable SA rev 1 api-contract.md "Rules", architecture.md "Read path"; ADR-0063). Read-only
- * SQL over `inventory.sale` (+ `sale_line`, `receivable_line`, `receivable`); ONE statement per call (SA-OR-13), whatever the page size
- * or filters, so the endpoint's query count never grows with the number of rows (N+1 review in testing.md).
+ * O/S Receivable read functions (os-receivable SA rev 2 api-contract.md "Rules", architecture.md "Read path"; ADR-0063 + Revision 2).
+ * Read-only SQL over `inventory.sale` (+ `sale_line`, `receivable_line`, `receivable`); ONE statement per call (SA-OR-13 / SA-OR-24),
+ * whatever the page size, filters or range, so the endpoint's query count never grows with the number of rows (N+1 review in testing.md).
  *
- * - Row set (SA-OR-02): `status = 'APPROVED' AND deleted_at IS NULL AND NOT provisional AND received_amount < grand_total` — the
- *   predicate of `sale_os_receivable_idx`, applied in the base scan (never after grouping, INV-20261029-004).
+ * - Row set without a due range (SA-OR-02): `status = 'APPROVED' AND deleted_at IS NULL AND NOT provisional AND received_amount <
+ *   grand_total` — the predicate of `sale_os_receivable_idx`, applied in the base scan (never after grouping, INV-20261029-004).
+ * - Row set with `dueFrom` / `dueTo` (rev 2, SA-OR-19): `status = 'APPROVED' AND deleted_at IS NULL AND NOT provisional AND
+ *   grand_total > 0 AND due_date BETWEEN dueFrom AND dueTo` — open AND settled Sales (served by `sale_os_receivable_due_idx`, SA-OR-24);
+ *   no automatic overdue inclusion. A row is SETTLED when `received_amount >= grand_total` (balance 0, SA-OR-20).
  * - Balance = grand_total - received_amount (APPROVED receivables only, SQ-OR-01); pending = receivable_reserved_amount, not subtracted.
  * - Rate (SA-OR-05): 1 when the Sale currency is the company currency (or no company currency and no stored rate), else the stored
  *   rate; NULL -> company values NULL, excluded from totals, counted in `excludedNoRate`.
@@ -16,7 +19,7 @@ import type { OsReceivableParams, OsReceivableSort } from "./schemas";
  * - No user text enters SQL: sort / dir come from enumerations; `q`, ids, dates and the company currency are bound parameters.
  */
 export type Money = string;
-export type OsReceivableStatus = "OPEN" | "OVERDUE";
+export type OsReceivableStatus = "OPEN" | "OVERDUE" | "SETTLED";
 
 export type OsReceivableRow = {
   saleId: string; docNo: string; docDate: string; dueDate: string; ref: string;
@@ -30,7 +33,7 @@ export type OsReceivableRow = {
 };
 export type OsReceivableSummary = {
   asOf: string; companyCurrency: string | null;
-  counts: { notSettled: number; overdue: number; open: number; dueIn7Days: number };
+  counts: { all: number; notSettled: number; overdue: number; open: number; dueIn7Days: number; settled: number };
   totals: { amount: Money; received: Money; pending: Money; balance: Money };
   excludedNoRate: number;
 };
@@ -48,6 +51,19 @@ const LIVE_RECEIVABLE = `('APPROVED', 'PENDING_APPROVAL', 'REVISION_REQUESTED')`
 
 /** The open-Sale predicate over alias `s` (= the partial index predicate, SA-OR-14). */
 export const OPEN_SALE = `s."status" = 'APPROVED' AND s."deleted_at" IS NULL AND NOT s."provisional" AND s."received_amount" < s."grand_total"`;
+/** Approved live non-provisional Sales over alias `s` (= the `sale_os_receivable_due_idx` predicate, SA-OR-24). */
+export const LISTED_SALE = `s."status" = 'APPROVED' AND s."deleted_at" IS NULL AND NOT s."provisional"`;
+
+/**
+ * Base-scan predicate (SA-OR-19): the revision 1 open set without a range; with both range ends, open and settled Sales with a positive
+ * total and a due date inside the inclusive range. Dates are bound.
+ */
+export function osReceivableBase(range: OsReceivableDueRange): Prisma.Sql {
+  if (range.dueFrom && range.dueTo) {
+    return Prisma.sql`${Prisma.raw(LISTED_SALE)} AND s."grand_total" > 0 AND s."due_date" BETWEEN ${range.dueFrom}::date AND ${range.dueTo}::date`;
+  }
+  return Prisma.raw(OPEN_SALE);
+}
 
 /** Static ORDER BY column per sort key over the status-filtered set (never user text). */
 const SORT_COLUMN: Record<OsReceivableSort, string> = {
@@ -64,16 +80,18 @@ export function osReceivableOrderBy(sort: OsReceivableSort, dir: "asc" | "desc",
   return `${col(SORT_COLUMN[sort])} ${d}${NULLABLE_SORTS.has(sort) ? " NULLS LAST" : ""}, ${tail}`;
 }
 
-/** Status filter (SA-OR-06) over `overdue_days` of the materialized set. */
+/** Status filter (SA-OR-06 / SA-OR-21) over `settled` / `overdue_days` of the materialized set; overdue / open / due-in-7 exclude SETTLED. */
 function statusFilter(status: OsReceivableParams["status"]): string {
-  if (status === "overdue") return `"overdue_days" > 0`;
-  if (status === "open") return `"overdue_days" <= 0`;
-  if (status === "dueIn7Days") return `"overdue_days" BETWEEN -7 AND 0`;
+  if (status === "notSettled") return `NOT "settled"`;
+  if (status === "overdue") return `NOT "settled" AND "overdue_days" > 0`;
+  if (status === "open") return `NOT "settled" AND "overdue_days" <= 0`;
+  if (status === "dueIn7Days") return `NOT "settled" AND "overdue_days" BETWEEN -7 AND 0`;
+  if (status === "settled") return `"settled"`;
   return "true";
 }
 
-/** q / customerIds / from / to over Sale alias `s` (SA-OR-07); every value bound. */
-export function osReceivableFilter(params: Pick<OsReceivableParams, "q" | "customerIds" | "from" | "to">): Prisma.Sql {
+/** q / customerIds over Sale alias `s` (SA-OR-07; the due range is part of the base predicate); every value bound. */
+export function osReceivableFilter(params: Pick<OsReceivableParams, "q" | "customerIds">): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (params.q) {
     const pattern = likePattern(params.q);
@@ -82,15 +100,14 @@ export function osReceivableFilter(params: Pick<OsReceivableParams, "q" | "custo
       OR EXISTS (SELECT 1 FROM "inventory"."sale_line" l WHERE l."sale_id" = s."id" AND l."stone_code" ILIKE ${pattern} ESCAPE '\\'))`);
   }
   if (params.customerIds && params.customerIds.length > 0) parts.push(Prisma.sql`s."customer_id" = ANY(${params.customerIds}::uuid[])`);
-  if (params.from) parts.push(Prisma.sql`s."doc_date" >= ${params.from}::date`);
-  if (params.to) parts.push(Prisma.sql`s."doc_date" <= ${params.to}::date`);
   return parts.length > 0 ? Prisma.sql`AND ${Prisma.join(parts, " AND ")}` : Prisma.empty;
 }
 
 const AS_OF = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
 
 /**
- * The one statement of `GET /os-receivable/rows` (architecture.md "Read path"): materialized open set (base scan once) -> status
+ * The one statement of `GET /os-receivable/rows` (architecture.md "Read path"): materialized base set (base scan once; `v` / `sf` are
+ * inlined projections over it, so only `f` is stored — rev 2 PF-OR-07) -> status
  * counts (status filter NOT applied) -> status-filtered totals / total -> page (enumerated order, LIMIT / OFFSET) -> page-row
  * laterals (first / extra stone codes, receivable count; <= pageSize probes). With no page row, one row still carries counts /
  * totals with NULL page columns.
@@ -106,22 +123,23 @@ export function osReceivableRowsSql(params: OsReceivableParams, companyCurrency:
         s."currency_code", s."sync_state", s."line_count", s."grand_total", s."received_amount", s."receivable_reserved_amount",
         CASE WHEN s."currency_code" = ${companyCurrency}::char(3) OR (${companyCurrency}::text IS NULL AND s."exchange_rate" IS NULL) THEN 1::numeric
           ELSE s."exchange_rate" END AS "rate",
-        (d."as_of" - s."due_date") AS "overdue_days"
+        (d."as_of" - s."due_date") AS "overdue_days", (s."received_amount" >= s."grand_total") AS "settled"
       FROM "inventory"."sale" s CROSS JOIN d
-      WHERE ${Prisma.raw(OPEN_SALE)} ${osReceivableFilter(params)}
+      WHERE ${osReceivableBase(params)} ${osReceivableFilter(params)}
     ),
-    v AS (
+    v AS NOT MATERIALIZED (
       SELECT f.*, round(f."grand_total" * f."rate", 2) AS "amount", round((f."grand_total" - f."received_amount") * f."rate", 2) AS "balance",
         round(f."grand_total" * f."rate", 2) - round((f."grand_total" - f."received_amount") * f."rate", 2) AS "received",
         round(f."receivable_reserved_amount" * f."rate", 2) AS "pending"
       FROM f
     ),
     c AS (
-      SELECT count(*)::int AS "c_not_settled", (count(*) FILTER (WHERE "overdue_days" > 0))::int AS "c_overdue",
-        (count(*) FILTER (WHERE "overdue_days" <= 0))::int AS "c_open", (count(*) FILTER (WHERE "overdue_days" BETWEEN -7 AND 0))::int AS "c_due7"
+      SELECT count(*)::int AS "c_all", (count(*) FILTER (WHERE NOT "settled"))::int AS "c_not_settled",
+        (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" > 0))::int AS "c_overdue", (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" <= 0))::int AS "c_open",
+        (count(*) FILTER (WHERE NOT "settled" AND "overdue_days" BETWEEN -7 AND 0))::int AS "c_due7", (count(*) FILTER (WHERE "settled"))::int AS "c_settled"
       FROM v
     ),
-    sf AS (SELECT * FROM v WHERE ${Prisma.raw(statusFilter(params.status))}),
+    sf AS NOT MATERIALIZED (SELECT * FROM v WHERE ${Prisma.raw(statusFilter(params.status))}),
     t AS (
       SELECT count(*)::int AS "total", (count(*) FILTER (WHERE "rate" IS NULL))::int AS "excluded_no_rate",
         COALESCE(sum("amount"), 0)::text AS "t_amount", COALESCE(sum("received"), 0)::text AS "t_received",
@@ -135,7 +153,7 @@ export function osReceivableRowsSql(params: OsReceivableParams, companyCurrency:
     SELECT c.*, t.*, to_char(d."as_of", 'YYYY-MM-DD') AS "as_of",
       p."id"::text AS "sale_id", p."doc_no", to_char(p."doc_date", 'YYYY-MM-DD') AS "doc_date", to_char(p."due_date", 'YYYY-MM-DD') AS "due_date", p."ref",
       p."overdue_days"::int AS "overdue_days", p."customer_id"::text AS "customer_id", p."customer_code_snapshot", p."customer_name_snapshot",
-      p."line_count"::int AS "line_count", p."currency_code", p."sync_state", p."rate"::text AS "rate",
+      p."line_count"::int AS "line_count", p."currency_code", p."sync_state", p."settled", p."rate"::text AS "rate",
       p."grand_total"::text AS "amount_doc", p."received_amount"::text AS "received_doc", p."receivable_reserved_amount"::text AS "pending_doc",
       (p."grand_total" - p."received_amount")::text AS "balance_doc",
       p."amount"::text AS "amount", p."balance"::text AS "balance", p."received"::text AS "received", p."pending"::text AS "pending",
@@ -155,10 +173,10 @@ export function osReceivableRowsSql(params: OsReceivableParams, companyCurrency:
 }
 
 export type OsReceivableDbRow = {
-  c_not_settled: number; c_overdue: number; c_open: number; c_due7: number;
+  c_all: number; c_not_settled: number; c_overdue: number; c_open: number; c_due7: number; c_settled: number;
   total: number; excluded_no_rate: number; t_amount: string; t_received: string; t_pending: string; t_balance: string; as_of: string;
   sale_id: string | null; doc_no: string; doc_date: string; due_date: string; ref: string; overdue_days: number;
-  customer_id: string; customer_code_snapshot: string; customer_name_snapshot: string; line_count: number; currency_code: string; sync_state: string;
+  customer_id: string; customer_code_snapshot: string; customer_name_snapshot: string; line_count: number; currency_code: string; sync_state: string; settled: boolean | null;
   rate: string | null; amount_doc: string; received_doc: string; pending_doc: string; balance_doc: string;
   amount: string | null; balance: string | null; received: string | null; pending: string | null;
   first_stone_code: string | null; extra_stone_codes: number | null; receivable_count: number | null;
@@ -171,7 +189,7 @@ export function mapOsReceivableRow(row: OsReceivableDbRow & { sale_id: string })
   const overdueDays = Number(row.overdue_days);
   return {
     saleId: row.sale_id, docNo: row.doc_no, docDate: row.doc_date, dueDate: row.due_date, ref: row.ref ?? "",
-    overdueDays, status: overdueDays > 0 ? "OVERDUE" : "OPEN",
+    overdueDays, status: row.settled ? "SETTLED" : overdueDays > 0 ? "OVERDUE" : "OPEN",
     customerId: row.customer_id, customerCode: row.customer_code_snapshot ?? "", customerName: row.customer_name_snapshot ?? "",
     lineCount: Number(row.line_count), firstStoneCode: row.first_stone_code ?? "", extraStoneCodes: Number(row.extra_stone_codes ?? 0),
     currency: row.currency_code.trim(), rate: row.rate === null ? null : new Decimal(row.rate).toFixed(6),
@@ -189,7 +207,10 @@ export function mapOsReceivablePage(rows: OsReceivableDbRow[], params: Pick<OsRe
     total: Number(head?.total ?? 0), page: params.page, pageSize: params.pageSize,
     summary: {
       asOf: head?.as_of ?? "", companyCurrency,
-      counts: { notSettled: Number(head?.c_not_settled ?? 0), overdue: Number(head?.c_overdue ?? 0), open: Number(head?.c_open ?? 0), dueIn7Days: Number(head?.c_due7 ?? 0) },
+      counts: {
+        all: Number(head?.c_all ?? 0), notSettled: Number(head?.c_not_settled ?? 0), overdue: Number(head?.c_overdue ?? 0), open: Number(head?.c_open ?? 0),
+        dueIn7Days: Number(head?.c_due7 ?? 0), settled: Number(head?.c_settled ?? 0),
+      },
       totals: { amount: m2(head?.t_amount ?? "0"), received: m2(head?.t_received ?? "0"), pending: m2(head?.t_pending ?? "0"), balance: m2(head?.t_balance ?? "0") },
       excludedNoRate: Number(head?.excluded_no_rate ?? 0),
     },
@@ -246,20 +267,31 @@ export async function readReceivables(client: Client, saleIds: string[]): Promis
   return mapOsReceivableHistory(await client.$queryRaw<HistoryDbRow[]>(osReceivableHistorySql(saleIds)));
 }
 
-/** `GET /os-receivable/options` (SA-OR-12): one statement; customers with >= 1 listed Sale, latest Sale snapshot, name order, <= 1,000. */
-export function osReceivableOptionsSql(): Prisma.Sql {
+/**
+ * `GET /os-receivable/options` (SA-OR-12, rev 2 SA-OR-23/24): one statement; customers with >= 1 open Sale — and, with a due range, also
+ * those with a settled Sale due in the range (UNION ALL of the two bounded scans, then DISTINCT ON) — latest Sale snapshot, name order,
+ * <= 1,000. Without a range the result is the revision 1 set (open Sales only).
+ */
+export function osReceivableOptionsSql(range: OsReceivableDueRange = {}): Prisma.Sql {
+  const cols = Prisma.raw(`s."customer_id", s."customer_code_snapshot", s."customer_name_snapshot", s."doc_date", s."id"`);
+  const source = range.dueFrom && range.dueTo
+    ? Prisma.sql`(SELECT ${cols} FROM "inventory"."sale" s WHERE ${Prisma.raw(OPEN_SALE)}
+        UNION ALL
+        SELECT ${cols} FROM "inventory"."sale" s WHERE ${Prisma.raw(LISTED_SALE)} AND s."grand_total" > 0 AND s."received_amount" >= s."grand_total"
+          AND s."due_date" BETWEEN ${range.dueFrom}::date AND ${range.dueTo}::date)`
+    : Prisma.sql`(SELECT ${cols} FROM "inventory"."sale" s WHERE ${Prisma.raw(OPEN_SALE)})`;
   return Prisma.sql`
     SELECT x."customer_id"::text AS "id", x."customer_code_snapshot" AS "code", x."customer_name_snapshot" AS "name"
     FROM (
-      SELECT DISTINCT ON (s."customer_id") s."customer_id", s."customer_code_snapshot", s."customer_name_snapshot"
-      FROM "inventory"."sale" s WHERE ${Prisma.raw(OPEN_SALE)}
-      ORDER BY s."customer_id", s."doc_date" DESC, s."id" DESC
+      SELECT DISTINCT ON (u."customer_id") u."customer_id", u."customer_code_snapshot", u."customer_name_snapshot"
+      FROM ${source} u
+      ORDER BY u."customer_id", u."doc_date" DESC, u."id" DESC
     ) x
     ORDER BY x."customer_name_snapshot", x."customer_code_snapshot", x."customer_id"
     LIMIT ${OS_RECEIVABLE_OPTIONS_MAX}`;
 }
 
-export async function readOptions(client: Client, companyCurrency: string | null): Promise<OsReceivableOptions> {
-  const customers = await client.$queryRaw<{ id: string; code: string; name: string }[]>(osReceivableOptionsSql());
+export async function readOptions(client: Client, companyCurrency: string | null, range: OsReceivableDueRange = {}): Promise<OsReceivableOptions> {
+  const customers = await client.$queryRaw<{ id: string; code: string; name: string }[]>(osReceivableOptionsSql(range));
   return { companyCurrency, customers };
 }

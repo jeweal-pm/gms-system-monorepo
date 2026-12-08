@@ -37,6 +37,20 @@
 | PF-OR-04 | Migration index build time on the seed (deploy note) |
 | PF-OR-05 | `receivables` for 25 Sales with up to 100 receivables each ≤ 100 ms; uses `receivable_line_sale_idx` |
 
+## Revision 2 checks (approved 2026-12-07; SA-OR-18…25; BE-OR-006…008)
+
+| ID | Check |
+|---|---|
+| UT-OR-B05 | Schema: `dueFrom` / `dueTo` both-or-neither (`required` on the missing path), `before_from`, `range_too_long` (367 days refused, 366 accepted), malformed date; `from` / `to` → `unrecognized_keys`; `status` accepts `all` / `settled`, default `all`; options query strict with the same rules. |
+| UT-OR-B06 | Mapper: `SETTLED` row (balance "0.00", received = amount, pending "0.00"); status precedence SETTLED > OVERDUE > OPEN; counts `all` / `settled` mapped. |
+| IT-OR-B12 | No range: rows, counts and totals identical to revision 1 for the same seed (`all` = `notSettled`, `settled` = 0); settled Sales absent. |
+| IT-OR-B13 | Range: open and fully received Sales with due date inside are listed (settled as `SETTLED`); open overdue Sales due before `dueFrom` and Sales due after `dueTo` absent; draft / rejected / deleted / provisional / zero-total absent; boundaries inclusive. |
+| IT-OR-B14 | Range + status: `overdue` / `open` / `dueIn7Days` / `notSettled` never return SETTLED; `settled` only SETTLED; counts ignore status; totals with `all` = Σ over open + settled (balance excludes settled), equal to the sum over every page. |
+| IT-OR-B15 | Options with a range include a customer whose only Sale in range is settled; without a range unchanged; `receivables` answers a settled Sale. |
+| PF-OR-06 | Ranged rows (366 days, seed) = 1 statement after `set_config`; EXPLAIN shows `sale_os_receivable_due_idx` range scan, no full-history scan; unranged plan still `sale_os_receivable_idx`. |
+| PF-OR-07 | Ranged rows / options p95 recorded on the seed (target < 1 s, hard limit 5 s); spill check of the materialized set (if spilled, apply the SA-OR-15 16 MB transaction-local option and re-measure). |
+| PF-OR-08 | Migration `20261207090000_os_receivable_due`: `migrate deploy` OK, build time on the seed, `prisma migrate diff` empty, rollback drops only the index. |
+
 ## Evidence
 
 Recorded once by backend (BE-OR-005), 2026-12-03, branch `feat/03-12-26-os-receivable` (uncommitted working tree). Disposable PostgreSQL 18.6
@@ -93,3 +107,58 @@ PF-OR-03: no `temp read/written` in any plan at the default `work_mem` (asserted
 - `prisma migrate diff` (DB → schema.prisma) shows no difference for `sale_os_receivable_idx`. The diff is **not** empty overall because of pre-existing drift from earlier features (e.g. `sale_receivable_open_idx` exists only in SQL, `sale_line_ref_photo`, column defaults); not changed here.
 - IT-OR-B02 transitions apply receivable status + Sale counter changes directly with SQL (as the Receivable module does), not through the Receivable HTTP flow.
 - Security reviews (`sec-auditor`, `security-auditor`) are run by the parent on the final source revision.
+
+### Revision 2 evidence (BE-OR-006…008, 2026-12-07)
+
+Recorded once by backend, branch `fix/07-12-26-outstanding` (base cb583de, uncommitted working tree). Disposable PostgreSQL 18.6 container `f1-osr2-pg`
+(tmpfs, `127.0.0.1:5437`, `fsync=off`, `shared_buffers=64MB`, 768 MiB then 1.5 GiB limit, 1 CPU; removed after the run), master + inventory migrations
+applied with `prisma migrate deploy` (explicit URLs; dev DB untouched). Tests ran on the workstation's Node (not in a container). The O/S Payable agent ran
+its own perf database at the same time (100–180 % CPU), so absolute timings below carry that contention.
+
+| Check | Command | Result |
+|---|---|---|
+| PF-OR-08 migrate | `INVENTORY_MIGRATE_DATABASE_URL=… prisma migrate deploy` (f1_system and f1_perf) | `20261207090000_os_receivable_due` applied, "All migrations have been successfully applied" |
+| PF-OR-08 diff | `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | no statement for `sale_os_receivable_due_idx` / `sale_os_receivable_idx`; remaining output is the pre-existing drift noted above (unchanged) |
+| PF-OR-08 rollback | IT "migration shape (rev 2)" | index definition exact; rollback drops only `sale_os_receivable_due_idx` (all other inventory index names unchanged); ranged report still answers; re-apply restores it |
+| Typecheck | `npx tsc --noEmit` (backend-api-inventory) | 0 errors |
+| Lint | `npx eslint src "test/**/*.ts"` | 0 problems |
+| UT-OR-B01…B06 | `vitest run test/os-receivable/domain.test.ts` | 20 / 20 passed |
+| IT-OR-B01…B15 + authorization, timeout, migration / rollback (rev 1 + rev 2) | `INVENTORY_TEST_DATABASE_URL=… vitest run test/os-receivable/` | 20 / 20 DB integration passed (+ 20 unit) |
+| Full unit suite | `vitest run` (no DB URL) | 14 files passed, 18 skipped (DB opt-in); 176 passed |
+| Full inventory suite (with DB) | `INVENTORY_TEST_DATABASE_URL=… vitest run --maxWorkers=1 --no-file-parallelism` | 28 files passed, 4 skipped (perf opt-in); 366 passed, 13 skipped |
+| PF-OR-01…08 | `INVENTORY_PERF_DATABASE_URL=…/f1_perf vitest run --silent=false test/os-receivable/perf.db.integration.test.ts` | 5 / 5 passed |
+
+N+1 review (revision 2): the trace of the revision 1 table is unchanged; the range only changes the base predicate inside the same statement and the
+options query is still one `$queryRaw`. IT-OR-B10 (`createDb({ onQuery })`, `set_config` excluded) measured **1** data statement for rows with
+`dueFrom`/`dueTo` + `sort=customer`, with a range + `status=settled` + pageSize 50, and for `options?dueFrom&dueTo` (UNION ALL of two scans in one
+statement); master calls 0 with a warm currency copy. No per-row query; laterals stay inside the statement (`loops=50`).
+
+Statement shape change (module-internal, same contract): CTEs `v` and `sf` are now `NOT MATERIALIZED` projections over the one materialized base
+set `f`, so only `f` is stored (revision 1 stored `f`, `v` and `sf` — three tuplestores of the same rows). Unranged results are unchanged (IT-OR-B12,
+revision 1 IT suites green).
+
+Performance on the PF seed (200,000 approved Sales, 20,000 open; due dates spread over ~1,000 days, so a 366-day range holds **73,200** Sales, 66,000
+of them settled — above the SA estimate of ≤ 40,000):
+
+| Case | p95 | Target |
+|---|---|---|
+| rows ranged 366 d (dueDate, 50) | 399 ms | < 1 s |
+| rows ranged 366 d `status=settled` | 383 ms | < 1 s |
+| rows ranged 366 d balance desc | 399 ms | < 1 s |
+| rows ranged 366 d page 200 | 607 ms | < 1 s |
+| rows ranged 31 d (6,200 Sales) | 51 ms | < 1 s |
+| options ranged 366 d (380 customers) | 268 ms | < 1 s |
+| rows unfiltered / one customer / overdue / balance desc / page 200 (rev 1 cases) | 139 / 21 / 127 / 130 / 188 ms | ≤ 500 ms |
+| rows `q` doc no / `q` stone code (rev 1 cases) | 488 / 499 ms | ≤ 500 ms (rev 1: 188 / 198 ms; same plan — `sale_line` parallel seq scan of the stone-code `EXISTS` — slower under the concurrent load) |
+| receivables 25 × 100 / options unranged | 48 / 65 ms | ≤ 100 / — |
+| PF-OR-08 due index build | 265 ms, 7,960 kB on 200,000 approved Sales | deploy note: plain `CREATE INDEX` fine at this size |
+
+PF-OR-06 EXPLAIN (ANALYZE, BUFFERS) excerpts:
+
+- ranged 366 d: `Bitmap Index Scan on sale_os_receivable_due_idx (rows=73200 loops=1) Index Cond: (due_date >= '2026-01-01' AND due_date <= '2027-01-01')`
+  → `Bitmap Heap Scan on sale` (Filter `grand_total > 0`); CTE `f` scanned once from the base; page `top-N heapsort`; laterals `loops=50`; execution ≈ 385 ms.
+- ranged 31 d: same index, 6,200 rows, no temp I/O.
+- unranged: `Bitmap Index Scan on sale_os_receivable_idx (rows=20000)`; `sale_os_receivable_due_idx` not used; no temp I/O (asserted).
+- options ranged: `Append` of `sale_os_receivable_idx` (20,000) and `sale_os_receivable_due_idx` (73,200 → 66,000 settled) → `Sort` for `DISTINCT ON`; 220 ms.
+
+**PF-OR-07 spill — resolved (2026-12-07):** the parent added `workMem?: "16MB"` to `runReport` (`guard.ts`, transaction-local `set_config('work_mem', …, true)`); `routes.ts` uses it for rows / options only when a due range is set. Re-run on a throwaway PG: no temp I/O for ranged 366 d rows / options or unranged (asserted); ranged p95 ≤ 406 ms, options ranged 207 ms. A guard unit test (value applied, absent → unchanged, unknown refused), a route unit test (16 MB only with a range) and a DB test (work_mem back to the default after the transaction) pass; os-receivable + stock-card / stock-value / aging-stock suites and the full inventory suite with DB (28 files, 369 tests) pass; tsc / ESLint 0. IT-OR-B10 is unchanged (the extra `set_config` is not a data statement). The rev 1 `q` cases measured 808 / 967 ms in this run with the same plan (host contention); not a code change.

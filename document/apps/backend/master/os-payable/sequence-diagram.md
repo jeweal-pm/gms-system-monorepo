@@ -60,3 +60,30 @@ sequenceDiagram
 ## Options
 
 `osPayable.options` follows the first diagram without input validation: grant → guard → `set_config` → 1 statement (company currency + `DISTINCT ON (vendor_id)` over the open predicate, ≤ 1,000) → 200 `{ companyCurrency, vendors }`.
+
+## Revision 2: ranged list (approved 2026-12-07; SA-OP-18…24)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as Browser (O/S Payable page)
+  participant NG as Nginx
+  participant M as backend-api-master (tRPC osPayable)
+  participant PG as PostgreSQL (schema partner)
+
+  UI->>NG: GET /api/master/trpc/osPayable.rows?input={dueFrom:"2026-12-01",dueTo:"2026-12-31",page:1,pageSize:25}
+  NG->>M: proxy (access cookie)
+  M->>M: grant outstanding-payable:VIEW; withFieldErrors(strict input, both-or-neither, ≤ 366 days)
+  alt invalid range / from|to given
+    M-->>UI: 400 VALIDATION_ERROR fieldErrors (dueFrom|dueTo required, before_from, range_too_long, unrecognized_keys)
+  end
+  M->>M: masterReportGuard.acquire (busy → 503 OS_PAYABLE_BUSY)
+  M->>PG: BEGIN; set_config(statement_timeout 5s, read_only, jit off)
+  M->>PG: 1 statement: company currency + approved live Purchases due in range (purchase_os_payable_due_idx), open + SETTLED → counts / totals → page → laterals
+  alt > 5 s
+    M-->>UI: 503 OS_PAYABLE_TIMEOUT
+  end
+  PG-->>M: summary + page rows
+  M-->>UI: 200 { items (status OPEN | OVERDUE | SETTLED), total, page, pageSize, summary }
+  UI->>NG: osPayable.options({dueFrom, dueTo}) (vendors: open ∪ settled in range); osPayable.payables unchanged
+```

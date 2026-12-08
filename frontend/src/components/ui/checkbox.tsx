@@ -39,8 +39,6 @@ export function TriStateCheckbox({ label, state, onToggle }: TriStateCheckboxPro
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary",
         )}
       />
-      {state === "checked" && <Check size={15} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
-      {state === "indeterminate" && <Minus size={15} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
     </span>
   );
 }
@@ -81,8 +79,6 @@ export function DisabledCheckbox({ label, state, describedBy }: { label: string;
         readOnly
         className="h-[22px] w-[22px] cursor-not-allowed appearance-none rounded-gms-sm border border-gms-border bg-gms-field-disabled"
       />
-      {state === "checked" && <Check size={15} strokeWidth={2.5} className="pointer-events-none absolute text-gms-checkbox-readonly" aria-hidden />}
-      {state === "indeterminate" && <Minus size={15} strokeWidth={2.5} className="pointer-events-none absolute text-gms-checkbox-readonly" aria-hidden />}
     </span>
   );
 }
@@ -136,7 +132,6 @@ export function LabeledCheckbox({ id, label, checked, onChange, locked = false, 
               focusRing,
             )}
           />
-          {checked && <Check size={14} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
         </span>
         {label}
       </label>

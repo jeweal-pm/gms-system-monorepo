@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Decimal } from "../../platform/db";
 import { isoDate } from "../load-to-stock/schemas";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList } from "../../platform/daybook";
 
 /**
  * Merge/Split inputs (merge-split api-contract "Shared types", SA-MS-03, UT-MS-B01): strict objects, decimals as strings (weight
@@ -115,6 +116,7 @@ export const versionSchema = z.object({ expectedVersion: z.number().int().min(1)
 export const reviseSchema = z.object({ expectedVersion: z.number().int().min(1), note: z.string().trim().min(1).max(500) }).strict();
 export const rejectSchema = z.object({ expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) }).strict();
 
+/** Daybook list (daybook-filters SA-DBK-03/04/07): + `statuses` (comma list), `sort`, `from` / `to`; no party. */
 export const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   mode: z.enum(MODES).optional(),
@@ -122,7 +124,11 @@ export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-}).strict();
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
+export type ListQuery = z.output<typeof listQuerySchema>;
+/** `GET /merge-split/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery();
 
 export const nextNumberSchema = z.object({ docDate: isoDate }).strict();
 

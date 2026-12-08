@@ -6,10 +6,11 @@ import type { Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
-import { getDetail, listDocuments, nextNumber } from "./read";
+import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber } from "./read";
 import type { SaleService } from "./service";
 import { openReferencedMemoPhoto, previewRefFromQuery, type SalePhotoService } from "./photos";
-import { listQuerySchema, nextNumberSchema, optionsQuerySchema, rejectSchema, reserveLinesQuerySchema, reviseSchema, saleInputSchema, saleUpdateSchema, versionSchema, EXCLUDE_MAX } from "./schemas";
+import { daybookCountsQuerySchema, listQuerySchema, nextNumberSchema, optionsQuerySchema, rejectSchema, reserveLinesQuerySchema, reviseSchema, saleInputSchema, saleUpdateSchema, versionSchema, EXCLUDE_MAX } from "./schemas";
+import { printDetailQuerySchema } from "../../platform/print-detail";
 
 /**
  * `/api/inventory/v1/sale*` (sale SA rev 1 api-contract "Public endpoints", authorization.md): every route checks its
@@ -93,11 +94,23 @@ export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: Ma
     requireGrant(c.get("principal"), "sale", "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
   });
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /sale/:id.
+  api.get("/sale/daybook-counts", async (c) => {
+    requireGrant(c.get("principal"), "sale", "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
+  });
   api.post("/sale", async (c) => {
     requireGrant(c.get("principal"), "sale", "ADD");
     const input = await jsonBody(c, saleInputSchema);
     const result = await service.create(c.get("principal"), input, c.get("requestId"));
     return c.json({ id: result.id, docNo: result.docNo, version: result.version, status: result.status }, 201);
+  });
+  // export-print SA rev 1 (BE-EP-005): Daybook Report · Detail; VIEW then PRINT before parsing; registered before /sale/:id.
+  api.get("/sale/print-detail", async (c) => {
+    requireGrant(c.get("principal"), "sale", "VIEW");
+    requireGrant(c.get("principal"), "sale", "PRINT");
+    const { ids } = parse(printDetailQuerySchema, queryObject(c));
+    return c.json(await printDetail(db, ids));
   });
   api.get("/sale/:id", async (c) => {
     requireGrant(c.get("principal"), "sale", "VIEW");

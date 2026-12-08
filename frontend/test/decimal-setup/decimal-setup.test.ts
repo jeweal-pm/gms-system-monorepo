@@ -22,7 +22,9 @@ import { NumberFormatContext, numberFormatFor, useNumberFormat } from "@/feature
 import { choicesFor, exampleText, isPlaces } from "@/features/decimal-setup/pages";
 import { menuKeyFor, SETUP_MENU_KEYS } from "@/features/home/navigation";
 import { ReturnItemTable } from "@/features/memo-out-return/components/ReturnItemTable";
-import { PrintContent } from "@/features/memo-outstanding-vendor/components/print-view";
+import { buildMemoOutstanding, memoOutstandingTarget } from "@/features/export-print/targets/memo-outstanding";
+import { defaultSettings } from "@/features/export-print/model/settings";
+import { VENDOR_SPEC } from "@/features/memo-outstanding-vendor/model";
 import { formatMoney as formatOutstandingMoney, formatUnitPrice as formatOutstandingUnitPrice, formatWeight as formatOutstandingWeight } from "@/features/memo-outstanding-vendor/model";
 import { DiscountPair } from "@/features/quotation/components/DiscountPair";
 import { ItemTable } from "@/features/quotation/components/items/ItemTable";
@@ -225,17 +227,18 @@ describe("UT-DEC-16 display call sites follow the setting (FE-DEC-104, Q-DEC-18)
     expect(renderToStaticMarkup(withPlaces(2, 0, summary))).toContain("48,001");
   });
 
-  it("memo outstanding print view (report) uses the weight and price places", () => {
-    const html = renderToStaticMarkup(
-      withPlaces(3, 0, createElement(PrintContent, { entries: [{ row: row(), items: [item()] }], prefs: { hidden: [], subtasks: "collapsed" }, filters: [], scope: "Current page", printedAt: "" })),
-    );
-    const plain = renderToStaticMarkup(createElement(PrintContent, { entries: [{ row: row(), items: [item()] }], prefs: { hidden: [], subtasks: "collapsed" }, filters: [], scope: "Current page", printedAt: "" }));
-    expect(plain).toContain(">30.00<");
-    expect(plain).toContain("12,000.00 AED (open value)");
+  it("memo outstanding Export / Print report uses the weight and price places (export-print FE-EP-007)", () => {
+    const target = memoOutstandingTarget(VENDOR_SPEC);
+    const build = (weightPlaces: number, pricePlaces: number) =>
+      JSON.stringify(buildMemoOutstanding(VENDOR_SPEC, "Memo Outstanding", [{ row: row(), items: [item()] }], { settings: defaultSettings(target), include: new Set(["subtotals"]), places: { weightPlaces, pricePlaces }, context: null, user: "", now: new Date("2026-10-29T03:00:00Z") }, { filters: [] }).rows);
+    const plain = build(2, 2);
+    expect(plain).toContain('"30.00"');
+    expect(plain).toContain("12,000.00 AED");
     expect(plain).toContain("1,850.00 USD");
-    expect(html).toContain(">30.000<");
-    expect(html).toContain(">4.350<");
-    expect(html).toContain("12,000 AED (open value)");
+    const html = build(3, 0);
+    expect(html).toContain('"30.000"');
+    expect(html).toContain('"4.350"');
+    expect(html).toContain("12,000 AED");
     expect(html).toContain("1,850 USD");
   });
 });

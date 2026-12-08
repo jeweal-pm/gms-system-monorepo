@@ -8,5 +8,5 @@ export default async function LoginPage({ searchParams }: Readonly<{ searchParam
     : reason === "license"
       ? "License is active. Please sign in to start GMS."
       : "";
-  return <AuthLayout title="Log in" loginStyle><LoginForm initialMessage={initialMessage} /></AuthLayout>;
+  return <AuthLayout title="Welcome back" subtitle="Log in to your account" loginStyle><LoginForm initialMessage={initialMessage} /></AuthLayout>;
 }

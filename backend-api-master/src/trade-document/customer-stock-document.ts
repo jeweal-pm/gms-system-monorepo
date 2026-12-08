@@ -11,7 +11,7 @@ import { Prisma } from "../generated/prisma/client";
 import { CHARGE_TYPES } from "../quotation/quotation.schemas";
 import { customerLineOptions, formatAddress, stoneLineOptions } from "../quotation/quotation.service";
 import { documentErrors, type DocumentErrors } from "./document-errors";
-import { TradeDocumentEngine, type DocumentActor, type DocumentEffects, type LineHook, type PartyAdapter, type TradeDocumentInput } from "./document-engine";
+import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook, type PartyAdapter, type TradeDocumentInput } from "./document-engine";
 import type { MemoOutInput, MemoReceiveListInput, MemoReceiveStatus } from "./memo-schemas";
 import { applyMemoStockLines, memoStockLinesOf, reverseMemoStockLines } from "./lot-apply";
 import { completeFromMemoStock, refuseNewItemReferences } from "./stock-lines";
@@ -263,6 +263,10 @@ export class CustomerStockDocument {
 
   list(input: MemoReceiveListInput) {
     return this.engine.list(input);
+  }
+  /** daybook-filters SA-DBK-09. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return this.engine.daybookCounts(input);
   }
   get(id: string, viewer: FlowPrincipal | null = null) {
     return this.engine.get(id, viewer) as Promise<unknown> as Promise<CustomerStockDetail>;

@@ -1,7 +1,7 @@
 import { uuidV7 } from "@gms/storage";
 import { Injectable, Logger } from "@nestjs/common";
-import { z } from "zod";
 import { validationException, type FieldError } from "../common/errors";
+import { countByStatus, daybookKeyset, daybookOrderBy, decodeDaybookCursor, docDateWhere, encodeDaybookCursor, type DaybookCounts } from "../common/daybook";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { COUNTRY_OPTIONS } from "../common/reference-data";
 import { currencyOptions, isCurrencyAllowed } from "../currency/currency-directory";
@@ -28,7 +28,7 @@ import { completeOwnLotLines } from "../trade-document/own-lot-lines";
 import { lineTotals } from "../trade-document/document-totals";
 import { QUOTATION_PHOTO_SOURCE } from "./quotation-photo.storage";
 import { findInvalidPhoto } from "../trade-document/memo-photo-ref";
-import { CHARGE_TYPES, type QuotationInput, type QuotationListInput, type QuotationStatus } from "./quotation.schemas";
+import { CHARGE_TYPES, type QuotationDaybookCountsInput, type QuotationInput, type QuotationListInput, type QuotationStatus } from "./quotation.schemas";
 import { assertEditable, saveStatus, type FlowPrincipal } from "../approval-setting/approval-flow";
 import { peekApprovalSetting, readApprovalSetting } from "../approval-setting/approval-setting.service";
 import { documentFlow, explainReviewMiss, MISS_SELECT, planData, restoreData, reviewOfRow, reviewUpdate, saveFlow, storedInput, type DocumentActor, type MissRow } from "../trade-document/document-engine";
@@ -36,6 +36,7 @@ import { emitNotificationSignals } from "../notification/notification-hub";
 import { approverRecipients, creatorRecipient } from "../notification/notification-recipients";
 import { recordNotification } from "../notification/notification-store";
 import type { CreatorNotificationType, NotificationSignal, NotificationSummary } from "../notification/notification-types";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 const QUOTATION_NOTICE_SELECT = { docNo: true, createdBy: true, customerNameSnapshot: true, grandTotal: true, currencyCode: true } as const;
 
@@ -71,26 +72,7 @@ export function formatAddress(address: { name: string; taxId: string | null; add
     .slice(0, 1000);
 }
 
-// ---- keyset cursor on (doc_date desc, created_at desc, id desc) (SA-QT-11) ----
-
-const cursorSchema = z.object({ d: z.iso.date(), c: z.iso.datetime(), i: z.uuid(), v: z.literal(1) }).strict();
-type ListCursor = { docDate: string; createdAt: string; id: string };
-
-function encodeCursor(cursor: ListCursor): string {
-  return Buffer.from(JSON.stringify({ d: cursor.docDate, c: cursor.createdAt, i: cursor.id, v: 1 }), "utf8").toString("base64url");
-}
-
-function decodeCursor(value: string): ListCursor {
-  const invalid = () => validationException([{ path: "cursor", code: "invalid" }]);
-  if (!/^[A-Za-z0-9_-]{1,200}$/.test(value)) throw invalid();
-  try {
-    const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(value, "base64url").toString("utf8")));
-    if (!parsed.success) throw invalid();
-    return { docDate: parsed.data.d, createdAt: parsed.data.c, id: parsed.data.i };
-  } catch {
-    throw invalid();
-  }
-}
+// Keyset cursor on (doc_date, created_at, id) in the list's sort direction (SA-QT-11, daybook-filters SA-DBK-05): common/daybook.ts.
 
 const decimalText = (value: Prisma.Decimal | null) => (value === null ? null : value.toString());
 const money = (value: Prisma.Decimal) => value.toFixed(2);
@@ -270,30 +252,23 @@ export class QuotationService {
   async list(input: QuotationListInput) {
     const where: Prisma.QuotationWhereInput = {
       deletedAt: input.deleted ? { not: null } : null,
-      status: input.status ?? { not: "CANCELLED" },
+      // CANCELLED stays out unless the filter names it (daybook-filters SA-DBK-09 / api-contract filter order).
+      status: input.statuses?.length ? { in: [...input.statuses] } : input.status ?? { not: "CANCELLED" },
       ...(input.customerId ? { customerId: input.customerId } : {}),
-      ...(input.from || input.to ? { docDate: { ...(input.from ? { gte: toDbDate(input.from) } : {}), ...(input.to ? { lte: toDbDate(input.to) } : {}) } } : {}),
+      ...docDateWhere(input.from, input.to),
     };
+    const sort = input.sort ?? "newest";
     const and: Prisma.QuotationWhereInput[] = [];
     if (input.q) {
       const contains = { contains: input.q, mode: "insensitive" as const };
       and.push({ OR: [{ docNo: contains }, { customerNameSnapshot: contains }, { ref: contains }] });
     }
-    if (input.cursor) {
-      const after = decodeCursor(input.cursor);
-      const docDate = toDbDate(after.docDate);
-      const createdAt = new Date(after.createdAt);
-      and.push({ OR: [
-        { docDate: { lt: docDate } },
-        { docDate, createdAt: { lt: createdAt } },
-        { docDate, createdAt, id: { lt: after.id } },
-      ] });
-    }
+    if (input.cursor) and.push(daybookKeyset(sort, decodeDaybookCursor(input.cursor, sort, 200)));
     try {
       const [rows, total] = await Promise.all([
         prisma.quotation.findMany({
           where: { ...where, AND: and },
-          orderBy: [{ docDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+          orderBy: daybookOrderBy(sort),
           take: input.limit + 1,
           select: {
             id: true, docNo: true, status: true, docDate: true, dueDate: true, customerNameSnapshot: true, currencyCode: true, grandTotal: true, createdAt: true, updatedAt: true, deletedAt: true,
@@ -321,11 +296,30 @@ export class QuotationService {
           revisionCount: (row.revisionCount >= 1 ? 1 : 0) as 0 | 1,
           review: reviewOfRow(row),
         })),
-        nextCursor: rows.length > input.limit && last ? encodeCursor({ docDate: fromDbDate(last.docDate), createdAt: last.createdAt.toISOString(), id: last.id }) : null,
+        nextCursor: rows.length > input.limit && last ? encodeDaybookCursor({ docDate: fromDbDate(last.docDate), createdAt: last.createdAt.toISOString(), id: last.id }, sort) : null,
         total,
       };
     } catch (error) {
       throw mapQuotationError(error, "list");
+    }
+  }
+
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.quotation, ids);
+  }
+
+  /** daybook-filters SA-DBK-09: chip counts for a period and customer; one GROUP BY, deleted and CANCELLED excluded. */
+  async daybookCounts(input: QuotationDaybookCountsInput): Promise<DaybookCounts> {
+    try {
+      return await countByStatus(prisma.quotation, {
+        deletedAt: null,
+        status: { not: "CANCELLED" },
+        ...(input.customerId ? { customerId: input.customerId } : {}),
+        ...docDateWhere(input.from, input.to),
+      });
+    } catch (error) {
+      throw mapQuotationError(error, "daybookCounts");
     }
   }
 

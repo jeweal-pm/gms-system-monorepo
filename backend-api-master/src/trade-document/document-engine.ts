@@ -2,6 +2,8 @@ import { uuidV7 } from "@gms/storage";
 import { Logger } from "@nestjs/common";
 import { z } from "zod";
 import { validationException, type FieldError } from "../common/errors";
+import { countByStatus, daybookCountsSchema, daybookKeyset, daybookListFields, daybookOrderBy, decodeDaybookCursor, docDateWhere, encodeDaybookCursor, statusWhere, type DaybookCounts } from "../common/daybook";
+import { DOC_STATUSES } from "../approval/approval.schemas";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { isCurrencyAllowed } from "../currency/currency-directory";
 import { prisma } from "../database/prisma-client";
@@ -53,6 +55,7 @@ type DocDelegate = {
   findMany(args: unknown): Promise<Row[]>;
   findUnique(args: unknown): Promise<Row | null>;
   count(args: unknown): Promise<number>;
+  groupBy(args: unknown): Promise<unknown>;
   create(args: unknown): Promise<unknown>;
   updateMany(args: unknown): Promise<{ count: number }>;
   update(args: unknown): Promise<unknown>;
@@ -230,12 +233,15 @@ export const documentListFields = {
   limit: z.number().int().min(1).max(50).default(50),
   /** transaction-soft-delete D9: false (default) = not deleted, as before; true = deleted documents only. */
   deleted: z.boolean().default(false),
+  /** daybook-filters SA-DBK-03/04: status chips (multi-select) and newest / oldest. */
+  ...daybookListFields(DOC_STATUSES),
 };
 export const documentListSchema = z.object(documentListFields).strict();
 /** `status` is accepted by the documents with an approval flow (all seven). */
 export type DocumentListInput = z.output<typeof documentListSchema> & { status?: string };
-
-const cursorSchema = z.object({ d: z.iso.date(), c: z.iso.datetime(), i: z.uuid(), v: z.literal(1) }).strict();
+/** daybook-filters SA-DBK-09: `<router>.daybookCounts` of the seven engine documents (party = `partyId`). */
+export const documentDaybookCountsSchema = daybookCountsSchema("partyId");
+export type DocumentDaybookCountsInput = z.output<typeof documentDaybookCountsSchema>;
 
 const money = (value: unknown) => (value as Dec).toFixed(2);
 const isoOrNull = (value: unknown) => (value instanceof Date ? value.toISOString() : null);
@@ -301,25 +307,21 @@ export class TradeDocumentEngine<Input extends TradeDocumentInput, Out extends R
     const where: Row = {
       deletedAt: input.deleted ? { not: null } : null,
       ...(input.partyId ? { [party.partyColumn]: input.partyId } : {}),
-      ...(input.status ? { status: input.status } : {}),
-      ...(input.from || input.to ? { docDate: { ...(input.from ? { gte: toDbDate(input.from) } : {}), ...(input.to ? { lte: toDbDate(input.to) } : {}) } } : {}),
+      ...statusWhere(input.statuses, input.status),
+      ...docDateWhere(input.from, input.to),
     };
+    const sort = input.sort ?? "newest";
     const and: Row[] = [];
     if (input.q) {
       const contains = { contains: input.q, mode: "insensitive" as const };
       and.push({ OR: [{ docNo: contains }, { [party.nameColumn]: contains }, { ref: contains }] });
     }
-    if (input.cursor) {
-      const after = decodeCursor(input.cursor);
-      const docDate = toDbDate(after.docDate);
-      const createdAt = new Date(after.createdAt);
-      and.push({ OR: [{ docDate: { lt: docDate } }, { docDate, createdAt: { lt: createdAt } }, { docDate, createdAt, id: { lt: after.id } }] });
-    }
+    if (input.cursor) and.push(daybookKeyset(sort, decodeDaybookCursor(input.cursor, sort, 200)));
     try {
       const [rows, total] = await Promise.all([
         this.doc(prisma).findMany({
           where: { ...where, AND: and },
-          orderBy: [{ docDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+          orderBy: daybookOrderBy(sort),
           take: input.limit + 1,
           select: {
             id: true, docNo: true, status: true, docDate: true, dueDate: true, [party.nameColumn]: true, currencyCode: true, grandTotal: true, createdAt: true, updatedAt: true, deletedAt: true,
@@ -354,12 +356,29 @@ export class TradeDocumentEngine<Input extends TradeDocumentInput, Out extends R
           ...this.config.listExtra?.output(row),
         })),
         nextCursor: rows.length > input.limit && last
-          ? encodeCursor(fromDbDate(last.docDate as Date), (last.createdAt as Date).toISOString(), last.id as string)
+          ? encodeDaybookCursor({ docDate: fromDbDate(last.docDate as Date), createdAt: (last.createdAt as Date).toISOString(), id: last.id as string }, sort)
           : null,
         total,
       };
     } catch (error) {
       throw errors.map(error, "list");
+    }
+  }
+
+  /**
+   * daybook-filters SA-DBK-09: chip counts for a period and party; one `GROUP BY status` statement over the non-deleted
+   * documents (list / party index). Statuses, sort, search and cursor do not apply.
+   */
+  async daybookCounts(input: DocumentDaybookCountsInput): Promise<DaybookCounts> {
+    const where: Row = {
+      deletedAt: null,
+      ...(input.partyId ? { [this.config.party.partyColumn]: input.partyId } : {}),
+      ...docDateWhere(input.from, input.to),
+    };
+    try {
+      return await countByStatus(this.doc(prisma), where);
+    } catch (error) {
+      throw this.config.errors.map(error, "daybookCounts");
     }
   }
 
@@ -1007,20 +1026,4 @@ function omit(row: Row, keys: readonly string[]): Row {
   const copy = { ...row };
   for (const key of keys) delete copy[key];
   return copy;
-}
-
-function encodeCursor(docDate: string, createdAt: string, id: string): string {
-  return Buffer.from(JSON.stringify({ d: docDate, c: createdAt, i: id, v: 1 }), "utf8").toString("base64url");
-}
-
-function decodeCursor(value: string): { docDate: string; createdAt: string; id: string } {
-  const invalid = () => validationException([{ path: "cursor", code: "invalid" }]);
-  if (!/^[A-Za-z0-9_-]{1,200}$/.test(value)) throw invalid();
-  try {
-    const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(value, "base64url").toString("utf8")));
-    if (!parsed.success) throw invalid();
-    return { docDate: parsed.data.d, createdAt: parsed.data.c, id: parsed.data.i };
-  } catch {
-    throw invalid();
-  }
 }

@@ -13,6 +13,7 @@ import {
   PickerLoadMore,
   PickerMessage,
   PickerTh,
+  usePickerSort,
   PickerToolbar,
   pickerCell,
   pickerCheckbox,
@@ -65,6 +66,20 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
   const exclude = useMemo(() => [...pickedIds].sort(), [pickedIds]);
   const stock = useOwnStock({ q, location, exclude, excludeDocId }, true);
   const items = (stock.data?.pages ?? []).flatMap((page) => page.items).filter((item) => !pickedIds.has(item.stockUuid) && (item.availPcs > 0 || dec(item.availWeightCt) > ZERO));
+  const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+  // Owner 2026-12-07: every column sorts (the rows loaded so far).
+  const { rows: shown, sortProps } = usePickerSort(items, {
+    code: (item) => item.attrs.stoneCode,
+    location: (item) => item.location,
+    stone: (item) => item.attrs.stone,
+    color: (item) => [item.attrs.color, item.attrs.clarity].filter(Boolean).join(" · "),
+    cer: (item) => item.attrs.cerType,
+    pcs: (item) => num(item.availPcs),
+    weight: (item) => num(item.availWeightCt),
+    cost: (item) => num(item.unitCostBase),
+    salePrice: (item) => num(item.salePrice),
+    amount: (item) => num(item.costAmountBase),
+  });
   const allChecked = items.length > 0 && items.every((item) => checked.has(item.stockUuid));
   const toggle = (id: string) =>
     setChecked((current) => {
@@ -94,16 +109,16 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
               <input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={items.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.stockUuid)))} />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
-            <PickerTh title="Stone Code" sub="Stock ID · Lot" plainSub />
-            <PickerTh title="Location" upper />
-            <PickerTh title="Stone" sub="Shape · Size" upper />
-            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper />
-            <PickerTh title="Cer Type" sub="Cer No." upper />
-            <PickerTh title="Avail. Pcs" right upper className="w-[90px]" />
-            <PickerTh title="Avail. Weight" right className="w-[110px]" />
-            <PickerTh title="Cost" sub="Unit" right upper />
-            <PickerTh title="Sale Price" sub="Unit" right upper />
-            <PickerTh title="Amount" right />
+            <PickerTh title="Stone Code" sub="Stock ID · Lot" plainSub sort={sortProps("code")} />
+            <PickerTh title="Location" upper sort={sortProps("location")} />
+            <PickerTh title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
+            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
+            <PickerTh title="Cer Type" sub="Cer No." upper sort={sortProps("cer")} />
+            <PickerTh title="Avail. Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
+            <PickerTh title="Avail. Weight" right className="w-[110px]" sort={sortProps("weight")} />
+            <PickerTh title="Cost" sub="Unit" right upper sort={sortProps("cost")} />
+            <PickerTh title="Sale Price" sub="Unit" right upper sort={sortProps("salePrice")} />
+            <PickerTh title="Amount" right sort={sortProps("amount")} />
           </tr>
         </thead>
         <tbody>
@@ -115,7 +130,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
             </PickerMessage>
           )}
           {stock.isSuccess && items.length === 0 && <PickerMessage span={SPAN}>{emptyText}</PickerMessage>}
-          {items.map((item, index) => {
+          {shown.map((item, index) => {
             const selected = checked.has(item.stockUuid);
             const unit = item.priceUnit === "PER_PCS" ? "pcs" : "cts";
             return (

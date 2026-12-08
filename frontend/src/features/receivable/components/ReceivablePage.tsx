@@ -1,23 +1,28 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BookOpen } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useFormContext, useWatch, type FieldErrors, type Resolver } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
-import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
+import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { OutstandingDocumentsDialog } from "@/features/settlement/components/outstanding-documents-dialog";
 import { PaymentMethodsPanel } from "@/features/settlement/components/payment-methods-panel";
 import { SettlementTable } from "@/features/settlement/components/settlement-table";
-import { emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
+import { DEFAULT_FILTERS, emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
 import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+
 import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
+import { RailButtons } from "@/features/quotation/components/rail/RightRail";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
+
 import {
   clearNotice,
   daybookLoadError,
@@ -30,6 +35,8 @@ import {
   useDocumentAccess,
   type DeletedInfo,
 } from "@/features/trade-document/document-api";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { settlementSource } from "@/features/export-print/targets/stock-sources";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import {
@@ -40,12 +47,15 @@ import {
   receivableSlipUrl,
   uploadReceivableSlip,
   useReceivableDaybook,
+  useReceivableDaybookCounts,
   useReceivableDetail,
   useReceivableNextNumber,
   useReceivableOptions,
+  fetchReceivableOutstanding,
   useReceivableOutstanding,
   useReceivableWrites,
 } from "../api";
+import { PREFILL_FAILED, prefillToast, useOutstandingPrefill } from "@/features/settlement/prefill";
 import {
   addedToast,
   CHOOSE_CUSTOMER_FIRST,
@@ -161,6 +171,20 @@ export function ReceivableForm({
   const companyCurrency = values.currency || options.data?.companyCurrency || "";
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
   const status = saved?.docNo ? ((flow?.status ?? saved.status) as Parameters<typeof QuotationHeader>[0]["status"]) : undefined;
+  // export-print FE-EP-006: Print / Excel of the saved document (T4 settlement rows).
+  const exporter = useDocumentExport({
+    target: "receivable",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () =>
+      settlementSource(
+        "receivable",
+        { docNo: saved?.docNo, status: status ?? null, docDate: values.docDate, ref: values.ref, note: values.documentNote, currency: companyCurrency, partyName: options.data?.customers.find((party) => party.id === values.customerId)?.name ?? savedCustomerName ?? null },
+        lines.map((row) => ({ ...row, amount: row.receivedAmount })),
+        toFixed(grandTotal),
+      ),
+  });
 
   const reload = async (text: string) => {
     if (saved?.id) handOverNotice(saved.id, text);
@@ -301,6 +325,25 @@ export function ReceivableForm({
   const customerId = values.customerId;
   const receivableId = saved?.id ?? null;
   const toOutstandingInput = useMemo(() => outstandingInputFor(customerId, receivableId), [customerId, receivableId]);
+  // "Receive now" from O/S Receivable (owner 2026-12-07): a new receivable opened with ?customerId=…&ids=… gets those sales.
+  useOutstandingPrefill<ReceivableOutstandingRow>({
+    enabled: !saved,
+    partyKey: "customerId",
+    rowId: (row) => row.saleId,
+    fetchPage: (partyId, cursor) => fetchReceivableOutstanding(outstandingInputFor(partyId, null)(DEFAULT_FILTERS)!, cursor),
+    apply: async (partyId, rows, missing) => {
+      if (getValues("lines").length > 0 && !(await confirm(customerChangeConfirm))) return;
+      if (partyId !== getValues("customerId")) {
+        setValue("customerId", partyId, { shouldDirty: true });
+        setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+      }
+      const added = rows.slice(0, SETTLEMENT_MAX_LINES).map(outstandingToRow);
+      setLines(added);
+      setToast(prefillToast(added.length, missing, "sale"));
+    },
+    onError: () => setToast(PREFILL_FAILED),
+  });
+
   const excluded = useMemo(() => new Set(lines.map((row) => row.saleId)), [lines]);
   const rowErrors = rowErrorMap(formState.errors.lines, lines.length, "receivedAmount");
   const paymentErrors = paymentErrorMap(formState.errors.payments);
@@ -312,6 +355,7 @@ export function ReceivableForm({
       <div className="relative min-h-full bg-gms-page pb-6">
         {isDeleted && initialDeleted && <DocumentDeletedBanner info={initialDeleted} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
         <QuotationHeader
+          exportActions={exporter.exportActions}
           noLabel="Receivable No.:"
           newHref={RECEIVABLE_HREF}
           docNo={docNo}
@@ -344,7 +388,9 @@ export function ReceivableForm({
           </ViewDetails>
         </fieldset>
 
-        <div className="mx-6 mt-4 flex flex-col gap-6 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6 xl:flex-row">
+        {/* daybook-filters FE-DB-003: the 40 px rail column (Daybook only) at the card's right edge; the panel opens inline. */}
+        <div className="relative mx-6 mt-4 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-6 xl:flex-row">
           <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center gap-4">
               <h2 className="text-base font-medium text-[#1C252E]">Receivable</h2>
@@ -371,9 +417,6 @@ export function ReceivableForm({
                 </>
               )}
               {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
-              <IconButton label="Daybook" className="ml-auto" onClick={() => setDaybookOpen(true)}>
-                <BookOpen className="size-4" />
-              </IconButton>
             </div>
             <SettlementTable
               labels={RECEIVABLE_LABELS}
@@ -416,14 +459,13 @@ export function ReceivableForm({
             />
           </div>
         </div>
-
-        {daybookOpen && (
-          <div className="fixed top-20 right-6 bottom-6 z-30 w-[440px]">
-            <SidePanel title="Daybook" onClose={() => setDaybookOpen(false)} className="h-full">
+          {daybookOpen && (
+            <RailPanelSlot onClose={() => setDaybookOpen(false)} partySource={options.data}>
               <ReceivableDaybook />
-            </SidePanel>
-          </div>
-        )}
+            </RailPanelSlot>
+          )}
+          <RailButtons active={daybookOpen ? "daybook" : null} onChange={(panel) => setDaybookOpen(panel === "daybook")} panels={["daybook"]} />
+        </div>
       </div>
       {pickerOpen && values.customerId && (
         <OutstandingDocumentsDialog
@@ -441,6 +483,7 @@ export function ReceivableForm({
         />
       )}
       {dialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );
@@ -490,12 +533,16 @@ function ReceivableHeaderFields({
   );
 }
 
-/** The right-rail Daybook: saved receivables, newest first. */
+/** The right-rail Daybook: saved receivables with the Daybook filters (daybook-filters). */
 function ReceivableDaybook() {
-  const daybook = useReceivableDaybook();
   const { requireApproval } = useApprovalSetting("receivable");
+  const filters = useDaybook(DAYBOOK.receivable, requireApproval);
+  const daybook = useReceivableDaybook(filters);
+  const counts = useReceivableDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="receivables"
       href={receivableHref}

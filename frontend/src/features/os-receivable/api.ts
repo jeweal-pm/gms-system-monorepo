@@ -8,11 +8,24 @@ import { can, type PermissionMine } from "@/features/partner/access";
 import { authTrpc } from "@/lib/auth-trpc";
 import { inventoryRequest, type InventoryClientDeps } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
-import { BUSY_ERROR, LIST_ERROR, OS_RECEIVABLE_MENU_KEY, RECEIVABLE_MENU_KEY, RECEIVABLE_SALES_MAX, RECEIVABLES_STALE_MS, SALE_MENU_KEY, toQuery, type ListState } from "./model";
+import {
+  BUSY_ERROR,
+  LIST_ERROR,
+  OS_RECEIVABLE_MENU_KEY,
+  RANGE_INCOMPLETE,
+  RANGE_MAX_DAYS,
+  RECEIVABLE_MENU_KEY,
+  RECEIVABLE_SALES_MAX,
+  RECEIVABLES_STALE_MS,
+  SALE_MENU_KEY,
+  toQuery,
+  type DueRange,
+  type ListState,
+} from "./model";
 import { osReceivableHistorySchema, osReceivableOptionsSchema, osReceivablePageSchema, type OsReceivableHistory, type SaleHistory } from "./types";
 
 /**
- * os-receivable FE-OR-004 (SA revision 1 api-contract, ADR-0063): the read-only O/S Receivable calls on the inventory REST
+ * os-receivable FE-OR-004 / FE-OR-014 (SA revision 2 api-contract, ADR-0063 R2): the read-only O/S Receivable calls on the inventory REST
  * client (`/api/inventory/v1/os-receivable`) and their TanStack Query hooks. Status counts and totals come inside `rows`
  * (`summary`); there is no separate summary call. Keys sit under the inventory root, so a `sale` / `receivable` notification
  * (features/notifications/api.ts) invalidates this report too.
@@ -21,7 +34,8 @@ import { osReceivableHistorySchema, osReceivableOptionsSchema, osReceivablePageS
 const KEY = [...INVENTORY_QUERY_KEY, "os-receivable"] as const;
 export const osReceivableKeys = {
   all: KEY,
-  options: () => [...KEY, "options"] as const,
+  /** Options of a Due range (`{}` without one): the customer list depends on the range (rev 2). */
+  options: (range: DueRange | null) => [...KEY, "options", range ?? {}] as const,
   rows: (state: ListState) => [...KEY, "rows", state] as const,
   /** The open rows' read (sorted ids); per-Sale entries below hold what it fetched for 30 s. */
   open: (saleIds: readonly string[]) => [...KEY, "receivables", "open", saleIds] as const,
@@ -33,7 +47,7 @@ const base = "/os-receivable";
 /** The raw calls (one per contract route). `deps` lets the tests use a controlled fetch. */
 export function osReceivableCalls(deps: InventoryClientDeps = {}) {
   return {
-    options: (signal?: AbortSignal) => inventoryRequest(`${base}/options`, { schema: osReceivableOptionsSchema, signal }, deps),
+    options: (range: DueRange | null, signal?: AbortSignal) => inventoryRequest(`${base}/options`, { query: range ? { dueFrom: range.dueFrom, dueTo: range.dueTo } : undefined, schema: osReceivableOptionsSchema, signal }, deps),
     rows: (state: ListState, signal?: AbortSignal) => inventoryRequest(`${base}/rows`, { query: toQuery(state), schema: osReceivablePageSchema, signal }, deps),
     receivables: (saleIds: readonly string[], signal?: AbortSignal) => {
       if (saleIds.length === 0 || saleIds.length > RECEIVABLE_SALES_MAX) throw new RangeError(`saleIds must hold 1..${RECEIVABLE_SALES_MAX} ids`);
@@ -92,8 +106,16 @@ export function useOsReceivableAccess(): OsReceivableAccess | undefined {
 
 const reads = { retry: retryTransient } as const;
 
-export function useOsReceivableOptions(enabled: boolean) {
-  return useQuery({ queryKey: osReceivableKeys.options(), queryFn: ({ signal }) => osReceivableApi.options(signal), staleTime: 60_000, enabled, ...reads });
+/** Customers of the applied Due range; the previous list stays while another range loads. */
+export function useOsReceivableOptions(range: DueRange | null, enabled: boolean) {
+  return useQuery({
+    queryKey: osReceivableKeys.options(range),
+    queryFn: ({ signal }) => osReceivableApi.options(range, signal),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    enabled,
+    ...reads,
+  });
 }
 
 /** List page + summary: 15 s fresh, the previous page stays visible while the next one loads. */
@@ -133,13 +155,28 @@ export function useRefreshOsReceivable() {
 
 export const isPermissionDenied = (error: unknown) => readDomainError(error).domainCode === "PERMISSION_DENIED";
 
+const RANGE_FIELD_TEXT: Readonly<Record<string, string>> = {
+  required: RANGE_INCOMPLETE,
+  before_from: "Due from must be on or before Due to.",
+  range_too_long: `Choose a range of ${RANGE_MAX_DAYS} days or less.`,
+};
+
+/** A 422 on `dueFrom` / `dueTo` (api-contract rev 2) as the text shown under the Due range; `null` for anything else. */
+export function rangeFieldError(error: unknown): string | null {
+  const { domainCode, fieldErrors } = readDomainError(error);
+  if (domainCode !== "VALIDATION_ERROR") return null;
+  const field = fieldErrors.find((entry) => entry.path === "dueFrom" || entry.path === "dueTo");
+  if (!field) return null;
+  return Object.hasOwn(RANGE_FIELD_TEXT, field.code) ? RANGE_FIELD_TEXT[field.code] : "Check the due dates.";
+}
+
 /** Inline banner text of a failed read; PERMISSION_DENIED is shown as the no-access text instead. Never an id or a stack. */
 export function loadErrorMessage(error: unknown): string {
   const { domainCode } = readDomainError(error);
   if (domainCode === "UNAUTHORIZED") return "Your session has ended. Sign in again.";
   if (domainCode === "AUTHORIZATION_UNAVAILABLE" || domainCode === "AUTH_UNAVAILABLE") return "Couldn't check your access right now. Try again.";
   if (isCallerLicenseCode(domainCode)) return "Your license doesn't allow this page right now.";
-  if (domainCode === "VALIDATION_ERROR") return "Some filters aren't valid. Check them and try again.";
+  if (domainCode === "VALIDATION_ERROR") return rangeFieldError(error) ?? "Some filters aren't valid. Check them and try again.";
   if (domainCode === "OS_RECEIVABLE_BUSY") return BUSY_ERROR;
   if (domainCode === "OS_RECEIVABLE_TIMEOUT") return "Took too long. Narrow the search or filters.";
   if (domainCode === "SERVICE_UNAVAILABLE" || domainCode === "NETWORK_ERROR") return `${LIST_ERROR} The inventory service can't be reached.`;

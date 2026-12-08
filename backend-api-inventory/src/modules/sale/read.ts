@@ -6,6 +6,9 @@ import { canApprove, hasGrant, type Principal } from "../../platform/auth/princi
 import { resolveOwnLots } from "./own-stock";
 import { formatDocNo, nextRunningNo } from "./repository";
 import { usedBySql } from "../receivable/repository";
+import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
+import type { SaleListQuery } from "./schemas";
+import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
 
 /**
  * Sale reads (sale SA rev 1 architecture.md "Read paths", N+1 budgets IT-SL-B12):
@@ -210,37 +213,31 @@ export async function getDetail(db: Db, master: MasterApi, id: string, principal
 
 // ---------- list / Daybook ----------
 
-type ListCursor = { d: string; c: string; i: string };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
-function decodeListCursor(value: string): ListCursor {
-  const invalid = () => validationError([{ path: "cursor", code: "invalid" }]);
-  if (!/^[A-Za-z0-9_-]{1,300}$/.test(value)) throw invalid();
-  let body: Partial<ListCursor>;
-  try { body = JSON.parse(Buffer.from(value, "base64url").toString("utf8")); } catch { throw invalid(); }
-  if (!body || typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d) || typeof body.c !== "string" || Number.isNaN(Date.parse(body.c)) || typeof body.i !== "string" || !/^[0-9a-f-]{36}$/.test(body.i)) throw invalid();
-  return { d: body.d, c: body.c, i: body.i };
-}
-
-/** Daybook: newest first, keyset on sale_list_idx / sale_deleted_list_idx, one statement. */
-export async function listDocuments(db: Db, query: { status?: string; deleted?: "true" | "false"; q?: string; cursor?: string; limit?: number }) {
+/**
+ * Daybook (daybook-filters SA rev 1): provisional and deleted rules, then customer, period and statuses, `q`, keyset in
+ * the `sort` direction on sale_list_idx / sale_customer_idx (newest DESC, oldest ASC = backward scan); one statement.
+ */
+export async function listDocuments(db: Db, query: Omit<SaleListQuery, "limit"> & { limit?: number }) {
   const limit = query.limit ?? 50;
+  const sort = query.sort ?? "newest";
+  const spec = DAYBOOK_TABLES.sale;
   const where: Prisma.Sql[] = [Prisma.sql`NOT h."provisional"`, query.deleted === "true" ? Prisma.sql`h."deleted_at" IS NOT NULL` : Prisma.sql`h."deleted_at" IS NULL`];
+  where.push(...daybookFilters(spec, query));
   if (query.status) where.push(Prisma.sql`h."status" = ${query.status}`);
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`;
     where.push(Prisma.sql`(h."doc_no" ILIKE ${pattern} ESCAPE '\\' OR h."customer_name_snapshot" ILIKE ${pattern} ESCAPE '\\')`);
   }
-  if (query.cursor) {
-    const after = decodeListCursor(query.cursor);
-    where.push(Prisma.sql`(h."doc_date", h."created_at", h."id") < (${after.d}::date, ${after.c}::timestamptz, ${after.i}::uuid)`);
-  }
+  const after = daybookCursorWhere(spec, sort, query.cursor);
+  if (after) where.push(after);
   const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; status: string; review_note: string | null; customer_name_snapshot: string; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; auto_approved: boolean; deleted: boolean; created_at: Date; received_amount: string; receivable_reserved_amount: string }[]>`
     SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."review_note", h."customer_name_snapshot", h."line_count", h."total_pcs",
       h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."auto_approved", (h."deleted_at" IS NOT NULL) AS "deleted", h."created_at",
       h."received_amount"::text AS "received_amount", h."receivable_reserved_amount"::text AS "receivable_reserved_amount"
     FROM "inventory"."sale" h
     WHERE ${Prisma.join(where, " AND ")}
-    ORDER BY h."doc_date" DESC, h."created_at" DESC, h."id" DESC
+    ORDER BY ${daybookOrder(spec, sort)}
     LIMIT ${limit + 1}`;
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
@@ -250,8 +247,13 @@ export async function listDocuments(db: Db, query: { status?: string; deleted?: 
       lineCount: row.line_count, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, grandTotal: row.grand_total, currency: row.currency_code,
       autoApproved: row.auto_approved, deleted: row.deleted, ...receivableAmounts(row),
     })),
-    nextCursor: rows.length > limit && last ? encode({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }) : null,
+    nextCursor: rows.length > limit && last ? encodeDaybookCursor({ d: last.doc_date, c: last.created_at.toISOString(), i: last.id }, sort) : null,
   };
+}
+
+/** `GET /sale/daybook-counts` (SA-DBK-09): one GROUP BY over non-deleted, non-provisional sales. */
+export function daybookCounts(db: Db, query: DaybookCountsQuery) {
+  return countByStatus(db, DAYBOOK_TABLES.sale, query);
 }
 
 /** `GET /sale/next-number`: preview, nothing reserved (master resolve with markUsed false + local max + 1). */
@@ -312,4 +314,33 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
+}
+
+// ---------- print detail (export-print BE-EP-005) ----------
+
+type PrintSaleHeader = PrintHeaderRow & { party: string; currency_code: string; total_pcs: number; total_weight_ct: string; subtotal: string; grand_total: string };
+type PrintSaleLine = { document_id: string; position: number; stone: string | null; shape: string | null; size: string | null; color: string | null; clarity: string | null; cutting: string | null; quality: string | null;
+  stone_code: string | null; lot: string | null; cer_type: string | null; cer_no: string | null; stock_id: string; location: string; pcs: number; weight_ct: string;
+  price_unit: string; unit_price: string; amount: string; item_note: string };
+
+/** `GET /sale/print-detail` (export-print api-contract §3): 2 statements; provisional and deleted Sales are missing. */
+export async function printDetail(db: Db, ids: readonly string[]): Promise<PrintDetailResult> {
+  const headers = await db.$queryRaw<PrintSaleHeader[]>`
+    SELECT h."id"::text AS "id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."created_at", h."submitted_by_name", h."customer_name_snapshot" AS "party", h."currency_code",
+      h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct", h."subtotal"::text AS "subtotal", h."grand_total"::text AS "grand_total"
+    FROM "inventory"."sale" h WHERE h."id" = ANY(${sqlIds(ids)}::uuid[]) AND h."deleted_at" IS NULL AND NOT h."provisional"`;
+  if (headers.length === 0) return assemblePrintDetail(ids, [], []);
+  const rows = await db.$queryRaw<PrintSaleLine[]>`
+    SELECT l."sale_id"::text AS "document_id", l."position", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."stone_code", l."lot", l."cer_type", l."cer_no", l."stock_id", l."location", l."pcs", l."weight_ct"::text AS "weight_ct",
+      l."price_unit", l."unit_price"::text AS "unit_price", l."amount"::text AS "amount", l."item_note"
+    FROM "inventory"."sale_line" l WHERE l."sale_id" = ANY(${headers.map((h) => h.id)}::uuid[])
+    ORDER BY l."sale_id", l."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  return assemblePrintDetail(ids, headers.map((h) => headerOf(h, {
+    partyName: h.party, currency: h.currency_code.trim(),
+    totals: { pcs: h.total_pcs, weightCt: h.total_weight_ct, amount: h.subtotal, grandTotal: h.grand_total },
+  })), rows.map((row) => ({ documentId: row.document_id, line: stoneLine({
+    position: row.position, stone: row.stone ?? "", shape: row.shape ?? "", size: row.size ?? "", color: row.color ?? "", clarity: row.clarity ?? "", cutting: row.cutting ?? "",
+      quality: row.quality ?? "", stoneCode: row.stone_code ?? "", lot: row.lot ?? "", certificate: certificateOf(row.cer_type, row.cer_no), stockId: row.stock_id || null, location: row.location,
+    pcs: row.pcs, weightCt: row.weight_ct, priceUnit: row.price_unit, unitPrice: row.unit_price, amount: row.amount, remark: row.item_note,
+  }) })));
 }

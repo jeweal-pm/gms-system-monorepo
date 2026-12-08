@@ -71,7 +71,15 @@ export function isQueryCanceled(error: unknown, depth = 0): boolean {
  * `noJit` (aging-stock ADR-0061 D8, PF-AG-03): turns JIT off for this transaction only (`set_config(..., true)`, in the same round
  * trip). A statement whose estimate crosses `jit_above_cost` otherwise spends seconds compiling on the 2 vCPU host.
  */
-export type ReportOptions = { isolation?: "RepeatableRead"; statementTimeoutMs?: number; codes?: ReportCodes; noJit?: boolean };
+export type ReportOptions = { isolation?: "RepeatableRead"; statementTimeoutMs?: number; codes?: ReportCodes; noJit?: boolean; workMem?: ReportWorkMem };
+
+/**
+ * `workMem` (os-receivable SA-OR-15 / ADR-0063 R2-D7, PF-OR-07): a transaction-local `work_mem` (`set_config(..., true)`) for a
+ * report statement shown to spill at the default. Fixed allowed values only (never caller text); with 2 reports in flight the
+ * worst case is 2 × 16 MB per sort/hash node, inside the 4 GB host budget.
+ */
+export type ReportWorkMem = "16MB";
+const REPORT_WORK_MEM_VALUES: ReadonlySet<string> = new Set<ReportWorkMem>(["16MB"]);
 
 /**
  * Runs `work` in a bounded read-only transaction under the concurrency guard. The SET (one `set_config` round trip) is the
@@ -85,6 +93,10 @@ export async function runReport<T>(db: Db, guard: ReportGuard, options: ReportOp
       return await db.$transaction(async (tx) => {
         if (options.noJit) await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true), set_config('jit', 'off', true)`;
         else await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true)`;
+        if (options.workMem !== undefined) {
+          if (!REPORT_WORK_MEM_VALUES.has(options.workMem)) throw new Error("Unsupported report work_mem");
+          await tx.$queryRaw`SELECT set_config('work_mem', ${options.workMem}, true)`;
+        }
         return work(tx);
       }, { timeout: timeoutMs + 3_000, maxWait: 2_000, ...(options.isolation === "RepeatableRead" ? { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead } : {}) });
     } catch (error) {

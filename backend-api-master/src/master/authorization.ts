@@ -1,7 +1,8 @@
 import { TRPCError } from "@trpc/server";
 
 export type MasterMenu = "customer" | "vendor" | "company-profile" | "stone-master" | "location-master" | "document-setup" | "decimal-setup" | "approval-setup" | "currency" | "quotation" | "memo-out" | "memo-out-return" | "memo-receive" | "memo-return" | "memo-outstanding-vendor" | "memo-outstanding-customer" | "reserve" | "purchase-order" | "purchase" | "purchase-outstanding" | "sale" | "payable" | "outstanding-payable";
-export type MasterAction = "VIEW" | "ADD" | "EDIT" | "DELETE" | "CANCEL" | "APPROVE" | "PRICE";
+/** export-print SA rev 1 (BE-EP-001): PRINT / EXCEL are checked on the new print / export reads only. */
+export type MasterAction = "VIEW" | "ADD" | "EDIT" | "DELETE" | "CANCEL" | "APPROVE" | "PRICE" | "PRINT" | "EXCEL";
 
 /** Supplied only by the future JWT + current-authorization adapter, never from browser headers. */
 export type MasterContext = {
@@ -69,4 +70,18 @@ export function requireAnyMasterGrant(ctx: MasterContext, menus: readonly Master
     if (ctx.principal?.grants.includes(`${menu}:${action}`)) return requireMasterGrant(ctx, menu, action, false);
   }
   return requireMasterGrant(ctx, first, action, false);
+}
+
+/**
+ * export-print SA rev 1 authorization.md (BE-EP-001): on ONE menu leaf, every `all` action and, when `any` is not empty, at
+ * least one of `any` (report exports: VIEW and (PRINT or EXCEL)). Same live checks as `requireMasterGrant` (session,
+ * authorization, license); queries only, so no CSRF. Super Admin passes. `menu` is a catalog leaf key from a fixed list
+ * (it may be a leaf another service owns, e.g. `sale:PRINT` for the print context), never caller text.
+ */
+export function requireMenuActions(ctx: MasterContext, menu: string, all: readonly MasterAction[], any: readonly MasterAction[] = []): string {
+  const principal = requireMasterSession(ctx);
+  if (all.length === 0 && any.length === 0) throw new TRPCError({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
+  const holds = (action: MasterAction) => principal.isSuperAdmin || principal.grants.includes(`${menu}:${action}`);
+  if (!all.every(holds) || (any.length > 0 && !any.some(holds))) throw new TRPCError({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
+  return principal.userId;
 }

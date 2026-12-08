@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useForm, useWatch, type FieldErrors, type Path } from "react-hook-form";
 import { cx } from "@/components/ui/button";
 import { ToastProvider, useToast } from "@/components/ui/toast";
@@ -20,9 +19,10 @@ import {
   FormErrorBanner,
   FormSkeleton,
   PartnerAccessGuard,
-  printDateFormatter,
 } from "@/features/partner/components/partner-page-parts";
-import { PartnerPrintView } from "@/features/partner/components/partner-print-view";
+import { partnerSections } from "@/features/partner/components/partner-record";
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { masterTrpc } from "@/lib/master-trpc";
 import type { PartnerEntity } from "@/features/partner/entity";
 import { useSuggestedCodePrefill, useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import type { OptionsState } from "@/features/partner/options";
@@ -90,7 +90,6 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
   /** After an uncertain create failure, submit stays blocked until the list is refreshed (customer owner decision, reused). */
   const [refreshingBeforeRetry, setRefreshingBeforeRetry] = useState(false);
   const [focusRequest, setFocusRequest] = useState<FocusRequest>(null);
-  const [printedAt, setPrintedAt] = useState("");
   const toggleRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   /** Latest selection, read by async loads to ignore late responses. */
@@ -117,6 +116,14 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
   const watchedName = useWatch({ control: form.control, name: "name" });
 
   const loaded = selectedId !== null && loadedId === selectedId && detail.data?.id === selectedId;
+  // export-print FE-EP-011: Print = the saved vendor as a record; Excel = the vendor list (≤ 1,000).
+  const trpc = masterTrpc.useUtils();
+  const exporter = useSetupExport({
+    id: "vendor",
+    context: "Setup › Vendor",
+    record: () => (loaded && detail.data ? { title: detail.data.name, sections: partnerSections(VENDOR, detail.data, [{ title: invoiceAddressType.title, nameLabel: invoiceAddressType.nameLabel, withTaxId: true, addresses: detail.data.invoiceAddresses }], labels) } : null),
+    list: { title: "Vendors", fetchPage: (cursor, limit) => trpc.client.vendor.list.query({ limit, ...(cursor ? { cursor } : {}) }) },
+  });
   const gone = selectedId !== null && goneId === selectedId;
   const mode: PartnerMode = selectedId === null ? (access.add ? "create" : "none") : editing && access.edit && loaded && !gone ? "edit" : "view";
   const nextCode = useVendorNextCode(mode === "create");
@@ -149,12 +156,6 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
     return { currency: (code: string) => currencies.get(code) ?? code, country: (code: string) => countries.get(code) ?? code };
   }, [options.data]);
 
-  // Ctrl+P also prints the saved vendor with a fresh timestamp.
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
 
   const optionsState: OptionsState = {
     currencies: options.data?.currencies ?? [],
@@ -300,8 +301,7 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
 
   function print() {
     if (!loaded) return;
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+    exporter.print();
   }
 
   const onInvalid = (errors: FieldErrors<VendorFormValues>) => focusFirstError(errors as Record<string, unknown>);
@@ -391,6 +391,9 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
             deleting={deleteTarget !== null}
             refreshing={listsFetching || (selectedId !== null && detail.isFetching)}
             onPrint={print}
+            canExcel={access.excel}
+            onExcel={exporter.excel}
+            excelBusy={exporter.excelBusy}
             onDuplicate={duplicate}
             onRefresh={refresh}
             onCreate={startCreate}
@@ -417,7 +420,7 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
               className="space-y-4 print:hidden"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}
-              <PartnerInformationCard form={form} title="Vendor Information" idPrefix={VENDOR.key} readOnly={readOnly} options={optionsState} />
+           <PartnerInformationCard form={form} title="Vendor Information" idPrefix={VENDOR.key} readOnly={readOnly} options={optionsState} />
               {/* VD-02: Invoice Address only, full content width; VD-03: 4-column item grid capped at ~1220 px. */}
               <AddressListCard
                 form={form}
@@ -473,16 +476,7 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
           action?.();
         }}
       />
-      {loaded && detail.data && (
-        <PartnerPrintView
-          entity={VENDOR}
-          partner={detail.data}
-          addressSections={[{ title: invoiceAddressType.title, nameLabel: invoiceAddressType.nameLabel, withTaxId: true, addresses: detail.data.invoiceAddresses }]}
-          currencyLabel={labels.currency}
-          countryLabel={labels.country}
-          printedAt={printedAt}
-        />
-      )}
+      {exporter.element}
     </div>
   );
 }

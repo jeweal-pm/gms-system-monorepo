@@ -1,6 +1,8 @@
 "use client";
 
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf } from "@/features/trade-document/flow-status";
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -34,7 +36,7 @@ import {
   vendorChangeConfirm,
   toPurchaseInput,
   usePurchaseApi,
-  usePurchaseDaybook,
+  usePurchaseDaybook, usePurchaseDaybookCounts,
   usePurchaseDetail,
   type MergePair,
   type PurchaseFormValues,
@@ -182,10 +184,14 @@ export function MemoStockPickStep({ values, onClose, onAdd }: { values: Purchase
 
 /** R-01: saved purchases, newest first. */
 function PurchaseDaybook() {
-  const daybook = usePurchaseDaybook();
   const { requireApproval } = useApprovalSetting("purchase");
+  const filters = useDaybook(DAYBOOK.purchase, requireApproval);
+  const daybook = usePurchaseDaybook(filters);
+  const counts = usePurchaseDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="purchases"
       href={purchaseHref}

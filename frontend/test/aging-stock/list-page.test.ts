@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agingPage } from "./fixtures";
@@ -25,11 +25,6 @@ vi.mock("@/features/aging-stock/api", async (original) => ({
   useRefreshAgingStock: () => async () => {},
 }));
 
-vi.mock("@/features/aging-stock/components/print-view", async (original) => ({
-  ...(await original<typeof import("@/features/aging-stock/components/print-view")>()),
-  AgingStockPrintView: ({ children }: { children: ReactNode }) => createElement("div", { "data-print": "" }, children),
-}));
-
 const { AgingStockListPage } = await import("@/features/aging-stock/components/aging-stock-list-page");
 const { InventoryApiError } = await import("@/lib/inventory-client");
 
@@ -52,24 +47,23 @@ describe("UT-AG-08 list page states", () => {
     expect(render()).toContain("You don&#x27;t have access to Aging Stock");
   });
 
-  it("toolbar: title, search placeholder, location, Load date range, Excel disabled, print hidden without PRINT", () => {
+  it("toolbar: title, search placeholder, location, Load date range, Excel and print hidden without EXCEL / PRINT", () => {
     const markup = render();
     expect(markup).toContain(">Aging Stock</h1>");
     expect(markup).toContain('placeholder="Search stock ID, stone code, load no. or account"');
     expect(markup).toContain("All locations");
     expect(markup).toContain('aria-label="Load date"');
-    expect(markup).toContain('aria-disabled="true"');
-    expect(markup).toContain("Excel export isn&#x27;t available yet");
+    expect(markup).not.toContain("Export to Excel");
     expect(markup).not.toContain("Print current page");
     expect(markup).not.toContain("data-print");
   });
 
-  it("with PRINT: the print icon and the print view of the current page", () => {
-    h.access = { ...viewer, print: true };
+  it("with PRINT and EXCEL: the print and Excel icons; no hidden print view (export-print FE-EP-008)", () => {
+    h.access = { ...viewer, print: true, excel: true };
     const markup = render();
     expect(markup).toContain("Print current page");
-    expect(markup).toContain("data-print");
-    expect(markup).toContain("Current page");
+    expect(markup).toContain("Export to Excel");
+    expect(markup).not.toContain("data-print");
   });
 
   it("loading skeleton, empty, filtered empty with Clear filters", () => {

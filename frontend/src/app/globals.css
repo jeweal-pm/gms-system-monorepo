@@ -13,7 +13,7 @@
   /* Type scale (owner 2026-10-16, whole system): page title 24, heading 16, body 14, label 12. */
   --text-gms-title: 24px;
   --text-gms-title--line-height: 32px;
-  --text-gms-heading: 16px;
+  --text-gms-heading: 18px;
   --text-gms-heading--line-height: 24px;
   --text-gms-body: 14px;
   --text-gms-body--line-height: 20px;
@@ -152,6 +152,36 @@ body { margin: 0; background: var(--color-gms-page); color: var(--gms-ink); font
 @layer base { button, input, select, textarea { font: inherit; } }
 
 /*
+ * Owner 2026-12-04: one checkbox look for the whole project (native <input type="checkbox">).
+ * Size defaults to 20 px in the base layer (a size utility may change it); the look itself is unlayered so it wins over
+ * older per-screen classes. Default: radius 4, 1.538 px #EDEDED border, white. Hover: #006A70 border. Ticked /
+ * indeterminate: #006A70 fill, white mark. Disabled: #F8F8F8, grey (#A9A9A9) mark.
+ */
+@layer base { input[type="checkbox"] { width: 1.25rem; height: 1.25rem; } }
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  flex-shrink: 0;
+  margin: 0;
+  vertical-align: middle;
+  border-radius: 4px;
+  border: 1.538px solid #EDEDED;
+  background: #FFFFFF center / 65% auto no-repeat;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
+}
+input[type="checkbox"]:hover:not(:disabled):not([aria-disabled="true"]) { border-color: #006A70; }
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate { border-color: #006A70; background-color: #006A70; }
+input[type="checkbox"]:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 13 10%27%3E%3Cpath d=%27M0.673 4.292L4.391 8.364L11.827 0.672%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E"); }
+input[type="checkbox"]:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 2%27%3E%3Cpath d=%27M1 1H11%27 stroke=%27white%27 stroke-width=%271.6%27 stroke-linecap=%27round%27/%3E%3C/svg%3E"); background-size: 60% auto; }
+input[type="checkbox"]:disabled { cursor: not-allowed; border-color: #EDEDED; background-color: #F8F8F8; }
+input[type="checkbox"]:disabled:checked { border-color: #F8F8F8; background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 13 10%27%3E%3Cpath d=%27M0.673 4.292L4.391 8.364L11.827 0.672%27 fill=%27none%27 stroke=%27%23A9A9A9%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E"); }
+input[type="checkbox"]:disabled:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 2%27%3E%3Cpath d=%27M1 1H11%27 stroke=%27%23A9A9A9%27 stroke-width=%271.6%27 stroke-linecap=%27round%27/%3E%3C/svg%3E"); }
+input[type="checkbox"]:focus-visible { outline: 2px solid #006A70; outline-offset: 2px; }
+
+/*
  * Focus rings only after keyboard navigation (owner 2026-10-29): Shift or typing after a click no longer shows the
  * green frame. lib/focus-modality.ts sets data-focus-source; Tab and arrow keys bring the rings back (WCAG 2.4.7).
  * Field focus borders use :focus, not :focus-visible, so a clicked field still shows it is active.
@@ -275,6 +305,11 @@ select:-webkit-autofill {
  * Modal open (owner 2026-11-30): the backdrop fades in, the dialog rises 12 px and scales from 98 %. Native <dialog>
  * backdrops fade too. Off for reduced motion.
  */
+/* Owner 2026-12-04: on hover a sidebar label and its icon spring up together (2 px, slight overshoot); none with reduced motion. */
+:is(.gms-nav-label, .gms-nav-icon) { transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+:is(a, button):hover > :is(.gms-nav-label, .gms-nav-icon) { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { :is(.gms-nav-label, .gms-nav-icon) { transition: none; } :is(a, button):hover > :is(.gms-nav-label, .gms-nav-icon) { transform: none; } }
+
 @keyframes gms-scrim-in { from { opacity: 0; } }
 @keyframes gms-modal-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 .gms-scrim-in { animation: gms-scrim-in 180ms ease-out; }

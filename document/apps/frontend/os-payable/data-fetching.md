@@ -27,3 +27,11 @@ Client rules:
 - Errors via `readDomainError`: `PERMISSION_DENIED` → no-access text; `OS_PAYABLE_BUSY` → "The report is busy. Try again in a moment." + Retry; `OS_PAYABLE_TIMEOUT` → "Took too long. Narrow the search or filters."; `VALIDATION_ERROR` → "Some filters aren't valid…"; `MASTER_UNAVAILABLE` and others → "Couldn't load O/S Payable. Try again." + Retry. Exact codes per SA.
 - `vendorCode` in the vendor tooltip; `ref` searchable only; `syncPending` parsed, not displayed.
 - If SA chooses the master tRPC path (Q-OP-23 alternative), keys become the tRPC keys of that router and the notification rule targets them; field names stay as above.
+
+## Revision 2 (SA-OP-18…25, ADR-0064 R2)
+
+- `rows` input: `dueFrom` / `dueTo` (both or neither, sent only when valid) replace `from` / `to` (never sent); `status` ∈ `all` (default, omitted) / `notSettled` / `overdue` / `open` / `dueIn7Days` / `settled`; `notSettled` / `settled` are sent only with an applied range.
+- `options` takes the applied range (`{ dueFrom, dueTo }` or nothing); query key `[..., "options", {dueFrom, dueTo} | {}]`, previous list kept while another range loads.
+- Zod: row `status` stays an open string (`OPEN` / `OVERDUE` / `SETTLED`); `summary.counts` adds `all` and `settled`.
+- A `VALIDATION_ERROR` with a `dueFrom` / `dueTo` field error (`required`, `before_from`, `range_too_long`) is shown as the range text under the control (`rangeFieldError`).
+- Calls: master tRPC `osPayable.{rows,options}`.

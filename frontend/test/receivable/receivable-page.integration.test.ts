@@ -32,6 +32,7 @@ import { CUSTOMER_ID, RECEIVABLE_ID, savedReceivable } from "./fixtures";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/account/receivable",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 

@@ -16,14 +16,17 @@ import {
   PAYABLE_PURCHASES_MAX,
   PAYABLES_STALE_MS,
   PURCHASE_MENU_KEY,
+  RANGE_INCOMPLETE,
+  RANGE_MAX_DAYS,
   toInput,
+  type DueRange,
   type ListState,
   type OsPayableRowsInput,
 } from "./model";
 import { osPayableHistorySchema, osPayableOptionsSchema, osPayablePageSchema, type OsPayableHistory, type OsPayableOptions, type OsPayablePage, type PurchaseHistory } from "./types";
 
 /**
- * os-payable FE-OP-004 (SA revision 1 api-contract, ADR-0064, Q-OP-23): the read-only O/S Payable reads are master tRPC
+ * os-payable FE-OP-004 / FE-OP-015 (SA revision 2 api-contract, ADR-0064 R2, Q-OP-23): the read-only O/S Payable reads are master tRPC
  * queries `osPayable.{options,rows,payables}` on `/api/master/trpc`, called through the typed `masterTrpc` client and cached
  * by TanStack Query under `["master","os-payable",…]` (not the tRPC-generated keys) so Refresh, the per-Purchase payables
  * cache and the `payable` / `purchase` notifications (features/notifications/api.ts, FE-OP-010) address one root. Every
@@ -33,7 +36,8 @@ import { osPayableHistorySchema, osPayableOptionsSchema, osPayablePageSchema, ty
 const KEY = OS_PAYABLE_QUERY_KEY;
 export const osPayableKeys = {
   all: KEY,
-  options: () => [...KEY, "options"] as const,
+  /** Options of a Due range (`{}` without one): the vendor list depends on the range (rev 2). */
+  options: (range: DueRange | null) => [...KEY, "options", range ?? {}] as const,
   rows: (state: ListState) => [...KEY, "rows", state] as const,
   /** The open rows' read (sorted ids); per-Purchase entries below hold what it fetched for 30 s. */
   open: (purchaseIds: readonly string[]) => [...KEY, "payables", "open", purchaseIds] as const,
@@ -42,13 +46,13 @@ export const osPayableKeys = {
 
 /** The three procedures as the typed master client exposes them (tests pass an in-memory implementation). */
 export type OsPayableTransport = {
-  options: (signal?: AbortSignal) => Promise<unknown>;
+  options: (input: DueRange | undefined, signal?: AbortSignal) => Promise<unknown>;
   rows: (input: OsPayableRowsInput, signal?: AbortSignal) => Promise<unknown>;
   payables: (input: { purchaseIds: string[] }, signal?: AbortSignal) => Promise<unknown>;
 };
 
 export type OsPayableCalls = {
-  options: (signal?: AbortSignal) => Promise<OsPayableOptions>;
+  options: (range: DueRange | null, signal?: AbortSignal) => Promise<OsPayableOptions>;
   rows: (state: ListState, signal?: AbortSignal) => Promise<OsPayablePage>;
   payables: (purchaseIds: readonly string[], signal?: AbortSignal) => Promise<OsPayableHistory>;
 };
@@ -56,7 +60,7 @@ export type OsPayableCalls = {
 /** Bounded, parsed calls over a transport: `rows` sends the strict contract input, `payables` 1..25 ids. */
 export function osPayableCalls(transport: OsPayableTransport): OsPayableCalls {
   return {
-    options: async (signal) => osPayableOptionsSchema.parse(await transport.options(signal)),
+    options: async (range, signal) => osPayableOptionsSchema.parse(await transport.options(range ? { dueFrom: range.dueFrom, dueTo: range.dueTo } : undefined, signal)),
     rows: async (state, signal) => osPayablePageSchema.parse(await transport.rows(toInput(state), signal)),
     payables: (purchaseIds, signal) => {
       if (purchaseIds.length === 0 || purchaseIds.length > PAYABLE_PURCHASES_MAX) throw new RangeError(`purchaseIds must hold 1..${PAYABLE_PURCHASES_MAX} ids`);
@@ -71,7 +75,7 @@ export function useOsPayableCalls(): OsPayableCalls {
   return useMemo(
     () =>
       osPayableCalls({
-        options: (signal) => utils.client.osPayable.options.query(undefined, { signal }),
+        options: (input, signal) => utils.client.osPayable.options.query(input, { signal }),
         rows: (input, signal) => utils.client.osPayable.rows.query(input, { signal }),
         payables: (input, signal) => utils.client.osPayable.payables.query(input, { signal }),
       }),
@@ -145,9 +149,17 @@ export function osPayableRetryDelay(attemptIndex: number, error: unknown): numbe
 
 const reads = { retry: retryOsPayable, retryDelay: osPayableRetryDelay } as const;
 
-export function useOsPayableOptions(enabled: boolean) {
+/** Vendors of the applied Due range; the previous list stays while another range loads. */
+export function useOsPayableOptions(range: DueRange | null, enabled: boolean) {
   const calls = useOsPayableCalls();
-  return useQuery({ queryKey: osPayableKeys.options(), queryFn: ({ signal }) => calls.options(signal), staleTime: 60_000, enabled, ...reads });
+  return useQuery({
+    queryKey: osPayableKeys.options(range),
+    queryFn: ({ signal }) => calls.options(range, signal),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    enabled,
+    ...reads,
+  });
 }
 
 /** List page + summary: 15 s fresh, the previous page stays visible while the next one loads. */
@@ -190,13 +202,28 @@ export function useRefreshOsPayable() {
 
 export const isPermissionDenied = (error: unknown) => readDomainError(error).domainCode === "PERMISSION_DENIED";
 
+const RANGE_FIELD_TEXT: Readonly<Record<string, string>> = {
+  required: RANGE_INCOMPLETE,
+  before_from: "Due from must be on or before Due to.",
+  range_too_long: `Choose a range of ${RANGE_MAX_DAYS} days or less.`,
+};
+
+/** A VALIDATION_ERROR on `dueFrom` / `dueTo` (`fieldErrors`, api-contract rev 2) as the text under the Due range; `null` otherwise. */
+export function rangeFieldError(error: unknown): string | null {
+  const { domainCode, fieldErrors } = readDomainError(error);
+  if (domainCode !== "VALIDATION_ERROR") return null;
+  const field = fieldErrors.find((entry) => entry.path === "dueFrom" || entry.path === "dueTo");
+  if (!field) return null;
+  return Object.hasOwn(RANGE_FIELD_TEXT, field.code) ? RANGE_FIELD_TEXT[field.code] : "Check the due dates.";
+}
+
 /** Inline banner text of a failed read; PERMISSION_DENIED is shown as the no-access text instead. Never an id or a stack. */
 export function loadErrorMessage(error: unknown): string {
   const { domainCode } = readDomainError(error);
   if (domainCode === "UNAUTHORIZED" || domainCode === "UNAUTHENTICATED") return "Your session has ended. Sign in again.";
   if (domainCode === "AUTHORIZATION_UNAVAILABLE") return "Couldn't check your access right now. Try again.";
   if (isCallerLicenseCode(domainCode)) return "Your license doesn't allow this page right now.";
-  if (domainCode === "VALIDATION_ERROR") return "Some filters aren't valid. Check them and try again.";
+  if (domainCode === "VALIDATION_ERROR") return rangeFieldError(error) ?? "Some filters aren't valid. Check them and try again.";
   if (domainCode === "OS_PAYABLE_BUSY") return BUSY_ERROR;
   if (domainCode === "OS_PAYABLE_TIMEOUT") return "Took too long. Narrow the search or filters.";
   return LIST_ERROR;

@@ -8,7 +8,7 @@ import { gatewayError } from "../partner/helpers";
 
 describe("userAdminAccess", () => {
   it("UT-DA-F01 Super Admin may do everything and grant anything", () => {
-    expect(userAdminAccess({ isSuperAdmin: true, permissions: "ALL" })).toEqual({ view: true, add: true, edit: true, delete: true, print: true, grantable: null });
+    expect(userAdminAccess({ isSuperAdmin: true, permissions: "ALL" })).toEqual({ view: true, add: true, edit: true, delete: true, print: true, excel: true, grantable: null });
   });
 
   it("UT-DA-F02 others follow user-and-permission actions; grantable = their own keys", () => {

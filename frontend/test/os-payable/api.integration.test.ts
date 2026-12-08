@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { createTRPCUntypedClient, httpBatchLink } from "@trpc/client";
 import type { MasterRouter } from "@gem-crm/backend-api-master/src/master/router";
-import { isPermissionDenied, loadErrorMessage, osPayableCalls, type OsPayableTransport } from "@/features/os-payable/api";
+import { isPermissionDenied, loadErrorMessage, osPayableCalls, rangeFieldError, type OsPayableTransport } from "@/features/os-payable/api";
 import { OsPayableTable } from "@/features/os-payable/components/os-payable-table";
 import { parseListState, stateToSearch, toggleSort, withFilters } from "@/features/os-payable/model";
 import type { OsPayableRow } from "@/features/os-payable/types";
@@ -41,7 +41,7 @@ function trpcFetch(handle: (call: Call) => Answer) {
   });
   const client = createTRPCUntypedClient<MasterRouter>({ links: [httpBatchLink({ url: "/api/master/trpc", fetch: fetch as never })] });
   const transport: OsPayableTransport = {
-    options: (signal) => client.query("osPayable.options", undefined, { signal }),
+    options: (input, signal) => client.query("osPayable.options", input, { signal }),
     rows: (input, signal) => client.query("osPayable.rows", input, { signal }),
     payables: (input, signal) => client.query("osPayable.payables", input, { signal }),
   };
@@ -53,15 +53,27 @@ function row(index: number): OsPayableRow {
   return { ...PURCHASE_THB_OVERDUE, purchaseId: `purchase-${index}`, docNo: `PU2612-${String(index).padStart(4, "0")}`, overdueDays: overdue, status: overdue > 0 ? "OVERDUE" : "OPEN", dueDate: `2026-12-${String((index % 28) + 1).padStart(2, "0")}` };
 }
 
-const KNOWN = new Set(["q", "vendorIds", "status", "from", "to", "sort", "dir", "page", "pageSize"]);
+const KNOWN = new Set(["q", "vendorIds", "status", "dueFrom", "dueTo", "sort", "dir", "page", "pageSize"]);
+/** Fully paid Purchases due in November (rev 2): listed only with a Due range that covers them. */
+const SETTLED_ROWS: OsPayableRow[] = [5, 20].map((day) => ({ ...PURCHASE_THB_OVERDUE, purchaseId: `settled-${day}`, docNo: `PU2611-09${day}`, dueDate: `2026-11-${String(day).padStart(2, "0")}`, overdueDays: 30 - day, status: "SETTLED", balance: "0.00", balanceDoc: "0.00", paid: PURCHASE_THB_OVERDUE.amount, paidDoc: PURCHASE_THB_OVERDUE.amountDoc, pending: "0.00", pendingDoc: "0.00" }));
 const invalid = (path: string, code: string): Answer => ({ error: { domainCode: "VALIDATION_ERROR", httpStatus: 400, code: "BAD_REQUEST", fieldErrors: [{ path, code }] } });
 
 function contractServer(options: { denied?: boolean; busy?: boolean } = {}) {
-  const all = [PURCHASE_USD, ...Array.from({ length: 40 }, (_, index) => row(index + 1))];
+  const all = [PURCHASE_USD, ...Array.from({ length: 40 }, (_, index) => row(index + 1)), ...SETTLED_ROWS];
   return trpcFetch(({ path, input }) => {
     if (options.denied) return { error: { domainCode: "PERMISSION_DENIED", httpStatus: 403, code: "FORBIDDEN" } };
     if (options.busy) return { error: { domainCode: "OS_PAYABLE_BUSY", httpStatus: 503, code: "SERVICE_UNAVAILABLE", details: { retryAfterSeconds: 2 } } };
-    if (path === "osPayable.options") return { data: { companyCurrency: "THB", vendors: [{ id: PURCHASE_USD.vendorId, code: PURCHASE_USD.vendorCode, name: PURCHASE_USD.vendorName }] } };
+    const dueFrom = input?.dueFrom as string | undefined;
+    const dueTo = input?.dueTo as string | undefined;
+    if (dueFrom && !dueTo) return invalid("dueTo", "required");
+    if (dueTo && !dueFrom) return invalid("dueFrom", "required");
+    if (dueFrom && dueTo && dueTo < dueFrom) return invalid("dueTo", "before_from");
+    const inSet = (entry: OsPayableRow) => (dueFrom && dueTo ? entry.dueDate >= dueFrom && entry.dueDate <= dueTo : entry.status !== "SETTLED");
+    if (path === "osPayable.options") {
+      if (Object.keys(input ?? {}).some((key) => key !== "dueFrom" && key !== "dueTo")) return invalid("", "unrecognized_keys");
+      const vendors = new Map(all.filter(inSet).map((entry) => [entry.vendorId, { id: entry.vendorId, code: entry.vendorCode, name: entry.vendorName }]));
+      return { data: { companyCurrency: "THB", vendors: [...vendors.values()] } };
+    }
     if (path === "osPayable.payables") {
       const purchaseIds = input.purchaseIds;
       if (!Array.isArray(purchaseIds) || purchaseIds.length === 0) return invalid("purchaseIds", "required");
@@ -74,15 +86,21 @@ function contractServer(options: { denied?: boolean; busy?: boolean } = {}) {
     if (typeof input.page !== "number" || typeof input.pageSize !== "number") return invalid("page", "invalid_type");
     const q = String(input.q ?? "").toLowerCase();
     const vendors = (input.vendorIds as string[] | undefined) ?? [];
-    const matching = all.filter((entry) => (!q || `${entry.docNo} ${entry.vendorName} ${entry.firstStoneCode}`.toLowerCase().includes(q)) && (vendors.length === 0 || vendors.includes(entry.vendorId)));
+    const matching = all.filter((entry) => inSet(entry) && (!q || `${entry.docNo} ${entry.vendorName} ${entry.firstStoneCode}`.toLowerCase().includes(q)) && (vendors.length === 0 || vendors.includes(entry.vendorId)));
+    const unsettled = matching.filter((entry) => entry.status !== "SETTLED");
     const counts = {
-      notSettled: matching.length,
-      overdue: matching.filter((entry) => entry.overdueDays > 0).length,
-      open: matching.filter((entry) => entry.overdueDays <= 0).length,
-      dueIn7Days: matching.filter((entry) => entry.overdueDays >= -7 && entry.overdueDays <= 0).length,
+      all: matching.length,
+      notSettled: unsettled.length,
+      overdue: unsettled.filter((entry) => entry.overdueDays > 0).length,
+      open: unsettled.filter((entry) => entry.overdueDays <= 0).length,
+      dueIn7Days: unsettled.filter((entry) => entry.overdueDays >= -7 && entry.overdueDays <= 0).length,
+      settled: matching.length - unsettled.length,
     };
-    const status = input.status ?? "notSettled";
-    let rows = matching.filter((entry) => (status === "overdue" ? entry.overdueDays > 0 : status === "open" ? entry.overdueDays <= 0 : status === "dueIn7Days" ? entry.overdueDays >= -7 && entry.overdueDays <= 0 : true));
+    const status = input.status ?? "all";
+    const settled = (entry: { status: string }) => entry.status === "SETTLED";
+    let rows = matching.filter((entry) =>
+      status === "all" ? true : status === "settled" ? settled(entry) : !settled(entry) && (status === "overdue" ? entry.overdueDays > 0 : status === "open" ? entry.overdueDays <= 0 : status === "dueIn7Days" ? entry.overdueDays >= -7 && entry.overdueDays <= 0 : true),
+    );
     const sort = input.sort ?? "dueDate";
     const sign = (input.dir ?? "asc") === "desc" ? -1 : 1;
     rows = [...rows].sort((a, b) => sign * ((sort === "dueDate" ? a.dueDate.localeCompare(b.dueDate) : 0) || a.docNo.localeCompare(b.docNo)));
@@ -129,8 +147,9 @@ describe("IT-OP-01 list flow against the contract (master tRPC wire)", () => {
   });
 
   it("options: vendors and company currency", async () => {
-    const options = await contractServer().api.options();
-    expect(options).toEqual({ companyCurrency: "THB", vendors: [{ id: PURCHASE_USD.vendorId, code: PURCHASE_USD.vendorCode, name: PURCHASE_USD.vendorName }] });
+    const options = await contractServer().api.options(null);
+    expect(options.companyCurrency).toBe("THB");
+    expect(options.vendors).toContainEqual({ id: PURCHASE_USD.vendorId, code: PURCHASE_USD.vendorCode, name: PURCHASE_USD.vendorName });
   });
 
   it("payables batch ({ purchaseIds: [] }) for the open rows; unknown Purchases omitted -> table shows them", async () => {
@@ -165,6 +184,37 @@ describe("IT-OP-01 list flow against the contract (master tRPC wire)", () => {
     expect(markup).toContain("PA2612-0001");
     expect(markup).toContain('href="/account/payable/');
     expect(markup).toContain('href="/purchase-order/purchase/');
+  });
+
+  it("rev 2: a Due range lists open and paid Purchases due in it; counts all / settled; options input is the range", async () => {
+    const server = contractServer();
+    const november = parseListState(new URLSearchParams("dueFrom=2026-11-01&dueTo=2026-11-30"));
+    const page = await server.api.rows(november);
+    expect(server.calls.at(-1)?.input).toEqual({ page: 1, pageSize: 25, dueFrom: "2026-11-01", dueTo: "2026-11-30" });
+    expect(page.items.map((entry) => entry.status)).toEqual(["SETTLED", "SETTLED"]);
+    expect(page.summary.counts).toMatchObject({ all: 2, settled: 2, notSettled: 0 });
+    const settled = await server.api.rows(withFilters(november, { status: "settled" }));
+    expect(server.calls.at(-1)?.input).toMatchObject({ status: "settled" });
+    const markup = renderToStaticMarkup(
+      createElement(OsPayableTable, {
+        rows: settled.items, page: 1, pageSize: 25, prefs: DEFAULT_VIEW, sort: { key: "dueDate", dir: "asc" }, onSort: () => {}, selected: new Set<string>(), onToggle: () => {}, onTogglePage: () => {},
+        summary: settled.summary, canOpenPurchase: true, canOpenPayable: true, isOpen: () => false, onToggleOpen: () => {}, payables: undefined, payablesLoading: false, payablesError: false, onRetryPayables: () => {}, money: (value) => value,
+      }),
+    );
+    expect(markup).toContain(">Paid<");
+    expect(markup).not.toContain("days overdue");
+    const half = await server.api.rows(parseListState(new URLSearchParams("dueTo=2026-11-30")));
+    expect(server.calls.at(-1)?.input).toEqual({ page: 1, pageSize: 25 });
+    expect(half.total).toBe(41);
+    const options = await server.api.options({ dueFrom: "2026-11-01", dueTo: "2026-11-30" });
+    expect(server.calls.at(-1)).toEqual({ path: "osPayable.options", input: { dueFrom: "2026-11-01", dueTo: "2026-11-30" } });
+    expect(options.vendors.map((entry) => entry.id)).toEqual([PURCHASE_THB_OVERDUE.vendorId]);
+  });
+
+  it("rev 2: fieldErrors on dueFrom / dueTo map to the range text", async () => {
+    const error = await contractServer().api.options({ dueFrom: "2026-11-30", dueTo: "2026-11-01" }).catch((caught: unknown) => caught);
+    expect(rangeFieldError(error)).toBe("Due from must be on or before Due to.");
+    expect(loadErrorMessage(error)).toBe("Due from must be on or before Due to.");
   });
 
   it("tRPC errors: FORBIDDEN PERMISSION_DENIED -> no access; OS_PAYABLE_BUSY -> busy text", async () => {

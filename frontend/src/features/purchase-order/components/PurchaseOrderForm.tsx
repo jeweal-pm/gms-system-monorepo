@@ -3,7 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf, savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import {
@@ -46,6 +49,7 @@ import {
   uploadPurchaseOrderPhoto,
   useNextPurchaseOrderNo,
   usePurchaseOrderDaybook,
+  usePurchaseOrderDaybookCounts,
   usePurchaseOrderOptions,
   usePurchaseOrderWrites,
   type PurchaseOrderAccess,
@@ -54,6 +58,8 @@ import {
 import { emptyPurchaseOrder, PURCHASE_ORDER_KIND } from "../defaults";
 import { MAX_PURCHASE_ORDER_LINES, purchaseOrderSchema, type PurchaseOrderFormValues } from "../schema";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 export const PURCHASE_ORDER_HREF = "/purchase/purchase-order";
 const APPROVAL_TYPE = "purchase-order";
@@ -99,6 +105,14 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
   }, [filledCount, formState.isSubmitted, trigger]);
   const status = (flow?.status ?? saved?.status) as PurchaseOrderFormValues["status"];
   const options = usePurchaseOrderOptions(saved?.vendorId);
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: "purchase-order",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () => tradeSource("purchase-order", { ...values, docNo: saved?.docNo }, totals, { status: status ?? null, options: options.data, party: partyRefOf("purchase-order", values.vendorId, values) }),
+  });
   const next = useNextPurchaseOrderNo(values.docDate ?? "", !saved?.id);
   const writes = usePurchaseOrderWrites();
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
@@ -309,6 +323,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
             <div className="min-w-0 flex-1 overflow-y-auto">
               {isDeleted && deleted && <DocumentDeletedBanner info={deleted} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
               <QuotationHeader
+                exportActions={exporter.exportActions}
                 noLabel="Purchase Order No.:"
                 newHref={PURCHASE_ORDER_HREF}
                 statusLabels={approvalFlow.statusLabels}
@@ -342,7 +357,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -391,6 +406,11 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
                   </fieldset>
                 </div>
 
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={options.data}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<PurchaseOrderDaybook />} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -409,13 +429,9 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<PurchaseOrderDaybook />} />
-              </fieldset>
-            )}
           </div>
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>
@@ -424,12 +440,18 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
 }
 
 
-/** Saved purchase orders, newest first; orange = Pending Approval, green = Approved (Q-PO-10); grey = Deleted (FE-SD-001). */
+/** Saved purchase orders with the Daybook filters (daybook-filters); ADR-0050 dots. */
 function PurchaseOrderDaybook() {
-  const list = usePurchaseOrderDaybook();
+  const { requireApproval } = useApprovalSetting("purchase-order");
+  const daybook = useDaybook(DAYBOOK.purchaseOrder, requireApproval);
+  const list = usePurchaseOrderDaybook(daybook);
+  const counts = usePurchaseOrderDaybookCounts(daybook);
   return (
     <DocumentDaybook
       plural="purchase orders"
+      requireApproval={requireApproval}
+      daybook={daybook}
+      counts={counts}
       href={purchaseOrderHref}
       emptyText="No results found."
       state={daybookState(list, (error) => daybookLoadError(error, "purchase orders"), (item) => String(item.vendorName ?? ""))}

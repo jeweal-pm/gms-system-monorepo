@@ -7,7 +7,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import type { InferQueryLikeData } from "@trpc/react-query/shared";
 import { useCallback, useMemo } from "react";
-import type { OutstandingReport } from "@/features/memo-outstanding-vendor/api";
+import { exportInput, readExport, type OutstandingReport } from "@/features/memo-outstanding-vendor/api";
 import {
   toFilterInput,
   toListInput,
@@ -100,6 +100,10 @@ function useFetchCustomerItems(): FetchItems {
 }
 
 export const CUSTOMER_REPORT: OutstandingReport = {
+  exportAll: async (state, limit, signal) => {
+    const out = await readExport<CustomerListRow, CustomerItem>("memoOutstanding.customerExport", exportInput(customerListInput(state), limit), signal);
+    return { rows: out.rows.map(toReportRow), items: out.items.map(toReportItem), total: out.total };
+  },
   spec: CUSTOMER_SPEC,
   useSummary: useCustomerSummary,
   useList: useCustomerList,

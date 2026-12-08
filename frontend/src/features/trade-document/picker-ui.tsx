@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowRight, ChevronsUpDown, MessageSquare, Search, X } from "lucide-react";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { ArrowRight, MessageSquare, Search, X } from "lucide-react";
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { SortIcon } from "@/components/ui/sort-icon";
 import { DateInput } from "@/components/ui/date-input";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
 import { headCase } from "./table-row";
@@ -210,20 +211,88 @@ export type PickerHeaderCell = {
   plainSub?: boolean;
   /** Rows the cell spans (2 when the header has a column-group row). */
   rowSpan?: number;
+  /** Owner 2026-12-07: every picker column sorts (`usePickerSort`); without it the glyph is decoration only. */
+  sort?: PickerSortProps;
 };
 
-/** Two-line header: main label (14 px medium) with the small sub-label under it and the sort glyph (DV-12: not sorting). */
-export function PickerTh({ title, sub, right, className, rowSpan }: PickerHeaderCell) {
-  return (
-    <th scope="col" rowSpan={rowSpan} className={cx("px-3 py-2 align-middle font-medium whitespace-nowrap", right && "text-right", className)}>
-      <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
-        <span className="leading-tight">
-          {/* Owner 2026-11-30 (QA TC-26): sentence case, no capitals (upper / plainSub are now no-ops). */}
-          <span className="block text-sm">{headCase(title)}</span>
-          {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{headCase(sub)}</span>}
-        </span>
-        <ChevronsUpDown className="size-3 shrink-0 text-gms-text-subtle" aria-hidden />
+// ---- sorting (owner 2026-12-07: "every sort in the modals must work") ----
+
+export type PickerSortDir = "asc" | "desc";
+export type PickerSortValue = string | number | null | undefined;
+export type PickerSortProps = { direction?: PickerSortDir; onSort: () => void };
+export type PickerSortState = { key: string; dir: PickerSortDir } | null;
+
+const sortCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const isBlank = (value: PickerSortValue) => value === null || value === undefined || value === "" || (typeof value === "number" && Number.isNaN(value));
+
+/** Ascending order of two cell values: numbers by value, text naturally ("LOT-2" before "LOT-10"), blanks last. */
+export function comparePickerValues(a: PickerSortValue, b: PickerSortValue): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return sortCollator.compare(String(a), String(b));
+}
+
+/**
+ * The rows in the chosen column order (stable; blanks stay last both ways). Picker lists load 50 a page with Load more,
+ * so a sort orders the rows loaded so far.
+ */
+export function sortPickerRows<T>(rows: readonly T[], sort: PickerSortState, accessors: Readonly<Record<string, (row: T) => PickerSortValue>>): T[] {
+  const read = sort ? accessors[sort.key] : undefined;
+  if (!sort || !read) return [...rows];
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return rows
+    .map((row, index) => ({ row, index, value: read(row) }))
+    .sort((x, y) => {
+      const blankX = isBlank(x.value);
+      const blankY = isBlank(y.value);
+      if (blankX || blankY) return blankX === blankY ? x.index - y.index : blankX ? 1 : -1;
+      return sign * comparePickerValues(x.value, y.value) || x.index - y.index;
+    })
+    .map(({ row }) => row);
+}
+
+/** A click cycles a column: ascending → descending → back to the list's own order. */
+export function nextPickerSort(current: PickerSortState, key: string): PickerSortState {
+  if (current?.key !== key) return { key, dir: "asc" };
+  return current.dir === "asc" ? { key, dir: "desc" } : null;
+}
+
+/** Column sorting for a picker table: `rows` in the chosen order and `sortProps(key)` for each `PickerTh`. */
+export function usePickerSort<T>(rows: readonly T[], accessors: Readonly<Record<string, (row: T) => PickerSortValue>>) {
+  const [sort, setSort] = useState<PickerSortState>(null);
+  return {
+    rows: sortPickerRows(rows, sort, accessors),
+    sortProps: (key: string): PickerSortProps => ({ direction: sort?.key === key ? sort.dir : undefined, onSort: () => setSort((current) => nextPickerSort(current, key)) }),
+  };
+}
+
+const ariaSort = (sort: PickerSortProps | undefined) => (!sort ? undefined : sort.direction === "asc" ? "ascending" : sort.direction === "desc" ? "descending" : "none");
+
+/** Two-line header: main label (14 px medium) with the small sub-label under it and the sort glyph; a button when sortable. */
+export function PickerTh({ title, sub, right, className, rowSpan, sort }: PickerHeaderCell) {
+  const content = (
+    <>
+      <span className="leading-tight">
+        {/* Owner 2026-11-30 (QA TC-26): sentence case, no capitals (upper / plainSub are now no-ops). */}
+        <span className="block text-sm">{headCase(title)}</span>
+        {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{headCase(sub)}</span>}
       </span>
+      <SortIcon direction={sort?.direction} className="shrink-0" />
+    </>
+  );
+  return (
+    <th scope="col" rowSpan={rowSpan} aria-sort={ariaSort(sort)} className={cx("px-3 py-2 align-middle font-medium whitespace-nowrap", right && "text-right", className)}>
+      {sort ? (
+        <button
+          type="button"
+          aria-label={`Sort by ${headCase(title)}`}
+          onClick={sort.onSort}
+          className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", right && "flex-row-reverse text-right")}
+        >
+          {content}
+        </button>
+      ) : (
+        <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>{content}</span>
+      )}
     </th>
   );
 }
@@ -237,10 +306,22 @@ export function PickerGroupTh({ title, span, tone }: { title: string; span: numb
   );
 }
 
-export function PickerGroupSubTh({ title, tone, className }: { title: string; tone: PickerGroupTone; className?: string }) {
+export function PickerGroupSubTh({ title, tone, className, sort }: { title: string; tone: PickerGroupTone; className?: string; sort?: PickerSortProps }) {
   return (
-    <th scope="col" className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub, className)}>
-      {headCase(title)}
+    <th scope="col" aria-sort={ariaSort(sort)} className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub, className)}>
+      {sort ? (
+        <button
+          type="button"
+          aria-label={`Sort by ${headCase(title)}`}
+          onClick={sort.onSort}
+          className="inline-flex cursor-pointer flex-row-reverse items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
+        >
+          <span>{headCase(title)}</span>
+          <SortIcon direction={sort.direction} className="shrink-0" />
+        </button>
+      ) : (
+        headCase(title)
+      )}
     </th>
   );
 }

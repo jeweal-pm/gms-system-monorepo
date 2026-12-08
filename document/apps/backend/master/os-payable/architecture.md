@@ -71,3 +71,8 @@ The base scan happens once; counts, totals and the page read the materialized se
 ## Capacity (4 GB / 2 vCPU)
 
 No new process, container, pool, cache or job. `api-master` stays 0.25 vCPU / 384 MiB (heap 256 MiB), Prisma pool **5**: the new guard holds ≤ 2 connections for ≤ 5 s, leaving 3 for document writes and other reads (the existing memo / purchase outstanding reports remain outside this guard — unchanged behaviour). Open set estimate ≤ 20,000 Purchases (Purchase volume ≤ Sale volume; target PF-OP-01 rows ≤ 500 ms p95 on a 200,000-Purchase / 20,000-open seed); response ≤ 50 rows (~40 KB). Measurements still needed: real open-set size, PF-OP timings and the stone-code `EXISTS` cost on that seed.
+
+## Revision 2 read path (approved 2026-12-07; SA-OP-18…24)
+
+- `os-payable.schemas.ts`: `dueFrom` / `dueTo` replace `from` / `to` (both-or-neither, ≤ 366 days); status `all` (default) / `settled` added; `osPayableOptionsSchema` becomes `z.object({ dueFrom, dueTo }).strict().optional()` with the same refinement. `src/master/router.ts`: `options` uses `withFieldErrors(osPayableOptionsSchema)` and passes the range (parent-serialized file).
+- `os-payable.service.ts`: base predicate chosen from the parameters — no range → `OPEN_PURCHASE` (`purchase_os_payable_idx`); range → `p.status = 'APPROVED' AND p.deleted_at IS NULL AND p.grand_total > 0 AND p.due_date BETWEEN $dueFrom AND $dueTo` (`purchase_os_payable_due_idx`); `settled = paid_amount >= grand_total`; counts `all` / `settled`; status `SETTLED`; options = `DISTINCT ON (vendor_id)` over open ∪ settled-in-range. One statement per procedure; guard / timeout / JIT unchanged. `payables` unchanged.

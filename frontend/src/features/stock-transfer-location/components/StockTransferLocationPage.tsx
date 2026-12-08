@@ -8,12 +8,15 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { RailButtons, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { Button, Field, FormDateInput, IconButton, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { add, dec, toFixed } from "@/features/quotation/lib/decimal";
 import { todayIso } from "@/features/quotation/lib/format";
 import type { QuotationStatus } from "@/features/quotation/schema";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { clearNotice, DeletedBanner, DocumentDaybook, handOverNotice, peekNotice, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
 import { savedMessage } from "@/features/trade-document/flow-status";
 import { MemoStockModal, transferLotKey } from "@/features/trade-document/memo-stock-modal";
@@ -27,6 +30,7 @@ import {
   transferFlow,
   transferLoadError,
   useTransferDaybook,
+  useTransferDaybookCounts,
   useTransferDetail,
   useTransferNextNumber,
   useTransferOptions,
@@ -52,6 +56,8 @@ import {
 import type { StockLot } from "../types";
 import { TransferTable } from "./transfer-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -102,8 +108,10 @@ export function transferDaybookState(list: ReturnType<typeof useTransferDaybook>
 }
 
 function TransferDaybook({ requireApproval }: { requireApproval: boolean | undefined }) {
-  const list = useTransferDaybook();
-  return <DocumentDaybook requireApproval={requireApproval} plural="transfers" href={stockTransferHref} state={transferDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.stockTransfer, requireApproval);
+  const list = useTransferDaybook(daybook);
+  const counts = useTransferDaybookCounts(daybook);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} plural="transfers" href={stockTransferHref} state={transferDaybookState(list)} />;
 }
 
 /** Totals of the amounts typed to move (Summary rail). */
@@ -318,6 +326,15 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
 
   const status = detail ? (detail.status as QuotationStatus) : undefined;
   const totals = transferTotals(rows);
+  // export-print FE-EP-006: Print / Excel of the saved transfer (From / To per Stock ID).
+  const exporter = useDocumentExport({
+    target: "stock-transfer-location",
+    saved: Boolean(detail?.docNo),
+    editing: !readOnly,
+    deleted,
+    source: () =>
+      movementSource("stock-transfer-location", { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.note }, rows.map((row) => ({ attrs: row.attrs, pcs: row.pcs || null, weightCt: row.weightCt || null, from: row.fromLocation, to: row.toLocation, remark: row.remark }))),
+  });
   const picked = pickedStockUuids({ rows });
 
   return (
@@ -326,6 +343,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
         <div className="min-w-0 flex-1 overflow-y-auto">
           {deleted && <DeletedBanner text={TRANSFER_DELETED_TEXT} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
           <QuotationHeader
+            exportActions={exporter.exportActions}
             noLabel="Transfer Location No.:"
             newHref={STOCK_TRANSFER_HREF}
             docNo={detail?.docNo ?? nextNumber.data?.docNo ?? "—"}
@@ -365,7 +383,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
             </ViewDetails>
           </fieldset>
 
-          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+          <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -425,30 +443,28 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                 onPickEmpty={openPicker}
               />
             </div>
+            {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
+           {rail && (
+              <RailPanelSlot onClose={() => setRail(null)}>
+                  {rail === "daybook" ? (
+                      <TransferDaybook requireApproval={approvalFlow.requireApproval} />
+                  ) : (
+                    <SidePanel title="Summary Value" subtitle="Totals of the amounts to move." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
+                      <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
+                        <dt className="text-[#6B7480]">Rows</dt>
+                        <dd className="text-right">{totals.rowCount}</dd>
+                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dd className="text-right tabular-nums">{totals.pcs}</dd>
+                        <dt className="text-[#6B7480]">Weight (ct)</dt>
+                        <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
+                      </dl>
+                    </SidePanel>
+                  )}
+              </RailPanelSlot>
+            )}
             <RailButtons active={rail} onChange={setRail} />
           </div>
         </div>
-
-        {rail && (
-          <div className="absolute top-4 right-16 bottom-4 z-30 w-[440px] max-w-[calc(100%-5rem)]">
-            {rail === "daybook" ? (
-              <SidePanel title="Daybook" subtitle="Chronological daybook of all system activities." onClose={() => setRail(null)} className="h-full">
-                <TransferDaybook requireApproval={approvalFlow.requireApproval} />
-              </SidePanel>
-            ) : (
-              <SidePanel title="Summary Value" subtitle="Totals of the amounts to move." onClose={() => setRail(null)} className="h-full">
-                <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-                  <dt className="text-[#6B7480]">Rows</dt>
-                  <dd className="text-right">{totals.rowCount}</dd>
-                  <dt className="text-[#6B7480]">Pcs</dt>
-                  <dd className="text-right tabular-nums">{totals.pcs}</dd>
-                  <dt className="text-[#6B7480]">Weight (ct)</dt>
-                  <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
-                </dl>
-              </SidePanel>
-            )}
-          </div>
-        )}
       </div>
 
       {pickerOpen && (
@@ -468,6 +484,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
         />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

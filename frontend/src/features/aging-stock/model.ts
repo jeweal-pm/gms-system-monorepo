@@ -5,7 +5,6 @@
  */
 import {
   clearFilters,
-  EXCEL_UNAVAILABLE,
   filterSummary,
   formatDate,
   formatPcs,
@@ -25,7 +24,7 @@ import {
   type SortDir,
 } from "@/features/stock-card/model";
 
-export { clearFilters, EXCEL_UNAVAILABLE, filterSummary, formatDate, formatPcs, formatWeight, hasFilters, pageToClamp, rangeProblem, rowNumber, SEARCH_MAX, specLine, stateToSearch, toggleSort, withFilters };
+export { clearFilters, filterSummary, formatDate, formatPcs, formatWeight, hasFilters, pageToClamp, rangeProblem, rowNumber, SEARCH_MAX, specLine, stateToSearch, toggleSort, withFilters };
 export type { ReportState, SortDir };
 
 export const AGING_STOCK_MENU_KEY = "aging-stock";

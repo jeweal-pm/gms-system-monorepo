@@ -12,6 +12,7 @@ import {
   PickerLot,
   PickerMessage,
   PickerTh,
+  usePickerSort,
   PickerToolbar,
   pickerCell,
   pickerCheckbox,
@@ -86,6 +87,20 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
   const search$ = usePurchaseLineSearch(input);
   const excluded = useMemo(() => new Set(excludeLineIds), [excludeLineIds]);
   const items = useMemo(() => pickerRows(search$.data?.pages, excluded), [search$.data, excluded]);
+  const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+  // Owner 2026-12-07: every column sorts (the rows loaded so far).
+  const { rows: shown, sortProps } = usePickerSort(items, {
+    doc: (item) => item.purchase.docNo,
+    code: (item) => item.stoneCode,
+    location: (item) => item.location,
+    stone: (item) => item.stone,
+    color: (item) => [item.color, item.clarity].filter(Boolean).join(" · "),
+    cer: (item) => item.cerType,
+    pcs: (item) => num(item.remainingPcs),
+    weight: (item) => num(item.remainingWeightCt),
+    price: (item) => num(item.unitPrice),
+    amount: (item) => num(item.remainingAmountBase),
+  });
   const allChecked = items.length > 0 && items.every((item) => checked.has(item.purchaseLineId));
   const toggle = (id: string) =>
     setChecked((prev) => {
@@ -118,16 +133,16 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
               />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
-            <PickerTh title="PU No." sub="Doc Date" upper plainSub />
-            <PickerTh title="Stone Code" sub="Stock ID · Lot" />
-            <PickerTh title="Location" upper />
-            <PickerTh title="Stone" sub="Shape · Size" upper />
-            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper />
-            <PickerTh title="Cer Type" sub="Cer No." upper />
-            <PickerTh title="Pcs" right upper />
-            <PickerTh title="Weight" right />
-            <PickerTh title="Price" sub="Unit" right upper />
-            <PickerTh title="Amount" right upper />
+            <PickerTh title="PU No." sub="Doc Date" upper plainSub sort={sortProps("doc")} />
+            <PickerTh title="Stone Code" sub="Stock ID · Lot" sort={sortProps("code")} />
+            <PickerTh title="Location" upper sort={sortProps("location")} />
+            <PickerTh title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
+            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
+            <PickerTh title="Cer Type" sub="Cer No." upper sort={sortProps("cer")} />
+            <PickerTh title="Pcs" right upper sort={sortProps("pcs")} />
+            <PickerTh title="Weight" right sort={sortProps("weight")} />
+            <PickerTh title="Price" sub="Unit" right upper sort={sortProps("price")} />
+            <PickerTh title="Amount" right upper sort={sortProps("amount")} />
           </tr>
         </thead>
         <tbody>
@@ -141,7 +156,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
             </tr>
           )}
           {search$.isSuccess && items.length === 0 && <PickerMessage span={12}>{PICKER_EMPTY_TEXT}</PickerMessage>}
-          {items.map((item, index) => {
+          {shown.map((item, index) => {
             const on = checked.has(item.purchaseLineId);
             return (
               <tr key={item.purchaseLineId} onClick={() => toggle(item.purchaseLineId)} className={pickerRowClass(on)}>

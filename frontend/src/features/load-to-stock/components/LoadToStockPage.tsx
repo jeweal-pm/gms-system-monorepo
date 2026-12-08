@@ -11,6 +11,7 @@ import { QuotationHeader } from "@/features/quotation/components/header/Quotatio
 import { ItemEditorDock } from "@/features/quotation/components/items/ItemEditorPanel";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
 import { RailButtons, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { Button, Field, FormDateInput, FormSelect, IconButton, ReadonlyBox, SidePanel, TextInput, Toast, type Option } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { toFixed } from "@/features/quotation/lib/decimal";
@@ -18,6 +19,8 @@ import { todayIso } from "@/features/quotation/lib/format";
 import type { QuotationStatus } from "@/features/quotation/schema";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
+import { DAYBOOK, partyOptionsOf } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { clearNotice, DocumentDaybook, DocumentDeletedBanner, handOverNotice, peekNotice, useDocumentAccess, type DaybookState, type DocumentAccess } from "@/features/trade-document/document-api";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { readDomainError } from "@/lib/trpc-error";
@@ -44,6 +47,7 @@ import {
   removeSource,
   toLoadInput,
   useLoadDaybook,
+  useLoadDaybookCounts,
   useLoadDetail,
   useLoadOptions,
   useLoadVendors,
@@ -62,6 +66,10 @@ import { LoadSourceTable } from "./load-source-table";
 import { LoadModeChip, LoadTable } from "./load-table";
 import { PurchaseLinePicker } from "./purchase-line-picker";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { loadToStockSource } from "@/features/export-print/targets/stock-sources";
+import { loadPhotoUrl } from "../api";
+import { refsById, rowCost } from "../form";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -154,6 +162,8 @@ export function loadDaybookState(list: ReturnType<typeof useLoadDaybook>): Daybo
         docDate: item.docDate,
         status: item.status,
         name: item.vendorName,
+        grandTotal: item.grandTotal ?? null,
+        currency: item.currency ?? null,
         note: item.status === "REVISION_REQUESTED" || item.status === "REJECTED" ? (item.reviewNote ?? undefined) : undefined,
       })),
     ),
@@ -164,8 +174,13 @@ export function loadDaybookState(list: ReturnType<typeof useLoadDaybook>): Daybo
 }
 
 function LoadDaybook({ requireApproval }: { requireApproval: boolean | undefined }) {
-  const list = useLoadDaybook();
-  return <DocumentDaybook requireApproval={requireApproval} plural="loads" href={loadToStockHref} state={loadDaybookState(list)} />;
+  const daybook = useDaybook(DAYBOOK.loadToStock, requireApproval);
+  const list = useLoadDaybook(daybook);
+  const counts = useLoadDaybookCounts(daybook);
+  // The Vendor filter lists the first page of the vendor picker's list (already cached by the header field).
+  const vendors = useLoadVendors("", true);
+  const parties = useMemo(() => partyOptionsOf({ vendors: (vendors.data?.pages ?? []).flatMap((page) => page.items) }, "vendor"), [vendors.data]);
+  return <DocumentDaybook requireApproval={requireApproval} daybook={daybook} counts={counts} partyOptions={parties} plural="loads" href={loadToStockHref} state={loadDaybookState(list)} />;
 }
 
 /** Field errors of one row (for the row panel). */
@@ -403,6 +418,25 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
   }, [formState.isSubmitted, formState.errors, rows]);
   const totals = loadTotals({ rows, mode: values.mode ?? "", sources });
   const status = detail ? (detail.status as QuotationStatus) : undefined;
+  // export-print FE-EP-006: Print / Excel of the saved load (T2 cost lines).
+  const exporter = useDocumentExport({
+    target: "load-to-stock",
+    saved: Boolean(detail?.docNo),
+    editing: mode === "edit",
+    deleted: Boolean(deleted),
+    source: () => {
+      const refs = refsById(sources);
+      return loadToStockSource(
+        { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.documentNote, currency: detail?.currency ?? null, partyName: detail?.vendor.name ?? null },
+        rows.map((row) => {
+          const cost = rowCost(row, values.mode ?? "", refs);
+          return { attrs: row.attrs, pcs: row.pcs, weightCt: row.weightCt, location: row.location, photoIds: row.photoIds, unit: cost.unit, unitCost: toFixed(cost.unitCost), cost: toFixed(cost.cost), itemNote: row.itemNote };
+        }),
+        toFixed(totals.cost),
+        loadPhotoUrl,
+      );
+    },
+  });
   let statusNote = approvalFlow.statusNote;
   if (detail?.syncing) statusNote = { text: SYNCING_NOTE, tone: "muted" };
   else if (detail?.inUse && !deleted) statusNote = { text: inUseNote(detail.holders), tone: "muted" };
@@ -413,6 +447,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
         <div className="min-w-0 flex-1 overflow-y-auto">
           {deleted && <DocumentDeletedBanner info={{ at: deleted.at, by: deleted.by }} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
           <QuotationHeader
+            exportActions={exporter.exportActions}
             noLabel="Load to Stock No.:"
             newHref={LOAD_TO_STOCK_HREF}
             docNo={detail?.docNo ?? nextNumber.data?.docNo ?? "—"}
@@ -460,7 +495,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
             </ViewDetails>
           </fieldset>
 
-          <div className="mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+          <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className="mb-4 flex flex-wrap items-center gap-4">
                 <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -534,6 +569,29 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
               </fieldset>
             </div>
 
+            {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
+            {rail && !panelOpen && (
+              <RailPanelSlot onClose={() => setRail(null)}>
+                  {rail === "daybook" ? (
+                      <LoadDaybook requireApproval={approvalFlow.requireApproval} />
+                  ) : (
+                    <SidePanel title="Summary Value" subtitle="Totals of the load rows." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
+                      <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
+                        <dt className="text-[#6B7480]">Load rows</dt>
+                        <dd className="text-right">{totals.rowCount}</dd>
+                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dd className="text-right tabular-nums">{totals.pcs}</dd>
+                        <dt className="text-[#6B7480]">Weight (ct)</dt>
+                        <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
+                        <dt className="font-medium">Amount</dt>
+                        <dd className="text-right font-medium tabular-nums">
+                          {nf.money(toFixed(totals.cost, 2))} {currency}
+                        </dd>
+                      </dl>
+                    </SidePanel>
+                  )}
+              </RailPanelSlot>
+            )}
             {!panelOpen && <RailButtons active={rail} onChange={setRail} />}
             {panelOpen && selectedRow && (
               <ItemEditorDock>
@@ -556,31 +614,6 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
             )}
           </div>
         </div>
-
-        {rail && !panelOpen && (
-          <div className="absolute top-4 right-16 bottom-4 z-30 w-[440px] max-w-[calc(100%-5rem)]">
-            {rail === "daybook" ? (
-              <SidePanel title="Daybook" subtitle="Chronological daybook of all system activities." onClose={() => setRail(null)} className="h-full">
-                <LoadDaybook requireApproval={approvalFlow.requireApproval} />
-              </SidePanel>
-            ) : (
-              <SidePanel title="Summary Value" subtitle="Totals of the load rows." onClose={() => setRail(null)} className="h-full">
-                <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-                  <dt className="text-[#6B7480]">Load rows</dt>
-                  <dd className="text-right">{totals.rowCount}</dd>
-                  <dt className="text-[#6B7480]">Pcs</dt>
-                  <dd className="text-right tabular-nums">{totals.pcs}</dd>
-                  <dt className="text-[#6B7480]">Weight (ct)</dt>
-                  <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
-                  <dt className="font-medium">Amount</dt>
-                  <dd className="text-right font-medium tabular-nums">
-                    {nf.money(toFixed(totals.cost, 2))} {currency}
-                  </dd>
-                </dl>
-              </SidePanel>
-            )}
-          </div>
-        )}
       </div>
 
       {pickerOpen && (
@@ -606,6 +639,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
         />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

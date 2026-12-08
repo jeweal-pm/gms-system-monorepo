@@ -9,7 +9,8 @@ import { dateRangeProblem, SEARCH_MAX, VENDOR_FILTER_MAX, type SubtaskMode, type
 import { useReportSpec } from "./report-context";
 import { trapTab, useDismiss } from "./parts";
 
-export const EXCEL_UNAVAILABLE = "Excel export isn't available yet";
+/** export-print FE-EP-010 (S-08, S-11): Excel shows with the leaf's EXCEL grant and downloads the .xlsx directly. */
+export type ExcelAction = { onExcel: () => void; busy?: boolean; disabled?: boolean };
 
 type VendorFilterProps = { vendors: readonly VendorOption[] | undefined; loading: boolean; selected: readonly string[]; onChange: (ids: string[]) => void };
 
@@ -73,7 +74,6 @@ export function VendorFilter({ vendors, loading, selected, onChange }: VendorFil
                         onChange={(event) => toggle(vendor.id, event.target.checked)}
                         className={cx("h-4 w-4 appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
                       />
-                      {checked && <Check size={12} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
                     </span>
                   </label>
                 </li>
@@ -191,12 +191,14 @@ type ToolbarProps = {
   canPrint: boolean;
   printDisabled: boolean;
   onPrint: () => void;
+  /** Present with the EXCEL grant. */
+  excel?: ExcelAction;
   refreshing: boolean;
   onRefresh: () => void;
 };
 
-/** Right-side toolbar: Show subtasks, Customize view, Print (PRINT only), Excel (unavailable), Refresh. */
-export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, onPrint, refreshing, onRefresh }: ToolbarProps) {
+/** Right-side toolbar: Show subtasks, Customize view, Print (PRINT only), Excel (EXCEL only), Refresh. */
+export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, onPrint, excel, refreshing, onRefresh }: ToolbarProps) {
   return (
     <div className="flex items-center gap-1">
       <SubtasksMenu mode={mode} onMode={onMode} />
@@ -204,7 +206,7 @@ export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize
         <Columns3 size={18} aria-hidden />
       </IconButton>
       <span className="mx-1 h-5 w-px bg-gms-border" aria-hidden />
-      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel="Print current page" />
+      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel="Print current page" excel={excel} />
       <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
         <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
       </IconButton>
@@ -212,8 +214,8 @@ export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize
   );
 }
 
-/** Print is hidden without PRINT (ui-spec); Excel stays unavailable in revision 1 (Q-MOV-08). */
-export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel }: { canPrint: boolean; printDisabled: boolean; onPrint: () => void; printLabel: string }) {
+/** Print is hidden without PRINT and Excel without EXCEL (ui-spec S-08); Print opens Export / Print (S-01). */
+export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel, excel }: { canPrint: boolean; printDisabled: boolean; onPrint: () => void; printLabel: string; excel?: ExcelAction }) {
   return (
     <>
       {canPrint && (
@@ -221,9 +223,11 @@ export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel }: { c
           <Printer size={18} aria-hidden />
         </IconButton>
       )}
-      <IconButton label="Export to Excel" unavailableReason={EXCEL_UNAVAILABLE}>
-        <ExcelIcon />
-      </IconButton>
+      {excel && (
+        <IconButton label="Export to Excel" onClick={excel.onExcel} disabled={excel.disabled || excel.busy} aria-busy={excel.busy || undefined}>
+          <ExcelIcon />
+        </IconButton>
+      )}
     </>
   );
 }
@@ -234,11 +238,12 @@ type SelectionBarProps = {
   onSelectedOnly: (value: boolean) => void;
   canPrint: boolean;
   onPrint: () => void;
+  excel?: ExcelAction;
   onClear: () => void;
 };
 
 /** Replaces the filter bar while items are selected (D 04 / D 07). */
-export function SelectionBar({ count, selectedOnly, onSelectedOnly, canPrint, onPrint, onClear }: SelectionBarProps) {
+export function SelectionBar({ count, selectedOnly, onSelectedOnly, canPrint, onPrint, excel, onClear }: SelectionBarProps) {
   return (
     <div className="flex min-h-9 flex-wrap items-center gap-3" role="region" aria-label="Selected items">
       <span className="text-gms-body font-medium" aria-live="polite">{`${count} selected`}</span>
@@ -255,7 +260,7 @@ export function SelectionBar({ count, selectedOnly, onSelectedOnly, canPrint, on
         </span>
         Show selected rows only
       </button>
-      <PrintExcel canPrint={canPrint} printDisabled={false} onPrint={onPrint} printLabel="Print selected items" />
+      <PrintExcel canPrint={canPrint} printDisabled={false} onPrint={onPrint} printLabel="Print selected items" excel={excel} />
       <button type="button" onClick={onClear} className={cx("inline-flex h-9 items-center gap-1.5 rounded-gms-md px-2 text-gms-body hover:bg-gms-surface-sunken", focusRing)}>
         <X size={16} aria-hidden />
         Clear

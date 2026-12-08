@@ -4,13 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { isPermissionDenied, LOAD_ERROR, loadErrorMessage, memoOutstandingAccess } from "@/features/memo-outstanding-vendor/api";
 import { CustomizeViewPanel } from "@/features/memo-outstanding-vendor/components/customize-view-panel";
-import { EXCEL_UNAVAILABLE, SelectionBar, Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
+import { SelectionBar, Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { EmptyState, filterSummary } from "@/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page";
 import { OutstandingTable } from "@/features/memo-outstanding-vendor/components/outstanding-table";
 import { KpiCards, Pager } from "@/features/memo-outstanding-vendor/components/parts";
-import { PrintContent } from "@/features/memo-outstanding-vendor/components/print-view";
+import { buildMemoOutstanding, memoOutstandingTarget } from "@/features/export-print/targets/memo-outstanding";
+import { defaultSettings } from "@/features/export-print/model/settings";
 import {
   activeSort,
+  VENDOR_SPEC,
   clearFilters,
   createViewStore,
   dateRangeProblem,
@@ -261,24 +263,28 @@ describe("UT-MOV-F2 Customize view", () => {
 });
 
 describe("UT-MOV-F2 selection, Print and Excel", () => {
-  it("selection bar: n selected, Show selected rows only, Print only with PRINT, Excel unavailable, Clear", () => {
-    const withPrint = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, canPrint: true, onPrint: noop, onClear: noop });
+  it("selection bar: n selected, Show selected rows only, Print only with PRINT, Excel only with EXCEL, Clear", () => {
+    const withPrint = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, canPrint: true, onPrint: noop, excel: { onExcel: noop }, onClear: noop });
     expect(withPrint).toContain("2 selected");
     expect(withPrint).toContain("Show selected rows only");
     expect(withPrint).toContain('aria-checked="false"');
     expect(withPrint).toContain("Print selected items");
-    expect(withPrint).toContain(EXCEL_UNAVAILABLE.replace("'", "&#x27;"));
+    expect(withPrint).toMatch(/aria-label="Export to Excel"/);
+    expect(withPrint).not.toContain("isn&#x27;t available yet");
     expect(withPrint).toContain("Clear");
     const noPrint = html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, canPrint: false, onPrint: noop, onClear: noop });
     expect(noPrint).not.toContain("Print selected items");
     expect(noPrint).toContain('aria-checked="true"');
+    expect(noPrint).not.toContain("Export to Excel");
   });
 
-  it("toolbar hides Print without PRINT; Excel stays unavailable", () => {
-    const toolbar = (canPrint: boolean) => html(Toolbar, { mode: "collapsed", onMode: noop, customizeRef: createRef(), customizeOpen: false, onCustomize: noop, canPrint, printDisabled: false, onPrint: noop, refreshing: false, onRefresh: noop });
+  it("toolbar hides Print without PRINT and Excel without EXCEL (export-print S-08)", () => {
+    const toolbar = (canPrint: boolean, canExcel = false) => html(Toolbar, { mode: "collapsed", onMode: noop, customizeRef: createRef(), customizeOpen: false, onCustomize: noop, canPrint, printDisabled: false, onPrint: noop, excel: canExcel ? { onExcel: noop } : undefined, refreshing: false, onRefresh: noop });
     expect(toolbar(true)).toContain("Print current page");
     expect(toolbar(false)).not.toContain("Print current page");
-    expect(toolbar(false)).toMatch(/aria-label="Export to Excel" aria-disabled="true"/);
+    expect(toolbar(false)).not.toContain("Export to Excel");
+    expect(toolbar(false, true)).toMatch(/aria-label="Export to Excel"/);
+    expect(toolbar(false, true)).not.toMatch(/aria-label="Export to Excel"[^>]*disabled=""/);
     expect(toolbar(false)).toContain("Show subtasks");
     expect(toolbar(false)).toContain("Customize view");
   });
@@ -297,15 +303,17 @@ describe("UT-MOV-F2 selection, Print and Excel", () => {
     expect(printRows(rows, byDoc, new Set())).toHaveLength(2);
   });
 
-  it("print view shows the title, filters and the visible columns", () => {
+  it("Export / Print report: title, filters, the memo group, stone row and the chosen columns (export-print FE-EP-007)", () => {
     const filters = filterSummary({ ...emptyListState(), vendorIds: [VENDOR], from: "2026-10-01" }, [{ id: VENDOR, code: "V001", name: "Sapphire Gems Co., Ltd." }]);
     expect(filters).toEqual(["Vendor: Sapphire Gems Co., Ltd.", "Doc date: 01/10/2026 – …"]);
-    const markup = html(PrintContent, { entries: [{ row: row(), items: [item()] }], prefs: { hidden: ["return"], subtasks: "collapsed" }, filters, scope: "Selected items", printedAt: "29 Oct 2026, 10:00" });
-    expect(markup).toContain("Memo Outstanding – From Vendor");
-    expect(markup).toContain("Printed 29 Oct 2026, 10:00");
-    expect(markup).toContain("Selected items · Vendor: Sapphire Gems Co., Ltd.");
-    expect(markup).not.toContain("Return Pcs");
-    expect(markup).toContain("Sold Pcs / Weight");
+    const target = memoOutstandingTarget(VENDOR_SPEC);
+    const settings = { ...defaultSettings(target), columns: defaultSettings(target).columns.filter((key) => !key.startsWith("return")) };
+    const doc = buildMemoOutstanding(VENDOR_SPEC, "Memo Outstanding – From Vendor", [{ row: row(), items: [item()] }], { settings, include: new Set(["filters", "subtotals", "grandTotal"]), places: { weightPlaces: 2, pricePlaces: 2 }, context: null, user: "Aom", now: new Date("2026-10-29T03:00:00Z") }, { filters });
+    expect(doc.title).toBe("Memo Outstanding – From Vendor");
+    expect(doc.pairs.find(([label]) => label === "Filters")?.[1]).toBe("Vendor: Sapphire Gems Co., Ltd. · Doc date: 01/10/2026 – …");
+    expect(doc.columns.map((column) => column.group).filter(Boolean)).not.toContain("Return");
+    expect(doc.columns.some((column) => column.group === "Sold" && column.label === "Pcs")).toBe(true);
+    expect(doc.rows.map((entry) => entry.type)).toEqual(["group", "row", "subtotal", "total"]);
   });
 });
 

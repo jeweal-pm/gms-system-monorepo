@@ -14,6 +14,7 @@ import { ItemPhotoBox } from "@/features/quotation/components/items/ItemPhotoBox
 import { ItemTable, type RowAction } from "@/features/quotation/components/items/ItemTable";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
 import { RailButtons, RailPanelView, type RailPanel } from "@/features/quotation/components/rail/RightRail";
+import { RailPanelSlot } from "./daybook/rail-layout";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
 import { Button, IconButton, Toast } from "@/features/quotation/components/ui";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
@@ -28,6 +29,8 @@ import { savedMessage, type DocFlow, type DocumentApprovalType } from "./flow-st
 import { showStoredCopy, useDocumentToast } from "./refusal";
 import { withSyncingHint } from "./stock-row-errors";
 import { detailsTitle, ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 /** Everything the form needs from a document's API, read through the document's own hooks. */
 export type DocumentApi<Input, Options extends LineOptions = LineOptions> = {
@@ -265,6 +268,19 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
     reload,
     onError: (error) => showError(error),
   });
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: config.approvalType,
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () =>
+      tradeSource(config.approvalType, { ...values, docNo: saved?.docNo }, totals, {
+        status: status ?? null,
+        options: api.options,
+        party: partyRefOf(config.approvalType, config.partyId(values as unknown as V), values),
+      }),
+  });
   // app-shell-tabs T-03 / Q-TAB-03: the tab shows the document number and a dot while edits are unsaved.
   useTabDocument(saved?.docNo);
   useTabDirty(formState.isDirty && !readOnly);
@@ -459,6 +475,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               <QuotationHeader
                 noLabel={config.noLabel}
                 newHref={config.newHref}
+                exportActions={exporter.exportActions}
                 docNo={docNo}
                 isPreview={!saved?.docNo}
                 status={status}
@@ -493,7 +510,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               )}
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex items-center gap-4">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -563,6 +580,12 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                   </fieldset>
                 </div>
 
+                {/* daybook-filters FE-DB-003: the rail's panel sits inside the Item card (inline ≥ 1280 px, overlay below). */}
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={api.options}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} daybook={config.daybook} onClose={() => setRailPanel(null)} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -581,11 +604,6 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} daybook={config.daybook} onClose={() => setRailPanel(null)} />
-              </fieldset>
-            )}
           </div>
           {pickerOpen && config.picker?.render({ values: values as unknown as V, onClose: () => setPickerOpen(false), onAdd: addPicked })}
           {secondaryOpen &&
@@ -595,6 +613,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               onAdd: (picked) => addPicked(picked, secondaryPicker.addedToast),
             })}
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>

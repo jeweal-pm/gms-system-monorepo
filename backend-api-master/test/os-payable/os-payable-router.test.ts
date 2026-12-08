@@ -38,10 +38,14 @@ beforeEach(() => {
 describe("UT-OP-B03 osPayable permissions", () => {
   it("every procedure runs with outstanding-payable:VIEW (queries: no CSRF needed)", async () => {
     await caller(VIEW).options();
+    await caller(VIEW).options({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
     await caller(VIEW).rows({ status: "overdue", vendorIds: [ID] });
+    await caller(VIEW).rows({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
     await caller(VIEW).payables({ purchaseIds: [ID] });
-    expect(osPayable.options).toHaveBeenCalledTimes(1);
-    expect(osPayable.rows).toHaveBeenCalledWith({ status: "overdue", vendorIds: [ID], sort: "dueDate", dir: "asc", page: 1, pageSize: 25 });
+    expect(osPayable.options).toHaveBeenNthCalledWith(1, {});
+    expect(osPayable.options).toHaveBeenNthCalledWith(2, { dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(osPayable.rows).toHaveBeenNthCalledWith(1, { status: "overdue", vendorIds: [ID], sort: "dueDate", dir: "asc", page: 1, pageSize: 25 });
+    expect(osPayable.rows).toHaveBeenNthCalledWith(2, { status: "all", dueFrom: "2026-12-01", dueTo: "2026-12-31", sort: "dueDate", dir: "asc", page: 1, pageSize: 25 });
     expect(osPayable.payables).toHaveBeenCalledWith({ purchaseIds: [ID] });
   });
 
@@ -57,6 +61,7 @@ describe("UT-OP-B03 osPayable permissions", () => {
   it("the grant is checked before validation: invalid input without the grant is PERMISSION_DENIED", async () => {
     await expect(caller(["payable:VIEW"]).rows({ page: 999 } as never)).rejects.toMatchObject(denied);
     await expect(caller([]).payables({ purchaseIds: [] })).rejects.toMatchObject(denied);
+    await expect(caller(["purchase:VIEW"]).options({ dueFrom: "2026-12-01" })).rejects.toMatchObject(denied);
   });
 
   it("session, authorization and license are checked first; Super Admin passes", async () => {
@@ -71,8 +76,12 @@ describe("UT-OP-B03 osPayable permissions", () => {
 describe("UT-OP-B03 osPayable errors", () => {
   it("invalid input → BAD_REQUEST VALIDATION_ERROR with contract field errors; the service is not called", async () => {
     const cases: [() => Promise<unknown>, unknown][] = [
-      [() => caller(VIEW).rows({ from: "2026-12-02", to: "2026-12-01" }), [{ path: "to", code: "before_from" }]],
-      [() => caller(VIEW).rows({ from: "2025-01-01", to: "2026-12-01" }), [{ path: "to", code: "range_too_long" }]],
+      [() => caller(VIEW).rows({ dueFrom: "2026-12-02", dueTo: "2026-12-01" }), [{ path: "dueTo", code: "before_from" }]],
+      [() => caller(VIEW).rows({ dueFrom: "2025-01-01", dueTo: "2026-12-01" }), [{ path: "dueTo", code: "range_too_long" }]],
+      [() => caller(VIEW).rows({ dueFrom: "2026-12-01" }), [{ path: "dueTo", code: "required" }]],
+      [() => caller(VIEW).rows({ from: "2026-12-01", to: "2026-12-31" } as never), [{ path: "(root)", code: "unrecognized_keys" }]],
+      [() => caller(VIEW).options({ dueTo: "2026-12-31" }), [{ path: "dueFrom", code: "required" }]],
+      [() => caller(VIEW).options({ dueFrom: "2026-12-02", dueTo: "2026-12-01" }), [{ path: "dueTo", code: "before_from" }]],
       [() => caller(VIEW).rows({ vendorIds: ["x"] }), [{ path: "vendorIds", code: "invalid" }]],
       [() => caller(VIEW).rows({ extra: 1 } as never), [{ path: "(root)", code: "unrecognized_keys" }]],
       [() => caller(VIEW).payables({ purchaseIds: Array.from({ length: 26 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`) }), [{ path: "purchaseIds", code: "too_many" }]],
