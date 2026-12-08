@@ -69,7 +69,10 @@ describe("UT-EPS-04 export queries", () => {
       expect(schema.safeParse({ from: "2026-02-01", to: "2026-01-01" }).success).toBe(false);
     }
     expect(agingRowsExportQuerySchema.parse({ limit: "9" })).toMatchObject({ limit: 9, sort: "aging", dir: "desc" });
-    expect(osReceivableRowsExportQuerySchema.parse({ sort: "docDate" })).toMatchObject({ limit: 5000, dir: "desc", status: "notSettled" });
+    expect(osReceivableRowsExportQuerySchema.parse({ sort: "docDate" })).toMatchObject({ limit: 5000, dir: "desc", status: "all" });
+    // os-receivable rev 2 (merged from dev 2026-12-08): the export takes the due range, both or neither, like the rows read.
+    expect(osReceivableRowsExportQuerySchema.parse({ dueFrom: "2026-12-01", dueTo: "2026-12-31" })).toMatchObject({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(osReceivableRowsExportQuerySchema.safeParse({ dueFrom: "2026-12-01" }).success).toBe(false);
     expect(cardsQuerySchema.safeParse({ pageSize: "100" }).success).toBe(false);
   });
   it("export result cuts the limit + 1 page", () => {

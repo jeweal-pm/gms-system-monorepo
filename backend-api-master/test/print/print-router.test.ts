@@ -84,7 +84,10 @@ describe("UT-EPS-01 / UT-EPS-02 / UT-EPS-04 schemas", () => {
       expect(schema.safeParse({ pageSize: 10 }).success).toBe(false);
       expect(schema.safeParse({ from: "2026-02-01", to: "2026-01-01" }).success).toBe(false);
     }
-    expect(osPayableRowsExportSchema.parse({ limit: 20, sort: "docDate", q: "  " })).toEqual({ limit: 20, sort: "docDate", status: "notSettled", dir: "desc" });
+    expect(osPayableRowsExportSchema.parse({ limit: 20, sort: "docDate", q: "  " })).toEqual({ limit: 20, sort: "docDate", status: "all", dir: "desc" });
+    // os-payable rev 2 (merged from dev 2026-12-08): the export takes the due range, both or neither, like the rows read.
+    expect(osPayableRowsExportSchema.parse({ dueFrom: "2026-12-01", dueTo: "2026-12-31" })).toMatchObject({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(osPayableRowsExportSchema.safeParse({ dueFrom: "2026-12-01" }).success).toBe(false);
     expect(osPayableRowsExportSchema.safeParse({ pageSize: 25 }).success).toBe(false);
     expect(memoOutstandingListSchema.safeParse({ pageSize: 5001 }).success).toBe(false);
     expect(osPayableRowsSchema.safeParse({ pageSize: 100 }).success).toBe(false);
