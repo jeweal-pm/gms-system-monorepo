@@ -17,6 +17,7 @@ export const osReceivableRowSchema = z.object({
   dueDate: isoDate,
   ref: text,
   overdueDays: z.number().int(),
+  /** OPEN / OVERDUE / SETTLED (rev 2); unknown values render as text. */
   status: z.string(),
   customerId: z.string(),
   customerCode: text,
@@ -42,7 +43,8 @@ export type OsReceivableRow = z.output<typeof osReceivableRowSchema>;
 export const osReceivableSummarySchema = z.object({
   asOf: z.string(),
   companyCurrency: z.string().nullable(),
-  counts: z.object({ notSettled: count, overdue: count, open: count, dueIn7Days: count }),
+  /** Rev 2: + `all` (every listed row) and `settled` (fully paid rows, only with a Due range). */
+  counts: z.object({ all: count, notSettled: count, overdue: count, open: count, dueIn7Days: count, settled: count }),
   totals: z.object({ amount: money, received: money, pending: money, balance: money }),
   excludedNoRate: count,
 });

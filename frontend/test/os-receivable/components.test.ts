@@ -9,6 +9,7 @@ import { OS_RECEIVABLE, osSettlementReport } from "@/features/export-print/targe
 import { composeInput, texts } from "../export-print/compose";
 import { ReceivableRows } from "@/features/os-receivable/components/receivable-rows";
 import type { SaleHistory } from "@/features/os-receivable/types";
+import { DueDateRange } from "@/features/os-receivable/components/filters";
 import { DEFAULT_VIEW, type ViewPrefs } from "@/features/os-receivable/view-prefs";
 import { formatMoney } from "@/lib/number-format";
 import { RECEIVABLE_APPROVED, RECEIVABLE_PENDING, SALE_NO_RATE, SALE_THB_OVERDUE, SALE_USD, summary } from "./fixtures";
@@ -65,7 +66,7 @@ describe("UT-OR-03 money cells", () => {
   });
   it("badges and due caption tones", () => {
     expect(html(createElement(StatusBadge, { status: "OVERDUE" }))).toContain("Overdue");
-    expect(html(createElement(StatusBadge, { status: "OPEN" }))).toContain("Open");
+    expect(html(createElement(StatusBadge, { status: "OPEN" }))).toContain("Upcoming");
     expect(html(createElement(StatusBadge, { status: "NEW_THING" }))).toContain("NEW_THING");
     expect(html(createElement(ReceivableStatusBadge, { status: "PENDING_APPROVAL" }))).toContain("Pending approval");
     expect(html(createElement(ReceivableStatusBadge, { status: "REVISION_REQUESTED" }))).toContain("Revision requested");
@@ -117,7 +118,7 @@ describe("UT-OR-04 table", () => {
     const markup = table({ prefs });
     expect(markup).not.toContain("Sort by Received");
     expect(markup).not.toContain("3 lines");
-    expect(markup).not.toContain(">Open<");
+    expect(markup).not.toContain(">Upcoming<");
     expect(columnCount(prefs)).toBe(8);
     expect(columnCount(DEFAULT_VIEW)).toBe(11);
   });
@@ -212,5 +213,38 @@ describe("UT-OR-08 Export / Print report (export-print FE-EP-008)", () => {
     expect(text).toContain("No exchange rate");
     expect(text).toContain("35,000.00");
     expect(text).toContain("21,000.00");
+  });
+});
+
+/** UT-OR-04/05/08 rev 2: a SETTLED row and the Due range control. */
+describe("rev 2 settled rows and Due range", () => {
+  const settled = { ...SALE_THB_OVERDUE, saleId: "settled-1", status: "SETTLED", balance: "0.00", balanceDoc: "0.00", pending: "0.00", pendingDoc: "0.00", received: SALE_THB_OVERDUE.amount, receivedDoc: SALE_THB_OVERDUE.amountDoc };
+
+  it("pill Received, balance -, no pending line, no due caption; the expansion still lists its documents", () => {
+    const markup = table({ summary: undefined, rows: [settled], isOpen: () => true, receivables: new Map([["settled-1", { receivables: [RECEIVABLE_APPROVED], truncated: false }]]) });
+    expect(markup).toContain(">Received</span>");
+    expect(markup).not.toContain("overdue</span>");
+    expect(markup).not.toContain(" pending<");
+    expect(markup).toContain('font-semibold">-</span>');
+    expect(markup).toContain("RC2612-0001");
+  });
+
+  it("print: no due caption and balance - on a settled row", () => {
+    const markup = html(
+      createElement(OsReceivablePrintContent, { rows: [settled], receivables: new Map(), prefs: DEFAULT_VIEW, scope: "Current page", filters: ["Due: 01/12/26 – 31/12/26"], printedAt: "", companyCurrency: "THB", money }),
+    );
+    expect(markup).toContain("Due: 01/12/26 – 31/12/26");
+    expect(markup).toContain(">Received<");
+    expect(markup).not.toContain("days overdue");
+  });
+
+  it("Due range: labels, no presets (removed 2026-12-07), hint and problem", () => {
+    const markup = html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "2026-12-31", today: "2026-12-07", onChange: vi.fn() }));
+    expect(markup).toContain('aria-label="Due from"');
+    expect(markup).toContain('aria-label="Due to"');
+    for (const preset of ["This week", "Next 7 days", "This month", "Next month"]) expect(markup).not.toContain(preset);
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "", today: "", onChange: vi.fn() }))).toContain("Choose both dates.");
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-01", dueTo: "2026-12-31", today: "", serverProblem: "Check the due dates.", onChange: vi.fn() }))).toContain("Check the due dates.");
+    expect(html(createElement(DueDateRange, { dueFrom: "2026-12-31", dueTo: "2026-12-01", today: "", onChange: vi.fn() }))).toContain("Due from must be on or before Due to.");
   });
 });

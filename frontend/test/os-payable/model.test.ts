@@ -27,6 +27,16 @@ import {
   toggleSort,
   toInput,
   withFilters,
+  activePreset,
+  appliedRange,
+  bangkokToday,
+  effectiveStatus,
+  isSettled,
+  presetRange,
+  rangeHint,
+  statusLabel,
+  statusOptions,
+  withSelectedVendors,
 } from "@/features/os-payable/model";
 import { PURCHASE_NO_RATE, PURCHASE_THB_OVERDUE, PURCHASE_USD } from "./fixtures";
 
@@ -45,19 +55,19 @@ describe("UT-OP-01 URL state", () => {
   });
 
   it("round-trips search, status, vendors, dates, sort and paging", () => {
-    const search = `q=PU26&status=overdue&vendorIds=${C1}%2C${C2}&from=2026-01-01&to=2026-06-30&sort=balance&dir=desc&page=3&size=50`;
+    const search = `q=PU26&status=overdue&vendorIds=${C1}%2C${C2}&dueFrom=2026-01-01&dueTo=2026-06-30&sort=balance&dir=desc&page=3&size=50`;
     const state = parseListState(new URLSearchParams(search));
-    expect(state).toMatchObject({ q: "PU26", status: "overdue", vendorIds: [C1, C2], from: "2026-01-01", to: "2026-06-30", sort: "balance", dir: "desc", page: 3, pageSize: 50 });
+    expect(state).toMatchObject({ q: "PU26", status: "overdue", vendorIds: [C1, C2], dueFrom: "2026-01-01", dueTo: "2026-06-30", sort: "balance", dir: "desc", page: 3, pageSize: 50 });
     expect(stateToSearch(state)).toBe(search);
-    expect(toInput(state)).toEqual({ q: "PU26", vendorIds: [C1, C2], status: "overdue", from: "2026-01-01", to: "2026-06-30", sort: "balance", dir: "desc", page: 3, pageSize: 50 });
+    expect(toInput(state)).toEqual({ q: "PU26", vendorIds: [C1, C2], status: "overdue", dueFrom: "2026-01-01", dueTo: "2026-06-30", sort: "balance", dir: "desc", page: 3, pageSize: 50 });
   });
 
   it("unknown or malformed values fall back silently", () => {
-    const state = parseListState(new URLSearchParams(`q=${"x".repeat(150)}&status=paid&vendorIds=bad,${C1},${C1}&from=01/01/2026&sort=status&dir=up&page=201&size=30`));
+    const state = parseListState(new URLSearchParams(`q=${"x".repeat(150)}&status=paid&vendorIds=bad,${C1},${C1}&dueFrom=01/01/2026&sort=status&dir=up&page=201&size=30`));
     expect(state.q).toHaveLength(100);
-    expect(state.status).toBe("notSettled");
+    expect(state.status).toBe("all");
     expect(state.vendorIds).toEqual([C1]);
-    expect(state.from).toBe("");
+    expect(state.dueFrom).toBe("");
     expect(state.sort).toBeNull();
     expect(state.dir).toBe("asc");
     expect(state.page).toBe(1);
@@ -71,7 +81,7 @@ describe("UT-OP-01 URL state", () => {
     expect(withFilters(state, { vendorIds: [C1] }).page).toBe(1);
     expect(hasFilters(state)).toBe(true);
     const cleared = clearFilters(state);
-    expect(cleared).toMatchObject({ q: "", status: "notSettled", vendorIds: [], from: "", to: "", page: 1, sort: "amount" });
+    expect(cleared).toMatchObject({ q: "", status: "all", vendorIds: [], dueFrom: "", dueTo: "", page: 1, sort: "amount" });
     expect(hasFilters(cleared)).toBe(false);
     expect(hasFilters({ ...cleared, status: "dueIn7Days" })).toBe(true);
   });
@@ -84,14 +94,14 @@ describe("UT-OP-01 URL state", () => {
     expect(toggleSort(byDue, "vendor")).toMatchObject({ sort: "vendor", dir: "asc" });
   });
 
-  it("range rules: Start <= Due, at most 366 days; a bad range is not sent", () => {
-    expect(rangeProblem("2026-02-01", "2026-01-01")).toBe("Start must be on or before Due.");
+  it("range rules: Due from <= Due to, at most 366 days; a bad range is not sent", () => {
+    expect(rangeProblem("2026-02-01", "2026-01-01")).toBe("Due from must be on or before Due to.");
     expect(rangeProblem("2026-01-01", "2027-01-03")).toBe("Choose a range of 366 days or less.");
     expect(rangeProblem("2026-01-01", "2027-01-02")).toBeNull();
     expect(rangeProblem("2026-01-01", "")).toBeNull();
-    const state = { ...emptyListState(), from: "2026-02-01", to: "2026-01-01" };
-    expect(toInput(state)).not.toHaveProperty("from");
-    expect(toInput(state)).not.toHaveProperty("to");
+    const state = { ...emptyListState(), dueFrom: "2026-02-01", dueTo: "2026-01-01" };
+    expect(toInput(state)).not.toHaveProperty("dueFrom");
+    expect(toInput(state)).not.toHaveProperty("dueTo");
   });
 
   it("clamps a page past the end back to 1", () => {
@@ -152,13 +162,109 @@ describe("UT-OP-03 money texts", () => {
     expect(vendorFilterLabel([], vendors)).toBe("All vendors");
     expect(vendorFilterLabel([C1], vendors)).toBe("Siam Jewelry");
     expect(vendorFilterLabel([C1, C2], vendors)).toBe("2 vendors");
-    expect(statusOptionLabel("overdue", { notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0 })).toBe("Overdue (1)");
-    expect(statusOptionLabel("open", undefined)).toBe("Open");
+    expect(statusOptionLabel("overdue", { all: 3, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0, settled: 0 })).toBe("Overdue (1)");
+    expect(statusOptionLabel("open", undefined)).toBe("Upcoming");
   });
   it("print: filter lines and exact totals of the printed rows", () => {
-    const state = { ...emptyListState(), q: "SL", status: "overdue" as const, vendorIds: [C1], from: "2026-01-01" };
-    expect(printFilters(state, [{ id: C1, code: "C001", name: "Siam Jewelry" }])).toEqual(["Search: SL", "Status: Overdue", "Vendors: Siam Jewelry", "Doc date: 01/01/2026 – …"]);
+    const state = { ...emptyListState(), q: "SL", status: "overdue" as const, vendorIds: [C1], dueFrom: "2026-01-01" };
+    expect(printFilters(state, [{ id: C1, code: "C001", name: "Siam Jewelry" }])).toEqual(["Search: SL", "Status: Overdue", "Vendors: Siam Jewelry"]);
     expect(printTotals([PURCHASE_USD, PURCHASE_THB_OVERDUE, PURCHASE_NO_RATE])).toEqual({ amount: "40000.00", paid: "14000.00", pending: "3500.00", balance: "26000.00", excluded: 1 });
     expect(printTotals([{ ...PURCHASE_USD, amount: "0.10" }, { ...PURCHASE_USD, amount: "0.20" }]).amount).toBe("0.30");
+  });
+});
+
+/** UT-OP-01/02 rev 2 (SA-OP-18/21/25): Due range, status enum, settled rows, print line. */
+describe("rev 2 Due range and status", () => {
+  it("URL keys dueFrom / dueTo; revision 1 from / to are ignored", () => {
+    const state = parseListState(new URLSearchParams("from=2026-01-01&to=2026-01-31"));
+    expect(state).toEqual(emptyListState());
+    expect(toInput(state)).toEqual({ page: 1, pageSize: 25 });
+  });
+
+  it("one end alone: hint, no range sent; both ends: sent", () => {
+    const half = { ...emptyListState(), dueFrom: "2026-12-01" };
+    expect(rangeHint(half.dueFrom, half.dueTo)).toBe("Choose both dates.");
+    expect(rangeHint("", "")).toBeNull();
+    expect(appliedRange(half)).toBeNull();
+    expect(toInput(half)).not.toHaveProperty("dueFrom");
+    const full = { ...half, dueTo: "2026-12-31" };
+    expect(rangeHint(full.dueFrom, full.dueTo)).toBeNull();
+    expect(toInput(full)).toMatchObject({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(toInput(full)).not.toHaveProperty("from");
+  });
+
+  it("status: all is the default and not sent; Not settled / Settled only with a range; clearing an end resets them", () => {
+    expect(statusOptions(false)).toEqual(["all", "overdue", "open", "dueIn7Days"]);
+    expect(statusOptions(true)).toEqual(["all", "notSettled", "overdue", "open", "dueIn7Days", "settled"]);
+    expect(statusLabel("all", false)).toBe("Not settled");
+    expect(statusLabel("all", true)).toBe("All in range");
+    const counts = { all: 5, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 0, settled: 2 };
+    expect(statusOptionLabel("all", counts, true)).toBe("All in range (5)");
+    expect(statusOptionLabel("settled", counts, true)).toBe("Settled (2)");
+    const ranged = parseListState(new URLSearchParams("status=settled&dueFrom=2026-12-01&dueTo=2026-12-31"));
+    expect(ranged.status).toBe("settled");
+    expect(toInput(ranged)).toMatchObject({ status: "settled" });
+    expect(stateToSearch(ranged)).toContain("status=settled");
+    expect(parseListState(new URLSearchParams("status=notSettled&dueFrom=2026-12-01&dueTo=2026-12-31")).status).toBe("notSettled");
+    expect(parseListState(new URLSearchParams("status=settled")).status).toBe("all");
+    expect(withFilters(ranged, { dueTo: "" }).status).toBe("all");
+    expect(withFilters(ranged, { dueTo: "2026-12-30" }).status).toBe("settled");
+    expect(clearFilters(ranged)).toMatchObject({ status: "all", dueFrom: "", dueTo: "" });
+    const reversed = { ...ranged, dueFrom: "2027-01-01" };
+    expect(effectiveStatus(reversed)).toBe("all");
+    expect(toInput({ ...emptyListState(), status: "overdue" })).toMatchObject({ status: "overdue" });
+  });
+
+  it("print: Due line only with an applied range, status label as shown", () => {
+    const state = { ...emptyListState(), status: "settled" as const, dueFrom: "2026-12-01", dueTo: "2026-12-31" };
+    expect(printFilters(state, [])).toEqual(["Status: Settled", "Due: 01/12/26 – 31/12/26"]);
+    expect(printFilters({ ...state, status: "all" }, [])).toEqual(["Due: 01/12/26 – 31/12/26"]);
+    expect(printFilters({ ...emptyListState(), dueFrom: "2026-12-01" }, [])).toEqual([]);
+  });
+
+  it("settled row: label Paid, balance -, no pending line", () => {
+    const settled = { ...PURCHASE_THB_OVERDUE, status: "SETTLED", balance: "0.00", balanceDoc: "0.00", pending: "0.00", pendingDoc: "0.00" };
+    expect(isSettled(settled)).toBe(true);
+    expect(isSettled(PURCHASE_THB_OVERDUE)).toBe(false);
+    expect(rowValues(settled, money)).toMatchObject({ balance: "-", pending: "" });
+    expect(printTotals([settled]).balance).toBe("0.00");
+  });
+
+  it("selected parties missing from a new options list stay listed", () => {
+    const known = new Map([[C2, { id: C2, code: "C002", name: "Old Party" }]]);
+    const list = [{ id: C1, code: "C001", name: "Siam Jewelry" }];
+    expect(withSelectedVendors(undefined, [C2], known)).toBeUndefined();
+    expect(withSelectedVendors(list, [C1], known)).toEqual(list);
+    expect(withSelectedVendors(list, [C2], known)).toEqual([...list, { id: C2, code: "C002", name: "Old Party" }]);
+    expect(withSelectedVendors(list, [C2], new Map())).toEqual([...list, { id: C2, code: "", name: C2 }]);
+  });
+});
+
+/** UT-OP-PRESETS: Asia/Bangkok presets, Monday week start, injectable today. */
+describe("rev 2 Due presets", () => {
+  it("this week is Monday–Sunday, also on a Sunday and across a month / year end", () => {
+    expect(presetRange("thisWeek", "2026-12-09")).toEqual({ dueFrom: "2026-12-07", dueTo: "2026-12-13" });
+    expect(presetRange("thisWeek", "2026-12-13")).toEqual({ dueFrom: "2026-12-07", dueTo: "2026-12-13" });
+    expect(presetRange("thisWeek", "2026-12-07")).toEqual({ dueFrom: "2026-12-07", dueTo: "2026-12-13" });
+    expect(presetRange("thisWeek", "2027-01-01")).toEqual({ dueFrom: "2026-12-28", dueTo: "2027-01-03" });
+  });
+
+  it("next 7 days, this month and next month (leap February, December → January)", () => {
+    expect(presetRange("next7Days", "2026-12-28")).toEqual({ dueFrom: "2026-12-28", dueTo: "2027-01-04" });
+    expect(presetRange("thisMonth", "2028-02-10")).toEqual({ dueFrom: "2028-02-01", dueTo: "2028-02-29" });
+    expect(presetRange("nextMonth", "2026-12-15")).toEqual({ dueFrom: "2027-01-01", dueTo: "2027-01-31" });
+    expect(presetRange("nextMonth", "2027-01-31")).toEqual({ dueFrom: "2027-02-01", dueTo: "2027-02-28" });
+  });
+
+  it("active preset matches the range; none without today", () => {
+    expect(activePreset({ dueFrom: "2026-12-01", dueTo: "2026-12-31" }, "2026-12-07")).toBe("thisMonth");
+    expect(activePreset({ dueFrom: "2026-12-07", dueTo: "2026-12-14" }, "2026-12-07")).toBe("next7Days");
+    expect(activePreset({ dueFrom: "2026-12-02", dueTo: "2026-12-31" }, "2026-12-07")).toBeNull();
+    expect(activePreset({ dueFrom: "2026-12-01", dueTo: "2026-12-31" }, "")).toBeNull();
+  });
+
+  it("today is the Asia/Bangkok calendar date", () => {
+    expect(bangkokToday(new Date("2026-12-06T17:30:00Z"))).toBe("2026-12-07");
+    expect(bangkokToday(new Date("2026-12-06T16:59:00Z"))).toBe("2026-12-06");
   });
 });

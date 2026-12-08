@@ -14,9 +14,11 @@ import { exportQuery } from "@/features/export-print/targets/reports";
 import { toQuery } from "../model";
 import { useDebouncedSearch } from "@/features/partner/hooks";
 import { EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "@/features/stock-card/components/parts";
-import { isPermissionDenied, loadErrorMessage, useOsReceivableAccess, useOsReceivableOptions, useOsReceivableRows, useRefreshOsReceivable, useSaleReceivables } from "../api";
+import { isPermissionDenied, loadErrorMessage, rangeFieldError, useOsReceivableAccess, useOsReceivableOptions, useOsReceivableRows, useRefreshOsReceivable, useSaleReceivables } from "../api";
 import {
   activeSort,
+  appliedRange,
+  bangkokToday,
   clearFilters,
   EMPTY_FILTERED_TEXT,
   EMPTY_TEXT,
@@ -30,12 +32,15 @@ import {
   SEARCH_PLACEHOLDER,
   stateToSearch,
   toggleSort,
+  withSelectedCustomers,
   withFilters,
   type ListState,
 } from "../model";
 import type { OsReceivableRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
-import { CustomerFilter, DocDateRange, StatusSelect } from "./filters";
+import { CustomerFilter, DueDateRange, StatusSelect } from "./filters";
+import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
+import { RECEIVABLE_HREF } from "@/features/receivable/form";
 import { OsReceivableTable } from "./os-receivable-table";
 import { OsReceivableViewPanel } from "./view-panel";
 
@@ -45,6 +50,9 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 let viewStore: ReturnType<typeof createViewStore> | undefined;
 const store = () => (viewStore ??= createViewStore(() => (typeof window === "undefined" ? undefined : window.localStorage)));
 const serverView = () => DEFAULT_VIEW;
+/** Asia/Bangkok "today" for the presets; "" on the server so the first client render matches (no preset pressed). */
+const noSubscribe = () => () => {};
+const serverToday = () => "";
 
 /** `/account/account-outstanding/receivable`: needs outstanding-receivable VIEW (the server checks every call). */
 export function OsReceivableListPage() {
@@ -84,9 +92,15 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
   const customizeRef = useRef<HTMLButtonElement>(null);
 
   // While the date range shows a problem, no request is sent; the previous list stays (error-handling).
-  const problem = rangeProblem(state.from, state.to);
+  const problem = rangeProblem(state.dueFrom, state.dueTo);
+  const range = appliedRange(state);
+  const today = useSyncExternalStore(noSubscribe, bangkokToday, serverToday);
   const page = useOsReceivableRows(state, problem === null);
-  const options = useOsReceivableOptions(true);
+  const options = useOsReceivableOptions(range, true);
+  // Selected customers missing from another range's options stay listed (their last known entry) so they can be cleared.
+  const [known, setKnown] = useState<{ data: typeof options.data; map: ReadonlyMap<string, NonNullable<typeof options.data>["customers"][number]> }>({ data: undefined, map: new Map() });
+  if (options.data && options.data !== known.data) setKnown({ data: options.data, map: new Map([...known.map, ...options.data.customers.map((entry) => [entry.id, entry] as const)]) });
+  const customersList = useMemo(() => withSelectedCustomers(options.data?.customers, state.customerIds, known.map), [options.data, state.customerIds, known.map]);
   const refreshAll = useRefreshOsReceivable();
   const [refreshing, setRefreshing] = useState(false);
   const rows = useMemo(() => page.data?.items ?? [], [page.data]);
@@ -140,7 +154,7 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
       { ...report, hasCards: Boolean(totals) },
       { selected: chosen.map(toSettlement), page: rows.map(toSettlement), total: page.data?.total ?? null, fetchAll: (limit, signal) => inventoryRequest("/os-receivable/rows/export", { query: exportQuery(toQuery(state), limit), schema: exportOutputSchema, signal }).then((out) => (out.rows as OsReceivableRow[]).map(toSettlement)) },
       {
-        filters: printFilters(state, options.data?.customers),
+        filters: printFilters(state, customersList),
         cards: totals
           ? [
               { title: "Not settled", value: String(totals.counts.notSettled) },
@@ -215,22 +229,34 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-wrap items-start gap-2.5">
             <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
-            <StatusSelect value={state.status} counts={summary?.counts} onChange={(status) => navigate(withFilters(state, { status }))} />
+            <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
             <CustomerFilter
-              customers={options.data?.customers}
+              customers={customersList}
               loading={options.isPending}
               failed={options.isError}
               onRetry={() => void options.refetch()}
               selected={state.customerIds}
               onChange={(customerIds) => navigate(withFilters(state, { customerIds }))}
             />
-            <DocDateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} />
+            <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
           </div>
           <div className="flex items-center gap-3">
             {selected.size > 0 && (
               <span className="text-gms-body font-medium" aria-live="polite">
                 {`${selected.size} selected`}
               </span>
+            )}
+            {canOpenReceivable && (
+              <SettleNowButton
+                rows={[...selected.values()]}
+                partyKey="customerId"
+                partyOf={(row) => row.customerId}
+                idOf={(row) => row.saleId}
+                settled={(row) => row.status === "SETTLED"}
+                noRate={(row) => row.amount === null}
+                href={RECEIVABLE_HREF}
+                copy={{ label: "Receive now", party: "customer", documents: "sales", settledLabel: "Received" }}
+              />
             )}
             <ToolIcons
               customizeRef={customizeRef}

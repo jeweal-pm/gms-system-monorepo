@@ -10,7 +10,10 @@ const h = vi.hoisted(() => ({
   rows: {} as Record<string, unknown>,
   rowsEnabled: [] as boolean[],
   optionsError: null as unknown,
+  optionsRange: [] as unknown[],
 }));
+
+const OPTIONS_DATA = { companyCurrency: "THB", vendors: [] };
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -25,7 +28,10 @@ vi.mock("@/features/os-payable/api", async (original) => ({
     h.rowsEnabled.push(enabled);
     return h.rows;
   },
-  useOsPayableOptions: () => ({ data: { companyCurrency: "THB", vendors: [] }, isPending: false, isError: false, error: h.optionsError, refetch: vi.fn() }),
+  useOsPayableOptions: (range: unknown) => {
+    h.optionsRange.push(range);
+    return { data: OPTIONS_DATA, isPending: false, isError: false, error: h.optionsError, refetch: vi.fn() };
+  },
   usePurchasePayables: () => ({ data: undefined, isFetching: false, isError: false, refetch: vi.fn() }),
   useRefreshOsPayable: () => async () => {},
 }));
@@ -43,6 +49,7 @@ beforeEach(() => {
   h.rows = ok();
   h.rowsEnabled = [];
   h.optionsError = null;
+  h.optionsRange = [];
 });
 
 describe("UT-OP-07 page states", () => {
@@ -92,14 +99,39 @@ describe("UT-OP-06 toolbar", () => {
     expect(markup).toContain("Overdue (1)");
     expect(markup).toContain("Due in 7 days (0)");
     expect(markup).toContain("All vendors");
-    expect(markup).toContain('aria-label="Doc date"');
+    expect(markup).toContain('aria-label="Due date"');
+    expect(markup).toContain('placeholder="Due from"');
+    expect(markup).toContain('placeholder="Due to"');
+    for (const preset of ["This week", "Next 7 days", "This month", "Next month"]) expect(markup).not.toContain(`>${preset}</button>`);
+    expect(markup).not.toContain('value="settled"');
+    expect(markup).not.toContain('value="notSettled"');
+    expect(h.optionsRange.at(-1)).toBeNull();
+  });
+
+  it("rev 2: with a range the status reads All in range and offers Not settled / Settled; options get the range", () => {
+    h.search = "dueFrom=2026-12-01&dueTo=2026-12-31&status=settled";
+    const markup = render();
+    expect(markup).toContain("All in range (3)");
+    expect(markup).toContain("Settled (0)");
+    expect(markup).toContain('value="notSettled"');
+    expect(markup).toContain('value="01/12/2026"');
+    expect(h.optionsRange.at(-1)).toEqual({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(h.rowsEnabled.at(-1)).toBe(true);
+  });
+
+  it("rev 2: one date alone shows Choose both dates. and the list still loads without the range", () => {
+    h.search = "dueFrom=2026-12-01";
+    const markup = render();
+    expect(markup).toContain("Choose both dates.");
+    expect(h.rowsEnabled.at(-1)).toBe(true);
+    expect(h.optionsRange.at(-1)).toBeNull();
   });
 
   it("a bad date range shows its problem and the list is not requested", () => {
-    h.search = "from=2026-02-01&to=2026-01-01";
+    h.search = "dueFrom=2026-02-01&dueTo=2026-01-01";
     h.rows = { data: undefined, isPending: true, isError: false, error: null };
     const markup = render();
-    expect(markup).toContain("Start must be on or before Due.");
+    expect(markup).toContain("Due from must be on or before Due to.");
     expect(h.rowsEnabled.at(-1)).toBe(false);
   });
 });

@@ -11,7 +11,8 @@ const input = "h-7 w-[96px] bg-transparent text-gms-body text-gms-text outline-n
 
 /**
  * Report date range (owner Figma 2026-12-03): one bordered box "[cal] Start → [cal] Due". The caller validates the range and
- * shows its own message; `invalid` turns the box red.
+ * shows its own message; `invalid` turns the box red. `fromPlaceholder` / `toPlaceholder` rename the two halves (O/S
+ * Payable / Receivable rev 2: "Due from" → "Due to"); other reports keep "Start" → "Due".
  */
 export function ReportDateRange({
   label,
@@ -21,9 +22,9 @@ export function ReportDateRange({
   onTo,
   fromLabel = `${label} from`,
   toLabel = `${label} to`,
-  invalid,
   fromPlaceholder = "Start",
   toPlaceholder = "Due",
+  invalid,
   className,
 }: {
   label: string;
@@ -33,9 +34,9 @@ export function ReportDateRange({
   onTo: (value: string) => void;
   fromLabel?: string;
   toLabel?: string;
-  invalid?: boolean;
   fromPlaceholder?: string;
   toPlaceholder?: string;
+  invalid?: boolean;
   /** Extra classes on the box (e.g. full width in the Daybook). */
   className?: string;
 }) {

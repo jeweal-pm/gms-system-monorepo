@@ -82,3 +82,26 @@ CREATE INDEX "sale_os_receivable_idx" ON "inventory"."sale" ("doc_date" DESC, "i
 - `schema.prisma` (preview `partialIndexes`, the repository convention): on `sale`, `@@index([doc_date(sort: Desc), id(sort: Desc)], map: "sale_os_receivable_idx", where: raw("<predicate as PostgreSQL prints it>"))`, so `prisma migrate diff` stays empty.
 - Backfill: none. Rollback `prisma/rollback/20261203090000_os_receivable.down.sql`: `DROP INDEX IF EXISTS "inventory"."sale_os_receivable_idx";` (no data effect).
 - Lock: plain `CREATE INDEX` inside the migration transaction takes a `SHARE` lock on `sale` for the build (writes wait). Sale is small today; PF-OR-04 records the build time on the seed. If production `sale` exceeds ~500,000 rows before deploy, infra/backend run it as `CREATE INDEX CONCURRENTLY` outside a transaction instead (no contract change).
+
+## Revision 2 (approved 2026-12-07; ADR-0063 R2-D7, SA-OR-24)
+
+No column, constraint or table change. One additive partial index for the due-date range (open + settled Sales):
+
+| Index | Status | Use |
+|---|---|---|
+| `sale_os_receivable_due_idx` ON `sale (due_date, id)` WHERE `status = 'APPROVED' AND deleted_at IS NULL AND NOT provisional` | **new (rev 2)** | `rows` / `options` base scan when `dueFrom` / `dueTo` are given (range scan ≤ 367 days; open and settled Sales) |
+| `sale_os_receivable_idx` | existing (rev 1) | unchanged; base scan when no range is given |
+
+`grand_total > 0` and the open / settled split are evaluated on the index-qualified rows (not in the index predicate), so one index serves `all` / `notSettled` / `settled`. The settled condition `received_amount = grand_total` relies on the existing `sale_receivable_amounts_check` (`received + reserved ≤ grand_total`), which also makes a settled row's reserved (pending) 0.
+
+- `prisma/migrations/20261207090000_os_receivable_due/migration.sql`:
+
+```sql
+-- os-receivable SA rev 2 / ADR-0063 R2-D7: due-date index over approved live Sales for the ranged O/S Receivable report. No backfill.
+CREATE INDEX "sale_os_receivable_due_idx" ON "inventory"."sale" ("due_date", "id")
+  WHERE ("status" = 'APPROVED' AND "deleted_at" IS NULL AND NOT "provisional");
+```
+
+- `schema.prisma`: `@@index([due_date, id], map: "sale_os_receivable_due_idx", where: raw("<predicate as PostgreSQL prints it>"))` on `sale`, so `prisma migrate diff` stays empty.
+- Rollback `prisma/rollback/20261207090000_os_receivable_due.down.sql`: `DROP INDEX IF EXISTS "inventory"."sale_os_receivable_due_idx";` (no data effect; the ranged query then falls back to a slower plan, contract unchanged).
+- Lock / size: plain `CREATE INDEX` in the migration transaction (short `SHARE` lock, as rev 1); one entry per approved live Sale (≈ 10 MB at 200,000 Sales). Same `CONCURRENTLY` fallback rule as rev 1 above ~500,000 Sales. PF-OR-08 records the build time.

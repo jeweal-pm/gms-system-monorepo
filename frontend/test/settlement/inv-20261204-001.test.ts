@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DocDateRange } from "@/features/os-receivable/components/filters";
+import { DueDateRange } from "@/features/os-receivable/components/filters";
 import { invalidToast, PAYABLE_LABELS, payableSchema, toSettlementRow, validatePayable } from "@/features/payable/form";
 import { dec } from "@/features/quotation/lib/decimal";
 import { focusText, MoneyInput } from "@/features/settlement/components/money-input";
@@ -160,10 +160,10 @@ describe("P-8 date boxes show the 4-digit year", () => {
     expect(html).toMatch(/type="time"[^>]*class="[^"]*min-w-0 flex-1/);
     expect(html).not.toMatch(/type="time"[^>]*class="[^"]*w-32/);
   });
-  it("O/S Receivable Start / Due: 132px boxes (110px cut the year)", () => {
-    const html = render(createElement(DocDateRange, { from: "2025-01-01", to: "2025-12-31", onFrom: noop, onTo: noop }));
+  it("O/S Receivable Due range: the shared report range control (no calendar button eating the box), full year shown", () => {
+    const html = render(createElement(DueDateRange, { dueFrom: "2025-01-01", dueTo: "2025-12-31", today: "", onChange: noop }));
     expect(html).toContain('value="01/01/2025"');
-    expect(html.match(/w-\[132px\]/g)).toHaveLength(2);
+    expect(html).toContain('value="31/12/2025"');
     expect(html).not.toContain("w-[110px]");
   });
 });

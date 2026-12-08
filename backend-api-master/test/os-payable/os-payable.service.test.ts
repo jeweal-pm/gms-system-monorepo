@@ -2,21 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import { ReportGuard } from "../../src/common/report-guard";
 import {
   mapOsPayableHistory, mapOsPayableOptions, mapOsPayablePage, osPayableFilter, osPayableHistorySql, osPayableOrderBy, osPayableRowsSql,
-  osPayableStatusFilter, OsPayableService, OS_PAYABLE_HISTORY_MAX, type OsPayableDbRow as DbRow,
+  osPayableBase, osPayableOptionsSql, osPayableStatusFilter, OsPayableService, OS_PAYABLE_HISTORY_MAX, OS_PAYABLE_WORK_MEM_MB, type OsPayableDbRow as DbRow,
 } from "../../src/os-payable/os-payable.service";
 
 vi.mock("../../src/database/prisma-client", async () => (await import("../partner-shared/prisma-fake")).prismaModule);
 
-/** UT-OP-B02 (os-payable SA rev 1 testing.md): pure mappers and the enumerated SQL fragments; the service is one statement per call. */
+/** UT-OP-B02 / UT-OP-B06 (os-payable SA rev 1 + rev 2 testing.md): pure mappers and the enumerated SQL fragments; one statement per call. */
 const P1 = "11111111-1111-4111-8111-111111111111";
 const V1 = "33333333-3333-4333-8333-333333333333";
 
 const head = {
-  c_not_settled: 3, c_overdue: 1, c_open: 2, c_due7: 1, total: 2, excluded_no_rate: 1,
+  c_all: 4, c_not_settled: 3, c_overdue: 1, c_open: 2, c_due7: 1, c_settled: 1, total: 2, excluded_no_rate: 1,
   t_amount: "35000", t_paid: "14000", t_pending: "3500.5", t_balance: "21000", as_of: "2026-12-03", company: "THB",
 };
 const pageRow = (patch: Partial<DbRow> = {}): DbRow => ({
-  ...head, purchase_id: P1, doc_no: "PU2612-0004", doc_date: "2026-12-01", due_date: "2026-12-31", ref: null, overdue_days: -28,
+  ...head, purchase_id: P1, doc_no: "PU2612-0004", doc_date: "2026-12-01", due_date: "2026-12-31", ref: null, overdue_days: -28, settled: false,
   vendor_id: V1, vendor_code_snapshot: "V001", vendor_name_snapshot: "Bangkok Gems", line_count: 3, currency_code: "USD",
   rate: "35.000000", amount_doc: "1000.00", paid_doc: "400.00", pending_doc: "100.00", balance_doc: "600.00",
   amount: "35000.00", balance: "21000.00", paid: "14000.00", pending: "3500.00",
@@ -34,7 +34,7 @@ describe("UT-OP-B02 mappers", () => {
     }]);
     expect(page.items[0]).not.toHaveProperty("syncPending");
     expect(page.summary).toEqual({
-      asOf: "2026-12-03", companyCurrency: "THB", counts: { notSettled: 3, overdue: 1, open: 2, dueIn7Days: 1 },
+      asOf: "2026-12-03", companyCurrency: "THB", counts: { all: 4, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 1, settled: 1 },
       totals: { amount: "35000.00", paid: "14000.00", pending: "3500.50", balance: "21000.00" }, excludedNoRate: 1,
     });
     expect(page).toMatchObject({ total: 2, page: 1, pageSize: 25 });
@@ -47,6 +47,13 @@ describe("UT-OP-B02 mappers", () => {
     ], { page: 1, pageSize: 25 }).items;
     expect(overdue).toMatchObject({ status: "OVERDUE", overdueDays: 1, rate: null, amount: null, balance: null, paid: null, pending: null });
     expect(today).toMatchObject({ status: "OPEN", overdueDays: 0, currency: "THB", firstStoneCode: "", extraStoneCodes: 0, payableCount: 0 });
+  });
+
+  it("UT-OP-B06 a settled row → SETTLED (precedence over OVERDUE), balance 0, paid = amount, pending 0", () => {
+    const [settled] = mapOsPayablePage([pageRow({
+      settled: true, overdue_days: 5, paid_doc: "1000.00", pending_doc: "0.00", balance_doc: "0.00", balance: "0.00", paid: "35000.00", pending: "0.00",
+    })], { page: 1, pageSize: 25 }).items;
+    expect(settled).toMatchObject({ status: "SETTLED", overdueDays: 5, amount: "35000.00", paid: "35000.00", balance: "0.00", pending: "0.00", balanceDoc: "0.00", payableCount: 2 });
   });
 
   it("an empty page (or a page past the end) keeps the real total and summary", () => {
@@ -84,16 +91,42 @@ describe("UT-OP-B02 SQL fragments", () => {
     expect(osPayableOrderBy("paid", "asc")).toContain('"paid" ASC NULLS LAST');
   });
 
-  it("status filters", () => {
-    expect(osPayableStatusFilter("notSettled")).toBe("true");
-    expect(osPayableStatusFilter("overdue")).toBe('"overdue_days" > 0');
-    expect(osPayableStatusFilter("open")).toBe('"overdue_days" <= 0');
-    expect(osPayableStatusFilter("dueIn7Days")).toBe('"overdue_days" BETWEEN -7 AND 0');
+  it("status filters (rev 2: all / settled; the others exclude SETTLED rows)", () => {
+    expect(osPayableStatusFilter("all")).toBe("true");
+    expect(osPayableStatusFilter("notSettled")).toBe('NOT "settled"');
+    expect(osPayableStatusFilter("overdue")).toBe('NOT "settled" AND "overdue_days" > 0');
+    expect(osPayableStatusFilter("open")).toBe('NOT "settled" AND "overdue_days" <= 0');
+    expect(osPayableStatusFilter("dueIn7Days")).toBe('NOT "settled" AND "overdue_days" BETWEEN -7 AND 0');
+    expect(osPayableStatusFilter("settled")).toBe('"settled"');
   });
 
-  it("binds q (LIKE-escaped), vendor ids and dates; never inlines them", () => {
-    const filter = osPayableFilter({ q: "50%_\\", vendorIds: [V1], from: "2026-01-01", to: "2026-12-31" });
-    expect(filter.values).toEqual(["%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", [V1], "2026-01-01", "2026-12-31"]);
+  it("base row set: open set without a range; approved live, positive total, due date bound in the range", () => {
+    const open = osPayableBase({});
+    expect(open.sql).toBe(`p."status" = 'APPROVED' AND p."deleted_at" IS NULL AND p."paid_amount" < p."grand_total"`);
+    expect(open.values).toEqual([]);
+    const ranged = osPayableBase({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(ranged.sql).toContain(`p."status" = 'APPROVED' AND p."deleted_at" IS NULL AND p."grand_total" > 0 AND p."due_date" BETWEEN`);
+    expect(ranged.sql).not.toContain('"paid_amount" <');
+    expect(ranged.values).toEqual(["2026-12-01", "2026-12-31"]);
+    const rows = osPayableRowsSql({ status: "settled", sort: "dueDate", dir: "asc", page: 1, pageSize: 25, dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(rows.values.slice(0, 2)).toEqual(["2026-12-01", "2026-12-31"]);
+    expect(rows.sql).toContain('AS "settled"');
+    expect(rows.sql).toContain('"c_settled"');
+  });
+
+  it("options: open set only without a range; open ∪ settled-in-range with one (bound dates)", () => {
+    const plain = osPayableOptionsSql();
+    expect(plain.sql).not.toContain("UNION ALL");
+    expect(plain.values).toEqual([1000]);
+    const ranged = osPayableOptionsSql({ dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+    expect(ranged.sql).toContain("UNION ALL");
+    expect(ranged.sql).toContain(`p."paid_amount" >= p."grand_total"`);
+    expect(ranged.values).toEqual(["2026-12-01", "2026-12-31", 1000]);
+  });
+
+  it("binds q (LIKE-escaped) and vendor ids; never inlines them", () => {
+    const filter = osPayableFilter({ q: "50%_\\", vendorIds: [V1] });
+    expect(filter.values).toEqual(["%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", "%50\\%\\_\\\\%", [V1]]);
     expect(filter.sql).toContain('"stone_code_snapshot" ILIKE');
     expect(filter.sql).not.toContain("50%");
     expect(osPayableFilter({}).sql).toBe("");
@@ -114,21 +147,24 @@ describe("UT-OP-B02 service: one statement per call inside runReport", () => {
       return text.includes("set_config") ? [{}] : rows;
     }) };
     const db = { $transaction: vi.fn(async (work: (client: unknown) => Promise<unknown>) => work(tx)) };
-    return { db, statements };
+    return { db, statements, tx };
   }
 
-  it("rows / payables / options: set_config first, then exactly one data statement", async () => {
+  it("rows / payables / options: set_config (incl. the 16 MB transaction-local work_mem) first, then exactly one data statement", async () => {
     for (const [call, rows] of [
       [(service: InstanceType<typeof OsPayableService>) => service.rows({ status: "notSettled", sort: "dueDate", dir: "asc", page: 1, pageSize: 50 }), [pageRow(), pageRow()]],
       [(service: InstanceType<typeof OsPayableService>) => service.payables({ purchaseIds: [P1] }), []],
       [(service: InstanceType<typeof OsPayableService>) => service.options(), [{ company: "THB", id: null, code: null, name: null }]],
+      [(service: InstanceType<typeof OsPayableService>) => service.options({ dueFrom: "2026-12-01", dueTo: "2026-12-31" }), [{ company: "THB", id: null, code: null, name: null }]],
+      [(service: InstanceType<typeof OsPayableService>) => service.rows({ status: "all", sort: "dueDate", dir: "asc", page: 1, pageSize: 50, dueFrom: "2026-12-01", dueTo: "2026-12-31" }), [pageRow()]],
     ] as const) {
-      const { db, statements } = fakeDb(rows as unknown as unknown[]);
+      const { db, statements, tx } = fakeDb(rows as unknown as unknown[]);
       const service = new OsPayableService({ guard: new ReportGuard(), db: db as never });
       await call(service);
       expect(statements).toHaveLength(2);
       expect(statements[0]).toContain("set_config('statement_timeout'");
       expect(statements[0]).toContain("set_config('jit', 'off', true)");
+      expect((tx.$queryRaw.mock.calls[0] as unknown[])[2]).toMatchObject({ values: [`${OS_PAYABLE_WORK_MEM_MB}MB`] });
     }
   });
 });

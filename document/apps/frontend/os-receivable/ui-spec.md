@@ -86,7 +86,7 @@ checkbox 284–316 (32) · `#` + expand ≈ 40 (A: 24 px chevron added) · Docum
 | T-01 | Search box | `stock-card/components/parts.tsx` `SearchBox` | placeholder "Search sale no., customer, stone code"; 300 ms debounce; ≤ 100 chars; matches Sale no., ref, customer name/code, any line stone code (Q-OR-03) |
 | T-02 | Status select | `LocationSelect`-style single select (generalise to an options select with no behaviour change, or a local select) | label "{option} ({count})"; options **Not settled** (default, all rows) · **Overdue** · **Open** (not yet due) · **Due in 7 days** — counts from the server summary (Q-OR-07) |
 | T-03 | Customer filter | Memo Outstanding `filter-bar.tsx` party multi-select popover (checkbox list, Clear) | label "All customers" / "{name}" / "{n} customers"; options = customers that have outstanding Sales (Q-OR-02) |
-| T-04 | Date range | `DateRange` (Start → Due) | filters the Sale **Doc Date**, inclusive, ≤ 366 days apart (Q-OR-11) |
+| T-04 | Date range | `DateRange` (Start → Due) | filters the Sale **Doc Date**, inclusive, ≤ 366 days apart (Q-OR-11) | **Superseded by revision 2** (below).
 | T-05 | Tool icons | `ToolIcons` | Customize view (columns), Print (PRINT), Excel (disabled "Excel export isn't available yet", Q-OR-16), Refresh (reloads summary, list and open expansions) |
 | T-06 | Table | new `os-receivable-table.tsx` built from Aging Stock table patterns (`SortTh`, `PlainTh`, `headCase`, `TABLE_HEAD`) | columns below |
 | T-07 | Expanded receivables | `receivable-rows.tsx`: child rows in the same table, aligned to the parent columns, Memo Outstanding item-row style (owner 2026-12-03) | see "Expanded row" |
@@ -157,3 +157,12 @@ Total row (D): "Total" + Σ Amount, Σ Received, Σ Balance over **all rows matc
 - Backend: **requires-sa** — a read-only Account Outstanding module in `backend-api-inventory` (ADR-0052 D1): summary, list, customer options, receivables-by-sale. See [data-fetching](data-fetching.md) for the assumed shapes and the central TODO "Backend items".
 - TODO: FE-OR-001…011 in [`document/task/todo/os-receivable.md`](../../../task/todo/os-receivable.md).
 - Related: [receivable ui-spec](../receivable/ui-spec.md) + ADR-0062, [sale](../sale/ui-spec.md) + ADR-0054, [memo-outstanding-vendor](../memo-outstanding-vendor/ui-spec.md) (row expansion), [aging-stock](../aging-stock/ui-spec.md) (list frame).
+
+## Revision 2 delta (approved 2026-12-07; [TODO](../../../task/todo/os-receivable.md) FE-OR-012…017)
+
+- T-04 becomes **Due from → Due to** on the Sale **Due date** (group label "Due date"; halves "Due from" / "Due to"), inclusive, ≤ 366 days, default empty. Applied only when both ends are valid; one end alone shows "Choose both dates." (`role="status"`) and the list loads without a range; a reversed / too-long range shows its problem (`role="alert"`) and nothing is requested. URL keys `dueFrom` / `dueTo`; revision 1 `from` / `to` are ignored.
+- Presets beside the control: **This week** (Mon–Sun), **Next 7 days** (today → today + 7), **This month**, **Next month**; "today" is the Asia/Bangkok date; the matching preset is `aria-pressed="true"` (none during server render).
+- Status select: default `all` — "Not settled (n)" without a range, "All in range (n)" with one; Overdue / Open / Due in 7 days always; Not settled / Settled only while a range is applied; a range that loses an end resets them to `all`. `status` is in the URL only when not `all`.
+- With a range, fully settled Sales due in it are listed: status pill **"Received"** (success variant), Balance "-", no "+ pending" line, no due caption; the expansion lists their documents as usual. Total row = server totals.
+- The customer filter's options follow the applied range; selected customers absent from the new list stay listed so they can be cleared.
+- Print header line "Due: dd/mm/yy – dd/mm/yy" replaces "Doc date: …" (omitted without a range).

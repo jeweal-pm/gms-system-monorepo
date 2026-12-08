@@ -60,6 +60,7 @@ import {
   usePayableDetail,
   usePayableNextNumber,
   usePayableOptions,
+  usePayableOutstandingFetcher,
   usePayableWrites,
   validatePayable,
   vendorChangeConfirm,
@@ -69,7 +70,8 @@ import {
   type PayableRow,
   type PaymentRow,
 } from "../api";
-import { OutstandingPayableDialog } from "./outstanding-payable-dialog";
+import { DEFAULT_FILTERS, OutstandingPayableDialog, outstandingInput } from "./outstanding-payable-dialog";
+import { PREFILL_FAILED, prefillToast, useOutstandingPrefill } from "@/features/settlement/prefill";
 import { PayableTable } from "./payable-table";
 import { PaymentMethodsPanel } from "./payment-methods-panel";
 
@@ -301,6 +303,26 @@ export function PayableForm({
     setToast(addedToast(added.length));
     focusPicker();
   };
+
+  // "Pay now" from O/S Payable (owner 2026-12-07): a new payable opened with ?vendorId=…&ids=… gets those purchases.
+  const fetchOutstanding = usePayableOutstandingFetcher();
+  useOutstandingPrefill<PayableOutstandingRow>({
+    enabled: !saved,
+    partyKey: "vendorId",
+    rowId: (row) => row.purchaseId,
+    fetchPage: (vendorId, cursor) => fetchOutstanding(outstandingInput(vendorId, DEFAULT_FILTERS, null)!, cursor),
+    apply: async (vendorId, rows, missing) => {
+      if (getValues("lines").length > 0 && !(await confirm(vendorChangeConfirm))) return;
+      if (vendorId !== getValues("vendorId")) {
+        setValue("vendorId", vendorId, { shouldDirty: true });
+        setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+      }
+      const added = rows.slice(0, PAYABLE_MAX_LINES).map(outstandingToRow);
+      setLines(added);
+      setToast(prefillToast(added.length, missing, "purchase"));
+    },
+    onError: () => setToast(PREFILL_FAILED),
+  });
 
   const excluded = useMemo(() => new Set(lines.map((row) => row.purchaseId)), [lines]);
   const rowErrors = rowErrorMap(formState.errors.lines, lines.length, "paidAmount");

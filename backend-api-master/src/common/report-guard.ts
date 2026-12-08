@@ -60,7 +60,11 @@ export class ReportGuard {
 /** The one process-wide master report guard (architecture.md "Components"). */
 export const masterReportGuard = new ReportGuard();
 
-export type ReportOptions = { codes: ReportCodes; noJit?: boolean; statementTimeoutMs?: number };
+/**
+ * `workMemMb`: transaction-local `work_mem` set in the same `set_config` round trip (SA-OP-15: applied only because PF-OP-07
+ * showed a spill on a 366-day due range; the database-wide default is unchanged).
+ */
+export type ReportOptions = { codes: ReportCodes; noJit?: boolean; statementTimeoutMs?: number; workMemMb?: number };
 
 /** The transaction runner `runReport` needs (the Prisma client by default; tests inject a fake). */
 export type ReportDb = { $transaction: typeof prisma.$transaction };
@@ -71,11 +75,12 @@ export type ReportDb = { $transaction: typeof prisma.$transaction };
  */
 export async function runReport<T>(guard: ReportGuard, options: ReportOptions, work: (tx: Tx) => Promise<T>, db: ReportDb = prisma): Promise<T> {
   const timeoutMs = options.statementTimeoutMs ?? REPORT_STATEMENT_TIMEOUT_MS;
+  const workMem = options.workMemMb ? Prisma.sql`, set_config('work_mem', ${`${Math.trunc(options.workMemMb)}MB`}, true)` : Prisma.empty;
   return guard.run(async () => {
     try {
       return await db.$transaction(async (tx) => {
-        if (options.noJit) await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true), set_config('jit', 'off', true)`;
-        else await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true)`;
+        if (options.noJit) await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true), set_config('jit', 'off', true)${workMem}`;
+        else await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true), set_config('transaction_read_only', 'on', true)${workMem}`;
         return work(tx);
       }, { timeout: timeoutMs + 3_000, maxWait: 2_000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     } catch (error) {

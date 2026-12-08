@@ -1,6 +1,6 @@
 /**
- * Account › Account Outstanding › O/S Receivable (os-receivable UI rev 1 / SA rev 1, ADR-0063): pure page logic. URL
- * state, sort keys, texts, the due caption and the money texts. The server computes `overdueDays`, `status`, every company
+ * Account › Account Outstanding › O/S Receivable (os-receivable UI rev 1 + rev 2 delta / SA rev 2, ADR-0063 R2): pure page
+ * logic. URL state, the Due-date range and its presets, sort keys, texts, the due caption and the money texts. The server computes `overdueDays`, `status`, every company
  * value and the totals; nothing here does date arithmetic or derives a balance (data-fetching "Client rules"). The print
  * total of the printed rows is the only sum, done on exact decimals.
  */
@@ -39,15 +39,25 @@ export const CUSTOMER_FILTER_MAX = 50;
 /** `GET /os-receivable/receivables` accepts at most 25 Sales per call. */
 export const RECEIVABLE_SALES_MAX = 25;
 export const RECEIVABLES_STALE_MS = 30_000;
-/** Doc-date range limit (api-contract `range_too_long`). */
+/** Due-date range limit (api-contract `range_too_long`). */
 export const RANGE_MAX_DAYS = 366;
+/** One end of the Due range alone: hint, the range is not applied (UI delta 1). */
+export const RANGE_INCOMPLETE = "Choose both dates.";
+export const RANGE_LABEL = "Due date";
+export const RANGE_FROM_LABEL = "Due from";
+export const RANGE_TO_LABEL = "Due to";
 
 // ---- URL state ----
 
-export const STATUS_FILTERS = ["notSettled", "overdue", "open", "dueIn7Days"] as const;
+/** Status filter (SA-OR-21 / UI delta 4): `all` is the default; `notSettled` / `settled` only while a Due range is applied. */
+export const STATUS_FILTERS = ["all", "notSettled", "overdue", "open", "dueIn7Days", "settled"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
-export const STATUS_FILTER_LABEL: Record<StatusFilter, string> = { notSettled: "Not settled", overdue: "Overdue", open: "Open", dueIn7Days: "Due in 7 days" };
-export const DEFAULT_STATUS: StatusFilter = "notSettled";
+export const STATUS_FILTER_LABEL: Record<StatusFilter, string> = { all: "Not settled", notSettled: "Not settled", overdue: "Overdue", open: "Upcoming", dueIn7Days: "Due in 7 days", settled: "Settled" };
+/** Label of `all` while a Due range is applied. */
+export const ALL_IN_RANGE = "All in range";
+export const DEFAULT_STATUS: StatusFilter = "all";
+const RANGE_ONLY_STATUSES: readonly StatusFilter[] = ["notSettled", "settled"];
+export const isRangeOnlyStatus = (status: StatusFilter) => RANGE_ONLY_STATUSES.includes(status);
 
 /** Contract sort keys (api-contract `OsReceivableSort`); there is no status key, so the Status column is not sortable. */
 export const SORT_KEYS = ["dueDate", "docNo", "docDate", "customer", "amount", "received", "balance"] as const;
@@ -59,8 +69,8 @@ export type ListState = {
   q: string;
   status: StatusFilter;
   customerIds: string[];
-  from: string;
-  to: string;
+  dueFrom: string;
+  dueTo: string;
   sort: SortKey | null;
   dir: SortDir;
   page: number;
@@ -70,21 +80,22 @@ export type ListState = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const emptyListState = (): ListState => ({ q: "", status: DEFAULT_STATUS, customerIds: [], from: "", to: "", sort: null, dir: "asc", page: 1, pageSize: DEFAULT_PAGE_SIZE });
+export const emptyListState = (): ListState => ({ q: "", status: DEFAULT_STATUS, customerIds: [], dueFrom: "", dueTo: "", sort: null, dir: "asc", page: 1, pageSize: DEFAULT_PAGE_SIZE });
 
 type Params = Pick<URLSearchParams, "get">;
 
-/** Reads the state from URL search params; anything malformed falls back to its default, never to an error. */
+/** Reads the state from URL search params; anything malformed falls back to its default, never to an error. Revision 1 `from` / `to` are ignored. */
 export function parseListState(params: Params): ListState {
   const state = emptyListState();
   state.q = (params.get("q") ?? "").slice(0, SEARCH_MAX);
   const status = params.get("status") ?? "";
   state.status = (STATUS_FILTERS as readonly string[]).includes(status) ? (status as StatusFilter) : DEFAULT_STATUS;
   state.customerIds = [...new Set((params.get("customerIds") ?? "").split(",").filter((id) => UUID.test(id)))].slice(0, CUSTOMER_FILTER_MAX);
-  const from = params.get("from") ?? "";
-  const to = params.get("to") ?? "";
-  state.from = ISO_DATE.test(from) ? from : "";
-  state.to = ISO_DATE.test(to) ? to : "";
+  const dueFrom = params.get("dueFrom") ?? "";
+  const dueTo = params.get("dueTo") ?? "";
+  state.dueFrom = ISO_DATE.test(dueFrom) ? dueFrom : "";
+  state.dueTo = ISO_DATE.test(dueTo) ? dueTo : "";
+  if (isRangeOnlyStatus(state.status) && !(state.dueFrom && state.dueTo)) state.status = DEFAULT_STATUS;
   const sort = params.get("sort") ?? "";
   state.sort = (SORT_KEYS as readonly string[]).includes(sort) ? (sort as SortKey) : null;
   state.dir = params.get("dir") === "desc" ? "desc" : "asc";
@@ -101,8 +112,8 @@ export function stateToSearch(state: ListState): string {
   if (state.q.trim()) params.set("q", state.q.trim());
   if (state.status !== DEFAULT_STATUS) params.set("status", state.status);
   if (state.customerIds.length) params.set("customerIds", state.customerIds.join(","));
-  if (state.from) params.set("from", state.from);
-  if (state.to) params.set("to", state.to);
+  if (state.dueFrom) params.set("dueFrom", state.dueFrom);
+  if (state.dueTo) params.set("dueTo", state.dueTo);
   if (state.sort) {
     params.set("sort", state.sort);
     if (state.dir === "desc") params.set("dir", "desc");
@@ -112,15 +123,19 @@ export function stateToSearch(state: ListState): string {
   return params.toString();
 }
 
-type FilterPatch = Partial<Pick<ListState, "q" | "status" | "customerIds" | "from" | "to">>;
+type FilterPatch = Partial<Pick<ListState, "q" | "status" | "customerIds" | "dueFrom" | "dueTo">>;
 
-/** A filter change goes back to page 1. */
-export const withFilters = (state: ListState, patch: FilterPatch): ListState => ({ ...state, ...patch, page: 1 });
+/** A filter change goes back to page 1; a range that loses an end resets `notSettled` / `settled` to the default (UI delta 4). */
+export function withFilters(state: ListState, patch: FilterPatch): ListState {
+  const next = { ...state, ...patch, page: 1 };
+  if (isRangeOnlyStatus(next.status) && !(next.dueFrom && next.dueTo)) next.status = DEFAULT_STATUS;
+  return next;
+}
 
-export const hasFilters = (state: ListState) => state.q.trim() !== "" || state.status !== DEFAULT_STATUS || state.customerIds.length > 0 || state.from !== "" || state.to !== "";
+export const hasFilters = (state: ListState) => state.q.trim() !== "" || state.status !== DEFAULT_STATUS || state.customerIds.length > 0 || state.dueFrom !== "" || state.dueTo !== "";
 
-/** Clear filters: search, status, customers and dates; the sort stays. */
-export const clearFilters = (state: ListState): ListState => ({ ...state, q: "", status: DEFAULT_STATUS, customerIds: [], from: "", to: "", page: 1 });
+/** Clear filters: search, status, customers and the Due range; the sort stays. */
+export const clearFilters = (state: ListState): ListState => ({ ...state, q: "", status: DEFAULT_STATUS, customerIds: [], dueFrom: "", dueTo: "", page: 1 });
 
 export const activeSort = (state: ListState) => (state.sort ? { key: state.sort, dir: state.dir } : DEFAULT_SORT);
 
@@ -131,12 +146,74 @@ export function toggleSort(state: ListState, key: SortKey): ListState {
   return { ...state, sort: key, dir, page: 1 };
 }
 
-/** Date-range problem shown under Start → Due (error-handling); while one is shown no request is sent. */
+/** Due-range problem shown under Due from → Due to (error-handling); while one is shown no request is sent. */
 export function rangeProblem(from: string, to: string): string | null {
   if (!from || !to) return null;
-  if (to < from) return "Start must be on or before Due.";
+  if (to < from) return "Due from must be on or before Due to.";
   const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
   return days > RANGE_MAX_DAYS ? `Choose a range of ${RANGE_MAX_DAYS} days or less.` : null;
+}
+
+/** "Choose both dates." while exactly one end is set; the list still loads without the range. */
+export const rangeHint = (from: string, to: string): string | null => (Boolean(from) !== Boolean(to) ? RANGE_INCOMPLETE : null);
+
+export type DueRange = { dueFrom: string; dueTo: string };
+
+/** The range sent to the server: both ends set and valid, else `null` (no range). */
+export const appliedRange = (state: Pick<ListState, "dueFrom" | "dueTo">): DueRange | null =>
+  state.dueFrom && state.dueTo && !rangeProblem(state.dueFrom, state.dueTo) ? { dueFrom: state.dueFrom, dueTo: state.dueTo } : null;
+
+/** The status the server gets: `notSettled` / `settled` only with an applied range. */
+export const effectiveStatus = (state: ListState): StatusFilter => (isRangeOnlyStatus(state.status) && !appliedRange(state) ? DEFAULT_STATUS : state.status);
+
+// ---- Due presets (UI delta 2; Asia/Bangkok calendar, Monday week start) ----
+
+export const DUE_PRESETS = [
+  { id: "thisWeek", label: "This week" },
+  { id: "next7Days", label: "Next 7 days" },
+  { id: "thisMonth", label: "This month" },
+  { id: "nextMonth", label: "Next month" },
+] as const;
+export type DuePresetId = (typeof DUE_PRESETS)[number]["id"];
+
+const bangkokDate = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Today's Asia/Bangkok calendar date as YYYY-MM-DD. */
+export function bangkokToday(now: Date = new Date()): string {
+  const parts = Object.fromEntries(bangkokDate.formatToParts(now).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+const isoOf = (time: number) => new Date(time).toISOString().slice(0, 10);
+const utcParts = (iso: string) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  return { y: date.getUTCFullYear(), m: date.getUTCMonth(), d: date.getUTCDate(), dow: date.getUTCDay() };
+};
+
+/** The range of a preset for the given "today" (YYYY-MM-DD; injectable for tests). */
+export function presetRange(id: DuePresetId, today: string): DueRange {
+  const { y, m, d, dow } = utcParts(today);
+  switch (id) {
+    case "thisWeek": {
+      const monday = d - ((dow + 6) % 7);
+      return { dueFrom: isoOf(Date.UTC(y, m, monday)), dueTo: isoOf(Date.UTC(y, m, monday + 6)) };
+    }
+    case "next7Days":
+      return { dueFrom: today, dueTo: isoOf(Date.UTC(y, m, d + 7)) };
+    case "thisMonth":
+      return { dueFrom: isoOf(Date.UTC(y, m, 1)), dueTo: isoOf(Date.UTC(y, m + 1, 0)) };
+    case "nextMonth":
+      return { dueFrom: isoOf(Date.UTC(y, m + 1, 1)), dueTo: isoOf(Date.UTC(y, m + 2, 0)) };
+  }
+}
+
+/** The preset whose range equals the current one (shown pressed); `null` without "today" (server render) or a match. */
+export function activePreset(state: Pick<ListState, "dueFrom" | "dueTo">, today: string): DuePresetId | null {
+  if (!today || !state.dueFrom || !state.dueTo) return null;
+  return DUE_PRESETS.find(({ id }) => {
+    const range = presetRange(id, today);
+    return range.dueFrom === state.dueFrom && range.dueTo === state.dueTo;
+  })?.id ?? null;
 }
 
 /** The page after a filter left fewer pages than the URL asks for: back to page 1; `null` when nothing changes. */
@@ -150,10 +227,12 @@ export function toQuery(state: ListState): Record<string, string | number> {
   const q = state.q.trim();
   if (q) query.q = q.slice(0, SEARCH_MAX);
   if (state.customerIds.length) query.customerIds = state.customerIds.slice(0, CUSTOMER_FILTER_MAX).join(",");
-  if (state.status !== DEFAULT_STATUS) query.status = state.status;
-  if (!rangeProblem(state.from, state.to)) {
-    if (state.from) query.from = state.from;
-    if (state.to) query.to = state.to;
+  const status = effectiveStatus(state);
+  if (status !== DEFAULT_STATUS) query.status = status;
+  const range = appliedRange(state);
+  if (range) {
+    query.dueFrom = range.dueFrom;
+    query.dueTo = range.dueTo;
   }
   if (state.sort) {
     query.sort = state.sort;
@@ -200,7 +279,10 @@ export function lineSummary(row: Pick<OsReceivableRow, "lineCount" | "firstStone
   return `${lines} · ${stone}${row.extraStoneCodes > 0 ? ` +${row.extraStoneCodes}` : ""}`;
 }
 
-export const STATUS_LABEL: Readonly<Record<string, string>> = { OVERDUE: "Overdue", OPEN: "Open" };
+export const STATUS_LABEL: Readonly<Record<string, string>> = { OVERDUE: "Overdue", OPEN: "Upcoming", SETTLED: "Received" };
+
+/** A fully received Sale (rev 2, listed only with a Due range): Balance "-", no pending line, no due caption. */
+export const isSettled = (row: Pick<OsReceivableRow, "status">) => row.status === "SETTLED";
 export const RECEIVABLE_STATUS_LABEL: Readonly<Record<string, string>> = { APPROVED: "Approved", PENDING_APPROVAL: "Pending approval", REVISION_REQUESTED: "Revision requested" };
 /** Unknown values render as their own text (data-fetching "Client rules"). */
 export const labelOf = (labels: Readonly<Record<string, string>>, value: string) => (Object.hasOwn(labels, value) ? labels[value] : value);
@@ -235,6 +317,11 @@ export const pendingCaption = (value: string | null, money: Money) => (value ===
 
 /** Values of a row in the company currency, or in the Sale currency (with its code) when it has no rate (Q-OR-09). */
 export function rowValues(row: OsReceivableRow, money: Money) {
+  const values = currencyValues(row, money);
+  return isSettled(row) ? { ...values, pending: "", balance: "-" } : values;
+}
+
+function currencyValues(row: OsReceivableRow, money: Money) {
   if (hasRate(row)) {
     return { amount: money(row.amount ?? "0"), received: receivedText(row.received ?? "0", money), pending: pendingCaption(row.pending, money), balance: money(row.balance ?? "0"), noRate: false };
   }
@@ -260,8 +347,26 @@ export function customerFilterLabel(selected: readonly string[], customers: read
   return `${selected.length} customers`;
 }
 
+/**
+ * Customers the filter lists: the options of the current range plus every selected customer the new list lacks (its last
+ * known entry, else its id), so a selection made before a range change can still be seen and cleared (FE-OR-014).
+ */
+export function withSelectedCustomers(customers: readonly CustomerOption[] | undefined, selected: readonly string[], known: ReadonlyMap<string, CustomerOption>): CustomerOption[] | undefined {
+  if (!customers) return undefined;
+  const listed = new Set(customers.map((entry) => entry.id));
+  const missing = selected.filter((id) => !listed.has(id)).map((id) => known.get(id) ?? { id, code: "", name: id });
+  return missing.length ? [...customers, ...missing] : [...customers];
+}
+
+/** Status options: Overdue / Open / Due in 7 days always; Not settled and Settled only with an applied range. */
+export const statusOptions = (ranged: boolean): StatusFilter[] => STATUS_FILTERS.filter((status) => ranged || !isRangeOnlyStatus(status));
+
+/** Status text: `all` reads "Not settled" without a range and "All in range" with one. */
+export const statusLabel = (status: StatusFilter, ranged: boolean) => (status === "all" && ranged ? ALL_IN_RANGE : STATUS_FILTER_LABEL[status]);
+
 /** Status option text with its count: "Overdue (3)"; no count until the summary arrives. */
-export const statusOptionLabel = (status: StatusFilter, counts: Record<StatusFilter, number> | undefined) => (counts ? `${STATUS_FILTER_LABEL[status]} (${counts[status]})` : STATUS_FILTER_LABEL[status]);
+export const statusOptionLabel = (status: StatusFilter, counts: Record<StatusFilter, number> | undefined, ranged = false) =>
+  counts ? `${statusLabel(status, ranged)} (${counts[status]})` : statusLabel(status, ranged);
 
 // ---- print ----
 
@@ -269,12 +374,14 @@ export const statusOptionLabel = (status: StatusFilter, counts: Record<StatusFil
 export function printFilters(state: ListState, customers: readonly CustomerOption[] | undefined): string[] {
   const lines: string[] = [];
   if (state.q.trim()) lines.push(`Search: ${state.q.trim()}`);
-  if (state.status !== DEFAULT_STATUS) lines.push(`Status: ${STATUS_FILTER_LABEL[state.status]}`);
+  const range = appliedRange(state);
+  const status = effectiveStatus(state);
+  if (status !== DEFAULT_STATUS) lines.push(`Status: ${statusLabel(status, range !== null)}`);
   if (state.customerIds.length) {
     const names = state.customerIds.map((id) => customers?.find((entry) => entry.id === id)?.name || id);
     lines.push(`Customers: ${names.join(", ")}`);
   }
-  if (state.from || state.to) lines.push(`Doc date: ${state.from ? formatLongDate(state.from) : "…"} – ${state.to ? formatLongDate(state.to) : "…"}`);
+  if (range) lines.push(`Due: ${formatShortDate(range.dueFrom)} – ${formatShortDate(range.dueTo)}`);
   return lines;
 }
 

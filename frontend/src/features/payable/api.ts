@@ -185,6 +185,12 @@ export function usePayableDaybookCounts(daybook: DaybookController) {
   return masterDaybookCounts(masterTrpc.payable).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
+/** One Outstanding Payable page on demand ("Pay now" hand-off from O/S Payable, settlement/prefill.ts); never cached. */
+export function usePayableOutstandingFetcher() {
+  const utils = masterTrpc.useUtils();
+  return (input: PayableOutstandingInput, cursor: string | null) => utils.client.payable.outstanding.query({ ...input, ...(cursor ? { cursor } : {}) });
+}
+
 /** Outstanding Payable rows: only while the dialog is open, 50 a page, never cached across openings. */
 export function usePayableOutstanding(input: PayableOutstandingInput | null) {
   return masterTrpc.payable.outstanding.useInfiniteQuery(input ?? skipToken, { getNextPageParam: pageParam, staleTime: 0, gcTime: 0, retry: retryTransient });
