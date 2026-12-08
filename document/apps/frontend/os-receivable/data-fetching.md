@@ -25,3 +25,11 @@ Client rules:
 - Errors map through `readDomainError`: `PERMISSION_DENIED` → no-access text; `OS_RECEIVABLE_BUSY` → "The report is busy. Try again in a moment." + Retry; `OS_RECEIVABLE_TIMEOUT` → "Took too long. Narrow the search or filters."; `VALIDATION_ERROR` → "Some filters aren't valid…"; `MASTER_UNAVAILABLE` and others → "Couldn't load O/S Receivable. Try again." + Retry.
 - `customerCode` shows in the customer tooltip; `ref` is searchable only; `syncPending` is parsed but not displayed in rev 1 (no UI text approved for it).
 - The Status column is not sortable: the contract has no `status` sort key (Due date ascending already lists overdue first).
+
+## Revision 2 (SA-OR-18…25, ADR-0063 R2)
+
+- `rows` input: `dueFrom` / `dueTo` (both or neither, sent only when valid) replace `from` / `to` (never sent); `status` ∈ `all` (default, omitted) / `notSettled` / `overdue` / `open` / `dueIn7Days` / `settled`; `notSettled` / `settled` are sent only with an applied range.
+- `options` takes the applied range (`{ dueFrom, dueTo }` or nothing); query key `[..., "options", {dueFrom, dueTo} | {}]`, previous list kept while another range loads.
+- Zod: row `status` stays an open string (`OPEN` / `OVERDUE` / `SETTLED`); `summary.counts` adds `all` and `settled`.
+- A `VALIDATION_ERROR` with a `dueFrom` / `dueTo` field error (`required`, `before_from`, `range_too_long`) is shown as the range text under the control (`rangeFieldError`).
+- Calls: `GET /api/inventory/v1/os-receivable/{rows,options}`.

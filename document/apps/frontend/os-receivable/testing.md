@@ -17,3 +17,11 @@ Status: **approved** 2026-12-03 (UI rev 1) (plan only; no results yet). Follows 
 | IT-OR-01 | integration | `api.ts` against the SA contract | request params / bounds, response parsing, error mapping; live check after backend |
 
 Run: `vitest` (frontend), `tsc --noEmit`, eslint, `next build`. Record results here when implemented. Security reviews and manual-tester per AGENTS.md before handoff.
+
+## Revision 2 evidence (FE-OR-012…017, 2026-12-07)
+
+- Unit: `test/os-receivable/model.test.ts` (UT-OR-01/02 rev 2: URL keys, both-ends rule, status enum / labels / reset, settled values, print "Due:" line, selected-party merge; presets across week / month / year ends, Sunday, leap February, Asia/Bangkok today), `api.test.ts` (options input / key), `components.test.ts` (settled pill "Received", balance "-", no pending / due caption, expansion, print, `DueDateRange` presets / hint / problem), `list-page.test.ts` (toolbar labels, presets, status options with / without range, options range, "Choose both dates." keeps the list enabled).
+- Integration: `api.integration.test.ts` (range lists open and settled rows due in it, no overdue outside; counts `all` / `settled`; `settled` filter; one end alone sends no range; options keyed by range; 422 `dueFrom` / `dueTo` → range text).
+- Shared: `test/memo-outstanding-vendor/report-toolbar-figma.test.ts` (ReportDateRange placeholder props; defaults unchanged), `test/settlement/inv-20261204-001.test.ts` (132 px date boxes kept).
+- Results 2026-12-07: full frontend vitest 203 files / 1892 tests pass; `tsc --noEmit` clean (src / test); ESLint 0 errors (2 pre-existing warnings outside this change). Frontend container restarted; both report routes answer 200 with `dueFrom` / `dueTo`.
+- Security reviews: **waived by owner 2026-12-07 ("ไม่ต้องตรวจ security")**. `next build` and manual-tester: not run in this pass.

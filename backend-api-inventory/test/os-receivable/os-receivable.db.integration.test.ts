@@ -12,7 +12,8 @@ import { canRun, masterFixtures, startHarness, type Harness } from "../support/h
  * O/S Receivable on PostgreSQL with the REAL master internal API for the company currency (os-receivable SA rev 1 testing.md):
  * IT-OR-B01 (row set), B02 (amounts + receivable transitions), B03 (no rate), B04 (status in Asia/Bangkok), B05 (filters), B06 (sorts /
  * paging / summary across pages), B07 (row extras), B08 (receivables expansion), B09 (options), B10 (statement budget / N+1), B11 (read
- * only), plus HTTP authorization, the shared-guard timeout and the migration / rollback shape. Sales and receivables are inserted as the
+ * only), SA rev 2 IT-OR-B12 (no range = revision 1), B13 (due range: open + settled, strict, inclusive), B14 (range + status / counts / totals),
+ * B15 (options with a range, settled expansion), plus HTTP authorization, the shared-guard timeout and the migration / rollback shapes. Sales and receivables are inserted as the
  * Sale / Receivable modules store them (counters kept equal to the receivable lines); receivable state changes are applied the way the
  * Receivable module moves the counters. Every list call filters by this suite's customer ids, so other suites' rows never interfere.
  * Opt-in: INVENTORY_TEST_DATABASE_URL.
@@ -119,6 +120,7 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     s.noRate = await sale({ total: "100", currency: "USD", rate: null, due: -5 });
     for (let i = 0; i < 5; i += 1) s[`fill${i}`] = await sale({ total: "100", due: 30 });
     s.paid = await sale({ total: "200", received: "200", due: 1 });
+    s.zero = await sale({ total: "0", due: 30 });
     s.draft = await sale({ status: "DRAFT" });
     s.pending = await sale({ status: "PENDING_APPROVAL" });
     s.revision = await sale({ status: "REVISION_REQUESTED" });
@@ -207,7 +209,7 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     expect(by(s.due0)).toMatchObject({ status: "OPEN", overdueDays: 0, dueDate: asOf });
     expect(by(s.usd)).toMatchObject({ status: "OVERDUE", overdueDays: 1 });
     expect(by(s.thb)).toMatchObject({ status: "OPEN", overdueDays: -10 });
-    expect(all.summary.counts).toEqual({ notSettled: 13, overdue: 2, open: 11, dueIn7Days: 3 });
+    expect(all.summary.counts).toEqual({ all: 13, notSettled: 13, overdue: 2, open: 11, dueIn7Days: 3, settled: 0 });
     const due7 = await list("&status=dueIn7Days&pageSize=50");
     expect(new Set(docNos(due7))).toEqual(new Set([s.due0.docNo, s.due7.docNo, s.sync.docNo]));
     expect(due7.total).toBe(3);
@@ -219,7 +221,7 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     expect((await list("&status=open")).total).toBe(11);
   });
 
-  it("IT-OR-B05 filters: q on doc no / ref / customer code / name / line stone code with % and _ escaped; customerIds; doc-date range inclusive", async () => {
+  it("IT-OR-B05 filters: q on doc no / ref / customer code / name / line stone code with % and _ escaped; customerIds; due-date range inclusive (rev 2)", async () => {
     const q = async (term: string, customers = [A, B]) => docNos(await list(`&pageSize=50&q=${encodeURIComponent(term)}`, customers));
     expect(await q(s.thb.docNo)).toEqual([s.thb.docNo]);
     expect(await q(`ref-${TAG.toLowerCase()}`)).toEqual([s.usd.docNo]);
@@ -231,9 +233,10 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     expect(await q("_")).toEqual([s.pendingOnly.docNo]);
     expect((await list("", [A, B])).total).toBe(15);
     expect((await list("", [B])).total).toBe(2);
-    const ranged = await list(`&pageSize=50&from=${day(-10)}&to=${day(-5)}`);
-    expect(new Set(docNos(ranged))).toEqual(new Set([s.usd.docNo, s.due0.docNo, s.due7.docNo, s.due8.docNo]));
-    expect(ranged.summary.counts.notSettled).toBe(4);
+    const ranged = await list(`&pageSize=50&dueFrom=${day(0)}&dueTo=${day(8)}`);
+    expect(new Set(docNos(ranged))).toEqual(new Set([s.due0.docNo, s.due7.docNo, s.due8.docNo, s.sync.docNo, s.paid.docNo]));
+    expect(ranged.summary.counts).toMatchObject({ all: 5, notSettled: 4, settled: 1 });
+    expect(docNos(await list(`&pageSize=50&q=${encodeURIComponent(s.paid.docNo)}&dueFrom=${day(0)}&dueTo=${day(8)}`))).toEqual([s.paid.docNo]);
   });
 
   it("IT-OR-B06 sorts (every key, both directions, stable tie-break), paging and summary across pages", async () => {
@@ -313,7 +316,7 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
 
   it("IT-OR-B10 statement budget (N+1): one statement per route whatever the page size, filters or number of ids", async () => {
     await viewer.call("GET", "/os-receivable/options"); // company currency copy warm
-    for (const query of ["&pageSize=10", "&pageSize=50", "&pageSize=50&sort=balance&dir=desc", `&q=${TAG}&status=overdue`, `&from=${day(-40)}&to=${day(0)}&sort=customer`]) {
+    for (const query of ["&pageSize=10", "&pageSize=50", "&pageSize=50&sort=balance&dir=desc", `&q=${TAG}&status=overdue`, `&dueFrom=${day(-40)}&dueTo=${day(40)}&sort=customer`, `&dueFrom=${day(-40)}&dueTo=${day(40)}&status=settled&pageSize=50`]) {
       const measured = await h.measured(() => viewer.call("GET", `/os-receivable/rows?customerIds=${A},${B}${query}`));
       expect(measured.result.status).toBe(200);
       expect(measured.queries, query).toBe(1);
@@ -325,6 +328,82 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     expect(history.queries).toBe(1);
     const options = await h.measured(() => viewer.call("GET", "/os-receivable/options"));
     expect(options.queries).toBe(1);
+    const rangedOptions = await h.measured(() => viewer.call("GET", `/os-receivable/options?dueFrom=${day(-40)}&dueTo=${day(40)}`));
+    expect(rangedOptions.result.status).toBe(200);
+    expect(rangedOptions.queries).toBe(1);
+  });
+
+  it("IT-OR-B12 no range: rows, counts and totals as revision 1 (all = notSettled, settled = 0); settled / zero-total Sales absent", async () => {
+    const all = await list("&pageSize=50");
+    const notSettled = await list("&pageSize=50&status=notSettled");
+    expect(all.total).toBe(13);
+    expect(docNos(notSettled)).toEqual(docNos(all));
+    expect(notSettled.summary).toEqual(all.summary);
+    expect(all.summary.counts.all).toBe(all.summary.counts.notSettled);
+    expect(all.summary.counts.settled).toBe(0);
+    expect(all.items.every((item) => item.status !== "SETTLED")).toBe(true);
+    expect(docNos(all)).not.toContain(s.paid.docNo);
+    expect(docNos(all)).not.toContain(s.zero.docNo);
+    const settled = await list("&status=settled");
+    expect(settled).toMatchObject({ items: [], total: 0, summary: { totals: { amount: "0.00", received: "0.00", pending: "0.00", balance: "0.00" } } });
+  });
+
+  it("IT-OR-B13 range: open and settled Sales due inside (inclusive) listed; overdue before / after the range and non-listed kinds absent", async () => {
+    const page = await list(`&pageSize=50&dueFrom=${day(1)}&dueTo=${day(7)}`);
+    expect(docNos(page)).toEqual([s.paid.docNo, s.sync.docNo, s.due7.docNo]); // due-date order; both boundaries included
+    expect(page.items[0]).toMatchObject({
+      status: "SETTLED", overdueDays: -1, amountDoc: "200.00", receivedDoc: "200.00", pendingDoc: "0.00", balanceDoc: "0.00",
+      amount: "200.00", received: "200.00", pending: "0.00", balance: "0.00", receivableCount: 1, syncPending: false,
+    });
+    expect(page.items[1]).toMatchObject({ status: "OPEN", syncPending: true });
+    for (const key of ["usd", "noRate", "due0", "due8", "thb"]) expect(docNos(page), key).not.toContain(s[key].docNo);
+    const late = await list(`&pageSize=50&dueFrom=${day(29)}&dueTo=${day(31)}`, [A, C]);
+    expect(new Set(docNos(late))).toEqual(new Set([s.fill0.docNo, s.fill1.docNo, s.fill2.docNo, s.fill3.docNo, s.fill4.docNo, s.c1.docNo]));
+    for (const key of ["draft", "pending", "revision", "rejected", "deleted", "provisional", "zero"]) expect(docNos(late), key).not.toContain(s[key].docNo);
+    expect(late.items.find((item) => item.docNo === s.c1.docNo).status).toBe("SETTLED");
+    const overdueOnly = await list(`&pageSize=50&dueFrom=${day(-1)}&dueTo=${day(-1)}`);
+    expect(docNos(overdueOnly)).toEqual([s.usd.docNo]);
+    expect(overdueOnly.items[0]).toMatchObject({ status: "OVERDUE", overdueDays: 1 });
+  });
+
+  it("IT-OR-B14 range + status: overdue / open / dueIn7Days / notSettled never SETTLED; settled only SETTLED; counts ignore status; totals across pages", async () => {
+    const range = `&dueFrom=${day(-10)}&dueTo=${day(40)}`;
+    const all = await list(`${range}&pageSize=50`);
+    expect(all.total).toBe(14);
+    expect(all.summary.counts).toEqual({ all: 14, notSettled: 13, overdue: 2, open: 11, dueIn7Days: 3, settled: 1 });
+    expect(all.summary.totals).toEqual({ amount: "38600.00", received: "14200.00", pending: "5550.00", balance: "24400.00" });
+    for (const status of ["notSettled", "overdue", "open", "dueIn7Days"]) {
+      const page = await list(`${range}&pageSize=50&status=${status}`);
+      expect(page.items.some((item) => item.status === "SETTLED"), status).toBe(false);
+      expect(page.summary.counts).toEqual(all.summary.counts);
+    }
+    expect((await list(`${range}&status=notSettled`)).summary.totals).toEqual({ amount: "38400.00", received: "14000.00", pending: "5550.00", balance: "24400.00" });
+    const settled = await list(`${range}&status=settled`);
+    expect(docNos(settled)).toEqual([s.paid.docNo]);
+    expect(settled.summary).toMatchObject({ excludedNoRate: 0, totals: { amount: "200.00", received: "200.00", pending: "0.00", balance: "0.00" } });
+    const one = await list(`${range}&pageSize=10&page=1`);
+    const two = await list(`${range}&pageSize=10&page=2`);
+    expect([one.items.length, two.items.length]).toEqual([10, 4]);
+    expect(two.summary).toEqual(one.summary);
+    expect([...docNos(one), ...docNos(two)]).toEqual(docNos(all));
+    const sum = (key: string) => [...one.items, ...two.items].filter((item) => item[key] !== null).reduce((acc, item) => acc + Math.round(Number(item[key]) * 100), 0) / 100;
+    for (const key of ["amount", "received", "pending", "balance"]) expect(Number(one.summary.totals[key]), key).toBe(sum(key));
+  });
+
+  it("IT-OR-B15 options with a range include a customer whose only Sale in range is settled; without a range unchanged; receivables answer a settled Sale", async () => {
+    const mine = (body: any) => (body.customers as any[]).filter((customer) => CUSTOMERS.includes(customer.id)).map((customer) => customer.id);
+    const plain = await viewer.call("GET", "/os-receivable/options");
+    expect(mine(plain.body)).toEqual([A, B]);
+    const ranged = await viewer.call("GET", `/os-receivable/options?dueFrom=${day(29)}&dueTo=${day(31)}`);
+    expect(ranged.status).toBe(200);
+    expect(mine(ranged.body)).toEqual([A, B, C]); // superset: open-set customers kept (B has no Sale due in the range)
+    expect(ranged.body.customers.find((customer: any) => customer.id === C)).toEqual({ id: C, code: `C-${C.slice(0, 4)}`, name: `Cust C ${TAG}` });
+    expect(mine((await viewer.call("GET", `/os-receivable/options?dueFrom=${day(-5)}&dueTo=${day(-1)}`)).body)).toEqual([A, B]);
+    const bad = await viewer.call("GET", `/os-receivable/options?dueFrom=${day(1)}`);
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.details.fieldErrors).toEqual([{ path: "dueTo", code: "required" }]);
+    const history = await viewer.call("GET", `/os-receivable/receivables?saleIds=${s.paid.id},${s.c1.id}`);
+    expect(history.body.items.map((item: any) => [item.saleId, item.receivables.length])).toEqual([[s.paid.id, 1], [s.c1.id, 0]]);
   });
 
   it("IT-OR-B11 read only: the report transaction refuses writes; a counter update is not blocked by a running report", async () => {
@@ -342,6 +421,17 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     await h.ownerDb.$executeRaw`UPDATE "inventory"."sale" SET "receivable_reserved_amount" = "receivable_reserved_amount" WHERE "id" = ${s.thb.id}::uuid`;
     expect(performance.now() - started).toBeLessThan(500);
     expect((await report).total).toBe(13);
+  });
+
+  it("workMem 16MB (SA-OR-15 / R2-D7) is transaction-local on the real database; the next report sees the server default", async () => {
+    const guard = new ReportGuard();
+    const show = (tx: { $queryRaw: <T>(strings: TemplateStringsArray) => Promise<T> }) => tx.$queryRaw<{ w: string }[]>`SELECT current_setting('work_mem') AS "w"`;
+    const [base] = await runReport(h.db, guard, { codes: OS_RECEIVABLE_CODES, noJit: true }, (tx) => show(tx as never));
+    const [inside] = await runReport(h.db, guard, { codes: OS_RECEIVABLE_CODES, noJit: true, workMem: "16MB" }, (tx) => show(tx as never));
+    const [after] = await runReport(h.db, guard, { codes: OS_RECEIVABLE_CODES, noJit: true }, (tx) => show(tx as never));
+    expect(inside.w).toBe("16MB");
+    expect(after.w).toBe(base.w);
+    expect(base.w).not.toBe("16MB");
   });
 
   it("statement timeout -> OS_RECEIVABLE_TIMEOUT on the real database", async () => {
@@ -374,5 +464,18 @@ describe.runIf(canRun)("IT-OR os-receivable on PostgreSQL", () => {
     expect((await list()).total).toBe(13); // the report still answers without the index
     await h.ownerDb.$executeRawUnsafe(sql("migrations/20261203090000_os_receivable/migration.sql"));
     expect(await exists()).toBe(1);
+  });
+
+  it("migration shape (rev 2, PF-OR-08): due-date partial index exists; rollback drops only it; ranged report still answers; re-applying restores it", async () => {
+    const def = async () => (await h.ownerDb.$queryRaw<{ d: string }[]>`SELECT pg_get_indexdef('"inventory"."sale_os_receivable_due_idx"'::regclass) AS "d"`)[0]?.d;
+    const names = async () => (await h.ownerDb.$queryRaw<{ n: string }[]>`SELECT indexname AS "n" FROM pg_indexes WHERE schemaname = 'inventory' ORDER BY 1`).map((row) => row.n);
+    expect(await def()).toBe("CREATE INDEX sale_os_receivable_due_idx ON inventory.sale USING btree (due_date, id) WHERE (((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (NOT provisional))");
+    const sql = (path: string) => readFileSync(resolve(__dirname, "../../prisma", path), "utf8").split(/\r?\n/).filter((line) => !line.trim().startsWith("--")).join("\n").trim();
+    const before = await names();
+    await h.ownerDb.$executeRawUnsafe(sql("rollback/20261207090000_os_receivable_due.down.sql"));
+    expect(await names()).toEqual(before.filter((name) => name !== "sale_os_receivable_due_idx"));
+    expect((await list(`&dueFrom=${day(1)}&dueTo=${day(7)}`)).total).toBe(3);
+    await h.ownerDb.$executeRawUnsafe(sql("migrations/20261207090000_os_receivable_due/migration.sql"));
+    expect(await names()).toEqual(before);
   });
 });

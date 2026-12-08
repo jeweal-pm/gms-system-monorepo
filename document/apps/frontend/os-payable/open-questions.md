@@ -37,3 +37,5 @@ Status: **approved** 2026-12-03 (UI rev 1; owner request 2026-12-01 "หน้�
 ## Owner answers
 
 Approved by the owner request of 2026-12-01 (mirror of O/S Receivable, start immediately); no separate answers. Q-OP-23 / Q-OP-24 defaults adopted under that instruction.
+
+- Q-OP-11 (Start → Due on Doc date) is **superseded** by revision 2 (2026-12-07): Due-date range with presets and settled Purchases in range — see [TODO revision 2](../../../task/todo/os-payable.md) and [ui-spec Revision 2 delta](ui-spec.md#revision-2-delta-approved-2026-12-07-todo-fe-op-013018).

@@ -1,8 +1,9 @@
-# SA decisions: master / os-payable, SA revision 1
+# SA decisions: master / os-payable, SA revision 2 (revision 1 + revision 2 delta)
 
 - Feature ID / SA revision / source UI: `os-payable` / **1** / UI revision 1 (ui-spec, written in parallel: `document/apps/frontend/os-payable/ui-spec.md`; owner: "the page is the same as O/S Receivable, only Sale documents become PU (Purchase) documents").
 - Status: **approved** 2026-12-03. Approval evidence: owner request 2026-12-03 (Thai, translated): "O/S Payable — uxui write the UI spec and SA write the ADR. The page is the same as O/S Receivable, only Sale documents become PU (Purchase) documents. Frontend and backend start right after." The owner pre-authorized implementation of the written design, mirroring every accepted O/S Receivable decision (ADR-0063: SQ-OR defaults; Balance counts approved payments only) mapped to Purchase / Payable. One owner approval covers UI revision 1 and this SA revision 1 together ([TODO](../../../../task/todo/os-payable.md)).
-- ADR: [ADR-0064](../../../../adr/0064-os-payable-report.md) (Accepted 2026-12-03).
+- ADR: [ADR-0064](../../../../adr/0064-os-payable-report.md) (Accepted 2026-12-03; Revision 2 Accepted 2026-12-07).
+- **SA revision 2: approved 2026-12-07** (owner chat 2026-12-07, one approval for O/S Receivable and O/S Payable: proposal "ตามแนะนำ อนุมัติ" + the settled-in-range addition; evidence quoted in ADR-0064 Revision 2). Decisions SA-OP-18…25 below supersede SA-OP-07 (doc-date range), the SQ-OR-02 adoption and the "due-date range filter" exclusion of SA-OP-17.
 - Bundle: this file, [architecture](architecture.md), [api-contract](api-contract.md), [authorization](authorization.md), [database-diagram](database-diagram.md), [sequence-diagram](sequence-diagram.md), [error-handling](error-handling.md), [dependencies](dependencies.md), [testing](testing.md). Main flow: `document/diagram/os-payable-flow.md` (ui-spec owned, linked not copied).
 - Mirrored design (accepted, unchanged in intent): [inventory/os-receivable](../../inventory/os-receivable/decisions.md) SA-OR-01…17, SQ-OR-01…06 and the shipped code `backend-api-inventory/src/modules/reports/os-receivable/{routes,schemas,read}.ts`, `src/modules/reports/guard.ts`.
 - Reused data design (unchanged): [master/payable](../payable/decisions.md) — Purchase counters `paid_amount` / `payable_reserved_amount` (ADR-0061 D4), rate rule (D3), payable statuses (D6).
@@ -24,7 +25,7 @@ Counters: Purchase **already has** the equivalent of the Sale counters (`paid_am
 | SA-OP-04 | **No `syncPending`:** Purchase has no inventory saga state (`sync_state` does not exist on `partner.purchase`); the field is dropped from the row. | SA-OR-04 (not applicable) |
 | SA-OP-05 | Currency: purchase-currency values always returned; company values with the Payable rate rule (ADR-0061 D3: rate 1 when `currency_code` = company currency, else the Purchase's `exchange_rate`), half-up 2 dp: `amount`, `balance`, `pending` converted, `paid = amount − balance`. No rate → company values `null`, excluded from totals, counted in `excludedNoRate`. Company currency is read **in the same statement** from `partner.company_profile` (same schema, same service) — no master HTTP call, no cache, no `MASTER_UNAVAILABLE`. No company profile row → `companyCurrency: null` and `exchange_rate IS NULL` means rate 1. | SA-OR-05 |
 | SA-OP-06 | `asOf` = `(now() AT TIME ZONE 'Asia/Bangkok')::date`; `overdueDays = asOf − due_date` (signed; `purchase.due_date` NOT NULL); `OVERDUE` when > 0 else `OPEN`. Status filter `notSettled` (default) / `overdue` / `open` / `dueIn7Days` (`overdueDays` −7…0). | SA-OR-06 |
-| SA-OP-07 | Filters: `q` 1..100 over Purchase doc no, ref, vendor code / name snapshots and any line `stone_code_snapshot` (`EXISTS` on `purchase_line` via `purchase_line_position_key`); `vendorIds` ≤ 50; `from` / `to` on **doc date**, inclusive, ≤ 366 days apart. | SA-OR-07 / SQ-OR-02 |
+| SA-OP-07 | *(Range part superseded by SA-OP-18.)* Filters: `q` 1..100 over Purchase doc no, ref, vendor code / name snapshots and any line `stone_code_snapshot` (`EXISTS` on `purchase_line` via `purchase_line_position_key`); `vendorIds` ≤ 50; `from` / `to` on **doc date**, inclusive, ≤ 366 days apart. | SA-OR-07 / SQ-OR-02 |
 | SA-OP-08 | Sorts `dueDate` (default `asc`), `docNo`, `docDate` (default `desc`), `vendor`, `amount`, `paid`, `balance` (default `asc`); tie-break `doc_no`, `id`; company-value sorts NULLS LAST both ways. | SA-OR-08 |
 | SA-OP-09 | Numbered paging 1..200 × 10 / 25 / 50 (default 25). `rows` returns `{ items, total, page, pageSize, summary }`; `summary` = `asOf`, `companyCurrency`, status `counts` (status filter not applied), `totals` and `excludedNoRate` (status filter applied). No separate summary procedure. | SA-OR-09 / SQ-OR-05 |
 | SA-OP-10 | Row extras: `lineCount` (`purchase.line_count`), `firstStoneCode` + `extraStoneCodes` (distinct non-empty `purchase_line.stone_code_snapshot`), `payableCount` — computed **only for the page rows** (≤ 50 lateral probes on `purchase_line_position_key` / `payable_line_purchase_idx`). | SA-OR-10 |
@@ -59,3 +60,18 @@ Items that could not map were decided by SA without an owner question because th
 | Purchase with balance 0 not shown | SA-OP-02/03, partial index predicate |
 | Open the PU to see its Payables | SA-OP-10 (`payableCount`), SA-OP-11 (expansion with links to `payable.get` / `purchase.get`) |
 | "Frontend and backend start right after" | Accepted 2026-12-03; BE-OP-001…005 in TODO order |
+
+## Revision 2 decisions (approved 2026-12-07)
+
+Mirror of [inventory/os-receivable](../../inventory/os-receivable/decisions.md) SA-OR-18…25 with Purchase / vendor / paid / payable names. No owner question remains.
+
+| ID | Decision | Mirrors | Affects |
+|---|---|---|---|
+| SA-OP-18 | `osPayable.rows` / `osPayable.options` inputs take `dueFrom` / `dueTo` (`YYYY-MM-DD`, inclusive, `purchase.due_date`); `from` / `to` removed (`unrecognized_keys`). Both or neither (`required`), `dueTo` `before_from` / `range_too_long` (> 366 days). `options` input `{ dueFrom?, dueTo? }` strict, optional. | SA-OR-18 | BE-OP-007, FE-OP-014/015 |
+| SA-OP-19 | No range → revision 1 open set. Range → `APPROVED ∧ live ∧ grand_total > 0 ∧ due_date ∈ [dueFrom, dueTo]`, open and settled (`paid_amount = grand_total`); overdue Purchases before the range not added. | SA-OR-19 | BE-OP-007 |
+| SA-OP-20 | Row `status` gains `SETTLED` (precedence over OVERDUE / OPEN); settled rows: balance 0, paid = amount, pending 0, normal `payableCount` and expansion; `overdueDays` still returned. | SA-OR-20 | BE-OP-007, FE-OP-017 |
+| SA-OP-21 | Status filter `all` (new default) / `notSettled` / `overdue` / `open` / `dueIn7Days` / `settled`; counts gain `all`, `settled`; totals honour the filter (`totals.paid` includes settled rows). | SA-OR-21 | BE-OP-007, FE-OP-014/016 |
+| SA-OP-22 | Sorting / paging unchanged. | SA-OR-22 | — |
+| SA-OP-23 | `options` with a range = vendors of open set ∪ settled Purchases due in the range; `payables` unchanged. | SA-OR-23 | BE-OP-007, FE-OP-015 |
+| SA-OP-24 | 1 statement per procedure on the master `ReportGuard` (unchanged limits / codes). Range → **new** partial index `purchase_os_payable_due_idx (due_date, id) WHERE status = 'APPROVED' AND deleted_at IS NULL`; no range → `purchase_os_payable_idx`. Migration `20261207100000_os_payable_due` (+ rollback). No other schema change. | SA-OR-24 | BE-OP-006/007 |
+| SA-OP-25 | Frontend as SA-OR-25; settled pill "Paid". **Infra / devops: none.** | SA-OR-25 | FE-OP-013…018 |

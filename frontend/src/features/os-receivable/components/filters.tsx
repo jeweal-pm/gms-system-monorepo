@@ -1,24 +1,42 @@
 "use client";
 
-import { ArrowRight, ChevronDown, UserRound } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
+import { ReportDateRange } from "@/components/ui/report-date-range";
+import { PartyIcon } from "@/components/ui/report-icons";
 import { trapTab, useDismiss } from "@/features/memo-outstanding-vendor/components/parts";
-import { CUSTOMER_FILTER_MAX, CUSTOMERS_ERROR, customerFilterLabel, rangeProblem, STATUS_FILTERS, statusOptionLabel, type StatusFilter } from "../model";
+import {
+  CUSTOMER_FILTER_MAX,
+  CUSTOMERS_ERROR,
+  customerFilterLabel,
+  DEFAULT_STATUS,
+  RANGE_FROM_LABEL,
+  RANGE_LABEL,
+  RANGE_TO_LABEL,
+  rangeHint,
+  rangeProblem,
+  statusOptionLabel,
+  statusOptions,
+  type DueRange,
+  type StatusFilter,
+} from "../model";
 import type { CustomerOption, OsReceivableSummary } from "../types";
 
-/** os-receivable FE-OR-003: Status select with counts, Customer multi-select popover, Start → Due (Doc date). */
+/** os-receivable FE-OR-003 / FE-OR-015: Status select with counts, Customer multi-select popover, Due from → Due to (presets removed 2026-12-07). */
 
 const control = "h-9 rounded-gms-md border bg-white px-3 text-sm";
 
-/** Status (Q-OR-07): Not settled (all) · Overdue · Open · Due in 7 days, each with its count from `rows.summary.counts`. */
-export function StatusSelect({ value, counts, onChange }: { value: StatusFilter; counts: OsReceivableSummary["counts"] | undefined; onChange: (status: StatusFilter) => void }) {
+/**
+ * Status (Q-OR-07, rev 2 UI delta 4): `all` ("Not settled" without a range, "All in range" with one) · Overdue · Open · Due in
+ * 7 days, plus Not settled / Settled while a range is applied; each with its count from `rows.summary.counts`.
+ */
+export function StatusSelect({ value, counts, ranged, onChange }: { value: StatusFilter; counts: OsReceivableSummary["counts"] | undefined; ranged: boolean; onChange: (status: StatusFilter) => void }) {
   return (
-    <select aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} className={cx(control, "border-gms-border", value !== "notSettled" ? "text-gms-primary" : "text-gms-text", focusRing)}>
-      {STATUS_FILTERS.map((status) => (
+    <select aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} className={cx(control, "border-gms-border", value !== DEFAULT_STATUS ? "text-gms-primary" : "text-gms-text", focusRing)}>
+      {statusOptions(ranged).map((status) => (
         <option key={status} value={status}>
-          {statusOptionLabel(status, counts)}
+          {statusOptionLabel(status, counts, ranged)}
         </option>
       ))}
     </select>
@@ -56,7 +74,7 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
         onClick={() => setOpen((current) => !current)}
         className={cx("inline-flex max-w-[240px] items-center gap-2", control, selected.length ? "border-gms-primary text-gms-primary" : "border-gms-border text-gms-text", focusRing)}
       >
-        <UserRound size={16} aria-hidden className="shrink-0" />
+        <PartyIcon className="shrink-0" />
         <span className="truncate">{customerFilterLabel(selected, customers)}</span>
         <ChevronDown size={16} aria-hidden className="shrink-0" />
       </button>
@@ -113,23 +131,59 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
   );
 }
 
-/** INV-20261204-001 P-8: 132px fits "dd/mm/yyyy" beside the 40px calendar button (110px cut the year). */
-export const dateBox = "h-9 w-[132px] bg-transparent text-gms-body placeholder:text-gms-text-secondary";
+/** Same toolbar control as O/S Payable and the other outstanding reports (owner 2026-12-07: icons / calendar / customer must match). */
+function RangeBox({ dueFrom, dueTo, invalid, onChange }: { dueFrom: string; dueTo: string; invalid: boolean; onChange: (patch: Partial<DueRange>) => void }) {
+  return (
+    <ReportDateRange
+      label={RANGE_LABEL}
+      fromLabel={RANGE_FROM_LABEL}
+      toLabel={RANGE_TO_LABEL}
+      fromPlaceholder={RANGE_FROM_LABEL}
+      toPlaceholder={RANGE_TO_LABEL}
+      from={dueFrom}
+      to={dueTo}
+      onFrom={(value) => onChange({ dueFrom: value })}
+      onTo={(value) => onChange({ dueTo: value })}
+      invalid={invalid}
+    />
+  );
+}
 
-/** Start → Due on the Sale Doc date (Q-OR-11); the problem text shows under it and the list is not requested meanwhile. */
-export function DocDateRange({ from, to, onFrom, onTo }: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void }) {
-  const problem = rangeProblem(from, to);
+/**
+ * Due from → Due to on the document Due date (rev 2 UI delta 1; presets removed by the owner 2026-12-07 — "Settled" covers the need):
+ * "Choose both dates." while one end is empty (the list loads without the
+ * range), and the range problem — or the server's `dueFrom` / `dueTo` field error — under it (no request meanwhile).
+ */
+export function DueDateRange({
+  dueFrom,
+  dueTo,
+  serverProblem,
+  onChange,
+}: {
+  dueFrom: string;
+  dueTo: string;
+  /** Kept for callers; unused since the presets were removed (owner 2026-12-07). */
+  today?: string;
+  serverProblem?: string | null;
+  onChange: (patch: Partial<DueRange>) => void;
+}) {
+  const problem = rangeProblem(dueFrom, dueTo) ?? serverProblem ?? null;
+  const hint = rangeHint(dueFrom, dueTo);
   return (
     <div>
-      <div role="group" aria-label="Doc date" className="flex h-9 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm text-gms-text-heading">
-        <DateInput aria-label="Doc date from" placeholder="Start" value={from} onChange={onFrom} className={dateBox} aria-invalid={problem ? true : undefined} />
-        <ArrowRight aria-hidden className="size-4 text-gms-text-muted" />
-        <DateInput aria-label="Doc date to" placeholder="Due" value={to} onChange={onTo} className={dateBox} aria-invalid={problem ? true : undefined} />
+      <div className="flex flex-wrap items-center gap-2">
+        <RangeBox dueFrom={dueFrom} dueTo={dueTo} invalid={Boolean(problem)} onChange={onChange} />
       </div>
-      {problem && (
+      {problem ? (
         <p role="alert" className="mt-1 text-gms-label text-gms-danger">
           {problem}
         </p>
+      ) : (
+        hint && (
+          <p role="status" className="mt-1 text-gms-label text-gms-text-secondary">
+            {hint}
+          </p>
+        )
       )}
     </div>
   );

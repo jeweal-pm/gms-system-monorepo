@@ -6,10 +6,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setApproval } from "../partner-shared/approval";
 
 /**
- * IT-OP-B01…B12 (os-payable SA rev 1 testing.md / ADR-0064) against real PostgreSQL: row set, amounts through real payable
- * flows (pending / approve / reject), no-rate and no-profile cases, Bangkok status, filters, sorts / paging, row extras, the
- * expansion, options, the statement budget (N+1 review), read-only behaviour without blocking Payable writers, and the
- * migration / rollback.
+ * IT-OP-B01…B16 (os-payable SA rev 1 + rev 2 testing.md / ADR-0064 + Revision 2) against real PostgreSQL: row set, amounts
+ * through real payable flows (pending / approve / reject), no-rate and no-profile cases, Bangkok status, filters, sorts / paging,
+ * row extras, the expansion, options, the statement budget (N+1 review), read-only behaviour without blocking Payable writers,
+ * the migrations / rollbacks, and (rev 2) the due-date range with settled Purchases in range, status all / settled and the
+ * ranged options.
  *
  * Opt-in like the other DB integrations: runs only with `PARTNER_TEST_DATABASE_URL` pointing at a disposable `f1_system`
  * database on 127.0.0.1 with a port other than 5432, migrated with `prisma migrate deploy`. Report reads are scoped to the
@@ -224,22 +225,40 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     vi.unstubAllEnvs();
   });
 
-  it("IT-OP-B12 migration: purchase_os_payable_idx has the exact predicate; the rollback drops only it", async () => {
-    const [index] = await prisma.$queryRaw<{ def: string }[]>`SELECT pg_get_indexdef('"partner"."purchase_os_payable_idx"'::regclass) AS "def"`;
-    expect(index.def).toBe(`CREATE INDEX purchase_os_payable_idx ON partner.purchase USING btree (doc_date DESC, id DESC) WHERE (((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (paid_amount < grand_total))`);
-    const down = readFileSync(resolve(__dirname, "../../prisma/rollback/20261203100000_os_payable.down.sql"), "utf8");
-    const listIndexes = (client: { $queryRaw: PrismaClient["$queryRaw"] }) => client.$queryRaw<{ name: string }[]>`SELECT indexname AS "name" FROM pg_indexes WHERE schemaname = 'partner' AND tablename = 'purchase' ORDER BY 1`;
+  const listIndexes = (client: { $queryRaw: PrismaClient["$queryRaw"] }) => client.$queryRaw<{ name: string }[]>`SELECT indexname AS "name" FROM pg_indexes WHERE schemaname = 'partner' AND tablename = 'purchase' ORDER BY 1`;
+
+  /** Applies a rollback file inside a transaction that is rolled back; returns the purchase indexes before / inside / after. */
+  async function tryRollback(file: string) {
+    const down = readFileSync(resolve(__dirname, `../../prisma/rollback/${file}`), "utf8");
     const before = (await listIndexes(prisma)).map((row) => row.name);
-    let after: string[] = [];
+    let inside: string[] = [];
     const rollback = new Error("rollback");
     await expect(prisma.$transaction(async (tx) => {
       for (const statement of down.split(";").map((part) => part.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean)) await tx.$executeRawUnsafe(statement);
-      after = (await listIndexes(tx)).map((row) => row.name);
+      inside = (await listIndexes(tx)).map((row) => row.name);
       throw rollback;
     })).rejects.toBe(rollback);
+    return { before, inside, after: (await listIndexes(prisma)).map((row) => row.name) };
+  }
+
+  it("IT-OP-B12 migration: purchase_os_payable_idx has the exact predicate; the rollback drops only it", async () => {
+    const [index] = await prisma.$queryRaw<{ def: string }[]>`SELECT pg_get_indexdef('"partner"."purchase_os_payable_idx"'::regclass) AS "def"`;
+    expect(index.def).toBe(`CREATE INDEX purchase_os_payable_idx ON partner.purchase USING btree (doc_date DESC, id DESC) WHERE (((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL) AND (paid_amount < grand_total))`);
+    const { before, inside, after } = await tryRollback("20261203100000_os_payable.down.sql");
     expect(before).toContain("purchase_os_payable_idx");
-    expect(after).toEqual(before.filter((name) => name !== "purchase_os_payable_idx"));
-    expect((await listIndexes(prisma)).map((row) => row.name)).toEqual(before);
+    expect(inside).toEqual(before.filter((name) => name !== "purchase_os_payable_idx"));
+    expect(after).toEqual(before);
+  });
+
+  it("PF-OP-08 migration 20261207100000_os_payable_due: purchase_os_payable_due_idx has the exact predicate; the rollback drops only it", async () => {
+    const [index] = await prisma.$queryRaw<{ def: string }[]>`SELECT pg_get_indexdef('"partner"."purchase_os_payable_due_idx"'::regclass) AS "def"`;
+    expect(index.def).toBe(`CREATE INDEX purchase_os_payable_due_idx ON partner.purchase USING btree (due_date, id) WHERE (((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL))`);
+    const [applied] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS "n" FROM "partner"."_prisma_migrations" WHERE "migration_name" = '20261207100000_os_payable_due' AND "finished_at" IS NOT NULL`;
+    expect(applied.n).toBe(1);
+    const { before, inside, after } = await tryRollback("20261207100000_os_payable_due.down.sql");
+    expect(before).toEqual(expect.arrayContaining(["purchase_os_payable_due_idx", "purchase_os_payable_idx"]));
+    expect(inside).toEqual(before.filter((name) => name !== "purchase_os_payable_due_idx"));
+    expect(after).toEqual(before);
   });
 
   it("IT-OP-B01 row set: APPROVED unpaid / partial / pending-only listed; settled, DRAFT, PENDING, REVISION, REJECTED and deleted absent", async () => {
@@ -338,7 +357,7 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     expect(all.items.find((item) => item.purchaseId === today.id)).toMatchObject({ overdueDays: 0, status: "OPEN", dueDate: asOf });
     expect(all.items.find((item) => item.purchaseId === yesterday.id)).toMatchObject({ overdueDays: 1, status: "OVERDUE" });
     expect(all.items.find((item) => item.purchaseId === in8.id)).toMatchObject({ overdueDays: -8, status: "OPEN" });
-    expect(all.summary.counts).toEqual({ notSettled: 4, overdue: 1, open: 3, dueIn7Days: 2 });
+    expect(all.summary.counts).toEqual({ all: 4, notSettled: 4, overdue: 1, open: 3, dueIn7Days: 2, settled: 0 });
     const due7 = await rows([vendor], { status: "dueIn7Days" });
     expect(due7.items.map((item) => item.purchaseId).sort()).toEqual([today.id, in7.id].sort());
     expect(due7.total).toBe(2);
@@ -349,13 +368,13 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     expect((await rows([vendor], { status: "open" })).total).toBe(3);
   });
 
-  it("IT-OP-B05 filters: q on doc no / ref / vendor code / name / line stone code with % and _ escaped; vendorIds; inclusive doc-date range", async () => {
+  it("IT-OP-B05 filters: q on doc no / ref / vendor code / name / line stone code with % and _ escaped; vendorIds; inclusive due-date range (rev 2)", async () => {
     const vendor = await vendorFixture("OP IT Filter_50%");
     const byRef = await approvedPurchase(vendor, ["10.00"], { ref: "REF-OP-XYZ" });
     const byStone = await approvedPurchase(vendor, ["10.00", "10.00"]);
     await prisma.$executeRaw`UPDATE "partner"."purchase_line" SET "stone_code_snapshot" = 'OPSTONE-77' WHERE "purchase_id" = ${byStone.id}::uuid AND "position" = 2`;
     await dates(byRef.id, -5, 10);
-    await dates(byStone.id, -3, 10);
+    await dates(byStone.id, -3, 12);
     const ids = async (patch: Record<string, unknown>) => (await rows([vendor], patch)).items.map((item) => item.purchaseId).sort();
     expect(await ids({ q: "ref-op-xyz" })).toEqual([byRef.id]);
     expect(await ids({ q: "opstone-77" })).toEqual([byStone.id]);
@@ -364,9 +383,11 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     expect(await ids({ q: "Filter_50%" })).toEqual([byRef.id, byStone.id].sort());
     expect(await ids({ q: "Filter_5_%" })).toEqual([]);
     expect(await ids({ q: "OP IT Filter%" })).toEqual([]);
-    expect(await ids({ from: dayOf(-5), to: dayOf(-5) })).toEqual([byRef.id]);
-    expect(await ids({ from: dayOf(-4) })).toEqual([byStone.id]);
-    expect(await ids({ to: dayOf(-4) })).toEqual([byRef.id]);
+    expect(await ids({ dueFrom: dayOf(10), dueTo: dayOf(10) })).toEqual([byRef.id]);
+    expect(await ids({ dueFrom: dayOf(11), dueTo: dayOf(12) })).toEqual([byStone.id]);
+    expect(await ids({ dueFrom: dayOf(10), dueTo: dayOf(12) })).toEqual([byRef.id, byStone.id].sort());
+    expect(await ids({ dueFrom: dayOf(-5), dueTo: dayOf(-3) })).toEqual([]); // doc dates no longer filter
+    expect(await ids({ q: "ref-op-xyz", dueFrom: dayOf(11), dueTo: dayOf(12) })).toEqual([]);
     const two = await rows([vendor, vendorA]);
     expect(new Set(two.items.map((item) => item.vendorId))).toEqual(new Set([vendor.id, vendorA.id]));
   });
@@ -487,9 +508,12 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     const all = vendors;
     const one = await counted(() => rows([vendorC], { pageSize: 10 }));
     const many = await counted(() => rows(all, { pageSize: 50 }));
-    const filtered = await counted(() => rows(all, { q: "OP", status: "overdue", sort: "balance", dir: "desc", from: dayOf(-30), to: asOf, pageSize: 25 }));
+    const filtered = await counted(() => rows(all, { q: "OP", status: "overdue", sort: "balance", dir: "desc", dueFrom: dayOf(-30), dueTo: asOf, pageSize: 25 }));
+    const ranged = await counted(() => rows(all, { status: "all", dueFrom: dayOf(-30), dueTo: dayOf(60), pageSize: 50 }));
+    const settledOnly = await counted(() => rows(all, { status: "settled", dueFrom: dayOf(-30), dueTo: dayOf(60), pageSize: 10 }));
     expect(many.result.items.length).toBeGreaterThan(10);
-    for (const run of [one, many, filtered]) {
+    expect(ranged.result.items.length).toBeGreaterThan(10);
+    for (const run of [one, many, filtered, ranged, settledOnly]) {
       expect(run.count).toBe(2);
       expect(run.statements[0]).toContain("set_config");
     }
@@ -498,6 +522,123 @@ describe.runIf(canRun)("IT-OP os-payable on PostgreSQL", () => {
     expect((await counted(() => report.payables({ purchaseIds: ids }))).count).toBe(2);
     expect((await counted(() => report.payables({ purchaseIds: ids.slice(0, 1) }))).count).toBe(2);
     expect((await counted(() => report.options())).count).toBe(2);
+    expect((await counted(() => report.options({ dueFrom: dayOf(-30), dueTo: dayOf(60) }))).count).toBe(2);
+  });
+
+  describe("revision 2: due-date range and settled Purchases in range", () => {
+    let vendorR: Vendor;
+    let vendorS: Vendor;
+    const fx = {} as Record<"openIn" | "settledIn" | "partialLo" | "atHi" | "overdueBefore" | "after" | "draftIn" | "rejectedIn" | "deletedIn" | "zeroIn" | "settledOut" | "onlySettled", Purchase>;
+    const lo = () => dayOf(-2);
+    const hi = () => dayOf(10);
+
+    beforeAll(async () => {
+      vendorR = await vendorFixture("OP IT Range");
+      vendorS = await vendorFixture("OP IT Range Settled Only");
+      fx.openIn = await approvedPurchase(vendorR, ["100.00"]);
+      fx.settledIn = await approvedPurchase(vendorR, ["1000.00"], { currency: FOREIGN, rate: "35" });
+      fx.partialLo = await approvedPurchase(vendorR, ["300.00"]);
+      fx.atHi = await approvedPurchase(vendorR, ["400.00"]);
+      fx.overdueBefore = await approvedPurchase(vendorR, ["500.00"]);
+      fx.after = await approvedPurchase(vendorR, ["600.00"]);
+      fx.draftIn = await flowPurchase(vendorR, "DRAFT");
+      fx.rejectedIn = await flowPurchase(vendorR, "REJECTED");
+      fx.deletedIn = await approvedPurchase(vendorR, ["700.00"]);
+      fx.zeroIn = await approvedPurchase(vendorR, ["800.00"]);
+      fx.settledOut = await approvedPurchase(vendorR, ["900.00"]);
+      fx.onlySettled = await approvedPurchase(vendorS, ["50.00"]);
+      await dates(fx.openIn.id, -10, 5);
+      await dates(fx.settledIn.id, -10, 5);
+      await dates(fx.partialLo.id, -10, -2);
+      await dates(fx.atHi.id, -10, 10);
+      await dates(fx.overdueBefore.id, -10, -3);
+      await dates(fx.after.id, -10, 11);
+      await dates(fx.draftIn.id, -10, 3);
+      await dates(fx.rejectedIn.id, -10, 3);
+      await dates(fx.deletedIn.id, -10, 3);
+      await dates(fx.zeroIn.id, -10, 3);
+      await dates(fx.settledOut.id, -10, 20);
+      await dates(fx.onlySettled.id, -10, 4);
+      await purchase.delete(ACTOR, fx.deletedIn.id, fx.deletedIn.version);
+      await prisma.$executeRaw`UPDATE "partner"."purchase" SET "grand_total" = 0 WHERE "id" = ${fx.zeroIn.id}::uuid`;
+      await approvedPayable(vendorR, [[fx.settledIn.id, "35000.00"], [fx.partialLo.id, "100.00"], [fx.settledOut.id, "900.00"]]);
+      await pendingPayable(vendorR, [[fx.openIn.id, "40.00"]]);
+      await approvedPayable(vendorS, [[fx.onlySettled.id, "50.00"]]);
+    }, 60_000);
+
+    const ids = async (patch: Record<string, unknown>, list = () => [vendorR]) => (await rows(list(), patch)).items.map((item) => item.purchaseId).sort();
+    const inRange = () => [fx.openIn.id, fx.settledIn.id, fx.partialLo.id, fx.atHi.id].sort();
+
+    it("IT-OP-B13 no range = revision 1 results: the open set only, settled Purchases absent; status all = notSettled", async () => {
+      const plain = await rows([vendorR]);
+      const notSettled = await rows([vendorR], { status: "notSettled" });
+      expect(plain.items).toEqual(notSettled.items);
+      expect(plain.summary).toEqual(notSettled.summary);
+      expect(plain.items.map((item) => item.purchaseId).sort()).toEqual([fx.openIn.id, fx.partialLo.id, fx.atHi.id, fx.overdueBefore.id, fx.after.id].sort());
+      expect(plain.items.some((item) => item.status === "SETTLED")).toBe(false);
+      expect(plain.summary.counts).toMatchObject({ all: 5, notSettled: 5, settled: 0 });
+      expect((await rows([vendorR], { status: "settled" })).total).toBe(0);
+    });
+
+    it("IT-OP-B14 range: open and settled Purchases due inside listed (inclusive bounds); before / after / draft / rejected / deleted / zero-total absent", async () => {
+      expect(await ids({ dueFrom: lo(), dueTo: hi() })).toEqual(inRange());
+      expect(await ids({ dueFrom: dayOf(-2), dueTo: dayOf(-2) })).toEqual([fx.partialLo.id]);
+      expect(await ids({ dueFrom: dayOf(10), dueTo: dayOf(10) })).toEqual([fx.atHi.id]);
+      expect(await ids({ dueFrom: dayOf(-1), dueTo: dayOf(9) })).toEqual([fx.openIn.id, fx.settledIn.id].sort());
+      expect(await ids({ dueFrom: dayOf(15), dueTo: dayOf(25) })).toEqual([fx.settledOut.id]);
+      const page = await rows([vendorR], { dueFrom: lo(), dueTo: hi() });
+      expect(page.items.find((item) => item.purchaseId === fx.settledIn.id)).toMatchObject({
+        status: "SETTLED", overdueDays: -5, currency: FOREIGN, rate: "35.000000",
+        amountDoc: "1000.00", paidDoc: "1000.00", pendingDoc: "0.00", balanceDoc: "0.00",
+        amount: "35000.00", paid: "35000.00", pending: "0.00", balance: "0.00", payableCount: 1,
+      });
+      expect(page.items.find((item) => item.purchaseId === fx.partialLo.id)).toMatchObject({ status: "OVERDUE", overdueDays: 2, balance: "200.00", paid: "100.00" });
+      expect(page.items.find((item) => item.purchaseId === fx.openIn.id)).toMatchObject({ status: "OPEN", pending: "40.00", balance: "100.00" });
+      expect(page.items.every((item) => Math.round(Number(item.amount) * 100) - Math.round(Number(item.paid) * 100) === Math.round(Number(item.balance) * 100))).toBe(true);
+    });
+
+    it("IT-OP-B15 status filters vs SETTLED; counts ignore status; totals honour it (paid includes settled) = sums over all pages", async () => {
+      const range = { dueFrom: lo(), dueTo: hi() };
+      const all = await rows([vendorR], range);
+      expect(all.summary.counts).toEqual({ all: 4, notSettled: 3, overdue: 1, open: 2, dueIn7Days: 1, settled: 1 });
+      expect(all.total).toBe(4);
+      expect(await ids({ ...range, status: "settled" })).toEqual([fx.settledIn.id]);
+      expect(await ids({ ...range, status: "notSettled" })).toEqual([fx.openIn.id, fx.partialLo.id, fx.atHi.id].sort());
+      expect(await ids({ ...range, status: "overdue" })).toEqual([fx.partialLo.id]);
+      expect(await ids({ ...range, status: "open" })).toEqual([fx.openIn.id, fx.atHi.id].sort());
+      expect(await ids({ ...range, status: "dueIn7Days" })).toEqual([fx.openIn.id]); // settledIn is due in 5 days too but SETTLED
+      for (const status of schemas.OS_PAYABLE_STATUSES) {
+        const filtered = await rows([vendorR], { ...range, status });
+        expect(filtered.summary.counts).toEqual(all.summary.counts);
+      }
+      expect(all.summary.totals).toEqual({ amount: "35800.00", paid: "35100.00", pending: "40.00", balance: "700.00" });
+      const settled = await rows([vendorR], { ...range, status: "settled" });
+      expect(settled.summary.totals).toEqual({ amount: "35000.00", paid: "35000.00", pending: "0.00", balance: "0.00" });
+      const pages = [];
+      for (let page = 1; page <= 2; page += 1) pages.push(await rows([vendorR], { ...range, page, pageSize: 10, sort: "balance", dir: "desc" }));
+      const items = pages.flatMap((page) => page.items);
+      const sum = (key: "amount" | "paid" | "pending" | "balance") => items.reduce((total, item) => total + Math.round(Number(item[key] ?? 0) * 100), 0) / 100;
+      expect(items).toHaveLength(4);
+      expect(pages[1].summary).toEqual(pages[0].summary);
+      expect((["amount", "paid", "pending", "balance"] as const).map((key) => sum(key).toFixed(2))).toEqual([all.summary.totals.amount, all.summary.totals.paid, all.summary.totals.pending, all.summary.totals.balance]);
+    });
+
+    it("IT-OP-B16 options with a range include a vendor with only a settled Purchase in range; payables answers a settled Purchase", async () => {
+      const plain = await report.options();
+      expect(plain.vendors.find((vendor) => vendor.id === vendorS.id)).toBeUndefined();
+      expect(plain.vendors.find((vendor) => vendor.id === vendorR.id)).toBeDefined();
+      const ranged = await report.options(schemas.osPayableOptionsSchema.parse({ dueFrom: lo(), dueTo: hi() }));
+      expect(ranged.vendors.find((vendor) => vendor.id === vendorS.id)).toEqual({ id: vendorS.id, code: vendorS.code, name: vendorS.name });
+      expect(ranged.vendors.find((vendor) => vendor.id === vendorR.id)).toBeDefined();
+      expect(ranged.companyCurrency).toBe(HOME);
+      const names = ranged.vendors.map((vendor) => vendor.name);
+      expect(names).toEqual([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+      const outside = await report.options(schemas.osPayableOptionsSchema.parse({ dueFrom: dayOf(30), dueTo: dayOf(40) }));
+      expect(outside.vendors.find((vendor) => vendor.id === vendorS.id)).toBeUndefined();
+      expect((await ids({ dueFrom: lo(), dueTo: hi() }, () => [vendorS]))).toEqual([fx.onlySettled.id]);
+      const history = await report.payables({ purchaseIds: [fx.settledIn.id, fx.onlySettled.id] });
+      expect(history.items.map((item) => [item.purchaseId, item.payables.length, item.payables[0]?.status])).toEqual([[fx.settledIn.id, 1, "APPROVED"], [fx.onlySettled.id, 1, "APPROVED"]]);
+    });
   });
 
   it("IT-OP-B11 read only: the report transaction rejects writes; a concurrent Payable-style counter update is not blocked", async () => {

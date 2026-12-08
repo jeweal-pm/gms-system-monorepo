@@ -13,6 +13,14 @@ describe("UT-RPT-FIGMA report toolbar", () => {
     expect(markup).toContain("focus-within:bg-[#E3F0F0]");
     expect(markup).not.toContain("pr-10");
   });
+  it("placeholders default to Start / Due; O/S reports rename them via props", () => {
+    const plain = renderToStaticMarkup(createElement(ReportDateRange, { label: "Doc date range", from: "", to: "", onFrom: () => {}, onTo: () => {} }));
+    expect(plain).toContain('placeholder="Due"');
+    const due = renderToStaticMarkup(createElement(ReportDateRange, { label: "Due date", fromLabel: "Due from", toLabel: "Due to", fromPlaceholder: "Due from", toPlaceholder: "Due to", from: "", to: "", onFrom: () => {}, onTo: () => {} }));
+    expect(due).toContain('placeholder="Due from"');
+    expect(due).toContain('placeholder="Due to"');
+    expect(due).not.toContain('placeholder="Start"');
+  });
   it("Excel uses the green sheet mark", () => {
     const markup = renderToStaticMarkup(createElement(PrintExcel, { canPrint: true, printDisabled: false, onPrint: () => {}, printLabel: "Print" }));
     expect(markup).toContain('fill="#107C41"');

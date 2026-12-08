@@ -28,3 +28,7 @@ flowchart TD
 ```
 
 Open transitions (SA): how the report reads Purchase / Payable data held by `backend-api-master` (Q-OP-23); report guard, limits and error codes.
+
+## Revision 2 note (2026-12-07)
+
+The toolbar's date range filters the Purchase **Due date** (`dueFrom` / `dueTo`, both ends required, presets This week / Next 7 days / This month / Next month in Asia/Bangkok). Without a range the flow is unchanged (open Purchases only). With a range, `rows` and `options` receive it; open and fully settled Purchases due in the range are listed, settled ones as "Paid" with Balance "-". Status `all` is the default; `notSettled` / `settled` exist only with a range.

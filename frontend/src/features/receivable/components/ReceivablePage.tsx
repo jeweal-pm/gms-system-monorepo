@@ -13,7 +13,7 @@ import { toFixed } from "@/features/quotation/lib/decimal";
 import { OutstandingDocumentsDialog } from "@/features/settlement/components/outstanding-documents-dialog";
 import { PaymentMethodsPanel } from "@/features/settlement/components/payment-methods-panel";
 import { SettlementTable } from "@/features/settlement/components/settlement-table";
-import { emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
+import { DEFAULT_FILTERS, emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
 import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 
@@ -49,9 +49,11 @@ import {
   useReceivableDetail,
   useReceivableNextNumber,
   useReceivableOptions,
+  fetchReceivableOutstanding,
   useReceivableOutstanding,
   useReceivableWrites,
 } from "../api";
+import { PREFILL_FAILED, prefillToast, useOutstandingPrefill } from "@/features/settlement/prefill";
 import {
   addedToast,
   CHOOSE_CUSTOMER_FIRST,
@@ -307,6 +309,25 @@ export function ReceivableForm({
   const customerId = values.customerId;
   const receivableId = saved?.id ?? null;
   const toOutstandingInput = useMemo(() => outstandingInputFor(customerId, receivableId), [customerId, receivableId]);
+  // "Receive now" from O/S Receivable (owner 2026-12-07): a new receivable opened with ?customerId=…&ids=… gets those sales.
+  useOutstandingPrefill<ReceivableOutstandingRow>({
+    enabled: !saved,
+    partyKey: "customerId",
+    rowId: (row) => row.saleId,
+    fetchPage: (partyId, cursor) => fetchReceivableOutstanding(outstandingInputFor(partyId, null)(DEFAULT_FILTERS)!, cursor),
+    apply: async (partyId, rows, missing) => {
+      if (getValues("lines").length > 0 && !(await confirm(customerChangeConfirm))) return;
+      if (partyId !== getValues("customerId")) {
+        setValue("customerId", partyId, { shouldDirty: true });
+        setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+      }
+      const added = rows.slice(0, SETTLEMENT_MAX_LINES).map(outstandingToRow);
+      setLines(added);
+      setToast(prefillToast(added.length, missing, "sale"));
+    },
+    onError: () => setToast(PREFILL_FAILED),
+  });
+
   const excluded = useMemo(() => new Set(lines.map((row) => row.saleId)), [lines]);
   const rowErrors = rowErrorMap(formState.errors.lines, lines.length, "receivedAmount");
   const paymentErrors = paymentErrorMap(formState.errors.payments);

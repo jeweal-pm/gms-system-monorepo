@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 import { PrintFrame, StockCardPrintView } from "@/features/stock-card/components/print-view";
-import { dueCaption, excludedCaption, formatLongDate, foreignCaption, labelOf, lineSummary, PAGE_TITLE, printTotals, PAYABLE_STATUS_LABEL, rowValues, STATUS_LABEL, truncatedNote, type Money } from "../model";
+import { dueCaption, excludedCaption, isSettled, formatLongDate, foreignCaption, labelOf, lineSummary, PAGE_TITLE, printTotals, PAYABLE_STATUS_LABEL, rowValues, STATUS_LABEL, truncatedNote, type Money } from "../model";
 import type { OsPayableRow, PurchaseHistory } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
 
@@ -65,7 +65,7 @@ export function OsPayablePrintContent({ rows, payables, prefs, scope, filters, p
                   </td>
                   <td className={cell}>
                     {formatLongDate(row.dueDate)}
-                    <span className="block">{dueCaption(row.overdueDays).text}</span>
+                    {!isSettled(row) && <span className="block">{dueCaption(row.overdueDays).text}</span>}
                   </td>
                   <td className={num}>
                     {values.amount}

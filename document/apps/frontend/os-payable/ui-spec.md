@@ -87,7 +87,7 @@ Region values (card, toolbar 36 px, header `#E9EDED` 54–56 px, body rows 56 px
 | T-01 | Search box | `SearchBox` | "Search purchase no., vendor, stone code"; 300 ms debounce; ≤ 100 chars; matches Purchase no., ref, vendor name / code, any line stone code |
 | T-02 | Status select | as O/S Receivable `filters.tsx` | "{option} ({count})": **Not settled** (default) · **Overdue** · **Open** · **Due in 7 days**; counts from `rows.summary` |
 | T-03 | Vendor filter | O/S Receivable party popover (Memo Outstanding pattern) | "All vendors" / "{name}" / "{n} vendors"; options = vendors with outstanding Purchases; ≤ 50 selected |
-| T-04 | Date range | `DateRange` | Purchase **Doc Date**, inclusive, ≤ 366 days |
+| T-04 | Date range | `DateRange` | Purchase **Doc Date**, inclusive, ≤ 366 days | **Superseded by revision 2** (below).
 | T-05 | Tool icons | `ToolIcons` | Customize view, Print (PRINT), Excel disabled "Excel export isn't available yet", Refresh |
 | T-06 | Table | new `os-payable-table.tsx` from the O/S Receivable table | columns below |
 | T-07 | Expanded payables | `payable-rows.tsx`, child rows of the same table (Memo Outstanding item-row style) | see "Expanded row" |
@@ -152,3 +152,12 @@ Excel export (disabled), aging buckets, vendor statements, debit notes / write-o
 - Backend: **requires-sa** — read-only O/S Payable report (SA bundle `inventory/os-payable` + ADR-0064; data path Q-OP-23). Assumed shapes in [data-fetching](data-fetching.md).
 - TODO: FE-OP-001…012 in [`document/task/todo/os-payable.md`](../../../task/todo/os-payable.md).
 - Related: [os-receivable](../os-receivable/ui-spec.md) + [ADR-0063](../../../adr/0063-os-receivable-report.md) (mirror source), [payable](../payable/ui-spec.md) + [ADR-0061](../../../adr/0061-payable-document.md), [purchase](../purchase/ui-spec.md) + [ADR-0042](../../../adr/0042-purchase-document-and-stock-deduction.md).
+
+## Revision 2 delta (approved 2026-12-07; [TODO](../../../task/todo/os-payable.md) FE-OP-013…018)
+
+- T-04 becomes **Due from → Due to** on the Purchase **Due date** (group label "Due date"; halves "Due from" / "Due to"), inclusive, ≤ 366 days, default empty. Applied only when both ends are valid; one end alone shows "Choose both dates." (`role="status"`) and the list loads without a range; a reversed / too-long range shows its problem (`role="alert"`) and nothing is requested. URL keys `dueFrom` / `dueTo`; revision 1 `from` / `to` are ignored.
+- Presets beside the control: **This week** (Mon–Sun), **Next 7 days** (today → today + 7), **This month**, **Next month**; "today" is the Asia/Bangkok date; the matching preset is `aria-pressed="true"` (none during server render).
+- Status select: default `all` — "Not settled (n)" without a range, "All in range (n)" with one; Overdue / Open / Due in 7 days always; Not settled / Settled only while a range is applied; a range that loses an end resets them to `all`. `status` is in the URL only when not `all`.
+- With a range, fully settled Purchases due in it are listed: status pill **"Paid"** (success variant), Balance "-", no "+ pending" line, no due caption; the expansion lists their documents as usual. Total row = server totals.
+- The vendor filter's options follow the applied range; selected vendors absent from the new list stay listed so they can be cleared.
+- Print header line "Due: dd/mm/yy – dd/mm/yy" replaces "Doc date: …" (omitted without a range).
