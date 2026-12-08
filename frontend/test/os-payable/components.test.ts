@@ -229,13 +229,13 @@ describe("rev 2 settled rows and Due range", () => {
     expect(markup).toContain("PA2612-0001");
   });
 
-  it("print: no due caption and balance - on a settled row", () => {
-    const markup = html(
-      createElement(OsPayablePrintContent, { rows: [settled], payables: new Map(), prefs: DEFAULT_VIEW, scope: "Current page", filters: ["Due: 01/12/26 – 31/12/26"], printedAt: "", companyCurrency: "THB", money }),
-    );
-    expect(markup).toContain("Due: 01/12/26 – 31/12/26");
-    expect(markup).toContain(">Paid<");
-    expect(markup).not.toContain("days overdue");
+  it("print: no due caption and Paid on a settled row (export-print PDF target)", () => {
+    const report = osSettlementReport(OS_PAYABLE, "THB");
+    const row = { ...settled, partyCode: settled.vendorCode, partyName: settled.vendorName, settled: settled.paid };
+    const text = texts(buildFlatReport(report, [row], composeInput(flatTarget(report)), { filters: ["Due: 01/12/26 – 31/12/26"] }));
+    expect(text).toContain("Due: 01/12/26 – 31/12/26");
+    expect(text).toContain("Paid");
+    expect(text).not.toContain("overdue");
   });
 
   it("Due range: labels, no presets (removed 2026-12-07), hint and problem", () => {

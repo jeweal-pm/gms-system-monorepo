@@ -41,8 +41,10 @@ export function dueText(overdueDays: number): string {
   if (overdueDays === 0) return "Due today";
   return `in ${days(-overdueDays)}`;
 }
-const STATUS: Record<string, string> = { OVERDUE: "Overdue", OPEN: "Open", APPROVED: "Approved", PENDING_APPROVAL: "Pending approval", REVISION_REQUESTED: "Revision requested" };
-const statusText = (status: string) => STATUS[status] ?? status;
+// os-payable / os-receivable rev 2 (dev 2026-12-07): "Open" reads "Upcoming"; settled rows read Paid / Received (the pages' labels).
+const STATUS: Record<string, string> = { OVERDUE: "Overdue", OPEN: "Upcoming", APPROVED: "Approved", PENDING_APPROVAL: "Pending approval", REVISION_REQUESTED: "Revision requested" };
+const SETTLED_LABEL: Record<Kind["id"], string> = { "outstanding-payable": "Paid", "outstanding-receivable": "Received" };
+const statusText = (status: string, kind?: Kind) => (status === "SETTLED" && kind ? SETTLED_LABEL[kind.id] : STATUS[status] ?? status);
 const lines = (row: SettlementRow) => `${f.plural(row.lineCount, "line")}${row.firstStoneCode.trim() ? ` · ${row.firstStoneCode.trim()}${row.extraStoneCodes > 0 ? ` +${row.extraStoneCodes}` : ""}` : ""}`;
 
 export function osSettlementReport(kind: Kind, companyCurrency: string | null): FlatReport<SettlementRow> {
@@ -52,11 +54,11 @@ export function osSettlementReport(kind: Kind, companyCurrency: string | null): 
     { key: "document", label: "Document", locked: true, width: 70, cell: (row) => textCell(row.docNo, [], true) },
     { key: "date", label: "Date", width: 50, cell: (row) => dateCell(row.docDate) },
     { key: "party", label: kind.party, width: "*", cell: (row) => textCell(row.partyName || row.partyCode, [lines(row)]) },
-    { key: "due", label: "Due date", width: 62, cell: (row) => dateCell(row.dueDate, [dueText(row.overdueDays)]) },
+    { key: "due", label: "Due date", width: 62, cell: (row) => dateCell(row.dueDate, row.status === "SETTLED" ? [] : [dueText(row.overdueDays)]) },
     { key: "amount", label: "Amount", align: "right", width: 78, cell: (row, places) => (priced(row) ? moneyCell(row.amount, places, "", [foreign(row, places)]) : moneyCell(row.amountDoc, places, row.currency, ["No exchange rate"])) },
     { key: "settled", label: kind.settled, align: "right", width: 70, cell: (row, places) => moneyCell(priced(row) ? row.settled : null, places, "", row.pending && Number(row.pending) ? [`${f.money(row.pending, places)} pending`] : []) },
     { key: "balance", label: "Balance", align: "right", width: 72, cell: (row, places) => ({ ...(priced(row) ? moneyCell(row.balance, places) : moneyCell(row.balanceDoc, places, row.currency)), strong: true }) },
-    { key: "status", label: "Status", width: 50, cell: (row) => textCell(statusText(row.status)) },
+    { key: "status", label: "Status", width: 50, cell: (row) => textCell(statusText(row.status, kind)) },
   ];
   return {
     id: kind.id,
