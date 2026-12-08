@@ -39,6 +39,8 @@ import { RailButtons, RailPanelView, type RailPanel } from "./rail/RightRail";
 import { SummaryValue } from "./summary/SummaryValue";
 import { Button, IconButton, Toast } from "./ui";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 
 /**
@@ -78,6 +80,14 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   const readOnly = mode === "view" || isDeleted;
   const status = values.status ?? "DRAFT";
   const options = useQuotationOptions(saved?.customerId);
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: "quotation",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () => tradeSource("quotation", { ...values, docNo: saved?.docNo }, totals, { status: status ?? null, options: options.data, party: partyRefOf("quotation", values.customerId, values) }),
+  });
   const nextNumber = useNextNumber(values.docDate ?? "", !saved?.docNo);
   // Without a Document Setup row in effect the server numbers plainly 1, 2, 3 … (owner 2026-10-26).
   const docNo = saved?.docNo ?? nextNumber.data?.docNo ?? "—";
@@ -301,6 +311,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
         <div className="min-w-0 flex-1 overflow-y-auto">
           {isDeleted && deleted && <DocumentDeletedBanner info={deleted} canRestore={access.delete} busy={busy} onRestore={() => void onRestore()} />}
           <QuotationHeader
+                exportActions={exporter.exportActions}
             docNo={docNo}
             isPreview={!saved?.docNo}
             status={saved ? ((flow?.status as typeof status | undefined) ?? status) : undefined}
@@ -434,6 +445,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
         />
       )}
       {confirmDialog}
+          {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
     </QuotationOptionsContext.Provider>

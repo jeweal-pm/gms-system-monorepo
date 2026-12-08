@@ -26,6 +26,8 @@ import { APPROVE_MENUS } from "@/features/approve-center/menus";
 import { approveOptions, countEnabled, grantsFromValues, matrixApplicableCount, valuesFromGrants } from "./permission-utils";
 import { emptyUserForm, userFormSchema, type UserFormValues } from "./schema";
 import { useScrolledPast } from "./use-scrolled-past";
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { userSections } from "./record";
 
 const FORM_ID = "user-permission-form";
 /** The scroll column's top padding (pt-6); sticky offsets are measured from below it. */
@@ -139,6 +141,12 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
   const toggleRef = useRef<HTMLButtonElement>(null);
 
   const list = useUserList();
+  const exporter = useSetupExport({
+    id: "user-and-permission",
+    context: "Setup › User and Permission",
+    record: () => (detail.data && detail.data.id === selectedUserId ? { title: detail.data.name, sections: userSections(detail.data) } : null),
+    list: { title: "Users", fetchPage: async () => ({ items: (list.data?.items ?? []).map(({ name, username, isSuperAdmin, active }) => ({ name, username, superAdmin: isSuperAdmin, active })), nextCursor: null }) },
+  });
   const catalog = usePermissionCatalog();
   const locations = useLocationOptions();
   const detail = useUserDetail(selectedUserId);
@@ -277,8 +285,9 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
     toast.show("success", `Duplicated from ${source.name}. Enter a username and password, then save.`);
   }
 
+  // export-print FE-EP-011: Print = the saved user as a record; Excel = the user list.
   function print() {
-    window.print();
+    exporter.print();
   }
 
   function refresh() {
@@ -381,6 +390,9 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
             deleteBlockedReason={deleteBlockedReason}
             refreshing={list.isFetching}
             onPrint={print}
+            canExcel={access.excel}
+            onExcel={exporter.excel}
+            excelBusy={exporter.excelBusy}
             onDuplicate={duplicateSelected}
             onRefresh={refresh}
             onCreateUser={() => startDraft(emptyUserForm())}
@@ -521,6 +533,7 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
           reset(emptyUserForm());
         }}
       />
+      {exporter.element}
     </div>
   );
 }

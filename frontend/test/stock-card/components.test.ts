@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { NumberFormatContext, numberFormatFor } from "@/features/decimal-setup/number-format-provider";
 import { BackLink } from "@/features/stock-card/components/back-link";
 import { DateRange, EmptyCard, ErrorBanner, LocationSelect, SearchBox, TableSkeleton, ToolIcons } from "@/features/stock-card/components/parts";
-import { DetailPrintContent, ListPrintContent } from "@/features/stock-card/components/print-view";
+import { buildFlatReport, flatTarget } from "@/features/export-print/targets/reports";
+import { stockCardDetailReport, stockCardListReport } from "@/features/export-print/targets/reports/stock-reports";
+import { composeInput, texts } from "../export-print/compose";
 import { StockCardHeaderBlock, StockCardHeaderSkeleton } from "@/features/stock-card/components/stock-card-header";
 import { StockCardTable } from "@/features/stock-card/components/stock-card-table";
 import { StockCardTransactionsTable } from "@/features/stock-card/components/stock-card-transactions-table";
@@ -267,12 +269,13 @@ describe("toolbar pieces (FE-SC-004, FE-SC-011)", () => {
     expect(good).toContain('placeholder="Due"');
   });
 
-  it("print needs the PRINT grant; Excel is disabled with its reason; columns and refresh only where given", () => {
+  it("print needs the PRINT grant; Excel needs EXCEL (export-print S-08); columns and refresh only where given", () => {
     const base = { printDisabled: false, printLabel: "Print current page", onPrint: noop };
     const without = html(createElement(ToolIcons, { ...base, canPrint: false }));
     expect(without).not.toContain("Print current page");
-    expect(without).toContain('aria-disabled="true"');
-    expect(without).toContain("Excel export isn&#x27;t available yet");
+    expect(without).not.toContain("Export to Excel");
+    expect(html(createElement(ToolIcons, { ...base, canPrint: false, excel: { onExcel: noop } }))).toContain('aria-label="Export to Excel"');
+    expect(html(createElement(ToolIcons, { ...base, canPrint: false, excel: { onExcel: noop, busy: true } }))).toContain('aria-busy="true"');
     expect(without).not.toContain("Customize view");
     expect(without).not.toContain("Refresh");
     const withAll = html(createElement(ToolIcons, { ...base, canPrint: true, customizeRef: { current: null }, customizeOpen: false, onCustomize: noop, onRefresh: noop, refreshing: true }));
@@ -295,32 +298,30 @@ describe("toolbar pieces (FE-SC-004, FE-SC-011)", () => {
   });
 });
 
-describe("print views (FE-SC-011)", () => {
-  it("the list prints the given rows with the filters, the scope and the printed time", () => {
-    const markup = html(createElement(ListPrintContent, { rows: [CARD_A], prefs: DEFAULT_VIEW, scope: "Selected rows", filters: ["Location: Vault"], printedAt: "23/11/2026 10:00" }));
-    expect(markup).toContain("Stock Card");
-    expect(markup).toContain("Selected rows · Location: Vault");
-    expect(markup).toContain("Printed 23/11/2026 10:00");
-    expect(markup).toContain("AL-CU-3040-014");
-    expect(markup).not.toContain("Sapphire");
-    expect(html(createElement(ListPrintContent, { rows: [CARD_A], prefs: DEFAULT_VIEW, scope: "Current page", filters: [], printedAt: "" }))).toContain("Current page · No filters");
+describe("Export / Print reports (export-print FE-EP-008, was FE-SC-011)", () => {
+  it("the list prints the given rows with the filters", () => {
+    const report = stockCardListReport();
+    const doc = buildFlatReport(report, [CARD_A], composeInput(flatTarget(report)), { filters: ["Location: Vault"] });
+    expect(doc.title).toBe("Stock Card");
+    expect(texts(doc.pairs)).toContain("Location: Vault");
+    expect(texts(doc.rows)).toContain("AL-CU-3040-014");
+    expect(texts(buildFlatReport(report, [CARD_A], composeInput(flatTarget(report)), { filters: [] }).pairs)).toContain("None");
   });
 
-  it("the list print follows the visible columns", () => {
-    const markup = html(createElement(ListPrintContent, { rows: [CARD_A], prefs: hideAllColumns(), scope: "Current page", filters: [], printedAt: "" }));
-    expect(markup).not.toContain("<th class=\"border border-black px-1.5 py-1 text-left align-top\">Location");
-    expect(markup).not.toContain("Vault");
-    expect(markup).toContain("Balance Pcs");
+  it("the list print follows the chosen COLUMNS", () => {
+    const report = stockCardListReport();
+    const doc = buildFlatReport(report, [CARD_A], composeInput(flatTarget(report), { settings: { columns: ["stone", "balancePcs", "balanceCts"] } }), { filters: [] });
+    expect(doc.columns.map((column) => column.key)).toEqual(["stone", "balancePcs", "balanceCts"]);
+    expect(texts(doc.rows)).not.toContain("Vault");
   });
 
   it("the detail prints the card, the page rows and the totals", () => {
-    const markup = html(createElement(DetailPrintContent, { header: HEADER_A, rows: [TXN_LOAD, TXN_OUT], totals: TOTALS, filters: ["Search: MO"], printedAt: "x" }));
-    expect(markup).toContain("Stock Card – AL-CU-3040-014");
-    expect(markup).toContain("Current page · Search: MO");
-    expect(markup).toContain("Location Vault · Lot L-2609-014");
-    expect(markup).toContain("LS2609014");
-    expect(markup).toContain("MO2609021");
-    expect(markup).toContain("Total");
-    expect(markup).toContain(">1.34<");
+    const report = stockCardDetailReport(HEADER_A);
+    const doc = buildFlatReport(report, [TXN_LOAD, TXN_OUT], composeInput(flatTarget(report)), { filters: ["Search: MO"] });
+    expect(doc.title).toBe("Stock Card – AL-CU-3040-014");
+    expect(doc.subtitle).toContain("Location Vault · Lot L-2609-014");
+    expect(texts(doc.rows)).toContain("LS2609014");
+    expect(texts(doc.rows)).toContain("MO2609021");
+    expect(doc.rows.at(-1)?.type).toBe("total");
   });
 });

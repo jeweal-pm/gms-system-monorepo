@@ -22,18 +22,20 @@ const flat = <R,>(rows: R[]): PickerGroup<R>[] => [{ id: "ALL", label: "", tone:
 const sub = pickerSub;
 
 /** P-01 columns (ui-spec): Reserve No. · Stone Code / Stock ID · lot … Open Pcs / Weight · Sale Price · Amount. */
-export const RESERVE_LINE_COLUMNS: PickerColumn[] = [
-  { title: "Reserve No.", sub: "Reserve date · Due date", plainSub: true, className: "w-[170px]" },
-  { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" },
-  { title: "Location", upper: true },
-  { title: "Stone", sub: "Shape · Size", upper: true },
-  { title: "Color", upper: true },
-  { title: "Clarity", sub: "Cutting · Quality", upper: true },
-  { title: "Cer Type", sub: "Cer No.", upper: true },
-  { title: "Open Pcs", right: true, upper: true },
-  { title: "Open Weight", sub: "ct", plainSub: true, right: true, upper: true },
-  { title: "Sale Price", right: true, upper: true },
-  { title: "Amount", right: true },
+const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+/** Every column sorts (owner 2026-12-07). */
+export const RESERVE_LINE_COLUMNS: PickerColumn<SaleReserveLineRef>[] = [
+  { title: "Reserve No.", sub: "Reserve date · Due date", plainSub: true, className: "w-[170px]", sortValue: (row) => row.reserveNo },
+  { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]", sortValue: (row) => row.stoneCode },
+  { title: "Location", upper: true, sortValue: (row) => row.location },
+  { title: "Stone", sub: "Shape · Size", upper: true, sortValue: (row) => row.stone },
+  { title: "Color", upper: true, sortValue: (row) => row.color },
+  { title: "Clarity", sub: "Cutting · Quality", upper: true, sortValue: (row) => row.clarity },
+  { title: "Cer Type", sub: "Cer No.", upper: true, sortValue: (row) => row.cerType },
+  { title: "Open Pcs", right: true, upper: true, sortValue: (row) => num(row.openPcs) },
+  { title: "Open Weight", sub: "ct", plainSub: true, right: true, upper: true, sortValue: (row) => num(row.openWeightCt) },
+  { title: "Sale Price", right: true, upper: true, sortValue: (row) => num(row.netUnitPrice) },
+  { title: "Amount", right: true, sortValue: (row) => num(row.openAmount) },
 ];
 
 const dash = (value: string) => value || "—";

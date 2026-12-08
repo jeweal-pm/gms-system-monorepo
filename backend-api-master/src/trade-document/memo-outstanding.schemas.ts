@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exportLimitField } from "../common/report-export";
 
 /**
  * memoOutstanding.* inputs (memo-outstanding-vendor SA revision 1, api-contract.md). All bounded: q ≤ 100 chars,
@@ -96,3 +97,31 @@ export const purchaseOutstandingListSchema = z.object({
   dir: z.enum(["asc", "desc"]).optional(),
 }).strict().superRefine(dateRange);
 export type PurchaseOutstandingListInput = z.output<typeof purchaseOutstandingListSchema>;
+
+/**
+ * export-print SA rev 1 api-contract §4 (BE-EP-004): the export inputs = each list input without `page` / `pageSize`, plus
+ * `limit` 1..5,000 (default 5,000). Same filters, sort whitelist and date rules as the page read.
+ */
+export const memoOutstandingExportSchema = z.object({
+  ...filterFields,
+  sort: z.enum(MEMO_OUTSTANDING_SORT_KEYS).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
+  limit: exportLimitField,
+}).strict().superRefine(dateRange);
+export type MemoOutstandingExportInput = z.output<typeof memoOutstandingExportSchema>;
+
+export const memoOutstandingCustomerExportSchema = z.object({
+  ...customerFilterFields,
+  sort: z.enum(MEMO_OUTSTANDING_CUSTOMER_SORT_KEYS).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
+  limit: exportLimitField,
+}).strict().superRefine(dateRange);
+export type MemoOutstandingCustomerExportInput = z.output<typeof memoOutstandingCustomerExportSchema>;
+
+export const purchaseOutstandingExportSchema = z.object({
+  ...filterFields,
+  sort: z.enum(PURCHASE_OUTSTANDING_SORT_KEYS).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
+  limit: exportLimitField,
+}).strict().superRefine(dateRange);
+export type PurchaseOutstandingExportInput = z.output<typeof purchaseOutstandingExportSchema>;

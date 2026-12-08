@@ -35,6 +35,8 @@ import {
   useDocumentAccess,
   type DeletedInfo,
 } from "@/features/trade-document/document-api";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { settlementSource } from "@/features/export-print/targets/stock-sources";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import {
@@ -169,6 +171,20 @@ export function ReceivableForm({
   const companyCurrency = values.currency || options.data?.companyCurrency || "";
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
   const status = saved?.docNo ? ((flow?.status ?? saved.status) as Parameters<typeof QuotationHeader>[0]["status"]) : undefined;
+  // export-print FE-EP-006: Print / Excel of the saved document (T4 settlement rows).
+  const exporter = useDocumentExport({
+    target: "receivable",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () =>
+      settlementSource(
+        "receivable",
+        { docNo: saved?.docNo, status: status ?? null, docDate: values.docDate, ref: values.ref, note: values.documentNote, currency: companyCurrency, partyName: options.data?.customers.find((party) => party.id === values.customerId)?.name ?? savedCustomerName ?? null },
+        lines.map((row) => ({ ...row, amount: row.receivedAmount })),
+        toFixed(grandTotal),
+      ),
+  });
 
   const reload = async (text: string) => {
     if (saved?.id) handOverNotice(saved.id, text);
@@ -339,6 +355,7 @@ export function ReceivableForm({
       <div className="relative min-h-full bg-gms-page pb-6">
         {isDeleted && initialDeleted && <DocumentDeletedBanner info={initialDeleted} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
         <QuotationHeader
+          exportActions={exporter.exportActions}
           noLabel="Receivable No.:"
           newHref={RECEIVABLE_HREF}
           docNo={docNo}
@@ -466,6 +483,7 @@ export function ReceivableForm({
         />
       )}
       {dialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

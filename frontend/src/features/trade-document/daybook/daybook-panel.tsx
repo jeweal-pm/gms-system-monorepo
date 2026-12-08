@@ -3,28 +3,23 @@
 import { Printer, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
-import { StockCardPrintView } from "@/features/stock-card/components/print-view";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
 import { Toast } from "@/features/quotation/components/ui";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import { daybookJob } from "@/features/export-print/targets/daybook";
+import type { ExportJob } from "@/features/export-print/model/job";
 import type { DaybookDot } from "../flow-status";
 import { DaybookFilterRow, StatusChips } from "./daybook-filters";
-import { DaybookPrintContent } from "./daybook-print";
 import { DaybookEmptyIcon } from "./empty-icon";
 import {
   CAP_TEXT,
   documentsText,
   documentTotal,
   partyOptionsOf,
-  printRows,
-  printScope,
   SELECTION_CAP,
   selectAllState,
   shortDate,
-  visibleChips,
   type CheckState,
   type DaybookCounts,
-  type PrintRow,
   type PrintSource,
 } from "./model";
 import type { DaybookController } from "./use-daybook";
@@ -75,8 +70,6 @@ function DaybookCheckbox({ state, label, disabled, title, onChange }: { state: C
   );
 }
 
-type PrintJob = { rows: PrintRow[]; scope: string[]; printedAt: string };
-
 /**
  * daybook-filters FE-DB-004/005/006: the Daybook panel — header (no subtitle), Period / Party / Sort, status chips with
  * backend counts, Select all + "{n} documents", rows with a checkbox, dot, doc no., party and dd/mm/yy, Load more, the
@@ -102,9 +95,8 @@ export function DaybookPanel({
 }) {
   const host = useContext(DaybookHostContext);
   const titleId = useId();
-  const nf = useNumberFormat();
   const [toast, setToast] = useState<string | null>(null);
-  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
+  const exporter = useExportPrint();
 
   const parties = partyOptions ?? partyOptionsOf(host.partySource, daybook?.config.partyKind ?? null);
   const countData = counts?.isError ? undefined : counts?.data;
@@ -125,14 +117,6 @@ export function DaybookPanel({
     dispatch({ type: "retain", ids: idsKey ? idsKey.split(",") : [] });
   }, [dispatch, pending, idsKey]);
 
-  useEffect(() => {
-    if (!printJob) return undefined;
-    const done = () => setPrintJob(null);
-    window.addEventListener("afterprint", done, { once: true });
-    window.print();
-    return () => window.removeEventListener("afterprint", done);
-  }, [printJob]);
-
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape" && !event.defaultPrevented && host.onClose) {
       event.preventDefault();
@@ -146,13 +130,15 @@ export function DaybookPanel({
     daybook.dispatch({ type: "selectAll", ids: loadedIds });
   };
 
+  // export-print FE-EP-009 (S-14): Print report opens Daybook Report · Detail with the selected ids in list order.
   const print = () => {
     if (!daybook || selected.length === 0) return;
-    const rows = printRows(items, selected, { hasGrandTotal: daybook.config.hasGrandTotal, pricePlaces: nf.pricePlaces, requireApproval: daybook.requireApproval });
-    if (rows.length === 0) return;
+    const chosen = new Set(selected);
+    const ids = items.filter((item) => chosen.has(item.id)).map((item) => item.id);
+    if (ids.length === 0) return;
     const partyLabel = daybook.filters.partyId ? (parties.find((option) => option.value === daybook.filters.partyId)?.label ?? null) : null;
-    const scope = printScope({ from: daybook.filters.from, to: daybook.filters.to, partyLabel, chips: visibleChips(countData, daybook.requireApproval), off: daybook.filters.off, count: rows.length });
-    setPrintJob({ rows, scope, printedAt: printDateFormatter.format(new Date()) });
+    const job = daybookJob({ config: daybook.config, requireApproval: daybook.requireApproval, ids, total, from: daybook.filters.from, to: daybook.filters.to, partyLabel, sort: daybook.filters.sort });
+    exporter.openPrint(job as ExportJob);
   };
 
   const atCap = selected.length >= SELECTION_CAP;
@@ -269,7 +255,6 @@ export function DaybookPanel({
           <button
             type="button"
             onClick={print}
-            disabled={printJob !== null}
             className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0E5E63] px-4 text-sm font-medium text-white hover:bg-[#0B4B4F] disabled:opacity-50"
           >
             <Printer aria-hidden className="size-[18px]" /> Print report
@@ -277,11 +262,7 @@ export function DaybookPanel({
         </footer>
       )}
 
-      {printJob && daybook && (
-        <StockCardPrintView>
-          <DaybookPrintContent config={daybook.config} rows={printJob.rows} scope={printJob.scope} printedAt={printJob.printedAt} />
-        </StockCardPrintView>
-      )}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </section>
   );

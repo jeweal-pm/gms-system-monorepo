@@ -6,12 +6,13 @@ import type { Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
-import { daybookCounts, getDetail, listDocuments, nextNumber, options, outstanding } from "./read";
+import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber, options, outstanding } from "./read";
 import type { ReceivableService } from "./service";
 import type { ReceivableSlipService } from "./slips";
 import {
   daybookCountsQuerySchema, listQuerySchema, nextNumberSchema, optionsQuerySchema, outstandingQuerySchema, receivableInputSchema, receivableUpdateSchema, rejectSchema, reviseSchema, versionSchema,
 } from "./schemas";
+import { printDetailQuerySchema } from "../../platform/print-detail";
 
 /**
  * `/api/inventory/v1/receivable*` (receivable SA rev 1 api-contract "Endpoints", authorization.md): every route checks its
@@ -87,6 +88,13 @@ export function registerReceivableRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
     const input = await jsonBody(c, receivableInputSchema);
     const result = await service.create(c.get("principal"), input, c.get("requestId"));
     return c.json({ id: result.id, docNo: result.docNo, version: result.version, status: result.status, grandTotal: result.grandTotal }, 201);
+  });
+  // export-print SA rev 1 (BE-EP-005): Daybook Report · Detail; VIEW then PRINT before parsing; registered before /receivable/:id.
+  api.get("/receivable/print-detail", async (c) => {
+    requireGrant(c.get("principal"), "receivable", "VIEW");
+    requireGrant(c.get("principal"), "receivable", "PRINT");
+    const { ids } = parse(printDetailQuerySchema, queryObject(c));
+    return c.json(await printDetail(db, ids));
   });
   api.get("/receivable/:id", async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");

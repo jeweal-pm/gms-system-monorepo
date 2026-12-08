@@ -12,14 +12,15 @@ import { daybookNote, flowDot, type DaybookDot, type DocReview } from "./flow-st
 
 /** Helpers shared by the memo documents (ADR-0033): permissions, error messages and the daybook list. */
 
-export type DocumentAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean; approve: boolean; print: boolean };
+export type DocumentAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean; approve: boolean; print: boolean; excel: boolean };
 type Mine = { isSuperAdmin: boolean; permissions: "ALL" | readonly string[] } | undefined;
 
 /** UX only; the server checks every call with the same catalog leaf. */
 export function documentAccess(mine: Mine, menu: string): DocumentAccess {
   const can = (action: string) => Boolean(mine && (mine.isSuperAdmin || mine.permissions === "ALL" || mine.permissions.includes(`${menu}:${action}`)));
   // daybook-filters FE-DB-002 (Q-DB-06): `<leaf>:PRINT` gates the Daybook selection and Print report.
-  return { view: can("VIEW"), add: can("ADD"), edit: can("EDIT"), delete: can("DELETE"), approve: can("APPROVE"), print: can("PRINT") };
+  // export-print FE-EP-010 (ui-spec F-03): `<leaf>:EXCEL` gates the Excel icon.
+  return { view: can("VIEW"), add: can("ADD"), edit: can("EDIT"), delete: can("DELETE"), approve: can("APPROVE"), print: can("PRINT"), excel: can("EXCEL") };
 }
 
 export function useDocumentAccess(menu: string): DocumentAccess | undefined {

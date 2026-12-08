@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useForm, useWatch, type FieldErrors, type Path } from "react-hook-form";
 import { cx } from "@/components/ui/button";
 import { ToastProvider, useToast } from "@/components/ui/toast";
@@ -20,9 +19,10 @@ import {
   FormErrorBanner,
   FormSkeleton,
   PartnerAccessGuard,
-  printDateFormatter,
 } from "@/features/partner/components/partner-page-parts";
-import { PartnerPrintView } from "@/features/partner/components/partner-print-view";
+import { partnerSections } from "@/features/partner/components/partner-record";
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { masterTrpc } from "@/lib/master-trpc";
 import type { PartnerEntity } from "@/features/partner/entity";
 import { useSuggestedCodePrefill, useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import type { OptionsState } from "@/features/partner/options";
@@ -89,7 +89,6 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
   /** After an uncertain create failure, submit stays blocked until the list is refreshed (owner decision). */
   const [refreshingBeforeRetry, setRefreshingBeforeRetry] = useState(false);
   const [focusRequest, setFocusRequest] = useState<FocusRequest>(null);
-  const [printedAt, setPrintedAt] = useState("");
   const toggleRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   /** Latest selection, read by async loads to ignore late responses. */
@@ -116,6 +115,17 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
   const watchedName = useWatch({ control: form.control, name: "name" });
 
   const loaded = selectedId !== null && loadedId === selectedId && detail.data?.id === selectedId;
+  // export-print FE-EP-011: Print = the saved customer as a record; Excel = the customer list (≤ 1,000).
+  const trpc = masterTrpc.useUtils();
+  const exporter = useSetupExport({
+    id: "customer",
+    context: "Setup › Customer",
+    record: () => (loaded && detail.data ? { title: detail.data.name, sections: partnerSections(CUSTOMER, detail.data, [
+        { title: invoiceAddressType.title, nameLabel: invoiceAddressType.nameLabel, withTaxId: true, addresses: detail.data.invoiceAddresses },
+        { title: shippingAddressType.title, nameLabel: shippingAddressType.nameLabel, withTaxId: false, addresses: detail.data.shippingAddresses },
+      ], labels) } : null),
+    list: { title: "Customers", fetchPage: (cursor, limit) => trpc.client.customer.list.query({ limit, ...(cursor ? { cursor } : {}) }) },
+  });
   const gone = selectedId !== null && goneId === selectedId;
   const mode: PartnerMode = selectedId === null ? (access.add ? "create" : "none") : editing && access.edit && loaded && !gone ? "edit" : "view";
   const nextCode = useCustomerNextCode(mode === "create");
@@ -148,12 +158,6 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
     return { currency: (code: string) => currencies.get(code) ?? code, country: (code: string) => countries.get(code) ?? code };
   }, [options.data]);
 
-  // Ctrl+P also prints the saved customer with a fresh timestamp.
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
 
   const optionsState: OptionsState = {
     currencies: options.data?.currencies ?? [],
@@ -303,8 +307,7 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
 
   function print() {
     if (!loaded) return;
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+    exporter.print();
   }
 
   const onInvalid = (errors: FieldErrors<CustomerFormValues>) => focusFirstError(errors as Record<string, unknown>);
@@ -393,6 +396,9 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
             deleting={deleteTarget !== null}
             refreshing={listsFetching || (selectedId !== null && detail.isFetching)}
             onPrint={print}
+            canExcel={access.excel}
+            onExcel={exporter.excel}
+            excelBusy={exporter.excelBusy}
             onDuplicate={duplicate}
             onRefresh={refresh}
             onCreate={startCreate}
@@ -488,19 +494,7 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
           action?.();
         }}
       />
-      {loaded && detail.data && (
-        <PartnerPrintView
-          entity={CUSTOMER}
-          partner={detail.data}
-          addressSections={[
-            { title: invoiceAddressType.title, nameLabel: invoiceAddressType.nameLabel, withTaxId: true, addresses: detail.data.invoiceAddresses },
-            { title: shippingAddressType.title, nameLabel: shippingAddressType.nameLabel, withTaxId: false, addresses: detail.data.shippingAddresses },
-          ]}
-          currencyLabel={labels.currency}
-          countryLabel={labels.country}
-          printedAt={printedAt}
-        />
-      )}
+      {exporter.element}
     </div>
   );
 }

@@ -37,7 +37,8 @@ describe("UT-PK-02 header cell", () => {
     const upper = inRow(createElement(PickerTh, { title: "STONE", sub: "Shape · Size", upper: true }));
     expect(upper).toContain('<span class="block text-sm">Stone</span>');
     expect(upper).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted">Shape · size</span>');
-    expect(upper).toContain("lucide-chevrons-up-down");
+    // Owner 2026-12-07: the shared SortIcon (both chevrons grey until the column is sorted).
+    expect(upper).toContain('<svg width="6" height="9" viewBox="0 0 6 9"');
     const plain = inRow(createElement(PickerTh, { title: "PO No.", sub: "Doc Date", plainSub: true }));
     expect(plain).toContain('<span class="block text-sm">PO no.</span>');
     expect(plain).toContain('<span class="mt-0.5 block text-xs font-normal text-gms-text-muted">Doc date</span>');

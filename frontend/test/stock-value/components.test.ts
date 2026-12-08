@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NumberFormatContext, numberFormatFor } from "@/features/decimal-setup/number-format-provider";
 import { BackLink } from "@/features/stock-value/components/back-link";
-import { DetailPrintContent, ListPrintContent } from "@/features/stock-value/components/print-view";
+import { buildFlatReport, flatTarget } from "@/features/export-print/targets/reports";
+import { stockValueDetailReport, stockValueListReport } from "@/features/export-print/targets/reports/stock-reports";
+import { composeInput, texts } from "../export-print/compose";
 import { StockValueTable } from "@/features/stock-value/components/stock-value-table";
 import { StockValueTransactionsTable } from "@/features/stock-value/components/stock-value-transactions-table";
 import { StockValueViewPanel } from "@/features/stock-value/components/view-panel";
@@ -269,39 +271,25 @@ describe("header, back link and panel", () => {
   });
 });
 
-describe("print (FE-SV-011, Q-SV-18)", () => {
-  const list = (props: Partial<Parameters<typeof ListPrintContent>[0]> = {}) =>
-    createElement(ListPrintContent, { rows: [ROW_LIST, ROW_NO_PRICE], totals: LIST_TOTALS, prefs: DEFAULT_VIEW, scope: "Current page", asOf: null, filters: [], printedAt: "23/11/2026 10:00", ...props });
-
-  it("the list prints the value columns, the price source and the Total row with the notes", () => {
-    const markup = html(list());
-    expect(markup).toContain("Stock Value");
-    expect(markup).toContain("Printed 23/11/2026 10:00");
-    for (const label of ["Location", "Stone Code", "Lot No.", "Pcs", "Weight", "Price", "Unit", "Amount", "Profit/Loss"]) expect(markup).toContain(`>${label}</th>`);
-    expect(markup).toContain("Price list");
-    expect(markup).toContain("No price");
-    expect(markup).toContain("59,600.00");
-    expect(markup).toContain("1 without price");
-    expect(markup).toContain("Total");
+describe("Export / Print reports (export-print FE-EP-008, was FE-SV-011)", () => {
+  it("the list prints the value columns, the price source and the Total row", () => {
+    const report = stockValueListReport();
+    const doc = buildFlatReport(report, [ROW_LIST, ROW_NO_PRICE], composeInput(flatTarget(report)), { filters: [], asOf: "2026-09-30" });
+    expect(doc.title).toBe("Stock Value");
+    for (const label of ["Location", "Stone code", "Lot No.", "Pcs", "Weight", "Price", "Unit", "Amount", "Profit/Loss"]) expect(doc.columns.map((column) => column.label)).toContain(label);
+    expect(texts(doc.rows)).toContain("Price list");
+    expect(texts(doc.pairs)).toContain("30/09/2026");
+    expect(doc.rows.at(-1)?.type).toBe("total");
   });
 
-  it("a Due date adds the as-at line; hidden columns are not printed", () => {
-    expect(html(list({ asOf: "2026-09-30", scope: "Selected rows" }))).toContain("Balance as at 30/09/2026 at current prices");
-    const markup = html(list({ prefs: hideAllColumns() }));
-    expect(markup).not.toContain(">Location</th>");
-    expect(markup).not.toContain(">Unit</th>");
-    expect(markup).not.toContain("Brilliant");
-  });
-
-  it("the detail prints the header line, the four groups, the rows and the Total row", () => {
-    const markup = html(createElement(DetailPrintContent, { header: HEADER_A, rows: [TXN_LOAD, TXN_OUT], totals: TXN_TOTALS, filters: ["Search: MO"], printedAt: "" }));
-    expect(markup).toContain("Stock Value – SAP-OV-6x4");
-    expect(markup).toContain("Location Vault A");
-    expect(markup).toContain("Current value");
-    expect(markup).toContain("Profit &amp; Loss");
-    expect(markup).toContain("LS2609014");
-    expect(markup).toContain("-47,120.00");
-    expect(markup).toContain("9,000.00");
-    expect(markup).toContain("Search: MO");
+  it("the detail prints the header line, the groups, the rows and the Total row", () => {
+    const report = stockValueDetailReport(HEADER_A);
+    const doc = buildFlatReport(report, [TXN_LOAD, TXN_OUT], composeInput(flatTarget(report)), { filters: ["Search: MO"] });
+    expect(doc.title).toBe("Stock Value – SAP-OV-6x4");
+    expect(doc.subtitle).toContain("Location Vault A");
+    expect(doc.columns.map((column) => column.group)).toContain("Current value");
+    expect(texts(doc.rows)).toContain("LS2609014");
+    expect(texts(doc.rows)).toContain("15,500.00");
+    expect(texts(doc.rows)).toContain("−47,120.00");
   });
 });

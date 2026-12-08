@@ -1,7 +1,8 @@
 import { Prisma } from "../generated/prisma/client";
 import { escapeLike, type Tx } from "../common/persistence";
 import { masterReportGuard, OS_PAYABLE_CODES, runReport, type ReportDb, type ReportGuard, type ReportOptions } from "../common/report-guard";
-import type { OsPayableDueRange, OsPayableParams, OsPayableSort } from "./os-payable.schemas";
+import type { OsPayableDueRange, OsPayableParams, OsPayableRowsExportInput, OsPayableSort } from "./os-payable.schemas";
+import { exportOf, exportPage, type ExportResult } from "../common/report-export";
 
 /**
  * O/S Payable report (os-payable SA rev 2 api-contract.md "Rules", architecture.md "Read path" + "Revision 2 read path"; ADR-0064
@@ -336,6 +337,16 @@ export class OsPayableService {
 
   rows(params: OsPayableParams): Promise<OsPayablePage> {
     return this.report(async (tx) => mapOsPayablePage(await tx.$queryRaw<OsPayableDbRow[]>(osPayableRowsSql(params)), params));
+  }
+
+  /**
+   * export-print SA rev 1 api-contract §4 (BE-EP-004): `osPayable.rowsExport` — the SAME rows statement with page 1 and page
+   * size `limit + 1` (one statement on the report guard), so the rows equal the paged rows for the same filters and sort.
+   */
+  async rowsExport(input: OsPayableRowsExportInput): Promise<ExportResult<OsPayableRow>> {
+    const { limit, ...filters } = input;
+    const page = await this.rows({ ...filters, ...exportPage(limit) });
+    return exportOf(page.items, page.total, limit);
   }
 
   payables(input: { purchaseIds: string[] }): Promise<OsPayableHistory> {

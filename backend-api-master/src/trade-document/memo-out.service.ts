@@ -1,12 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import type { Tx } from "../common/persistence";
 import type { FlowPrincipal } from "../approval-setting/approval-flow";
-import type { prisma } from "../database/prisma-client";
+import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
 import { CustomerStockDocument, type CustomerStockInput } from "./customer-stock-document";
 import type { DocumentActor, DocumentDaybookCountsInput } from "./document-engine";
 import type { MemoReceiveListInput } from "./memo-schemas";
 import { LINE_PHOTO_DOCUMENTS } from "./line-photos";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /**
  * An auto-approved Memo Out is used once any Memo Out Return line names one of its lines (approval-setup "Effects and
@@ -57,6 +58,11 @@ export class MemoOutService {
   list(input: MemoReceiveListInput) {
     return memoOut.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.memoOut, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return memoOut.daybookCounts(input);

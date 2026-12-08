@@ -8,6 +8,7 @@ import { Dec, holdingOf, toCompany } from "./amounts";
 import { isEditableStatus, nextRunningNo, SLIP_ROUTE } from "./repository";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, decodeDaybookCursor, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery, OutstandingQuery, OutstandingSort, PaymentMethod, PendingQuery, ReceivableStatus } from "./schemas";
+import { assemblePrintDetail, headerOf, PRINT_DETAIL_LINES_MAX, settlementLine, sqlIds, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
 
 /**
  * Receivable reads (receivable SA rev 1 SA-RC-13/15/20, N+1 budgets IT-RC-B13):
@@ -367,4 +368,28 @@ export async function approvalPending(db: Db, input: PendingQuery) {
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
+}
+
+// ---------- print detail (export-print BE-EP-005) ----------
+
+type PrintReceivableHeader = PrintHeaderRow & { party: string; currency_code: string; grand_total: string };
+type PrintReceivableLine = { document_id: string; position: number; ref_doc_no: string; ref_currency: string; exchange_rate: string; paid_doc: string; paid: string; remark: string };
+
+/** `GET /receivable/print-detail` (export-print api-contract §3): settlement lines; 2 statements. */
+export async function printDetail(db: Db, ids: readonly string[]): Promise<PrintDetailResult> {
+  const headers = await db.$queryRaw<PrintReceivableHeader[]>`
+    SELECT h."id"::text AS "id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."created_at", h."submitted_by_name", h."customer_name_snapshot" AS "party", h."currency_code", h."grand_total"::text AS "grand_total"
+    FROM "inventory"."receivable" h WHERE h."id" = ANY(${sqlIds(ids)}::uuid[]) AND h."deleted_at" IS NULL`;
+  if (headers.length === 0) return assemblePrintDetail(ids, [], []);
+  const rows = await db.$queryRaw<PrintReceivableLine[]>`
+    SELECT l."receivable_id"::text AS "document_id", l."position", l."sale_doc_no_snapshot" AS "ref_doc_no", l."sale_currency_code" AS "ref_currency",
+      l."exchange_rate"::text AS "exchange_rate", l."received_amount_doc"::text AS "paid_doc", l."received_amount"::text AS "paid", l."remark"
+    FROM "inventory"."receivable_line" l WHERE l."receivable_id" = ANY(${headers.map((h) => h.id)}::uuid[])
+    ORDER BY l."receivable_id", l."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  return assemblePrintDetail(ids, headers.map((h) => headerOf(h, {
+    partyName: h.party, currency: h.currency_code.trim(), totals: { pcs: null, weightCt: null, amount: h.grand_total, grandTotal: h.grand_total },
+  })), rows.map((row) => ({ documentId: row.document_id, line: settlementLine({
+    position: row.position, refDocNo: row.ref_doc_no, refCurrency: row.ref_currency.trim(), exchangeRate: row.exchange_rate,
+    paidAmountDoc: row.paid_doc, paidAmount: row.paid, remark: row.remark,
+  }) })));
 }

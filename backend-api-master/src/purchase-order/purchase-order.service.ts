@@ -9,6 +9,7 @@ import { documentErrors } from "../trade-document/document-errors";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "../trade-document/memo-out-return.service";
 import { activeLocationNames, checkLineLocations } from "../location-master/location-master.service";
 import type { PurchaseOrderInput, PurchaseOrderListInput, PurchaseOrderStatus } from "./purchase-order.schemas";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 export const purchaseOrderErrors = documentErrors("PURCHASE_ORDER", "PurchaseOrder", "purchase_order");
 /** SA-PO-11: an upload that isn't a JPEG/PNG ≤ 5 MB, or a saved photo id that isn't a ready Purchase Order photo. */
@@ -118,6 +119,11 @@ export class PurchaseOrderService {
   list(input: PurchaseOrderListInput) {
     return this.engine.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.purchaseOrder, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return this.engine.daybookCounts(input);

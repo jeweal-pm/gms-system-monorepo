@@ -5,7 +5,8 @@ import { requireGrant } from "../../../platform/auth/principal";
 import { parse, queryObject, type AppEnv } from "../../../platform/http";
 import { readCards, readHeader, readOptions, readTransactions } from "../../stock/card";
 import { ReportGuard, runReport, type ReportOptions } from "./guard";
-import { cardKeyParam, cardsQuerySchema, transactionsQuerySchema } from "./schemas";
+import { cardKeyParam, cardsExportQuerySchema, cardsQuerySchema, transactionsExportQuerySchema, transactionsQuerySchema } from "./schemas";
+import { exportOf, exportPage } from "../../../platform/report-export";
 
 /**
  * `/api/inventory/v1/stock-card*` (stock-card SA rev 1 api-contract.md, authorization.md): GET only, every route checks
@@ -30,6 +31,23 @@ export function registerStockCardRoutes(api: Hono<AppEnv>, deps: StockCardDeps) 
     requireGrant(c.get("principal"), "stock-card", "VIEW");
     const query = parse(cardsQuerySchema, queryObject(c));
     return c.json(await runReport(deps.db, guard, options(), (tx) => readCards(tx, query)));
+  });
+  // export-print SA rev 1 (BE-EP-006): all cards that match (limit ≤ 5,000), the SAME statement with page 1 / size limit + 1;
+  // VIEW then (PRINT or EXCEL) before parsing. Registered before /stock-card/cards/:cardKey.
+  api.get("/stock-card/cards/export", async (c) => {
+    requireGrant(c.get("principal"), "stock-card", "VIEW");
+    requireGrant(c.get("principal"), "stock-card", "PRINT", "EXCEL");
+    const { limit, ...query } = parse(cardsExportQuerySchema, queryObject(c));
+    const page = await runReport(deps.db, guard, options(), (tx) => readCards(tx, { ...query, ...exportPage(limit) }));
+    return c.json(exportOf(page.items, page.total, limit));
+  });
+  api.get("/stock-card/cards/:cardKey/transactions/export", async (c) => {
+    requireGrant(c.get("principal"), "stock-card", "VIEW");
+    requireGrant(c.get("principal"), "stock-card", "PRINT", "EXCEL");
+    const key = cardKey(c.req.param("cardKey"));
+    const { limit, ...query } = parse(transactionsExportQuerySchema, queryObject(c));
+    const page = await runReport(deps.db, guard, options({ isolation: "RepeatableRead" }), (tx) => readTransactions(tx, key, { ...query, ...exportPage(limit) }));
+    return c.json(exportOf(page.items, page.total, limit));
   });
   api.get("/stock-card/cards/:cardKey", async (c) => {
     requireGrant(c.get("principal"), "stock-card", "VIEW");

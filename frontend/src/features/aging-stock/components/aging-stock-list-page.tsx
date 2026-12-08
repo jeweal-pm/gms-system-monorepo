@@ -2,10 +2,15 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { Pager } from "@/features/memo-outstanding-vendor/components/parts";
 import { useDebouncedSearch } from "@/features/partner/hooks";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import type { ExportJob } from "@/features/export-print/model/job";
+import { stamp } from "@/features/export-print/model/format";
+import { exportOutputSchema, exportQuery, flatJob } from "@/features/export-print/targets/reports";
+import { inventoryRequest } from "@/lib/inventory-client";
+import { agingStockReport } from "@/features/export-print/targets/reports/stock-reports";
+import { toQuery } from "../model";
 import { DateRange, EmptyCard, ErrorBanner, LocationSelect, SearchBox, TableSkeleton, ToolIcons } from "@/features/stock-card/components/parts";
 import { isPermissionDenied, loadErrorMessage, useAgingStockAccess, useAgingStockOptions, useAgingStockRows, useRefreshAgingStock } from "../api";
 import {
@@ -25,7 +30,6 @@ import {
 import type { AgingRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
 import { AgingStockTable } from "./aging-stock-table";
-import { AgingPrintContent, AgingStockPrintView } from "./print-view";
 import { AgingStockViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -40,10 +44,10 @@ export function AgingStockListPage() {
   const access = useAgingStockAccess();
   if (!access) return <p className={message}>Loading…</p>;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
-  return <AgingStockList canPrint={access.print} canOpenLoad={access.loadView} />;
+  return <AgingStockList canPrint={access.print} canExcel={access.excel} canOpenLoad={access.loadView} />;
 }
 
-function AgingStockList({ canPrint, canOpenLoad }: { canPrint: boolean; canOpenLoad: boolean }) {
+function AgingStockList({ canPrint, canExcel, canOpenLoad }: { canPrint: boolean; canExcel: boolean; canOpenLoad: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -96,16 +100,11 @@ function AgingStockList({ canPrint, canOpenLoad }: { canPrint: boolean; canOpenL
   };
   const togglePage = (checked: boolean) => setSelection({ scope: search, rows: checked ? new Map(rows.map((row) => [row.stockUuid, row])) : new Map() });
 
-  const [printedAt, setPrintedAt] = useState("");
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
-  const print = () => {
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
-  };
+  // export-print FE-EP-008 / 010: Print opens Export / Print; Excel downloads the rows (S-11).
+  const exporter = useExportPrint();
+  const exportJob = (): ExportJob => flatJob(agingStockReport(), { selected: rows.filter((row) => selectedKeys.has(row.stockUuid)), page: rows, total: page.data?.total ?? null, fetchAll: (limit, signal) => inventoryRequest("/aging-stock/rows/export", { query: exportQuery(toQuery(state), limit), schema: exportOutputSchema, signal }).then((out) => out.rows as AgingRow[]) }, { filters: printFilters(state), asOf: page.data?.asOf ?? null, fileName: `aging-stock-${stamp(new Date())}` }) as ExportJob;
+  const print = () => exporter.openPrint(exportJob());
+  const excel = canExcel ? { onExcel: () => void exporter.exportExcel(exportJob()), busy: exporter.excelBusy, disabled: rows.length === 0 } : undefined;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -123,7 +122,6 @@ function AgingStockList({ canPrint, canOpenLoad }: { canPrint: boolean; canOpenL
   if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
 
   const loadFailed = page.isError && !page.data;
-  const printRows = selected.size > 0 ? rows.filter((row) => selectedKeys.has(row.stockUuid)) : rows;
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -143,6 +141,7 @@ function AgingStockList({ canPrint, canOpenLoad }: { canPrint: boolean; canOpenL
             printDisabled={rows.length === 0}
             printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
             onPrint={print}
+            excel={excel}
             refreshing={refreshing}
             onRefresh={() => void refresh()}
           />
@@ -174,11 +173,7 @@ function AgingStockList({ canPrint, canOpenLoad }: { canPrint: boolean; canOpenL
       </div>
 
       <AgingStockViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
-      {canPrint && rows.length > 0 && (
-        <AgingStockPrintView>
-          <AgingPrintContent rows={printRows} prefs={prefs} scope={selected.size > 0 ? "Selected rows" : "Current page"} filters={printFilters(state)} printedAt={printedAt} />
-        </AgingStockPrintView>
-      )}
+      {exporter.element}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { nextRunningNo, formatDocNo } from "./repository";
 import { APPLIED_ADJUSTMENT } from "../stock/stock";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery } from "./schemas";
+import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
 
 /**
  * Load to Stock reads (architecture.md "Read paths", N+1 review NP-LS-02/03):
@@ -202,4 +203,35 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     items: page.map((row) => ({ id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: row.vendor_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, valueBase: row.total_cost_base, revisionCount: Math.min(row.revision_count, 1) })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
+}
+
+// ---------- print detail (export-print BE-EP-005) ----------
+
+type PrintLoadHeader = PrintHeaderRow & { party: string; total_pcs: number; total_weight_ct: string; total_cost_base: string };
+type PrintLoadLine = { document_id: string; position: number; stone: string | null; shape: string | null; size: string | null; color: string | null; clarity: string | null; cutting: string | null; quality: string | null;
+  stone_code: string | null; lot: string | null; cer_type: string | null; cer_no: string | null; stock_id: string | null; location: string; pcs: number; weight_ct: string;
+  price_unit: string; unit_cost_base: string; cost_amount_base: string; item_note: string };
+
+/**
+ * `GET /load-to-stock/print-detail` (export-print api-contract §3): 2 statements; provisional and deleted loads are missing. Amounts
+ * are the company-currency cost (`unit_cost_base` / `cost_amount_base`), so `currency` is null (= company currency).
+ */
+export async function printDetail(db: Db, ids: readonly string[]): Promise<PrintDetailResult> {
+  const headers = await db.$queryRaw<PrintLoadHeader[]>`
+    SELECT h."id"::text AS "id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."created_at", h."submitted_by_name", h."vendor_name_snapshot" AS "party",
+      h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct", h."total_cost_base"::text AS "total_cost_base"
+    FROM "inventory"."load_to_stock" h WHERE h."id" = ANY(${sqlIds(ids)}::uuid[]) AND h."deleted_at" IS NULL AND NOT h."provisional"`;
+  if (headers.length === 0) return assemblePrintDetail(ids, [], []);
+  const rows = await db.$queryRaw<PrintLoadLine[]>`
+    SELECT r."load_id"::text AS "document_id", r."position", r."stone", r."shape", r."size", r."color", r."clarity", r."cutting", r."quality", r."stone_code", r."lot", r."cer_type", r."cer_no", r."stock_id", r."location", r."pcs", r."weight_ct"::text AS "weight_ct",
+      r."price_unit", r."unit_cost_base"::text AS "unit_cost_base", r."cost_amount_base"::text AS "cost_amount_base", r."item_note"
+    FROM "inventory"."load_to_stock_row" r WHERE r."load_id" = ANY(${headers.map((h) => h.id)}::uuid[])
+    ORDER BY r."load_id", r."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  return assemblePrintDetail(ids, headers.map((h) => headerOf(h, {
+    partyName: h.party, currency: null, totals: { pcs: h.total_pcs, weightCt: h.total_weight_ct, amount: h.total_cost_base, grandTotal: h.total_cost_base },
+  })), rows.map((row) => ({ documentId: row.document_id, line: stoneLine({
+    position: row.position, stone: row.stone ?? "", shape: row.shape ?? "", size: row.size ?? "", color: row.color ?? "", clarity: row.clarity ?? "", cutting: row.cutting ?? "",
+      quality: row.quality ?? "", stoneCode: row.stone_code ?? "", lot: row.lot ?? "", certificate: certificateOf(row.cer_type, row.cer_no), stockId: row.stock_id, location: row.location,
+    pcs: row.pcs, weightCt: row.weight_ct, priceUnit: row.price_unit, unitPrice: row.unit_cost_base, amount: row.cost_amount_base, remark: row.item_note,
+  }) })));
 }

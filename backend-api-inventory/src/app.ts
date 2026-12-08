@@ -12,7 +12,8 @@ import { errorResponse, jsonBody, parse, queryObject, requestContext, requireSes
 import { approvalTypeSchema, listSettings, settingUpdateSchema, updateSetting } from "./platform/approval/settings";
 import { NotificationHub } from "./platform/notification/hub";
 import { listForTypes, listForUser, markAllRead, markRead, NOTIFICATION_PAGE_MAX, unreadCount } from "./platform/notification/store";
-import { approvalPending, approvalSummary, daybookCounts, getDetail, listDocuments, nextNumber } from "./modules/load-to-stock/read";
+import { approvalPending, approvalSummary, daybookCounts, getDetail, listDocuments, nextNumber, printDetail } from "./modules/load-to-stock/read";
+import { printDetailQuerySchema } from "./platform/print-detail";
 import { approvalPending as salePending, approvalSummary as saleSummary } from "./modules/sale/read";
 import { SaleService } from "./modules/sale/service";
 import { SalePhotoService } from "./modules/sale/photos";
@@ -206,6 +207,13 @@ export function createApp(deps: AppDeps) {
   api.get("/load-to-stock/daybook-counts", async (c) => {
     requireGrant(c.get("principal"), "load-to-stock", "VIEW");
     return c.json(await daybookCounts(deps.db, parse(daybookCountsQuerySchema, queryObject(c))));
+  });
+  // export-print SA rev 1 (BE-EP-005): Daybook Report · Detail; VIEW then PRINT before parsing; registered before /load-to-stock/:id.
+  api.get("/load-to-stock/print-detail", async (c) => {
+    requireGrant(c.get("principal"), "load-to-stock", "VIEW");
+    requireGrant(c.get("principal"), "load-to-stock", "PRINT");
+    const { ids } = parse(printDetailQuerySchema, queryObject(c));
+    return c.json(await printDetail(deps.db, ids));
   });
   api.post("/load-to-stock", async (c) => {
     requireGrant(c.get("principal"), "load-to-stock", "ADD");

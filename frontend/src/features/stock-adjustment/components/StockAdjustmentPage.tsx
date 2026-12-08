@@ -23,6 +23,8 @@ import { stockAdjustmentApi, useAdjustmentDaybookCounts, useAdjustmentDetail, us
 import { adjustmentTotals, emptyAdjustment, lineFromStock, adjustmentSchema, ROW_MAX, type AdjustmentForm } from "../form";
 import { AdjustmentTable, type PhysicalField } from "./adjustment-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -193,13 +195,22 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
   const docNo = detail?.docNo ?? nextNumber.data?.docNo ?? "SA —";
 
   const totals = adjustmentTotals(values.lines);
+  // export-print FE-EP-006: Print / Excel of the saved adjustment (physical quantities per Stock ID).
+  const exporter = useDocumentExport({
+    target: "stock-adjustment",
+    saved: Boolean(detail?.docNo),
+    editing: editing || !detail,
+    deleted,
+    source: () =>
+      movementSource("stock-adjustment", { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.note }, values.lines.map((line) => ({ attrs: line.attrs, lot: line.attrs.lot, pcs: line.physicalPcs, weightCt: line.physicalWeightCt, location: line.attrs.location || values.location, remark: line.remark }))),
+  });
   const rowCount = values.lines.length;
   const toggle = (key: string, checked: boolean) => setSelected((old) => { const next = new Set(old); if (checked) next.add(key); else next.delete(key); return next; });
 
   return <div className="relative flex h-full bg-gms-page">
     <div className="min-w-0 flex-1 overflow-y-auto">
       {deleted && <DeletedBanner text={DELETED_TEXT} canRestore={Boolean(detail?.flow.canRestore && access.delete)} busy={busy} onRestore={() => void restore()} />}
-      <QuotationHeader docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
+      <QuotationHeader exportActions={exporter.exportActions} docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
 
       <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
         <ViewDetails view={readOnly} title="Stock Adjustment Details">
@@ -266,6 +277,6 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
         <RailButtons active={rail} onChange={setRail} />
       </div>
     </div>
-    {picker && <MemoStockModal title="From Stock" showPrice={false} emptyText="No own stock at this location." pickedIds={new Set(values.lines.map((line) => line.stockUuid))} source="stock-adjustment" location={values.location} onCancel={closePicker} onConfirm={(items) => { addStock(items); closePicker(); }} />}{dialog}{toast && <Toast message={toast} onClose={() => setToast(null)}/>}
+    {picker && <MemoStockModal title="From Stock" showPrice={false} emptyText="No own stock at this location." pickedIds={new Set(values.lines.map((line) => line.stockUuid))} source="stock-adjustment" location={values.location} onCancel={closePicker} onConfirm={(items) => { addStock(items); closePicker(); }} />}{dialog}{exporter.element}{toast && <Toast message={toast} onClose={() => setToast(null)}/>}
   </div>;
 }

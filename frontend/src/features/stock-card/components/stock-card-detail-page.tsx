@@ -2,10 +2,16 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Pager } from "@/features/memo-outstanding-vendor/components/parts";
 import { useDebouncedSearch } from "@/features/partner/hooks";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import type { ExportJob } from "@/features/export-print/model/job";
+import { stamp } from "@/features/export-print/model/format";
+import { exportOutputSchema, exportQuery, flatJob } from "@/features/export-print/targets/reports";
+import { inventoryRequest } from "@/lib/inventory-client";
+import { stockCardDetailReport } from "@/features/export-print/targets/reports/stock-reports";
+import { toQuery } from "../model";
+import type { Txn } from "../types";
 import { CARD_MISSING, isCardMissing, isPermissionDenied, loadErrorMessage, TXN_ERROR, useStockCardAccess, useStockCardHeader, useStockCardTransactions } from "../api";
 import {
   activeTxnSort,
@@ -24,7 +30,6 @@ import {
 } from "../model";
 import { BackLink } from "./back-link";
 import { DateRange, EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "./parts";
-import { DetailPrintContent, StockCardPrintView } from "./print-view";
 import { StockCardHeaderBlock, StockCardHeaderSkeleton } from "./stock-card-header";
 import { StockCardTransactionsTable } from "./stock-card-transactions-table";
 
@@ -37,7 +42,7 @@ export function StockCardDetailPage({ cardKey }: { cardKey: string }) {
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;
-  return <StockCardDetail cardKey={cardKey} canPrint={access.print} />;
+  return <StockCardDetail cardKey={cardKey} canPrint={access.print} canExcel={access.excel} />;
 }
 
 function CardMissing() {
@@ -51,7 +56,7 @@ function CardMissing() {
   );
 }
 
-function StockCardDetail({ cardKey, canPrint }: { cardKey: string; canPrint: boolean }) {
+function StockCardDetail({ cardKey, canPrint, canExcel }: { cardKey: string; canPrint: boolean; canExcel: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -83,16 +88,11 @@ function StockCardDetail({ cardKey, canPrint }: { cardKey: string; canPrint: boo
     if (clamp !== null) latest.current.navigate({ ...latest.current.state, page: clamp });
   }, [clamp]);
 
-  const [printedAt, setPrintedAt] = useState("");
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
-  const print = () => {
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
-  };
+  // export-print FE-EP-008 / 010: Print opens Export / Print; Excel downloads the rows (S-11).
+  const exporter = useExportPrint();
+  const exportJob = (): ExportJob => flatJob(stockCardDetailReport(header.data!), { selected: [], page: rows, total: txn.data?.total ?? null, fetchAll: (limit, signal) => inventoryRequest(`/stock-card/cards/${encodeURIComponent(cardKey)}/transactions/export`, { query: exportQuery(toQuery(state), limit), schema: exportOutputSchema, signal }).then((out) => out.rows as Txn[]) }, { filters: filterSummary(state), fileName: `stock-card-${stamp(new Date())}` }) as ExportJob;
+  const print = () => exporter.openPrint(exportJob());
+  const excel = canExcel ? { onExcel: () => void exporter.exportExcel(exportJob()), busy: exporter.excelBusy, disabled: rows.length === 0 || !header.data } : undefined;
   const retry = () => {
     void header.refetch();
     void txn.refetch();
@@ -119,7 +119,7 @@ function StockCardDetail({ cardKey, canPrint }: { cardKey: string; canPrint: boo
           </span>
           <h1 className="min-w-0 truncate text-gms-title font-medium text-gms-text-heading">{head ? cardName(head) : "Stock Card"}</h1>
         </div>
-        <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} />
+        <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} excel={excel} />
       </div>
 
       <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
@@ -151,11 +151,7 @@ function StockCardDetail({ cardKey, canPrint }: { cardKey: string; canPrint: boo
         )}
       </div>
 
-      {canPrint && head && txn.data && rows.length > 0 && (
-        <StockCardPrintView>
-          <DetailPrintContent header={head} rows={rows} totals={txn.data.totals} filters={filterSummary(state)} printedAt={printedAt} />
-        </StockCardPrintView>
-      )}
+      {exporter.element}
     </div>
   );
 }

@@ -80,7 +80,7 @@ describe("IT-MS-01 page shell and access (FE-MS-001)", () => {
     expect(button(html, "Save")).toContain('disabled=""');
   });
 
-  it("saved Draft with approval ON: status, Send to approve, Edit, 'Stock ID on save · Auto', Print enabled", () => {
+  it("saved Draft with approval ON: status, Send to approve, Edit, 'Stock ID on save · Auto', Print with PRINT", () => {
     const queryClient = seeded(ALL, true);
     queryClient.setQueryData(mergeSplitKeys.get(MS_ID), msOut());
     const html = render(queryClient, createElement(EditMergeSplitPage, { id: MS_ID }));
@@ -92,8 +92,14 @@ describe("IT-MS-01 page shell and access (FE-MS-001)", () => {
     expect(html).toContain("From 260001");
     expect(html).toContain("Loaded LS2611001 · 02/11/26");
     expect(html).toContain('data-balance="balanced"');
-    expect(iconButton(html, "Print")).not.toContain('disabled=""');
+    // export-print S-08: Print / Excel follow merge-split:PRINT / EXCEL (ALL has neither).
+    expect(iconButton(html, "Print")).toContain('disabled=""');
     expect(iconButton(html, "Export Excel")).toContain('disabled=""');
+    const granted = seeded([...ALL, "merge-split:PRINT", "merge-split:EXCEL"], true);
+    granted.setQueryData(mergeSplitKeys.get(MS_ID), msOut());
+    const printable = render(granted, createElement(EditMergeSplitPage, { id: MS_ID }));
+    expect(iconButton(printable, "Print")).not.toContain('disabled=""');
+    expect(iconButton(printable, "Export Excel")).not.toContain('disabled=""');
     expect(button(html, "From Stock")).toContain('disabled=""');
   });
 
@@ -262,9 +268,10 @@ describe("IT-MS-06 navigation, Approve Center and shared wiring (FE-MS-007)", ()
     expect(docHref("merge-split", MS_ID)).toBe(`/inventory/merge-split/${MS_ID}`);
   });
 
-  it("QuotationHeader: Print stays disabled for the other pages and is enabled with onPrint", () => {
+  it("QuotationHeader: Print stays disabled without an export action and is enabled with one (export-print FE-EP-006)", () => {
     const base = { docNo: "X", isPreview: false, mode: "view" as const, saving: false, canSave: false, canCreate: false, canEdit: false, canDelete: false, actions: { onCancel: vi.fn(), onSave: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onDuplicate: vi.fn(), onRefresh: vi.fn() } };
     expect(iconButton(render(seeded(ALL), createElement(QuotationHeader, base)), "Print")).toContain('disabled=""');
-    expect(iconButton(render(seeded(ALL), createElement(QuotationHeader, { ...base, onPrint: vi.fn() })), "Print")).not.toContain('disabled=""');
+    expect(iconButton(render(seeded(ALL), createElement(QuotationHeader, { ...base, exportActions: { print: { onClick: vi.fn() } } })), "Print")).not.toContain('disabled=""');
+    expect(iconButton(render(seeded(ALL), createElement(QuotationHeader, { ...base, exportActions: { print: { onClick: vi.fn(), disabledReason: "Save the document before printing" } } })), "Print")).toContain('disabled=""');
   });
 });

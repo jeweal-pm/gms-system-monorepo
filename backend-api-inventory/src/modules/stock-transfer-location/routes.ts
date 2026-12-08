@@ -6,9 +6,10 @@ import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
 import { transferStockPage } from "../stock/lots";
-import { daybookCounts, getDetail, listDocuments, nextNumber } from "./read";
+import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber } from "./read";
 import type { StockTransferService } from "./service";
 import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, transferInputSchema, transferUpdateSchema, versionSchema } from "./schemas";
+import { printDetailQuerySchema } from "../../platform/print-detail";
 
 /**
  * `/api/inventory/v1/stock-transfer-location*` (api-contract "Public endpoints", ADR-0060 D1): every route checks its live grant on
@@ -88,6 +89,13 @@ export function registerStockTransferRoutes(api: Hono<AppEnv>, deps: { db: Db; m
     const input = await jsonBody(c, transferInputSchema);
     const result = await service.create(c.get("principal"), input, c.get("requestId"));
     return c.json({ id: result.id, docNo: result.docNo, version: result.version, status: result.status }, 201);
+  }));
+  // export-print SA rev 1 (BE-EP-005): Daybook Report · Detail; VIEW then PRINT before parsing; registered before /stock-transfer-location/:id.
+  api.get("/stock-transfer-location/print-detail", route(async (c) => {
+    requireGrant(c.get("principal"), "stock-transfer-location", "VIEW");
+    requireGrant(c.get("principal"), "stock-transfer-location", "PRINT");
+    const { ids } = parse(printDetailQuerySchema, queryObject(c));
+    return c.json(await printDetail(db, ids));
   }));
   api.get("/stock-transfer-location/:id", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");

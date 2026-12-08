@@ -17,6 +17,7 @@ import {
   PickerMessage,
   PickerNote,
   PickerTh,
+  usePickerSort,
   PickerToolbar,
   pickerCell,
   pickerCheckbox,
@@ -65,6 +66,20 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
 
   const outstanding = useMemoOutstanding({ customerId, currency, q, from, to, excludeReturnId });
   const items = (outstanding.data?.pages ?? []).flatMap((page) => page.items).filter((item) => !pickedIds.has(item.memoOutLineId));
+  const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+  // Owner 2026-12-07: every column sorts (the rows loaded so far).
+  const { rows: shown, sortProps } = usePickerSort(items, {
+    doc: (item) => item.memoOut.docNo,
+    stock: (item) => item.stockId,
+    location: (item) => item.location,
+    stone: (item) => item.stone,
+    color: (item) => [item.color, item.clarity].filter(Boolean).join(" · "),
+    cer: (item) => item.cerType,
+    pcs: (item) => num(item.outstandingPcs),
+    weight: (item) => num(item.outstandingWeightCt),
+    price: (item) => num(item.unitPrice),
+    amount: (item) => num(item.amount),
+  });
   const allChecked = items.length > 0 && items.every((item) => checked.has(item.memoOutLineId));
   const columns = 12;
   const green = pickerGroupTone.green;
@@ -98,20 +113,20 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
               />
             </th>
             <th scope="col" rowSpan={2} className="w-8 text-sm font-medium">#</th>
-            <PickerTh rowSpan={2} title="Memo Out No." sub="Doc Date" plainSub />
-            <PickerTh rowSpan={2} title="Stock ID" sub="Lot" plainSub />
+            <PickerTh rowSpan={2} title="Memo Out No." sub="Doc Date" plainSub sort={sortProps("doc")} />
+            <PickerTh rowSpan={2} title="Stock ID" sub="Lot" plainSub sort={sortProps("stock")} />
             {/* Revision 5 (Q-LS-P2-04): `Memo` or our stock's Location name tells the source. */}
-            <PickerTh rowSpan={2} title="Location" upper />
-            <PickerTh rowSpan={2} title="Stone" sub="Shape · Size" upper />
-            <PickerTh rowSpan={2} title="Color · Clarity" sub="Cutting · Quality" upper />
-            <PickerTh rowSpan={2} title="Cer Type" sub="Cer No." upper />
+            <PickerTh rowSpan={2} title="Location" upper sort={sortProps("location")} />
+            <PickerTh rowSpan={2} title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
+            <PickerTh rowSpan={2} title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
+            <PickerTh rowSpan={2} title="Cer Type" sub="Cer No." upper sort={sortProps("cer")} />
             <PickerGroupTh title="Outstanding" span={2} tone="green" />
-            <PickerTh rowSpan={2} title="Memo Price" sub="Unit" right />
-            <PickerTh rowSpan={2} title="Amount" right />
+            <PickerTh rowSpan={2} title="Memo Price" sub="Unit" right sort={sortProps("price")} />
+            <PickerTh rowSpan={2} title="Amount" right sort={sortProps("amount")} />
           </tr>
           <tr>
-            <PickerGroupSubTh title="Pcs" tone="green" className="w-[90px]" />
-            <PickerGroupSubTh title="Weight" tone="green" className="w-[100px]" />
+            <PickerGroupSubTh title="Pcs" tone="green" className="w-[90px]" sort={sortProps("pcs")} />
+            <PickerGroupSubTh title="Weight" tone="green" className="w-[100px]" sort={sortProps("weight")} />
           </tr>
         </thead>
         <tbody>
@@ -122,7 +137,7 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
             </PickerMessage>
           )}
           {outstanding.isSuccess && items.length === 0 && <PickerMessage span={columns}>{`Nothing outstanding for this customer in ${currency}.`}</PickerMessage>}
-          {items.map((item, index) => {
+          {shown.map((item, index) => {
             const ticked = checked.has(item.memoOutLineId);
             return (
               <tr key={item.memoOutLineId} onClick={() => toggle(item.memoOutLineId)} className={pickerRowClass(ticked)}>

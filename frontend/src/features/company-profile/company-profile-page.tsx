@@ -26,6 +26,8 @@ import { LogoUploadTile } from "./components/logo-upload-tile";
 import { ProfileSection, fieldGrid, sectionTitle } from "./components/profile-section";
 import { PlainTextField } from "./components/plain-text-field";
 import { useCompanyProfile, useCompanyProfileCache, useCompanyProfileOptions, useRemoveCompanyLogo, useSaveCompanyProfile } from "./hooks";
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { recordPairs } from "@/features/export-print/targets/setup";
 import { ADDRESS_MAX, COMPANY_PROFILE_FIELD_ORDER, companyProfileSchema, emptyCompanyProfileForm, normalizeWebsite, type CompanyProfileFormValues, type LogoChange } from "./schema";
 
 const FORM_ID = "company-profile-form";
@@ -226,10 +228,19 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
   const optionsStatus = options.isPending ? "loading" : options.isError ? "error" : "ready";
   const optionList = { status: optionsStatus, onRetry: () => void options.refetch() } as const;
   const fieldProps = { readOnly };
+  // export-print FE-EP-011 (S7): Print = the saved profile as a record; Excel = the profile as one sheet.
+  const exporter = useSetupExport({
+    id: "company-profile",
+    context: "Setup › Company Profile",
+    record: () => (saved ? { title: saved.name, sections: [{ title: "", pairs: recordPairs(saved, ["logo", "bankDetails", "showBankDetailsOnInvoice"]) }, { title: "Bank details", pairs: [["Bank details", saved.bankDetails ?? ""], ["Show on invoice", saved.showBankDetailsOnInvoice ? "Yes" : "No"]] }] } : null),
+    list: { title: "Company Profile", fetchPage: async () => ({ items: saved ? [saved] : [], nextCursor: null }) },
+  });
+
   return (
     // Owner design 2026-12-04: grey page; heading 20 / 24 / 16 px; the form is a white card 24 px from the sides.
     <div className="min-h-full bg-gms-page px-4 pb-6 sm:px-6">
       <CompanyProfileHeader
+        exporter={{ canPrint: access.print, canExcel: access.excel, saved: Boolean(saved), print: exporter.print, excel: exporter.excel, excelBusy: exporter.excelBusy }}
         mode={mode}
         canEdit={canEdit}
         submitting={submitting}
@@ -409,6 +420,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
           void reload();
         }}
       />
+      {exporter.element}
     </div>
   );
 }
@@ -425,17 +437,33 @@ function CompanyProfileHeader({
   onCancel,
   onEdit,
   onRefresh,
-}: Readonly<{ mode: Mode; canEdit: boolean; submitting: boolean; refreshing: boolean; onCancel: () => void; onEdit: () => void; onRefresh: () => void }>) {
+  exporter,
+}: Readonly<{
+  mode: Mode;
+  canEdit: boolean;
+  submitting: boolean;
+  refreshing: boolean;
+  onCancel: () => void;
+  onEdit: () => void;
+  onRefresh: () => void;
+  exporter: { canPrint: boolean; canExcel: boolean; saved: boolean; print: () => void; excel?: () => void; excelBusy: boolean };
+}>) {
   const editing = mode !== "view" && canEdit;
   return (
     <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 bg-gms-page px-4 pt-5 pb-4 sm:-mx-6 sm:px-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading">Company Profile</h1>
       <div className="flex flex-col items-end gap-3">
         <div className="flex items-center gap-1">
-          <IconButton label="Print company profile" unavailableReason="Printing isn't available yet">
+          <IconButton label="Print company profile" onClick={exporter.print} disabled={!exporter.canPrint || !exporter.saved}>
             <Printer size={18} aria-hidden />
           </IconButton>
-          <IconButton label="Export to Excel" unavailableReason="Excel export isn't available yet">
+          <IconButton
+            label="Export to Excel"
+            onClick={exporter.excel}
+            disabled={!exporter.saved || exporter.excelBusy}
+            aria-busy={exporter.excelBusy || undefined}
+            unavailableReason={exporter.canExcel ? undefined : "You don't have permission to export to Excel"}
+          >
             <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
           </IconButton>
           <span className="w-3" aria-hidden />

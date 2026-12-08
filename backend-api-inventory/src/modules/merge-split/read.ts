@@ -8,6 +8,7 @@ import { decodeStockCursor, encodeStockCursor } from "../stock/lots";
 import { formatDocNo, LEAF, nextRunningNo, numberingOrDefault } from "./repository";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery, StockQuery } from "./schemas";
+import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
 
 /**
  * Merge/Split reads (api-contract "Public endpoints"; N+1 review in testing.md):
@@ -268,4 +269,45 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
+}
+
+// ---------- print detail (export-print BE-EP-005) ----------
+
+type PrintMergeHeader = PrintHeaderRow & { total_pcs: number; total_weight_ct: string };
+type PrintMergeLine = { document_id: string; position: number; stone: string | null; shape: string | null; size: string | null; color: string | null; clarity: string | null; cutting: string | null; quality: string | null;
+  stone_code: string | null; lot: string | null; cer_type: string | null; cer_no: string | null; stock_id: string | null; location: string | null; pcs: number; weight_ct: string;
+  price_unit: string; item_note: string };
+
+/**
+ * `GET /merge-split/print-detail` (export-print api-contract §3): 3 statements (headers, sources, results). Sources (side SOURCE,
+ * attributes of their stock, taken quantity = avail) come before results (side RESULT), each by position; no amounts.
+ */
+export async function printDetail(db: Db, ids: readonly string[]): Promise<PrintDetailResult> {
+  const headers = await db.$queryRaw<PrintMergeHeader[]>`
+    SELECT h."id"::text AS "id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."created_at", h."submitted_by_name", h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct"
+    FROM "inventory"."merge_split" h WHERE h."id" = ANY(${sqlIds(ids)}::uuid[]) AND h."deleted_at" IS NULL`;
+  if (headers.length === 0) return assemblePrintDetail(ids, [], []);
+  const found = headers.map((h) => h.id);
+  const sources = await db.$queryRaw<PrintMergeLine[]>`
+    SELECT src."merge_split_id"::text AS "document_id", src."position", s."stone", s."shape", s."size", s."color", s."clarity", s."cutting", s."quality", s."stone_code", s."lot", s."cer_type", s."cer_no", src."stock_id", s."location", src."avail_pcs" AS "pcs",
+      src."avail_weight_ct"::text AS "weight_ct", src."price_unit", '' AS "item_note"
+    FROM "inventory"."merge_split_source" src LEFT JOIN "inventory"."stock" s ON s."id" = src."stock_uuid"
+    WHERE src."merge_split_id" = ANY(${found}::uuid[])
+    ORDER BY src."merge_split_id", src."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  const results = await db.$queryRaw<PrintMergeLine[]>`
+    SELECT r."merge_split_id"::text AS "document_id", r."position", r."stone", r."shape", r."size", r."color", r."clarity", r."cutting", r."quality", r."stone_code", r."lot", r."cer_type", r."cer_no", r."stock_id", r."location", r."pcs",
+      r."weight_ct"::text AS "weight_ct", r."price_unit", r."item_note"
+    FROM "inventory"."merge_split_result" r
+    WHERE r."merge_split_id" = ANY(${found}::uuid[])
+    ORDER BY r."merge_split_id", r."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  const line = (side: "SOURCE" | "RESULT") => (row: PrintMergeLine) => ({ documentId: row.document_id, line: stoneLine({
+    position: row.position, side, stone: row.stone ?? "", shape: row.shape ?? "", size: row.size ?? "", color: row.color ?? "", clarity: row.clarity ?? "", cutting: row.cutting ?? "",
+      quality: row.quality ?? "", stoneCode: row.stone_code ?? "", lot: row.lot ?? "", certificate: certificateOf(row.cer_type, row.cer_no), stockId: row.stock_id, location: row.location ?? "",
+    pcs: row.pcs, weightCt: row.weight_ct, priceUnit: row.price_unit, remark: row.item_note,
+  }) });
+  // Per document: its sources then its results (the assembly groups by document and keeps this order).
+  const lines = [...sources.map(line("SOURCE")), ...results.map(line("RESULT"))];
+  return assemblePrintDetail(ids, headers.map((h) => headerOf(h, {
+    partyName: null, currency: null, totals: { pcs: h.total_pcs, weightCt: h.total_weight_ct, amount: null, grandTotal: null },
+  })), lines);
 }

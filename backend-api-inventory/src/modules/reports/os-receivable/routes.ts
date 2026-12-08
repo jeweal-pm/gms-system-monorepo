@@ -5,7 +5,8 @@ import { requireGrant } from "../../../platform/auth/principal";
 import { parse, queryObject, type AppEnv } from "../../../platform/http";
 import { OS_RECEIVABLE_CODES, ReportGuard, runReport, type ReportOptions } from "../guard";
 import { readOptions, readReceivables, readRows } from "./read";
-import { osReceivableHistoryQuerySchema, osReceivableOptionsQuerySchema, osReceivableRowsQuerySchema } from "./schemas";
+import { osReceivableHistoryQuerySchema, osReceivableOptionsQuerySchema, osReceivableRowsExportQuerySchema, osReceivableRowsQuerySchema } from "./schemas";
+import { exportOf, exportPage } from "../../../platform/report-export";
 
 /**
  * `/api/inventory/v1/os-receivable*` (os-receivable SA rev 2 api-contract.md, authorization.md, error-handling.md; ADR-0063 + Revision 2): GET only,
@@ -33,6 +34,16 @@ export function registerOsReceivableRoutes(api: Hono<AppEnv>, deps: OsReceivable
     const query = parse(osReceivableRowsQuerySchema, queryObject(c));
     const companyCurrency = await deps.master.companyCurrency({ requestId: c.get("requestId") });
     return c.json(await runReport(deps.db, guard, query.dueFrom ? rangedOptions : options, (tx) => readRows(tx, query, companyCurrency)));
+  });
+  // export-print SA rev 1 (BE-EP-006): all rows that match (limit ≤ 5,000), the SAME statement with page 1 / size limit + 1;
+  // VIEW then (PRINT or EXCEL) before parsing and before the master currency read.
+  api.get("/os-receivable/rows/export", async (c) => {
+    requireGrant(c.get("principal"), "outstanding-receivable", "VIEW");
+    requireGrant(c.get("principal"), "outstanding-receivable", "PRINT", "EXCEL");
+    const { limit, ...query } = parse(osReceivableRowsExportQuerySchema, queryObject(c));
+    const companyCurrency = await deps.master.companyCurrency({ requestId: c.get("requestId") });
+    const page = await runReport(deps.db, guard, query.dueFrom ? rangedOptions : options, (tx) => readRows(tx, { ...query, ...exportPage(limit) }, companyCurrency));
+    return c.json(exportOf(page.items, page.total, limit));
   });
   api.get("/os-receivable/receivables", async (c) => {
     requireGrant(c.get("principal"), "outstanding-receivable", "VIEW");
