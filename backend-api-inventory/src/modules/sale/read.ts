@@ -8,6 +8,7 @@ import { formatDocNo, nextRunningNo } from "./repository";
 import { usedBySql } from "../receivable/repository";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { SaleListQuery } from "./schemas";
+import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
 
 /**
  * Sale reads (sale SA rev 1 architecture.md "Read paths", N+1 budgets IT-SL-B12):
@@ -313,4 +314,33 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
+}
+
+// ---------- print detail (export-print BE-EP-005) ----------
+
+type PrintSaleHeader = PrintHeaderRow & { party: string; currency_code: string; total_pcs: number; total_weight_ct: string; subtotal: string; grand_total: string };
+type PrintSaleLine = { document_id: string; position: number; stone: string | null; shape: string | null; size: string | null; color: string | null; clarity: string | null; cutting: string | null; quality: string | null;
+  stone_code: string | null; lot: string | null; cer_type: string | null; cer_no: string | null; stock_id: string; location: string; pcs: number; weight_ct: string;
+  price_unit: string; unit_price: string; amount: string; item_note: string };
+
+/** `GET /sale/print-detail` (export-print api-contract §3): 2 statements; provisional and deleted Sales are missing. */
+export async function printDetail(db: Db, ids: readonly string[]): Promise<PrintDetailResult> {
+  const headers = await db.$queryRaw<PrintSaleHeader[]>`
+    SELECT h."id"::text AS "id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."status", h."created_at", h."submitted_by_name", h."customer_name_snapshot" AS "party", h."currency_code",
+      h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct", h."subtotal"::text AS "subtotal", h."grand_total"::text AS "grand_total"
+    FROM "inventory"."sale" h WHERE h."id" = ANY(${sqlIds(ids)}::uuid[]) AND h."deleted_at" IS NULL AND NOT h."provisional"`;
+  if (headers.length === 0) return assemblePrintDetail(ids, [], []);
+  const rows = await db.$queryRaw<PrintSaleLine[]>`
+    SELECT l."sale_id"::text AS "document_id", l."position", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."stone_code", l."lot", l."cer_type", l."cer_no", l."stock_id", l."location", l."pcs", l."weight_ct"::text AS "weight_ct",
+      l."price_unit", l."unit_price"::text AS "unit_price", l."amount"::text AS "amount", l."item_note"
+    FROM "inventory"."sale_line" l WHERE l."sale_id" = ANY(${headers.map((h) => h.id)}::uuid[])
+    ORDER BY l."sale_id", l."position" LIMIT ${PRINT_DETAIL_LINES_MAX + 1}`;
+  return assemblePrintDetail(ids, headers.map((h) => headerOf(h, {
+    partyName: h.party, currency: h.currency_code.trim(),
+    totals: { pcs: h.total_pcs, weightCt: h.total_weight_ct, amount: h.subtotal, grandTotal: h.grand_total },
+  })), rows.map((row) => ({ documentId: row.document_id, line: stoneLine({
+    position: row.position, stone: row.stone ?? "", shape: row.shape ?? "", size: row.size ?? "", color: row.color ?? "", clarity: row.clarity ?? "", cutting: row.cutting ?? "",
+      quality: row.quality ?? "", stoneCode: row.stone_code ?? "", lot: row.lot ?? "", certificate: certificateOf(row.cer_type, row.cer_no), stockId: row.stock_id || null, location: row.location,
+    pcs: row.pcs, weightCt: row.weight_ct, priceUnit: row.price_unit, unitPrice: row.unit_price, amount: row.amount, remark: row.item_note,
+  }) })));
 }

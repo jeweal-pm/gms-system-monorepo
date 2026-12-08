@@ -60,6 +60,8 @@ import { emptyMemoReceive, MEMO_RECEIVE_KIND } from "../defaults";
 import { MAX_MEMO_LINES, memoReceiveSchema, type MemoReceiveFormValues } from "../schema";
 import { MemoReceiveInfoForm } from "./MemoReceiveInfoForm";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 export const MEMO_RECEIVE_HREF = "/memo/memo-receive";
 const APPROVAL_TYPE = "memo-receive";
@@ -105,6 +107,14 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
   }, [filledCount, formState.isSubmitted, trigger]);
   const status = (flow?.status ?? saved?.status) as MemoReceiveFormValues["status"];
   const options = useMemoReceiveOptions(saved?.vendorId);
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: "memo-receive",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () => tradeSource("memo-receive", { ...values, docNo: saved?.docNo }, totals, { status: status ?? null, options: options.data, party: partyRefOf("memo-receive", values.vendorId, values) }),
+  });
   const next = useNextMemoReceiveNo(values.docDate ?? "", !saved?.id);
   const writes = useMemoReceiveWrites();
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
@@ -312,6 +322,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
             <div className="min-w-0 flex-1 overflow-y-auto">
               {isDeleted && deleted && <DocumentDeletedBanner info={deleted} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
               <QuotationHeader
+                exportActions={exporter.exportActions}
                 noLabel="Memo Receive No.:"
                 newHref={MEMO_RECEIVE_HREF}
                 statusLabels={approvalFlow.statusLabels}
@@ -421,6 +432,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
 
           </div>
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>

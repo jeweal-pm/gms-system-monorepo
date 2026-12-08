@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { osPage } from "./fixtures";
@@ -28,11 +28,6 @@ vi.mock("@/features/os-payable/api", async (original) => ({
   useOsPayableOptions: () => ({ data: { companyCurrency: "THB", vendors: [] }, isPending: false, isError: false, error: h.optionsError, refetch: vi.fn() }),
   usePurchasePayables: () => ({ data: undefined, isFetching: false, isError: false, refetch: vi.fn() }),
   useRefreshOsPayable: () => async () => {},
-}));
-
-vi.mock("@/features/os-payable/components/print-view", async (original) => ({
-  ...(await original<typeof import("@/features/os-payable/components/print-view")>()),
-  OsPayablePrintView: ({ children }: { children: ReactNode }) => createElement("div", { "data-print": "" }, children),
 }));
 
 const { OsPayableListPage } = await import("@/features/os-payable/components/os-payable-list-page");
@@ -110,19 +105,18 @@ describe("UT-OP-06 toolbar", () => {
 });
 
 describe("UT-OP-08 print and Excel", () => {
-  it("Excel disabled with its reason; Print hidden without PRINT", () => {
+  it("Print and Excel hidden without PRINT / EXCEL (export-print S-08)", () => {
     const markup = render();
-    expect(markup).toContain('aria-disabled="true"');
-    expect(markup).toContain("Excel export isn&#x27;t available yet");
+    expect(markup).not.toContain("Export to Excel");
     expect(markup).not.toContain("Print current page");
     expect(markup).not.toContain("data-print");
   });
 
-  it("with PRINT: print icon and the current-page print view", () => {
-    h.access = { ...viewer, print: true };
+  it("with PRINT and EXCEL: the print and Excel icons; no hidden print view (export-print FE-EP-008)", () => {
+    h.access = { ...viewer, print: true, excel: true };
     const markup = render();
     expect(markup).toContain("Print current page");
-    expect(markup).toContain("data-print");
-    expect(markup).toContain("Current page");
+    expect(markup).toContain("Export to Excel");
+    expect(markup).not.toContain("data-print");
   });
 });

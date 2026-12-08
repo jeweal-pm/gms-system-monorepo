@@ -7,6 +7,7 @@ import { CustomerStockDocument, type CustomerStockInput } from "./customer-stock
 import type { DocumentActor, DocumentDaybookCountsInput } from "./document-engine";
 import { LINE_PHOTO_DOCUMENTS } from "./line-photos";
 import type { MemoReceiveListInput } from "./memo-schemas";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /**
  * reserve SA rev 1 / ADR-0036 (owner 2026-11-02): holds stones for a customer for a later Sale. Document Setup key
@@ -58,6 +59,11 @@ export class ReserveService {
   list(input: MemoReceiveListInput) {
     return reserve.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.reserve, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return reserve.daybookCounts(input);

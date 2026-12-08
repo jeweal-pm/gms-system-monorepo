@@ -114,7 +114,8 @@ export function csrfAllowed(headers: { origin?: string; secFetchSite?: string },
  */
 export type Menu = "load-to-stock" | "approval-setup" | "merge-split" | "stock-transfer-location" | "sale" | "stock-adjustment" | "stock-card" | "stock-value" | "aging-stock" | "receivable"
   | "outstanding-receivable";
-export type Action = "VIEW" | "ADD" | "EDIT" | "DELETE" | "APPROVE";
+/** export-print SA rev 1 (BE-EP-005/006): PRINT / EXCEL are checked on the print-detail and export reads only. */
+export type Action = "VIEW" | "ADD" | "EDIT" | "DELETE" | "APPROVE" | "PRINT" | "EXCEL";
 
 export function hasGrant(principal: Pick<Principal, "isSuperAdmin" | "grants">, menu: Menu, action: Action): boolean {
   return principal.isSuperAdmin || principal.grants.has(`${menu}:${action}`);

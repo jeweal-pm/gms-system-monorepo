@@ -6,7 +6,7 @@ import type { MasterTrpcHandler } from "../../src/master/trpc-handler";
 const servers: Array<ReturnType<express.Express["listen"]>> = [];
 afterEach(async () => Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())))));
 
-async function serve(method: string, context: object, options: { csrf?: boolean } = {}) {
+async function serve(method: string, context: object, options: { csrf?: boolean; query?: string } = {}) {
   const createContext = vi.fn(async () => context);
   const app = express();
   app.use("/logo", publicLogoMethodCheck, createPublicLogoAccessCheck({ createContext } as unknown as MasterTrpcHandler), express.raw({ type: ["image/png"], limit: "10mb" }), (_request, response) => response.status(204).end());
@@ -16,7 +16,7 @@ async function serve(method: string, context: object, options: { csrf?: boolean 
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No test server address");
   const headers = { "content-type": "image/png", ...(method === "PUT" && options.csrf ? { origin: "http://localhost:3000", "x-gms-csrf": "1", "sec-fetch-site": "same-origin" } : {}) };
-  const response = await fetch(`http://127.0.0.1:${address.port}/logo`, { method, headers, body: method === "GET" || method === "HEAD" ? undefined : Buffer.alloc(128 * 1024) });
+  const response = await fetch(`http://127.0.0.1:${address.port}/logo${options.query ?? ""}`, { method, headers, body: method === "GET" || method === "HEAD" ? undefined : Buffer.alloc(128 * 1024) });
   return { response, createContext };
 }
 
@@ -41,5 +41,16 @@ describe("company logo public route HTTP middleware", () => {
     expect((await serve("PUT", context(["company-profile:EDIT"], true), { csrf: true })).response.status).toBe(204);
     expect((await serve("PUT", context(["company-profile:EDIT"], false), { csrf: true })).response.status).toBe(403);
     expect((await serve("PUT", context(["company-profile:VIEW"], true), { csrf: true })).response.status).toBe(403);
+  });
+
+  it("IT-EPS-02 GET ?for=<target> also accepts <target>:PRINT; unknown for -> 400; no PRINT -> 403 (export-print)", async () => {
+    expect((await serve("GET", context(["sale:PRINT"]), { query: "?v=1&for=sale" })).response.status).toBe(204);
+    expect((await serve("GET", context(["company-profile:VIEW"]), { query: "?for=sale" })).response.status).toBe(204);
+    expect((await serve("GET", context(["quotation:PRINT"]), { query: "?for=sale" })).response.status).toBe(403);
+    expect((await serve("GET", context(["sale:PRINT"]))).response.status).toBe(403);
+    const bogus = await serve("GET", context(["company-profile:VIEW"]), { query: "?for=bogus" });
+    expect(bogus.response.status).toBe(400);
+    expect(await bogus.response.json()).toMatchObject({ error: { code: "VALIDATION_FAILED" } });
+    expect((await serve("GET", context(["sale:PRINT"]), { query: "?for=sale&for=sale" })).response.status).toBe(400);
   });
 });

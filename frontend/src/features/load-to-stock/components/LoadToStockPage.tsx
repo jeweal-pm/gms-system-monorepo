@@ -66,6 +66,10 @@ import { LoadSourceTable } from "./load-source-table";
 import { LoadModeChip, LoadTable } from "./load-table";
 import { PurchaseLinePicker } from "./purchase-line-picker";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { loadToStockSource } from "@/features/export-print/targets/stock-sources";
+import { loadPhotoUrl } from "../api";
+import { refsById, rowCost } from "../form";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -414,6 +418,25 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
   }, [formState.isSubmitted, formState.errors, rows]);
   const totals = loadTotals({ rows, mode: values.mode ?? "", sources });
   const status = detail ? (detail.status as QuotationStatus) : undefined;
+  // export-print FE-EP-006: Print / Excel of the saved load (T2 cost lines).
+  const exporter = useDocumentExport({
+    target: "load-to-stock",
+    saved: Boolean(detail?.docNo),
+    editing: mode === "edit",
+    deleted: Boolean(deleted),
+    source: () => {
+      const refs = refsById(sources);
+      return loadToStockSource(
+        { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.documentNote, currency: detail?.currency ?? null, partyName: detail?.vendor.name ?? null },
+        rows.map((row) => {
+          const cost = rowCost(row, values.mode ?? "", refs);
+          return { attrs: row.attrs, pcs: row.pcs, weightCt: row.weightCt, location: row.location, photoIds: row.photoIds, unit: cost.unit, unitCost: toFixed(cost.unitCost), cost: toFixed(cost.cost), itemNote: row.itemNote };
+        }),
+        toFixed(totals.cost),
+        loadPhotoUrl,
+      );
+    },
+  });
   let statusNote = approvalFlow.statusNote;
   if (detail?.syncing) statusNote = { text: SYNCING_NOTE, tone: "muted" };
   else if (detail?.inUse && !deleted) statusNote = { text: inUseNote(detail.holders), tone: "muted" };
@@ -424,6 +447,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
         <div className="min-w-0 flex-1 overflow-y-auto">
           {deleted && <DocumentDeletedBanner info={{ at: deleted.at, by: deleted.by }} canRestore={false} busy={writes.busy} onRestore={() => undefined} />}
           <QuotationHeader
+            exportActions={exporter.exportActions}
             noLabel="Load to Stock No.:"
             newHref={LOAD_TO_STOCK_HREF}
             docNo={detail?.docNo ?? nextNumber.data?.docNo ?? "—"}
@@ -615,6 +639,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
         />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

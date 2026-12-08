@@ -1,0 +1,25 @@
+# Dependencies: export-print (UI revision 1)
+
+Status: **pending-review**. All entries are **proposed** — nothing is installed. The owner named the libraries (2026-12-07); installation still needs approval of this revision **and** the SA ADR for client-side generation (R-EP-1, Q-EP-01). Registry facts were read from `https://registry.npmjs.org/<name>` on 2026-12-07. The project's rule "exact version at least 14 days old" is applied.
+
+| ID | Package / workspace | Proposed version | Purpose | Evidence (2026-12-07) | Alternatives | Bundle / host cost |
+|---|---|---|---|---|---|---|
+| DEP-EP-01 | `pdfmake` in `frontend` | **0.3.15** exact (owner-named; released 2026-11-20, 17 days) | Client-side PDF for every print (V1/V2/V3), page counting, browser print / save | MIT; deps `pdfkit ^0.21.0`, `linebreak`, `xmldoc`, `@noble/hashes`, `@pdfmake/svg-to-pdfkit` (SVG for the barcode). 0.3.16 exists (2026-12-04, < 14 days) — not proposed. Docs: [pdfmake.github.io/docs/0.3](https://pdfmake.github.io/docs/0.3/), [GitHub](https://github.com/bpampuch/pdfmake). 0.3 API: `createPdf(def).getBlob()` returns a Promise; custom fonts via `vfs` / URL font definitions — frontend verifies in the spike FE-EP-001 | pdf-lib (lower level, no layout); jsPDF + autotable (weaker Thai shaping); server pdfkit job (platform spec path, needs worker) | Browser only, **lazy** chunk loaded on the first modal open: estimate ≈ 1–1.5 MB min (≈ 350–450 kB gzip) — measure at build (FE-EP-014). PDF build of 1,000 rows estimated 1–3 s / < 150 MB in the user's tab; **no server or container cost** |
+| DEP-EP-02 | `write-excel-file` in `frontend` | **4.1.1** exact (newest ≥ 14 days; released 2026-06-08). 4.1.2–4.1.7 are newer but < 14 days or later; 4.1.7 adds `archiver-node` | Client-side `.xlsx` for every Excel icon | MIT; dep `fflate`; browser export `write-excel-file/browser`; [GitHub](https://gitlab.com/catamphetamine/write-excel-file) / [npm](https://www.npmjs.com/package/write-excel-file) | ExcelJS (platform spec names its streaming writer for **server** jobs; larger browser bundle); SheetJS CE (licence / distribution changes) | Lazy chunk on the first Excel click, estimate ≈ 30–40 kB gzip; 5,000 rows × 16 cols in-tab memory estimate < 50 MB; no server cost |
+| DEP-EP-03 | `read-excel-file` in `frontend` | **9.3.20** exact (newest ≥ 14 days; released 2026-11-19) — **record only, do not install** until an import feature exists (Q-EP-14) | Future Excel imports | MIT; deps `fflate`, `saxen`, `unzipper-esm`, `worker-f`; browser export `read-excel-file/browser` | server streaming import (platform spec §5.3) | none until used |
+| DEP-EP-04 | Code 128 encoder | **no package** (in-house ≈ 80 lines, SVG output) | Barcode under the doc no. (V1) | Code 128-B table + mod-103 checksum, unit-tested | `jsbarcode` (MIT, ≈ 20 kB) | negligible |
+| DEP-EP-05 | IBM Plex Sans Thai TTF (font asset, not npm) | Regular, Medium, SemiBold from the official IBM Plex release; SIL OFL 1.1 (`OFL.txt` shipped beside) | Thai / Latin glyphs in the PDF (app font, owner 2026-10-14) | [IBM Plex](https://github.com/IBM/plex) | Sarabun / Noto Sans Thai (Q-EP-13 fallback) | static files in `frontend/public/fonts/` (estimate 3 × ≈ 100–200 kB), fetched on first PDF only; served by the existing frontend container — **no infra change** |
+
+Reused, installed (C): React 19, TanStack Query, lucide-react, existing `Checkbox` / buttons / toast, `Intl.Segmenter` (browser built-in), canvas for image downscaling.
+
+## Ledger rows for `document/adr/tech-stack.md` (parent-serialized shared file — not edited by ui-spec)
+
+`tech-stack.md` is a parent-serialized shared file and the SA agent is working on the same feature in parallel, so ui-spec did **not** edit it. The parent (or SA in its ADR) adds these rows with status **proposed**:
+
+| Package / workspace | Status | Purpose / feature / revision | Official evidence / alternatives | Bundle / host cost | ADR / review bundle | Owner approval evidence | Installed version |
+|---|---|---|---|---|---|---|---|
+| `pdfmake@0.3.15` in `frontend` | proposed | Client-side PDF for every print; `export-print` UI rev 1, DEP-EP-01 | npm registry 2026-12-07 (MIT, pdfkit 0.21); pdfmake.github.io/docs/0.3; alternatives pdf-lib, jsPDF, server pdfkit job | lazy browser chunk ≈ 350–450 kB gzip (estimate); no server cost | ADR pending (SA, R-EP-1); [export-print dependencies](../apps/frontend/export-print/dependencies.md) | none (owner named the library 2026-12-07 — requirement, not approval) | none |
+| `write-excel-file@4.1.1` in `frontend` | proposed | Client-side XLSX for every Excel icon; DEP-EP-02 | npm registry 2026-12-07 (MIT, fflate); alternatives ExcelJS, SheetJS | lazy ≈ 30–40 kB gzip (estimate) | same | none | none |
+| `read-excel-file@9.3.20` in `frontend` | proposed (record only) | Future Excel import; DEP-EP-03 (no consumer, Q-EP-14) | npm registry 2026-12-07 (MIT) | none until used | same | none | none |
+
+No container, image, network, storage or Nginx change; no infra / devops bundle needed (fonts are static files of the existing frontend image).

@@ -17,6 +17,7 @@ import type { CreatorNotificationType, NotificationSignal } from "../notificatio
 import { counterDeltas, Dec, holdingOf, lineRate, ownHolding, settleLine, toCompany, type CounterDeltas, type Holding, type LineAmount } from "./payable.amounts";
 import { payableErrors, payableExceedsOutstanding } from "./payable.errors";
 import type { OutstandingSort, PayableDaybookCountsInput, PayableInput, PayableListInput, PayableOutstandingInput, PayablePaymentInput, PayableStatus, PaymentMethod } from "./payable.schemas";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /**
  * payable SA rev 2 / ADR-0061 (owner 2026-12-01): a payment of approved Purchases in the company currency, split over
@@ -155,6 +156,11 @@ export class PayableService {
     } catch (error) {
       throw payableErrors.map(error, "list");
     }
+  }
+
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.payable, ids);
   }
 
   /** daybook-filters SA-DBK-09: chip counts for a period and vendor; one GROUP BY over the non-deleted payables. */

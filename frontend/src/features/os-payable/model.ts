@@ -39,7 +39,6 @@ export const PAYABLES_EMPTY = "No payables yet for this purchase.";
 export const PAYABLES_ERROR = "Couldn't load payables.";
 export const VENDORS_ERROR = "Couldn't load vendors.";
 export const NO_RATE = "No exchange rate";
-export const EXCEL_UNAVAILABLE = "Excel export isn't available yet";
 export const EXPAND_TOOLTIP = "View payables for this purchase";
 
 /** The server answers `page` above 200 with VALIDATION_ERROR (api-contract). */

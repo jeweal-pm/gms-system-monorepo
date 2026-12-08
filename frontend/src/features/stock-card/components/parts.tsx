@@ -6,7 +6,7 @@ import { Button, cx, focusRing, IconButton } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
 import { SortIcon } from "@/components/ui/sort-icon";
 import { pickerGroupTone, type PickerGroupTone } from "@/features/trade-document/picker-ui";
-import { PrintExcel } from "@/features/memo-outstanding-vendor/components/filter-bar";
+import { PrintExcel, type ExcelAction } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { rangeProblem, SEARCH_MAX, type SortDir } from "../model";
 
 /** Sortable column header: a button with the shared sort glyph; the `th` carries `aria-sort`. */
@@ -138,13 +138,15 @@ type ToolIconsProps = {
   printDisabled: boolean;
   printLabel: string;
   onPrint: () => void;
+  /** export-print FE-EP-010: present with the EXCEL grant. */
+  excel?: ExcelAction;
   /** List page only; the detail page has no refresh in the design (S6). */
   refreshing?: boolean;
   onRefresh?: () => void;
 };
 
-/** Right-side icons: columns, print (PRINT grant), Excel (unavailable), refresh. */
-export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, printLabel, onPrint, refreshing, onRefresh }: ToolIconsProps) {
+/** Right-side icons: columns, print (PRINT grant), Excel (EXCEL grant), refresh. */
+export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, printLabel, onPrint, excel, refreshing, onRefresh }: ToolIconsProps) {
   return (
     <div className="flex items-center gap-1">
       {onCustomize && (
@@ -152,7 +154,7 @@ export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, 
           <Columns3 size={18} aria-hidden />
         </IconButton>
       )}
-      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel={printLabel} />
+      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel={printLabel} excel={excel} />
       {onRefresh && (
         <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
           <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />

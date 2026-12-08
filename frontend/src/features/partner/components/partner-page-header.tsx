@@ -32,6 +32,10 @@ type PartnerPageHeaderProps = {
   deleting: boolean;
   refreshing: boolean;
   onPrint: () => void;
+  /** export-print FE-EP-011: `{entity}:EXCEL`; Excel downloads the list matching the search. */
+  canExcel?: boolean;
+  onExcel?: () => void;
+  excelBusy?: boolean;
   onDuplicate: () => void;
   onRefresh: () => void;
   onCreate: () => void;
@@ -73,7 +77,7 @@ export function partnerHeaderButtons(input: {
  * Partner C-03 (customer rev 2 / vendor rev 3, ADR-0021 §3): title + "{Entity} List N", the
  * Print / Excel / Duplicate / Refresh icons, then Create / Cancel / Save / Edit / Delete.
  * Create, Edit and Delete are hidden without ADD / EDIT / DELETE (ADR-0016); Cancel and Save
- * are shown when the user can add or edit. Excel is `aria-disabled` with a tooltip.
+ * are shown when the user can add or edit. Excel downloads the list (EXCEL grant), else `aria-disabled` with a tooltip.
  */
 export function PartnerPageHeader({
   entity,
@@ -91,6 +95,9 @@ export function PartnerPageHeader({
   deleting,
   refreshing,
   onPrint,
+  canExcel = false,
+  onExcel,
+  excelBusy = false,
   onDuplicate,
   onRefresh,
   onCreate,
@@ -112,7 +119,13 @@ export function PartnerPageHeader({
           <IconButton label={`Print saved ${noun}`} onClick={onPrint} disabled={!savedLoaded || !canPrint}>
             <Printer size={18} aria-hidden />
           </IconButton>
-          <IconButton label="Export to Excel" unavailableReason="Excel export isn't available yet">
+          <IconButton
+            label="Export to Excel"
+            onClick={onExcel}
+            disabled={excelBusy}
+            aria-busy={excelBusy || undefined}
+            unavailableReason={!onExcel ? "Excel export isn't available here" : !canExcel ? "You don't have permission to export to Excel" : undefined}
+          >
             <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
           </IconButton>
           <span className="w-3" aria-hidden />

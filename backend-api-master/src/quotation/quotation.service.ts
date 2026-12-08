@@ -36,6 +36,7 @@ import { emitNotificationSignals } from "../notification/notification-hub";
 import { approverRecipients, creatorRecipient } from "../notification/notification-recipients";
 import { recordNotification } from "../notification/notification-store";
 import type { CreatorNotificationType, NotificationSignal, NotificationSummary } from "../notification/notification-types";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 const QUOTATION_NOTICE_SELECT = { docNo: true, createdBy: true, customerNameSnapshot: true, grandTotal: true, currencyCode: true } as const;
 
@@ -301,6 +302,11 @@ export class QuotationService {
     } catch (error) {
       throw mapQuotationError(error, "list");
     }
+  }
+
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.quotation, ids);
   }
 
   /** daybook-filters SA-DBK-09: chip counts for a period and customer; one GROUP BY, deleted and CANCELLED excluded. */

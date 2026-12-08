@@ -2,10 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useDebouncedSearch } from "@/features/partner/hooks";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import type { ExportJob } from "@/features/export-print/model/job";
+import { fetchPageEntries, groupEntries, memoOutstandingJob, summaryCards } from "@/features/export-print/targets/memo-outstanding";
+import { stamp } from "@/features/export-print/model/format";
+import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import {
   isPermissionDenied,
   loadErrorMessage,
@@ -42,7 +45,6 @@ import { CustomizeViewPanel } from "./customize-view-panel";
 import { Filters, SelectionBar, Toolbar } from "./filter-bar";
 import { OutstandingTable, TableSkeleton } from "./outstanding-table";
 import { KpiCards, Pager } from "./parts";
-import { OutstandingPrintView } from "./print-view";
 import { ReportSpecContext } from "./report-context";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -141,16 +143,31 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
   const items = useDocItems(neededIds, report);
   const itemsByDoc = useMemo(() => items.data ?? new Map<string, VendorItem[]>(), [items.data]);
 
-  const [printedAt, setPrintedAt] = useState("");
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
-  const print = () => {
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+  // export-print FE-EP-008 / 010: Print opens Export / Print (ROWS selected / page / all); Excel downloads directly.
+  const exporter = useExportPrint();
+  const fetchItems = report.useFetchItems();
+  const nf = useNumberFormat();
+  const exportJob = (): ExportJob => {
+    const title = spec.key === "purchase-outstanding" ? "Purchase Outstanding" : `Memo Outstanding – ${spec.title}`;
+    const filters = filterSummary(state, options.data?.vendors, spec.party);
+    return memoOutstandingJob(
+      spec,
+      title,
+      {
+        selected: selected.size ? printRows(rows, itemsByDoc, selectedIds) : [],
+        page: rows.map((row) => ({ row, items: itemsByDoc.get(row.memoReceiveId) ?? [] })),
+        total: list.data?.total ?? null,
+        fetchPage: () => fetchPageEntries(rows, itemsByDoc, fetchItems),
+        fetchAll: async (limit, signal) => {
+          const out = await report.exportAll(state, limit, signal);
+          return groupEntries(out.rows, out.items);
+        },
+      },
+      { filters, cards: summaryCards(summary.data, nf), fileName: `${spec.key}-${stamp(new Date())}` },
+    ) as ExportJob;
   };
+  const print = () => exporter.openPrint(exportJob());
+  const excel = access.excel ? { onExcel: () => void exporter.exportExcel(exportJob()), busy: exporter.excelBusy, disabled: rows.length === 0 } : undefined;
 
   const toggleOpen = (id: string) => {
     const next = new Set(toggledIds);
@@ -199,7 +216,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
 
       <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         {selected.size > 0 ? (
-          <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} onClear={clearSelection} />
+          <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} excel={excel} onClear={clearSelection} />
         ) : (
           <Filters
             query={query}
@@ -223,6 +240,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
           canPrint={access.print}
           printDisabled={rows.length === 0}
           onPrint={print}
+          excel={excel}
           refreshing={refreshing}
           onRefresh={() => void refresh()}
         />
@@ -266,15 +284,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
       </div>
 
       <CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
-      {access.print && rows.length > 0 && (
-        <OutstandingPrintView
-          entries={printRows(rows, itemsByDoc, selectedIds)}
-          prefs={prefs}
-          filters={filterSummary(state, options.data?.vendors, spec.party)}
-          scope={selected.size ? "Selected items" : "Current page"}
-          printedAt={printedAt}
-        />
-      )}
+      {exporter.element}
     </div>
   );
 }

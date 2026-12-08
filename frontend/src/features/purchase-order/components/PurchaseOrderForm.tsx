@@ -58,6 +58,8 @@ import {
 import { emptyPurchaseOrder, PURCHASE_ORDER_KIND } from "../defaults";
 import { MAX_PURCHASE_ORDER_LINES, purchaseOrderSchema, type PurchaseOrderFormValues } from "../schema";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 export const PURCHASE_ORDER_HREF = "/purchase/purchase-order";
 const APPROVAL_TYPE = "purchase-order";
@@ -103,6 +105,14 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
   }, [filledCount, formState.isSubmitted, trigger]);
   const status = (flow?.status ?? saved?.status) as PurchaseOrderFormValues["status"];
   const options = usePurchaseOrderOptions(saved?.vendorId);
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: "purchase-order",
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () => tradeSource("purchase-order", { ...values, docNo: saved?.docNo }, totals, { status: status ?? null, options: options.data, party: partyRefOf("purchase-order", values.vendorId, values) }),
+  });
   const next = useNextPurchaseOrderNo(values.docDate ?? "", !saved?.id);
   const writes = usePurchaseOrderWrites();
   const docNo = saved?.docNo ?? next.data?.docNo ?? "—";
@@ -313,6 +323,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
             <div className="min-w-0 flex-1 overflow-y-auto">
               {isDeleted && deleted && <DocumentDeletedBanner info={deleted} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
               <QuotationHeader
+                exportActions={exporter.exportActions}
                 noLabel="Purchase Order No.:"
                 newHref={PURCHASE_ORDER_HREF}
                 statusLabels={approvalFlow.statusLabels}
@@ -420,6 +431,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
 
           </div>
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>

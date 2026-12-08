@@ -14,7 +14,7 @@ describe("UT-RPT-FIGMA report toolbar", () => {
     expect(markup).not.toContain("pr-10");
   });
   it("Excel uses the green sheet mark", () => {
-    const markup = renderToStaticMarkup(createElement(PrintExcel, { canPrint: true, printDisabled: false, onPrint: () => {}, printLabel: "Print" }));
+    const markup = renderToStaticMarkup(createElement(PrintExcel, { canPrint: true, printDisabled: false, onPrint: () => {}, printLabel: "Print", excel: { onExcel: () => {} } }));
     expect(markup).toContain('fill="#107C41"');
   });
 });

@@ -15,6 +15,7 @@ import { refuseNewItemReferences } from "../trade-document/stock-lines";
 import type { LineMemoGroup, PurchaseInput, PurchaseLineSource, PurchaseListInput, PurchaseOrderLinesInput, PurchaseStatus } from "./purchase.schemas";
 import { LINE_PHOTO_DOCUMENTS, withLinePhotos } from "../trade-document/line-photos";
 import { activeLocationNames, checkLineLocations } from "../location-master/location-master.service";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 /** Statuses in which the lines show their current range (`limit*` / `min*`): the purchase can still be saved. */
 const LIMITED: readonly string[] = ["DRAFT", "REVISION_REQUESTED"];
@@ -195,6 +196,11 @@ export class PurchaseService {
   list(input: PurchaseListInput) {
     return this.engine.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.purchase, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return this.engine.daybookCounts(input);

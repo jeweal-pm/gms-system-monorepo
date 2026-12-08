@@ -30,6 +30,8 @@ export const MESSAGES: Record<string, string> = {
   PHOTO_TYPE_INVALID: "A photo must be a JPEG or PNG image",
   PAYLOAD_TOO_LARGE: "The request body is too large",
   VALIDATION_ERROR: "The request is invalid",
+  // export-print SA rev 1 error-handling.md (ADR-0066).
+  PRINT_TOO_LARGE: "Too many lines to print; select fewer documents",
   LOAD_TO_STOCK_LINE_UNAVAILABLE: "Some purchase lines can no longer be loaded",
   // stock-adjustment SA rev 1 error-handling.md (ADR-0059).
   STOCK_ADJUSTMENT_NOT_FOUND: "Stock Adjustment not found",

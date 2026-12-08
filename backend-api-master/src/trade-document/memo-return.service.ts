@@ -11,6 +11,8 @@ import { applyMemoStockLines, memoStockLinesOf, reverseMemoStockLines } from "./
 import { LINE_PHOTO_DOCUMENTS, withLinePhotos } from "./line-photos";
 import { isMemoLot, stockLotUnavailable } from "./lot-key";
 import { readMemoLotGroups, refuseNewItemReferences } from "./stock-lines";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
+import { prisma } from "../database/prisma-client";
 
 export const memoReturnErrors = documentErrors("MEMO_RETURN", "MemoReturn", "memo_return");
 /** Approval found a Memo Stock item with less pending than the line returns (another return took it first). */
@@ -179,6 +181,11 @@ export class MemoReturnService {
   list(input: MemoReceiveListInput) {
     return this.engine.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.memoReturn, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return this.engine.daybookCounts(input);

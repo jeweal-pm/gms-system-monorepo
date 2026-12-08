@@ -1,11 +1,19 @@
 "use client";
 
-import { Copy, FileSpreadsheet, Pencil, Plus, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, FileSpreadsheet, Loader2, Pencil, Plus, Printer, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import type { ReactNode } from "react";
 import type { QuotationStatus } from "../../schema";
 import { Button, cx, IconButton } from "../ui";
+
+/**
+ * export-print FE-EP-006 / FE-EP-010 (ui-spec S-08/S-09): Print opens the Export / Print dialog, Excel downloads the
+ * document. Without a handler the button is disabled; `disabledReason` is its tooltip (e.g. "Save the document before
+ * printing", "You don't have permission to print").
+ */
+export type HeaderExportAction = { onClick?: () => void; disabledReason?: string | null; busy?: boolean };
+export type HeaderExport = { print?: HeaderExportAction; excel?: HeaderExportAction };
 
 export type HeaderActions = {
   onCancel: () => void;
@@ -82,7 +90,7 @@ export function QuotationHeader({
   hideDelete = false,
   statusNote,
   canDuplicate = true,
-  onPrint,
+  exportActions,
 }: {
   docNo: string;
   isPreview: boolean;
@@ -110,8 +118,8 @@ export function QuotationHeader({
   statusNote?: { text: string; tone: "warning" | "danger" | "muted" } | null;
   /** false keeps Duplicate disabled (Load to Stock: rows are bound to PU remaining quantities, Q-LS-17). */
   canDuplicate?: boolean;
-  /** merge-split H-02: when given, Print is enabled and runs it (browser print of the read-only view). */
-  onPrint?: () => void;
+  /** export-print: Print / Excel of the saved document (FE-EP-006/010). */
+  exportActions?: HeaderExport;
 }) {
   const editing = mode === "edit";
   return (
@@ -137,13 +145,8 @@ export function QuotationHeader({
 
       <div className="flex flex-col items-end gap-3">
         <div className="flex items-center gap-1">
-          {/* Print / Excel ยังไม่มี implementation */}
-          <IconButton label="Print" disabled={!onPrint} onClick={onPrint}>
-            <Printer className="size-4" />
-          </IconButton>
-          <IconButton label="Export Excel" disabled className="text-[#1D6F42]">
-            <FileSpreadsheet className="size-4" />
-          </IconButton>
+          <ExportButton label="Print" action={exportActions?.print} icon={<Printer className="size-4" />} />
+          <ExportButton label="Export Excel" action={exportActions?.excel} icon={<FileSpreadsheet className="size-4" />} className="text-[#1D6F42]" />
           <IconButton label="Duplicate" disabled={isPreview || !canCreate || !canDuplicate} onClick={actions.onDuplicate}>
             <Copy className="size-4" />
           </IconButton>
@@ -185,5 +188,17 @@ export function QuotationHeader({
         </div>
       </div>
     </div>
+  );
+}
+
+/** A header export icon: enabled with a handler and no reason; the reason is the tooltip of a disabled one. */
+export function ExportButton({ label, action, icon, className }: { label: string; action?: HeaderExportAction; icon: ReactNode; className?: string }) {
+  const enabled = Boolean(action?.onClick) && !action?.disabledReason && !action?.busy;
+  return (
+    <span title={action?.disabledReason ?? undefined}>
+      <IconButton label={label} disabled={!enabled} aria-busy={action?.busy || undefined} onClick={enabled ? action?.onClick : undefined} className={className}>
+        {action?.busy ? <Loader2 className="size-4 animate-spin" /> : icon}
+      </IconButton>
+    </span>
   );
 }

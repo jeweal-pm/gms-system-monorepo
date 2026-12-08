@@ -133,7 +133,8 @@ describe("UT-PU-07 picker shell view (R2-MS layout and states)", () => {
     expect(html).toContain('<thead class="sticky top-0 z-10 bg-gms-table-head text-left">');
     expect(html).toContain('<span class="block text-sm">Location</span>');
     expect(html).toContain('<span class="block text-sm">Amount</span>');
-    expect(html.match(/lucide-chevrons-up-down/g)).toHaveLength(MEMO_STOCK_COLUMNS.length);
+    // Owner 2026-12-07: every column is a sort button with the shared SortIcon.
+    expect(html.match(/aria-label="Sort by /g)).toHaveLength(MEMO_STOCK_COLUMNS.length);
     expect(button(html, "OK")).toContain("disabled:bg-gms-surface-sunken");
     expect(html.match(/<th /g)).toHaveLength(MEMO_STOCK_COLUMNS.length + 2);
     expect(MEMO_STOCK_COLUMNS.map((column) => column.title)).toEqual(["Lot", "Location", "Stone", "Color · Clarity", "Cer Type", "Status", "Pcs", "Memo Price", "Amount"]);

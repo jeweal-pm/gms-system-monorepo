@@ -19,6 +19,10 @@ type PageHeaderProps = {
   deleteBlockedReason: string | null;
   refreshing: boolean;
   onPrint: () => void;
+  /** export-print FE-EP-011: Excel of the user list (EXCEL grant). */
+  canExcel?: boolean;
+  onExcel?: () => void;
+  excelBusy?: boolean;
   onDuplicate: () => void;
   onRefresh: () => void;
   onCreateUser: () => void;
@@ -48,6 +52,9 @@ export function PageHeader({
   deleteBlockedReason,
   refreshing,
   onPrint,
+  canExcel = false,
+  onExcel,
+  excelBusy = false,
   onDuplicate,
   onRefresh,
   onCreateUser,
@@ -74,7 +81,13 @@ export function PageHeader({
           <IconButton label="Print saved user" onClick={onPrint} disabled={!canPrint || !savedLoaded || mode !== "view"}>
             <Printer size={18} aria-hidden />
           </IconButton>
-          <IconButton label="Export to Excel" unavailableReason="Excel export isn't available yet">
+          <IconButton
+            label="Export to Excel"
+            onClick={onExcel}
+            disabled={excelBusy}
+            aria-busy={excelBusy || undefined}
+            unavailableReason={!onExcel ? "Excel export isn't available here" : !canExcel ? "You don't have permission to export to Excel" : undefined}
+          >
             <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
           </IconButton>
           <span className="w-3" aria-hidden />

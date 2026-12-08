@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { partnerException } from "../common/errors";
+import { EXPORT_ROWS_MAX, exportOf, exportPage, exportTooLarge } from "../common/report-export";
 import { escapeLike, isStatementTimeout, type Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
@@ -10,7 +11,10 @@ import type {
   MemoOutstandingCustomerFilters,
   MemoOutstandingCustomerItemsInput,
   MemoOutstandingCustomerListInput,
+  MemoOutstandingCustomerExportInput,
   MemoOutstandingCustomerSortKey,
+  MemoOutstandingExportInput,
+  PurchaseOutstandingExportInput,
   MemoOutstandingFilters,
   MemoOutstandingItemsInput,
   MemoOutstandingListInput,
@@ -97,6 +101,12 @@ async function pagedTotal(tx: Tx, rows: Counted[], docs: Prisma.Sql, page: numbe
   const counted = await tx.$queryRaw<{ total: Num }[]>(Prisma.sql`WITH docs AS (${docs}) SELECT count(*)::bigint AS total FROM docs`);
   return Number(counted[0]?.total ?? 0);
 }
+
+/**
+ * export-print BE-EP-004: the item reads of an export take an internal LIMIT (`EXPORT_ROWS_MAX + 1`); the page reads pass none
+ * (their ids are already bounded to 25 by the schema).
+ */
+const itemBound = (bound: number | undefined) => (bound === undefined ? Prisma.empty : Prisma.sql` LIMIT ${bound}`);
 
 /** Document sums of every item (Q-MOV-02/09: the document row is always the sum of its items). */
 const DOC_SUMS = Prisma.sql`
@@ -322,6 +332,39 @@ export class MemoOutstandingService {
   /** Injectable for tests (Bangkok date boundary). */
   clock: () => Date = () => new Date();
 
+  /**
+   * export-print SA rev 1 api-contract §4 (BE-EP-004): `memoOutstanding.vendorExport` — the page read once (page 1, size
+   * limit + 1) and the items read once for the returned memos (LIMIT 5,001; more than 5,000 items -> EXPORT_TOO_LARGE).
+   */
+  async vendorExport(input: MemoOutstandingExportInput) {
+    const { limit, ...filters } = input;
+    const page = await this.vendorList({ ...filters, ...exportPage(limit) } as MemoOutstandingListInput);
+    const result = exportOf(page.items, page.total, limit);
+    const items = result.rows.length === 0 ? [] : (await this.vendorItems({ memoReceiveIds: result.rows.map((row) => row.memoReceiveId) }, EXPORT_ROWS_MAX + 1)).items;
+    if (items.length > EXPORT_ROWS_MAX) throw exportTooLarge();
+    return { ...result, items };
+  }
+
+  /** `memoOutstanding.customerExport` (BE-EP-004): as `vendorExport` over Memo Outs. */
+  async customerExport(input: MemoOutstandingCustomerExportInput) {
+    const { limit, ...filters } = input;
+    const page = await this.customerList({ ...filters, ...exportPage(limit) } as MemoOutstandingCustomerListInput);
+    const result = exportOf(page.items, page.total, limit);
+    const items = result.rows.length === 0 ? [] : (await this.customerItems({ memoOutIds: result.rows.map((row) => row.memoOutId) }, EXPORT_ROWS_MAX + 1)).items;
+    if (items.length > EXPORT_ROWS_MAX) throw exportTooLarge();
+    return { ...result, items };
+  }
+
+  /** `purchaseOutstanding.export` (BE-EP-004): list rows + their items (api-contract §4 table). */
+  async purchaseExport(input: PurchaseOutstandingExportInput) {
+    const { limit, ...filters } = input;
+    const page = await this.purchaseList({ ...filters, ...exportPage(limit) } as PurchaseOutstandingListInput);
+    const result = exportOf(page.items, page.total, limit);
+    const items = result.rows.length === 0 ? [] : (await this.purchaseItems({ memoReceiveIds: result.rows.map((row) => row.memoReceiveId) }, EXPORT_ROWS_MAX + 1)).items;
+    if (items.length > EXPORT_ROWS_MAX) throw exportTooLarge();
+    return { ...result, items };
+  }
+
   async vendorSummary(input: MemoOutstandingFilters) {
     const today = toDbDate(bangkokToday(this.clock()));
     // The default report scans broad history. A hash join/seq scan measured far faster than 62k per-document index probes;
@@ -455,7 +498,7 @@ export class MemoOutstandingService {
    * SA-MOV-08: every item of the given documents that are listed (approved, with an open item, SA-MOV-04), so the items
    * sum to the document row; unknown, unapproved or fully settled ids are skipped. Doc number, then line order.
    */
-  async vendorItems(input: MemoOutstandingItemsInput) {
+  async vendorItems(input: MemoOutstandingItemsInput, bound?: number) {
     const ids = [...new Set(input.memoReceiveIds)].map((id) => Prisma.sql`${id}::uuid`);
     try {
       const rows = await prisma.$queryRaw<ItemRow[]>(Prisma.sql`
@@ -471,7 +514,7 @@ export class MemoOutstandingService {
         JOIN "partner"."memo_receive_line" l ON l.id = s.memo_receive_line_id
         WHERE r.status = ${APPROVED} AND r.deleted_at IS NULL AND r.id IN (${Prisma.join(ids)})
           AND ${HAS_OPEN_ITEM}
-        ORDER BY r.doc_no ASC, r.id ASC, l.position ASC`);
+        ORDER BY r.doc_no ASC, r.id ASC, l.position ASC${itemBound(bound)}`);
       return {
         items: rows.map((row) => ({
           id: row.id,
@@ -610,7 +653,7 @@ export class MemoOutstandingService {
    * SA-MOC-07: every stock line of the given listed Memo Outs (approved, with a line still out), so the lines sum to the
    * document row; unknown, unapproved or fully returned ids are skipped. Doc number, then line order.
    */
-  async customerItems(input: MemoOutstandingCustomerItemsInput) {
+  async customerItems(input: MemoOutstandingCustomerItemsInput, bound?: number) {
     const ids = [...new Set(input.memoOutIds)].map((id) => Prisma.sql`${id}::uuid`);
     try {
       const rows = await prisma.$queryRaw<CustomerItemRow[]>(Prisma.sql`
@@ -623,7 +666,7 @@ export class MemoOutstandingService {
         JOIN "partner"."memo_out" o ON o.id = l.memo_out_id
         WHERE o.status = ${APPROVED} AND o.deleted_at IS NULL AND o.id IN (${Prisma.join(ids)}) AND ${STOCK_LINE}
           AND ${HAS_OUT_LINE}
-        ORDER BY o.doc_no ASC, o.id ASC, l.position ASC`);
+        ORDER BY o.doc_no ASC, o.id ASC, l.position ASC${itemBound(bound)}`);
       return {
         items: rows.map((row) => ({
           id: row.id,
@@ -802,7 +845,7 @@ export class MemoOutstandingService {
   }
 
   /** SA-POS-06: every item of the listed documents (approved, with a balance), so the items sum to the document row. */
-  async purchaseItems(input: MemoOutstandingItemsInput) {
+  async purchaseItems(input: MemoOutstandingItemsInput, bound?: number) {
     const ids = [...new Set(input.memoReceiveIds)].map((id) => Prisma.sql`${id}::uuid`);
     try {
       const rows = await prisma.$queryRaw<(Omit<ItemRow, keyof BucketSums> & PurchaseSums)[]>(Prisma.sql`
@@ -815,7 +858,7 @@ export class MemoOutstandingService {
         JOIN "partner"."memo_receive_line" l ON l.id = s.memo_receive_line_id
         WHERE r.status = ${APPROVED} AND r.deleted_at IS NULL AND r.id IN (${Prisma.join(ids)})
           AND ${PU_HAS_BALANCE}
-        ORDER BY r.doc_no ASC, r.id ASC, l.position ASC`);
+        ORDER BY r.doc_no ASC, r.id ASC, l.position ASC${itemBound(bound)}`);
       return {
         items: rows.map((row) => ({
           id: row.id,

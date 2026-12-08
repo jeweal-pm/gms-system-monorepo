@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exportLimit } from "../../../platform/report-export";
 import { CARD_KEY, CARD_MAX_PAGE, CARD_PAGE_SIZES } from "../../stock/card";
 
 /**
@@ -18,14 +19,18 @@ export const range = (value: { from?: string; to?: string }, ctx: z.RefinementCt
   if (value.from && value.to && value.from > value.to) ctx.addIssue({ code: "custom", path: ["to"], message: "before_from", ...code("before_from") });
 };
 
-export const cardsQuerySchema = z.object({
+const cardsFields = {
   q: text(100), location: text(40), from: date, to: date,
-  sort: z.enum(["stoneCode", "location", "lot", "balancePcs", "balanceWeightCt"]).default("stoneCode"), dir, page, pageSize,
-}).strict().superRefine(range);
+  sort: z.enum(["stoneCode", "location", "lot", "balancePcs", "balanceWeightCt"]).default("stoneCode"), dir,
+};
+export const cardsQuerySchema = z.object({ ...cardsFields, page, pageSize }).strict().superRefine(range);
 
-export const transactionsQuerySchema = z.object({
-  q: text(100), from: date, to: date, sort: z.enum(["date", "docNo", "stockId", "account"]).default("date"), dir, page, pageSize,
-}).strict().superRefine(range);
+const transactionsFields = { q: text(100), from: date, to: date, sort: z.enum(["date", "docNo", "stockId", "account"]).default("date"), dir };
+export const transactionsQuerySchema = z.object({ ...transactionsFields, page, pageSize }).strict().superRefine(range);
+
+/** export-print BE-EP-006: the export queries = the page queries without `page` / `pageSize`, plus `limit` 1..5,000. */
+export const cardsExportQuerySchema = z.object({ ...cardsFields, limit: exportLimit }).strict().superRefine(range);
+export const transactionsExportQuerySchema = z.object({ ...transactionsFields, limit: exportLimit }).strict().superRefine(range);
 
 export const cardKeyParam = (value: string) => CARD_KEY.test(value);
 

@@ -29,6 +29,8 @@ import { savedMessage, type DocFlow, type DocumentApprovalType } from "./flow-st
 import { showStoredCopy, useDocumentToast } from "./refusal";
 import { withSyncingHint } from "./stock-row-errors";
 import { detailsTitle, ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 
 /** Everything the form needs from a document's API, read through the document's own hooks. */
 export type DocumentApi<Input, Options extends LineOptions = LineOptions> = {
@@ -266,6 +268,19 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
     reload,
     onError: (error) => showError(error),
   });
+  // export-print FE-EP-006: Print / Excel of the saved document as shown (view mode only).
+  const exporter = useDocumentExport({
+    target: config.approvalType,
+    saved: Boolean(saved?.docNo),
+    editing: !readOnly,
+    deleted: isDeleted,
+    source: () =>
+      tradeSource(config.approvalType, { ...values, docNo: saved?.docNo }, totals, {
+        status: status ?? null,
+        options: api.options,
+        party: partyRefOf(config.approvalType, config.partyId(values as unknown as V), values),
+      }),
+  });
   // app-shell-tabs T-03 / Q-TAB-03: the tab shows the document number and a dot while edits are unsaved.
   useTabDocument(saved?.docNo);
   useTabDirty(formState.isDirty && !readOnly);
@@ -460,6 +475,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               <QuotationHeader
                 noLabel={config.noLabel}
                 newHref={config.newHref}
+                exportActions={exporter.exportActions}
                 docNo={docNo}
                 isPreview={!saved?.docNo}
                 status={status}
@@ -597,6 +613,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               onAdd: (picked) => addPicked(picked, secondaryPicker.addedToast),
             })}
           {confirmDialog}
+          {exporter.element}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
         </FormProvider>
       </LinePhotoContext.Provider>

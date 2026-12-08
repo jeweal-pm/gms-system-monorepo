@@ -21,6 +21,7 @@ import { LINE_PHOTO_DOCUMENTS, withLinePhotos } from "./line-photos";
 import { uuidV7 } from "@gms/storage";
 import { peekApprovalSetting } from "../approval-setting/approval-setting.service";
 import { DOC_SPECS, holdSaga, ownStocksOfOutLines, registerHoldErrors, returnHoldsOf } from "./inventory-hold-saga";
+import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
 
 const Decimal = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -466,6 +467,11 @@ export class MemoOutReturnService {
   list(input: MemoReceiveListInput) {
     return this.engine.list(input);
   }
+  /** export-print SA rev 1 api-contract §3 (BE-EP-003): Daybook Report · Detail; 2 statements (headers, lines). */
+  printDetail(ids: readonly string[]): Promise<PrintDetailResult> {
+    return loadMasterPrintDetail(prisma, MASTER_PRINT_SPECS.memoOutReturn, ids);
+  }
+
   /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
   daybookCounts(input: DocumentDaybookCountsInput) {
     return this.engine.daybookCounts(input);

@@ -56,6 +56,8 @@ import {
 import type { StockLot } from "../types";
 import { TransferTable } from "./transfer-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -324,6 +326,15 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
 
   const status = detail ? (detail.status as QuotationStatus) : undefined;
   const totals = transferTotals(rows);
+  // export-print FE-EP-006: Print / Excel of the saved transfer (From / To per Stock ID).
+  const exporter = useDocumentExport({
+    target: "stock-transfer-location",
+    saved: Boolean(detail?.docNo),
+    editing: !readOnly,
+    deleted,
+    source: () =>
+      movementSource("stock-transfer-location", { docNo: detail?.docNo, status: detail?.status, docDate: values.docDate, ref: values.ref, note: values.note }, rows.map((row) => ({ attrs: row.attrs, pcs: row.pcs || null, weightCt: row.weightCt || null, from: row.fromLocation, to: row.toLocation, remark: row.remark }))),
+  });
   const picked = pickedStockUuids({ rows });
 
   return (
@@ -332,6 +343,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
         <div className="min-w-0 flex-1 overflow-y-auto">
           {deleted && <DeletedBanner text={TRANSFER_DELETED_TEXT} canRestore={access.delete} busy={writes.busy} onRestore={() => void onRestore()} />}
           <QuotationHeader
+            exportActions={exporter.exportActions}
             noLabel="Transfer Location No.:"
             newHref={STOCK_TRANSFER_HREF}
             docNo={detail?.docNo ?? nextNumber.data?.docNo ?? "—"}
@@ -432,7 +444,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
               />
             </div>
             {/* daybook-filters FE-DB-003: the rail's panel sits inside the card (inline ≥ 1280 px, overlay below). */}
-            {rail && (
+           {rail && (
               <RailPanelSlot onClose={() => setRail(null)}>
                   {rail === "daybook" ? (
                       <TransferDaybook requireApproval={approvalFlow.requireApproval} />
@@ -472,6 +484,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
         />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

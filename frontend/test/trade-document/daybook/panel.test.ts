@@ -4,7 +4,6 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DaybookHostContext, DaybookPanel, type DaybookState } from "@/features/trade-document/daybook/daybook-panel";
-import { DaybookPrintContent } from "@/features/trade-document/daybook/daybook-print";
 import { DAYBOOK, DEFAULT_FILTERS, printRows, type DaybookConfig, type DaybookCounts, type DaybookFilters } from "@/features/trade-document/daybook/model";
 import { daybookController, daybookStore } from "@/features/trade-document/daybook/use-daybook";
 import { documentAccess, DocumentDaybook } from "@/features/trade-document/document-api";
@@ -45,7 +44,7 @@ beforeEach(() => daybookStore.reset());
 
 describe("FE-DB-002 DocumentAccess.print", () => {
   it("reads <leaf>:PRINT and leaves the other flags as they were", () => {
-    expect(documentAccess({ isSuperAdmin: false, permissions: ["sale:VIEW", "sale:PRINT"] }, "sale")).toEqual({ view: true, add: false, edit: false, delete: false, approve: false, print: true });
+    expect(documentAccess({ isSuperAdmin: false, permissions: ["sale:VIEW", "sale:PRINT"] }, "sale")).toEqual({ view: true, add: false, edit: false, delete: false, approve: false, print: true, excel: false });
     expect(documentAccess({ isSuperAdmin: false, permissions: ["sale:VIEW"] }, "sale").print).toBe(false);
     expect(documentAccess({ isSuperAdmin: true, permissions: [] }, "sale").print).toBe(true);
   });
@@ -174,28 +173,21 @@ describe("UT-DB-07 PRINT gating", () => {
   });
 });
 
-describe("UT-DB-08 print view", () => {
+describe("UT-DB-08 print rows · the report is now Daybook Report · Detail (export-print FE-EP-009)", () => {
   const items = [item(3, { status: "APPROVED", grandTotal: "1234.5" }), item(1, { name: "Siam Fine", grandTotal: null, currency: null })];
 
-  it("title, scope line and the columns of a document with a party", () => {
+  it("printRows keeps the list order and the totals with Decimal Setup places", () => {
     const rows = printRows(items, ["d1", "d3"], { hasGrandTotal: true, pricePlaces: 2, requireApproval: true });
-    const html = renderToStaticMarkup(createElement(DaybookPrintContent, { config: DAYBOOK.quotation, rows, scope: ["This month", "All statuses", "2 documents"], printedAt: "4 Dec 2026, 10:00" }));
-    expect(html).toContain("Quotation Daybook");
-    expect(html).toContain("Selected documents · This month · All statuses · 2 documents");
-    for (const head of ["#", "Doc No.", "Doc date", "Customer", "Status", "Grand total"]) expect(html).toContain(`>${head}</th>`);
-    expect(html.indexOf("GMS-0000003")).toBeLessThan(html.indexOf("GMS-0000001"));
-    expect(html).toContain(">1,234.50 USD<");
-    expect(html).toContain(">19/10/2026<");
-    expect(html).toContain(">Approved<");
+    expect(rows.map((row) => row.docNo)).toEqual(["GMS-0000003", "GMS-0000001"]);
+    expect(rows[0]!.total).toBe("1,234.50 USD");
+    expect(rows[0]!.status).toBe("Approved");
   });
 
-  it("documents without a party print Details and no Grand total", () => {
-    const rows = printRows(items, ["d1"], { hasGrandTotal: false, pricePlaces: 2, requireApproval: true });
-    const html = renderToStaticMarkup(createElement(DaybookPrintContent, { config: DAYBOOK.stockAdjustment, rows, scope: [], printedAt: "" }));
-    expect(html).toContain("Stock Adjustment Daybook");
-    expect(html).toContain(">Details</th>");
-    expect(html).not.toContain("Grand total");
-    expect(renderToStaticMarkup(createElement(DaybookPrintContent, { config: DAYBOOK.payable, rows, scope: [], printedAt: "" }))).toContain(">Vendor</th>");
+  it("the panel has no hidden print view or window.print() any more", () => {
+    const source = readFileSync(join(__dirname, "../../../src/features/trade-document/daybook/daybook-panel.tsx"), "utf8");
+    expect(source).not.toContain("window.print");
+    expect(source).not.toContain("DaybookPrintContent");
+    expect(source).toContain("daybookJob(");
   });
 });
 

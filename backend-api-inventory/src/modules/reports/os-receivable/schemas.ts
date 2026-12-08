@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exportLimit } from "../../../platform/report-export";
 import { code, date, page, pageSize, range, text } from "../stock-card/schemas";
 
 /**
@@ -45,17 +46,24 @@ const span = (value: { from?: string; to?: string }, ctx: z.RefinementCtx) => {
   }
 };
 
-export const osReceivableRowsQuerySchema = z.object({
+const osReceivableFields = {
   q: text(100),
   customerIds: uuidList(OS_RECEIVABLE_MAX_CUSTOMERS, false),
   status: z.enum(OS_RECEIVABLE_STATUSES).default("notSettled"),
   from: date, to: date,
   sort: z.enum(OS_RECEIVABLE_SORTS).default("dueDate"),
   dir: z.enum(["asc", "desc"]).optional(),
+};
+export const osReceivableRowsQuerySchema = z.object({
+  ...osReceivableFields,
   page, pageSize,
 }).strict().superRefine(span).transform((value): OsReceivableParams => ({
   ...value, dir: value.dir ?? (value.sort === "docDate" ? "desc" : "asc"),
 }));
+
+/** export-print BE-EP-006: the export query = the rows query without `page` / `pageSize`, plus `limit` 1..5,000; same `dir` default. */
+export const osReceivableRowsExportQuerySchema = z.object({ ...osReceivableFields, limit: exportLimit }).strict().superRefine(span)
+  .transform((value): Omit<OsReceivableParams, "page" | "pageSize"> & { limit: number } => ({ ...value, dir: value.dir ?? (value.sort === "docDate" ? "desc" : "asc") }));
 
 export const osReceivableHistoryQuerySchema = z.object({
   saleIds: uuidList(OS_RECEIVABLE_MAX_SALE_IDS, true),

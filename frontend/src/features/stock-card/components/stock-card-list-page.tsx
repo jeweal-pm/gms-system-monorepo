@@ -2,10 +2,15 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { Pager } from "@/features/memo-outstanding-vendor/components/parts";
 import { useDebouncedSearch } from "@/features/partner/hooks";
-import { printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { useExportPrint } from "@/features/export-print/components/use-export-print";
+import type { ExportJob } from "@/features/export-print/model/job";
+import { stamp } from "@/features/export-print/model/format";
+import { exportOutputSchema, exportQuery, flatJob } from "@/features/export-print/targets/reports";
+import { inventoryRequest } from "@/lib/inventory-client";
+import { stockCardListReport } from "@/features/export-print/targets/reports/stock-reports";
+import { toQuery } from "../model";
 import { isPermissionDenied, loadErrorMessage, useRefreshStockCard, useStockCardAccess, useStockCardOptions, useStockCards } from "../api";
 import {
   activeListSort,
@@ -24,7 +29,6 @@ import {
 import type { CardRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, rememberListSearch, type ViewPrefs } from "../view-prefs";
 import { DateRange, EmptyCard, ErrorBanner, LocationSelect, SearchBox, TableSkeleton, ToolIcons } from "./parts";
-import { ListPrintContent, StockCardPrintView } from "./print-view";
 import { StockCardTable } from "./stock-card-table";
 import { StockCardViewPanel } from "./view-panel";
 
@@ -40,10 +44,10 @@ export function StockCardListPage() {
   const access = useStockCardAccess();
   if (!access) return <p className={message}>Loading…</p>;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
-  return <StockCardList canPrint={access.print} />;
+  return <StockCardList canPrint={access.print} canExcel={access.excel} />;
 }
 
-function StockCardList({ canPrint }: { canPrint: boolean }) {
+function StockCardList({ canPrint, canExcel }: { canPrint: boolean; canExcel: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -100,16 +104,11 @@ function StockCardList({ canPrint }: { canPrint: boolean }) {
     setSelection({ scope: search, rows: next });
   };
 
-  const [printedAt, setPrintedAt] = useState("");
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
-  const print = () => {
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
-  };
+  // export-print FE-EP-008 / 010: Print opens Export / Print; Excel downloads the rows (S-11).
+  const exporter = useExportPrint();
+  const exportJob = (): ExportJob => flatJob(stockCardListReport(), { selected: rows.filter((row) => selectedKeys.has(row.cardKey)), page: rows, total: cards.data?.total ?? null, fetchAll: (limit, signal) => inventoryRequest("/stock-card/cards/export", { query: exportQuery(toQuery(state), limit), schema: exportOutputSchema, signal }).then((out) => out.rows as CardRow[]) }, { filters: filterSummary(state), asOf: cards.data?.asOf ?? null, fileName: `stock-card-${stamp(new Date())}` }) as ExportJob;
+  const print = () => exporter.openPrint(exportJob());
+  const excel = canExcel ? { onExcel: () => void exporter.exportExcel(exportJob()), busy: exporter.excelBusy, disabled: rows.length === 0 } : undefined;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -127,7 +126,6 @@ function StockCardList({ canPrint }: { canPrint: boolean }) {
   if (isPermissionDenied(cards.error)) return <p className={message}>{NO_ACCESS}</p>;
 
   const loadFailed = cards.isError && !cards.data;
-  const printRows = selected.size > 0 ? rows.filter((row) => selectedKeys.has(row.cardKey)) : rows;
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -147,6 +145,7 @@ function StockCardList({ canPrint }: { canPrint: boolean }) {
             printDisabled={rows.length === 0}
             printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
             onPrint={print}
+            excel={excel}
             refreshing={refreshing}
             onRefresh={() => void refresh()}
           />
@@ -177,11 +176,7 @@ function StockCardList({ canPrint }: { canPrint: boolean }) {
       </div>
 
       <StockCardViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
-      {canPrint && rows.length > 0 && (
-        <StockCardPrintView>
-          <ListPrintContent rows={printRows} prefs={prefs} scope={selected.size > 0 ? "Selected rows" : "Current page"} filters={filterSummary(state)} printedAt={printedAt} />
-        </StockCardPrintView>
-      )}
+      {exporter.element}
     </div>
   );
 }

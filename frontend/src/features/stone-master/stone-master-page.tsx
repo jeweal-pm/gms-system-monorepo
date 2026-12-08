@@ -1,8 +1,9 @@
 "use client";
 
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { masterTrpc } from "@/lib/master-trpc";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useForm, useWatch, type FieldErrors, type Path } from "react-hook-form";
 import { cx } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,7 +12,7 @@ import type { PartnerAccess } from "@/features/partner/access";
 import { DiscardChangesDialog } from "@/features/partner/components/discard-changes-dialog";
 import { PartnerDrawer, partnerDrawerId, type PartnerListQuery } from "@/features/partner/components/partner-drawer";
 import { PartnerPageHeader, type PartnerMode } from "@/features/partner/components/partner-page-header";
-import { DetailLoadError, DrawerToggle, FormErrorBanner, PartnerAccessGuard, printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { DetailLoadError, DrawerToggle, FormErrorBanner, PartnerAccessGuard } from "@/features/partner/components/partner-page-parts";
 import { DRAWER_PUSH_CLASS, useDrawerState } from "@/lib/drawer-layout";
 import { useDebouncedSearch, useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import {
@@ -34,7 +35,6 @@ import {
   type StoneListItem,
 } from "./api";
 import { StoneFieldsCard, type OptionsState } from "./components/stone-fields-card";
-import { StonePrintView } from "./components/stone-print-view";
 import { useStoneCache, useStoneDetail, useStoneList, useStoneListsFetching, useStoneLoader, useStoneMutations, useStoneOptions, useStoneTotal } from "./hooks";
 import type { StonePage } from "./kinds";
 import { emptyStoneForm, FIELD_ORDER, STONE_SEARCH_MAX, stoneFormSchema, type StoneFormValues } from "./schema";
@@ -75,7 +75,6 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
   const [formError, setFormError] = useState<{ message: string; stale?: boolean } | null>(null);
   const [goneId, setGoneId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest>(null);
-  const [printedAt, setPrintedAt] = useState("");
   const [query, setQuery] = useState("");
   const search = useDebouncedSearch(query);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -96,6 +95,18 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
   const watched = useWatch({ control: form.control });
 
   const loaded = selectedId !== null && loadedId === selectedId && detail.data?.id === selectedId;
+  // export-print FE-EP-011: Print = the saved record; Excel = this kind's list matching the search (≤ 1,000).
+  const trpc = masterTrpc.useUtils();
+  const exporter = useSetupExport({
+    id: "stone-master",
+    context: `Stone Master › ${page.navLabel}`,
+    record: () => (loaded && detail.data ? { title: recordTitle ?? detail.data.code ?? "", sections: [{ title: "", pairs: printRows.map((row) => [row.label, row.value] as const) }] } : null),
+    list: {
+      title: page.navLabel,
+      fetchPage: (cursor, limit) =>
+        (trpc.client.stoneMaster as unknown as Record<string, { list: { query: (input: object) => Promise<{ items: object[]; nextCursor: string | null }> } }>)[kind]!.list.query({ limit, ...(search ? { q: search } : {}), ...(cursor ? { cursor } : {}) }),
+    },
+  });
   const gone = selectedId !== null && goneId === selectedId;
   const mode: PartnerMode = selectedId === null ? (access.add ? "create" : "none") : editing && access.edit && loaded && !gone ? "edit" : "view";
   const submitting = create.isPending || update.isPending;
@@ -133,11 +144,6 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
     if (detailNotFound) void cache.invalidateLists();
   }, [cache, detailNotFound]);
 
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
 
   const firstField: Path<StoneFormValues> = fields === "stoneCode" ? "stoneNameId" : fields === "size" ? "name" : "code";
 
@@ -254,8 +260,7 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
 
   function print() {
     if (!loaded) return;
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+    exporter.print();
   }
 
   function focusFirstError(names: readonly string[]) {
@@ -391,6 +396,9 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
             deleting={deleteTarget !== null}
             refreshing={listsFetching || (selectedId !== null && detail.isFetching)}
             onPrint={print}
+            canExcel={access.excel}
+            onExcel={exporter.excel}
+            excelBusy={exporter.excelBusy}
             onDuplicate={duplicate}
             onRefresh={refresh}
             onCreate={startCreate}
@@ -478,7 +486,7 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
           action?.();
         }}
       />
-      {loaded && detail.data && <StonePrintView page={page} title={recordTitle ?? detail.data.code ?? ""} rows={printRows} printedAt={printedAt} />}
+      {exporter.element}
     </div>
   );
 }

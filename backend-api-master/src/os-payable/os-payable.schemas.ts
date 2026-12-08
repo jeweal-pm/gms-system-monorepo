@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exportLimitField } from "../common/report-export";
 
 /**
  * osPayable.* inputs (os-payable SA rev 1 api-contract.md "Types"; ADR-0064). Strict objects (unknown key → `unrecognized_keys`),
@@ -18,7 +19,9 @@ export const OS_PAYABLE_PAGE_SIZES = [10, 25, 50] as const;
 
 export type OsPayableParams = {
   q?: string; vendorIds?: string[]; status: OsPayableStatusFilter; from?: string; to?: string;
-  sort: OsPayableSort; dir: "asc" | "desc"; page: number; pageSize: 10 | 25 | 50;
+  sort: OsPayableSort; dir: "asc" | "desc"; page: number;
+  /** Public reads: 10 | 25 | 50 (schema); the export read uses limit + 1 internally (export-print BE-EP-004). */
+  pageSize: number;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,7 +55,7 @@ function dateRange(value: { from?: string; to?: string }, ctx: z.RefinementCtx) 
   else if (days > OS_PAYABLE_MAX_RANGE_DAYS) ctx.addIssue(issue("range_too_long", ["to"]));
 }
 
-export const osPayableRowsSchema = z.object({
+const osPayableFilterFields = {
   q: z.string().trim().max(100).optional().transform(blankToUndefined),
   vendorIds: uuidArray(OS_PAYABLE_MAX_VENDORS, false).optional(),
   status: z.enum(OS_PAYABLE_STATUSES).default("notSettled"),
@@ -60,6 +63,10 @@ export const osPayableRowsSchema = z.object({
   to: date,
   sort: z.enum(OS_PAYABLE_SORTS).default("dueDate"),
   dir: z.enum(["asc", "desc"]).optional(),
+};
+
+export const osPayableRowsSchema = z.object({
+  ...osPayableFilterFields,
   page: z.number().int().min(1).max(OS_PAYABLE_MAX_PAGE).default(1),
   pageSize: z.union([z.literal(10), z.literal(25), z.literal(50)]).default(25),
 }).strict().superRefine(dateRange).transform((value): OsPayableParams => {
@@ -82,3 +89,23 @@ export type OsPayablePayablesInput = z.output<typeof osPayablePayablesSchema>;
 
 /** `osPayable.options` takes no input (an empty object is tolerated; any key is refused). */
 export const osPayableOptionsSchema = z.object({}).strict().optional();
+
+/**
+ * export-print SA rev 1 api-contract §4 (BE-EP-004): `osPayable.rowsExport` input = the rows input without `page` / `pageSize`,
+ * plus `limit` 1..5,000 (default 5,000); same normalization (blank `q` absent, ids de-duplicated, `dir` default by sort).
+ */
+export const osPayableRowsExportSchema = z.object({
+  ...osPayableFilterFields,
+  limit: exportLimitField,
+}).strict().superRefine(dateRange).transform((value): Omit<OsPayableParams, "page" | "pageSize"> & { limit: number } => {
+  const { q, vendorIds, from, to, dir, ...rest } = value;
+  return {
+    ...rest,
+    ...(q ? { q } : {}),
+    ...(vendorIds ? { vendorIds } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    dir: dir ?? (value.sort === "docDate" ? "desc" : "asc"),
+  };
+});
+export type OsPayableRowsExportInput = z.output<typeof osPayableRowsExportSchema>;

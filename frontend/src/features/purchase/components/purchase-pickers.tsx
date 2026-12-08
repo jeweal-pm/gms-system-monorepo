@@ -9,7 +9,7 @@ import { formatDate, formatMoneyText, formatUnitPrice, formatWeight } from "@/fe
 import { documentLoadError } from "@/features/trade-document/document-api";
 import { memoStockLoadError } from "@/features/trade-document/memo-stock-api";
 import { stockRefLabel } from "@/features/trade-document/stock-ref";
-import { PickerChip, PickerLot, PickerNote, lotSelectLabel, pickerCell, pickerSub } from "@/features/trade-document/picker-ui";
+import { PickerChip, PickerLot, PickerNote, lotSelectLabel, pickerCell, pickerSub, type PickerSortValue } from "@/features/trade-document/picker-ui";
 import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import { memoStockKey, type PurchaseMemoStockRow, type PurchaseOrderLineRow } from "../form";
@@ -134,17 +134,21 @@ export function StatusBadge({ tone, children }: { tone: "sold" | "inStock" | "op
   return <span className={cx("inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium", tones[tone])}>{children}</span>;
 }
 
-/** Designs 144 / 146: attribute columns in capitals, identity columns and Amount as written. */
-const columns = (lead: PickerColumn[], status: PickerColumn | null, price: string): PickerColumn[] => [
+const sortNum = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+type StoneSortRow = { location?: string | null; stone?: string | null; color?: string | null; clarity?: string | null; cerType?: string | null };
+type QuantitySort<R> = { pcs: (row: R) => PickerSortValue; price: (row: R) => PickerSortValue; amount: (row: R) => PickerSortValue };
+
+/** Designs 144 / 146: attribute columns in capitals, identity columns and Amount as written; every column sorts (owner 2026-12-07). */
+const columns = <R extends StoneSortRow>(lead: PickerColumn<R>[], status: PickerColumn<R> | null, price: string, quantity: QuantitySort<R>): PickerColumn<R>[] => [
   ...lead,
-  { title: "Location", upper: true },
-  { title: "Stone", sub: "Shape · Size", upper: true },
-  { title: "Color · Clarity", sub: "Cutting · Quality", upper: true },
-  { title: "Cer Type", sub: "Cer No.", upper: true },
+  { title: "Location", upper: true, sortValue: (row) => row.location },
+  { title: "Stone", sub: "Shape · Size", upper: true, sortValue: (row) => row.stone },
+  { title: "Color · Clarity", sub: "Cutting · Quality", upper: true, sortValue: (row) => [row.color, row.clarity].filter(Boolean).join(" · ") },
+  { title: "Cer Type", sub: "Cer No.", upper: true, sortValue: (row) => row.cerType },
   ...(status ? [status] : []),
-  { title: "Pcs", sub: "Weight", right: true, upper: true },
-  { title: price, sub: "Unit", right: true, upper: true },
-  { title: "Amount", right: true },
+  { title: "Pcs", sub: "Weight", right: true, upper: true, sortValue: quantity.pcs },
+  { title: price, sub: "Unit", right: true, upper: true, sortValue: quantity.price },
+  { title: "Amount", right: true, sortValue: quantity.amount },
 ];
 
 // ---- Add Memo Stock (R2-MS) ----
@@ -153,10 +157,11 @@ const columns = (lead: PickerColumn[], status: PickerColumn | null, price: strin
  * Design 144 (owner 2026-11-20): the Lot leads with its Stone Code and the Memo Receive no. under it (lot-based-stock,
  * no Stock ID); Memo Price per unit is the lot's weighted average.
  */
-export const MEMO_STOCK_COLUMNS = columns(
-  [{ title: "Lot", sub: "Stone Code · Memo No.", plainSub: true, className: "w-[240px]" }],
-  { title: "Status", sub: "Sale Invoice · Customer", upper: true },
+export const MEMO_STOCK_COLUMNS = columns<PurchaseMemoStockRow>(
+  [{ title: "Lot", sub: "Stone Code · Memo No.", plainSub: true, className: "w-[240px]", sortValue: (row) => row.lot }],
+  { title: "Status", sub: "Sale Invoice · Customer", upper: true, sortValue: (row) => row.memoGroup },
   "Memo Price",
+  { pcs: (row) => sortNum(row.pendingPcs), price: (row) => sortNum(row.netUnitPrice), amount: (row) => sortNum(row.amount) },
 );
 export const SOLD_GROUP_LABEL = "Sold to customers · must be purchased";
 export const IN_STOCK_GROUP_LABEL = "Still in stock on memo · buy now or return later";
@@ -251,13 +256,14 @@ export function MemoStockPicker({ vendorId, ...scope }: PickerScope<PurchaseMemo
  * Rev 3 (owner 2026-11-04): the dialog looks like the normal From Stock picker: a flat list (no tabs, no PO groups,
  * no Status column), the PO No. with its Doc Date first, then Stone Code with Stock ID · Lot.
  */
-export const PURCHASE_ORDER_COLUMNS = columns(
+export const PURCHASE_ORDER_COLUMNS = columns<PurchaseOrderLineRow>(
   [
-    { title: "PO No.", sub: "Doc Date", plainSub: true, className: "w-[150px]" },
-    { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[220px]" },
+    { title: "PO No.", sub: "Doc Date", plainSub: true, className: "w-[150px]", sortValue: (row) => row.purchaseOrder.docNo },
+    { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[220px]", sortValue: (row) => row.stoneCode },
   ],
   null,
   "Price",
+  { pcs: (row) => sortNum(row.availablePcs), price: (row) => sortNum(row.netUnitPrice), amount: (row) => sortNum(row.amount) },
 );
 
 /** One flat list in the server's order (newest PO first, lines by position). */

@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { NumberFormatContext, numberFormatFor } from "@/features/decimal-setup/number-format-provider";
 import { AgingDays, AgingStartDate } from "@/features/aging-stock/components/aging-cell";
 import { AGING_HEADINGS, AgingStockTable } from "@/features/aging-stock/components/aging-stock-table";
-import { AgingPrintContent } from "@/features/aging-stock/components/print-view";
+import { buildFlatReport, flatTarget } from "@/features/export-print/targets/reports";
+import { agingStockReport } from "@/features/export-print/targets/reports/stock-reports";
+import { composeInput, texts } from "../export-print/compose";
 import { AgingStockViewPanel } from "@/features/aging-stock/components/view-panel";
 import { DEFAULT_VIEW, hideAllColumns } from "@/features/aging-stock/view-prefs";
 import { ROW_365, ROW_OLD, ROW_TRANSFER } from "./fixtures";
@@ -138,15 +140,15 @@ describe("UT-AG-02 cells", () => {
 });
 
 describe("FE-AG-007 print content and FE-AG-008 panel", () => {
-  it("prints the given rows with filters, scope and printed time", () => {
-    const markup = html(createElement(AgingPrintContent, { rows: [ROW_TRANSFER], prefs: DEFAULT_VIEW, scope: "Selected rows", filters: ["Location: Vault"], printedAt: "01/12/2026 10:00" }));
-    expect(markup).toContain("Aging Stock");
-    expect(markup).toContain("Selected rows · Location: Vault");
-    expect(markup).toContain("Printed 01/12/2026 10:00");
-    expect(markup).toContain("250012");
-    expect(markup).toContain("Location change");
-    expect(markup).toContain("Price list /ct");
-    expect(markup).not.toContain("240001");
+  it("Export / Print report: rows, filters and the columns of the page (export-print FE-EP-008)", () => {
+    const report = agingStockReport();
+    const doc = buildFlatReport(report, [ROW_TRANSFER], composeInput(flatTarget(report)), { filters: ["Location: Vault"] });
+    expect(doc.title).toBe("Aging Stock");
+    expect(texts(doc.pairs)).toContain("Location: Vault");
+    expect(texts(doc.rows)).toContain("250012");
+    expect(texts(doc.rows)).toContain("Location change");
+    expect(texts(doc.rows)).toContain("Price list /ct");
+    expect(texts(doc.rows)).not.toContain("240001");
   });
 
   it("the panel shows the locked columns and the three switches", () => {

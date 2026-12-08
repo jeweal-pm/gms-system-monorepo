@@ -1,8 +1,9 @@
 "use client";
 
+import { useSetupExport } from "@/features/export-print/components/setup-export";
+import { masterTrpc } from "@/lib/master-trpc";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useForm, useWatch, type FieldErrors, type Path } from "react-hook-form";
 import { cx } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,7 +12,7 @@ import type { PartnerAccess } from "@/features/partner/access";
 import { DiscardChangesDialog } from "@/features/partner/components/discard-changes-dialog";
 import { PartnerDrawer, partnerDrawerId, type PartnerListQuery } from "@/features/partner/components/partner-drawer";
 import { PartnerPageHeader, type PartnerMode } from "@/features/partner/components/partner-page-header";
-import { DetailLoadError, DrawerToggle, FormErrorBanner, PartnerAccessGuard, printDateFormatter } from "@/features/partner/components/partner-page-parts";
+import { DetailLoadError, DrawerToggle, FormErrorBanner, PartnerAccessGuard } from "@/features/partner/components/partner-page-parts";
 import { useDebouncedSearch, useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import { DRAWER_PUSH_CLASS, useDrawerState } from "@/lib/drawer-layout";
 import {
@@ -64,7 +65,6 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
   const [formError, setFormError] = useState<{ message: string; stale?: boolean } | null>(null);
   const [goneId, setGoneId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest>(null);
-  const [printedAt, setPrintedAt] = useState("");
   const [query, setQuery] = useState("");
   const search = useDebouncedSearch(query);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -80,6 +80,14 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
   const { create, update, remove } = useLocationMutations();
 
   const loaded = selectedId !== null && loadedId === selectedId && detail.data?.id === selectedId;
+  // export-print FE-EP-011: Print = the saved location as a record; Excel = the list matching the search (≤ 1,000).
+  const trpc = masterTrpc.useUtils();
+  const exporter = useSetupExport({
+    id: "location-master",
+    context: "Setup › Location Master",
+    record: () => (loaded && detail.data ? { title: detail.data.name, sections: [{ title: "", pairs: [["Name", detail.data.name], ["Active", detail.data.active ? "Yes" : "No"]] }] } : null),
+    list: { title: "Locations", fetchPage: (cursor, limit) => trpc.client.locationMaster.list.query({ limit, ...(search ? { q: search } : {}), ...(cursor ? { cursor } : {}) }) },
+  });
   const gone = selectedId !== null && goneId === selectedId;
   const mode: PartnerMode = selectedId === null ? (access.add ? "create" : "none") : editing && access.edit && loaded && !gone ? "edit" : "view";
   const submitting = create.isPending || update.isPending;
@@ -106,11 +114,6 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
     if (detailNotFound) void cache.invalidateLists();
   }, [cache, detailNotFound]);
 
-  useEffect(() => {
-    const handler = () => flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.addEventListener("beforeprint", handler);
-    return () => window.removeEventListener("beforeprint", handler);
-  }, []);
 
   function guard(action: () => void) {
     if (form.formState.isDirty) setPendingDiscard(() => action);
@@ -224,8 +227,7 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
 
   function print() {
     if (!loaded) return;
-    flushSync(() => setPrintedAt(printDateFormatter.format(new Date())));
-    window.print();
+    exporter.print();
   }
 
   function focusFirstError(names: readonly string[]) {
@@ -333,6 +335,9 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
             deleting={deleteTarget !== null}
             refreshing={listsFetching || (selectedId !== null && detail.isFetching)}
             onPrint={print}
+            canExcel={access.excel}
+            onExcel={exporter.excel}
+            excelBusy={exporter.excelBusy}
             onDuplicate={duplicate}
             onRefresh={refresh}
             onCreate={startCreate}
@@ -420,19 +425,7 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
           action?.();
         }}
       />
-      {loaded && detail.data && (
-        <section aria-hidden className="hidden text-black print:block">
-          <p className="text-gms-label">Setup › Location Master</p>
-          <h1 className="mt-1 text-gms-title font-medium">{detail.data.name}</h1>
-          <dl className="mt-6 grid grid-cols-[180px_1fr] gap-x-6 gap-y-2 text-gms-body">
-            <dt className="font-medium">Name</dt>
-            <dd>{detail.data.name}</dd>
-            <dt className="font-medium">Active</dt>
-            <dd>{detail.data.active ? "Yes" : "No"}</dd>
-          </dl>
-          <p className="mt-8 text-gms-label">{`Printed ${printedAt}`}</p>
-        </section>
-      )}
+      {exporter.element}
     </div>
   );
 }

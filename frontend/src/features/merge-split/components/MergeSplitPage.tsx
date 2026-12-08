@@ -68,6 +68,9 @@ import { MergeSplitResultTable, MergeSplitModeChip } from "./result-table";
 import { MergeSplitPhotoBox, MergeSplitRowPanel } from "./result-row-panel";
 import { MergeSplitSourceTable } from "./source-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useDocumentExport } from "@/features/export-print/components/document-export";
+import { movementSource } from "@/features/export-print/targets/stock-sources";
+import { mergeSplitPhotoUrl } from "../api";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -381,6 +384,18 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
   const sourceSum = sourceTotals({ sources });
   const resultSum = resultTotals({ mode, rows, sources });
   const status = detail ? (detail.status as QuotationStatus) : undefined;
+  // export-print FE-EP-006: the saved document (sources + results) replaces the old browser print of the view.
+  const exporter = useDocumentExport({
+    target: "merge-split",
+    saved: Boolean(detail?.docNo),
+    editing: !readOnly,
+    deleted,
+    source: () =>
+      movementSource("merge-split", { docNo: detail?.docNo, status: detail?.status, docDate: detail?.docDate ?? values.docDate, ref: detail?.ref, note: detail?.note }, [
+        ...(detail?.sources ?? []).map((line) => ({ attrs: line.attrs, lot: line.lot, pcs: line.availPcs, weightCt: line.availWeightCt, location: line.location, side: "Source" as const })),
+        ...(detail?.results ?? []).map((line) => ({ attrs: line.attrs, lot: line.lot, pcs: line.pcs, weightCt: line.weightCt, location: line.location, side: "Result" as const, photo: line.photoIds[0] ? mergeSplitPhotoUrl(line.photoIds[0]) : null, remark: line.itemNote })),
+      ]),
+  });
   let statusNote = approvalFlow.statusNote;
   if (deleted) statusNote = { text: MS_DELETED_TEXT, tone: "muted" };
   else if (detail?.results.some((row) => row.inUse)) statusNote = { text: MS_IN_USE_NOTE, tone: "muted" };
@@ -416,7 +431,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
             canEdit={approvalFlow.canEdit}
             canDelete={approvalFlow.canDelete}
             canDuplicate={false}
-            onPrint={detail && !deleted ? () => window.print() : undefined}
+            exportActions={exporter.exportActions}
             actions={{
               onCancel: () => void onCancel(),
               onSave: () => void onSave(),
@@ -581,6 +596,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
         <MergeSplitModeDialog picked={picked} existing={sources} documentMode={mode} currency={currency} busy={adding} onBack={() => setPicked(null)} onCreate={(pickMode) => void onCreate(pickMode)} />
       )}
       {confirmDialog}
+      {exporter.element}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </FormProvider>
   );

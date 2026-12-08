@@ -46,9 +46,9 @@ describe("UT-SR-03 From Stock column order", () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8");
     const at = (text: string) => source.indexOf(text);
-    expect(at('title="Location" upper />')).toBeGreaterThan(-1);
-    expect(at('title="Ref." sub="Doc Date" plainSub />')).toBeGreaterThan(at('title="Location" upper />'));
-    expect(at('title="Ref." sub="Doc Date" plainSub />')).toBeLessThan(at('title="Stone" sub="Shape · Size" upper />'));
+    expect(at('title="Location" upper sort=')).toBeGreaterThan(-1);
+    expect(at('title="Ref." sub="Doc Date" plainSub sort=')).toBeGreaterThan(at('title="Location" upper sort='));
+    expect(at('title="Ref." sub="Doc Date" plainSub sort=')).toBeLessThan(at('title="Stone" sub="Shape · Size" upper sort='));
     expect(at("<RefCell item={item} />")).toBeGreaterThan(at("{item.location}</td>"));
     expect(source).not.toContain("from {item.memoReceive.docNo}");
   });
@@ -59,7 +59,7 @@ describe("UT-SR-04 From Stock first column", () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8");
     const fromStockPicker = source.split("function StockAdjustmentStockPicker")[0];
-    expect(fromStockPicker).toContain('title="Lot" sub="Stone Code" plainSub />');
+    expect(fromStockPicker).toContain('title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />');
     expect(fromStockPicker).not.toContain("{item.stockId}");
     expect(fromStockPicker).not.toContain("Stock ID ·");
     expect(fromStockPicker).toContain("<LotCell lot={item.lot} stoneCode={item.stoneCode}");

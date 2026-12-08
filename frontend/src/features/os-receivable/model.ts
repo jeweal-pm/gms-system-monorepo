@@ -31,7 +31,6 @@ export const RECEIVABLES_EMPTY = "No receivables yet for this sale.";
 export const RECEIVABLES_ERROR = "Couldn't load receivables.";
 export const CUSTOMERS_ERROR = "Couldn't load customers.";
 export const NO_RATE = "No exchange rate";
-export const EXCEL_UNAVAILABLE = "Excel export isn't available yet";
 export const EXPAND_TOOLTIP = "View receivables for this sale";
 
 /** The server answers `page` above 200 with VALIDATION_ERROR (api-contract). */

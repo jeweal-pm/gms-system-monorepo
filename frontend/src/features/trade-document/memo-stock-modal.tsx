@@ -34,6 +34,7 @@ import {
   pickerRowClass,
   pickerSub,
   lotSelectLabel,
+  usePickerSort,
 } from "./picker-ui";
 
 /**
@@ -249,6 +250,24 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   };
   // Memo Return has the PENDING group row (2-row header); From Stock has a single 56 px header row.
   const rows = showPrice ? 2 : undefined;
+  // Owner 2026-12-07: every column sorts (the rows loaded so far).
+  const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+  const sale = (item: PickerItem) => item as PickerItem & { salePrice?: string | null; saleAmount?: string | null };
+  const { rows: shown, sortProps } = usePickerSort(items, {
+    lot: (item) => item.lot,
+    location: (item) => item.location,
+    ref: (item) => stockRef(item)?.docNo,
+    stone: (item) => item.stone,
+    color: (item) => [item.color, item.clarity].filter(Boolean).join(" · "),
+    cer: (item) => item.cerType,
+    pcs: (item) => num(item.pendingPcs),
+    weight: (item) => num(item.pendingWeightCt),
+    salePrice: (item) => num(sale(item).salePrice),
+    saleAmount: (item) => num(sale(item).saleAmount),
+    stockPrice: (item) => num(item.unitPrice),
+    price: (item) => num(item.netUnitPrice),
+    amount: (item) => num(item.amount),
+  });
 
   return (
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
@@ -274,30 +293,30 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
               />
             </th>
             <th scope="col" rowSpan={rows} className="w-8 text-sm font-medium">#</th>
-            <PickerTh rowSpan={rows} title="Lot" sub="Stone Code" plainSub />
-            <PickerTh rowSpan={rows} title="Location" upper />
-            <PickerTh rowSpan={rows} title="Ref." sub="Doc Date" plainSub />
-            <PickerTh rowSpan={rows} title="Stone" sub="Shape · Size" upper />
-            <PickerTh rowSpan={rows} title="Color · Clarity" sub="Cutting · Quality" upper />
-            <PickerTh rowSpan={rows} title="Cer Type" sub="Cer No." upper />
+            <PickerTh rowSpan={rows} title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />
+            <PickerTh rowSpan={rows} title="Location" upper sort={sortProps("location")} />
+            <PickerTh rowSpan={rows} title="Ref." sub="Doc Date" plainSub sort={sortProps("ref")} />
+            <PickerTh rowSpan={rows} title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
+            <PickerTh rowSpan={rows} title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
+            <PickerTh rowSpan={rows} title="Cer Type" sub="Cer No." upper sort={sortProps("cer")} />
             {showPrice ? (
               <PickerGroupTh title="Pending" span={2} tone="orange" />
             ) : (
               <>
-                <PickerTh title="Pcs" right upper className="w-[90px]" />
-                <PickerTh title="Weight (ct)" right className="w-[110px]" />
-                {fromStock && <PickerTh title="Sale Price" sub="Unit" right upper />}
-                {fromStock && <PickerTh title="Amount" right />}
-                {transfer && <PickerTh title="Stock Price" sub="Unit" right upper />}
+                <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
+                <PickerTh title="Weight (ct)" right className="w-[110px]" sort={sortProps("weight")} />
+                {fromStock && <PickerTh title="Sale Price" sub="Unit" right upper sort={sortProps("salePrice")} />}
+                {fromStock && <PickerTh title="Amount" right sort={sortProps("saleAmount")} />}
+                {transfer && <PickerTh title="Stock Price" sub="Unit" right upper sort={sortProps("stockPrice")} />}
               </>
             )}
-            {showPrice && <PickerTh rowSpan={rows} title="Price" sub="Unit" right upper />}
-            {showPrice && <PickerTh rowSpan={rows} title="Amount" right />}
+            {showPrice && <PickerTh rowSpan={rows} title="Price" sub="Unit" right upper sort={sortProps("price")} />}
+            {showPrice && <PickerTh rowSpan={rows} title="Amount" right sort={sortProps("amount")} />}
           </tr>
           {showPrice && (
             <tr>
-              <PickerGroupSubTh title="Pcs" tone="orange" className="w-[90px]" />
-              <PickerGroupSubTh title="Weight" tone="orange" className="w-[100px]" />
+              <PickerGroupSubTh title="Pcs" tone="orange" className="w-[90px]" sort={sortProps("pcs")} />
+              <PickerGroupSubTh title="Weight" tone="orange" className="w-[100px]" sort={sortProps("weight")} />
             </tr>
           )}
         </thead>
@@ -320,7 +339,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
             </tr>
           )}
           {stock.isSuccess && items.length === 0 && !ownDown && <PickerMessage span={columns}>{pickerEmptyText(emptyText, { q, from, to })}</PickerMessage>}
-          {items.map((item, index) => {
+          {shown.map((item, index) => {
             const key = keyOf(item);
             const ticked = checked.has(key);
             return (
@@ -390,6 +409,17 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
   const stock = useStockLots(props.location, q, [...props.pickedIds], true);
   const items = (stock.data?.pages ?? []).flatMap((page) => page.items);
   const allChecked = items.length > 0 && items.every((item) => checked.has(item.stockUuid));
+  const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
+  const { rows: shown, sortProps } = usePickerSort(items, {
+    lot: (item) => item.stockId || item.attrs.lot,
+    ref: (item) => item.refDocNo,
+    stone: (item) => item.attrs.stone,
+    color: (item) => [item.attrs.color, item.attrs.clarity].filter(Boolean).join(" · "),
+    location: (item) => item.attrs.location,
+    pcs: (item) => num(item.onHandPcs),
+    weight: (item) => num(item.onHandWeightCt),
+    price: (item) => num(item.stockPrice),
+  });
   const toggle = (id: string) => setChecked((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
@@ -404,21 +434,21 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
           <tr className="h-14">
             <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={items.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.stockUuid)))} /></th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
-            <PickerTh title="Stock ID · Lot" />
-            <PickerTh title="Reference" sub="Doc Date" plainSub />
-            <PickerTh title="Stone" sub="Shape · Size" upper />
-            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper />
-            <PickerTh title="Location" upper />
-            <PickerTh title="Pcs" right upper className="w-[90px]" />
-            <PickerTh title="Weight (ct)" right className="w-[110px]" />
-            <PickerTh title="Price" sub="Unit" right upper />
+            <PickerTh title="Stock ID · Lot" sort={sortProps("lot")} />
+            <PickerTh title="Reference" sub="Doc Date" plainSub sort={sortProps("ref")} />
+            <PickerTh title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
+            <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
+            <PickerTh title="Location" upper sort={sortProps("location")} />
+            <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
+            <PickerTh title="Weight (ct)" right className="w-[110px]" sort={sortProps("weight")} />
+            <PickerTh title="Price" sub="Unit" right upper sort={sortProps("price")} />
           </tr>
         </thead>
         <tbody>
           {stock.isPending && <PickerMessage span={10}>Loading stock…</PickerMessage>}
           {stock.isError && <PickerMessage span={10} error>Could not load stock. <button type="button" className="underline" onClick={() => void stock.refetch()}>Retry</button></PickerMessage>}
           {stock.isSuccess && items.length === 0 && <PickerMessage span={10}>{props.emptyText}</PickerMessage>}
-          {items.map((item, index) => {
+          {shown.map((item, index) => {
             const selected = checked.has(item.stockUuid);
             return <tr key={item.stockUuid} onClick={() => toggle(item.stockUuid)} className={pickerRowClass(selected)}>
               <td className={pickerCheckCell}><input type="checkbox" aria-label={`Select ${item.stockId}`} className={pickerCheckbox} checked={selected} onChange={() => toggle(item.stockUuid)} onClick={(event) => event.stopPropagation()} /></td>
