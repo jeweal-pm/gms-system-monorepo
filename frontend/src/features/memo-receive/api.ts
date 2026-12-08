@@ -13,6 +13,8 @@ import { fromTradeDocument, toTradeDocumentInput, uploadLinePhoto, type Quotatio
 import type { StoneChoices } from "@/features/quotation/document-kind";
 import { isFilledLine } from "@/features/quotation/schema";
 import { authTrpc } from "@/lib/auth-trpc";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { daybookInput, daybookQueryOptions, deletedMessage, mapDocumentRestoreError } from "@/features/trade-document/document-api";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
@@ -181,9 +183,14 @@ export function useMemoReceiveDetail(id: string | null) {
   return masterTrpc.memoReceive.get.useQuery(id === null ? skipToken : { id }, { staleTime: 30_000, retry: retryTransient });
 }
 
-/** FE-SD-001: the daybook's active or deleted memo receives, newest first, 50 a page; a new view starts on page one. */
-export function useMemoReceiveDaybook() {
-  return masterTrpc.memoReceive.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** daybook-filters R-1: the Daybook's memo receives with its filters (period, party, statuses, sort), 50 a page; deleted ones left out. */
+export function useMemoReceiveDaybook(daybook?: DaybookController) {
+  return masterTrpc.memoReceive.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + party. */
+export function useMemoReceiveDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.memoReceive).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 /** Vendors, currencies, numbering state and stone lists; `vendorId` keeps a saved, now inactive vendor listed. */

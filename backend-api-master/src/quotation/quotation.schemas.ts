@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LOT_KEY_RE } from "../trade-document/lot-key";
+import { daybookCountsSchema, daybookListFields, refineDaybookList } from "../common/daybook";
 
 /**
  * quotation api-contract.md (SA quotation rev 1, SA-QT-06/07/08): strict inputs; the server re-checks
@@ -138,7 +139,12 @@ export const quotationListSchema = z.object({
   limit: z.number().int().min(1).max(QUOTATION_LIST_LIMIT).default(QUOTATION_LIST_LIMIT),
   /** transaction-soft-delete D9: false (default) = not deleted; true = deleted quotations only. */
   deleted: z.boolean().default(false),
-}).strict();
+  /** daybook-filters SA-DBK-03/04: chips (CANCELLED accepted, never sent by the Daybook) and newest / oldest. */
+  ...daybookListFields(QUOTATION_STATUSES),
+}).strict().superRefine(refineDaybookList);
+/** daybook-filters SA-DBK-09: `quotation.daybookCounts` (CANCELLED is never counted). */
+export const quotationDaybookCountsSchema = daybookCountsSchema("customerId");
+export type QuotationDaybookCountsInput = z.output<typeof quotationDaybookCountsSchema>;
 
 export type QuotationInput = z.output<typeof createQuotationSchema>;
 export type LineInput = z.output<typeof lineInputSchema>;

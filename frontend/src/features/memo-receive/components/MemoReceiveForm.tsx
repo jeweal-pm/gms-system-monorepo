@@ -4,7 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf, savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import {
   daybookLoadError,
@@ -46,6 +49,7 @@ import {
   toMemoReceiveInput,
   uploadMemoReceivePhoto,
   useMemoReceiveDaybook,
+  useMemoReceiveDaybookCounts,
   useMemoReceiveOptions,
   useMemoReceiveWrites,
   useNextMemoReceiveNo,
@@ -340,7 +344,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               </fieldset>
 
 
-              <div className="mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
+              <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-4 flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
@@ -392,6 +396,11 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
                   </fieldset>
                 </div>
 
+                {railPanel && editorIndex === null && (
+                  <RailPanelSlot disabled={readOnly && railPanel === "summary"} onClose={() => setRailPanel(null)} partySource={options.data}>
+                    <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<MemoDaybook />} />
+                  </RailPanelSlot>
+                )}
                 {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
                 {editorIndex !== null && (
                   <ItemEditorDock>
@@ -410,11 +419,6 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               </div>
             </div>
 
-            {railPanel && editorIndex === null && (
-              <fieldset disabled={readOnly && railPanel === "summary"} className="absolute top-4 right-16 bottom-4 z-30 w-[440px]">
-                <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} daybook={<MemoDaybook />} />
-              </fieldset>
-            )}
           </div>
           {confirmDialog}
           {toast && <Toast message={toast} onClose={() => setToast(null)} />}
@@ -425,12 +429,18 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
 }
 
 
-/** Saved memo receives, newest first; orange = Pending Approval, green = Approved; grey = Deleted (FE-SD-001). */
+/** Saved memo receives with the Daybook filters (daybook-filters); ADR-0050 dots. */
 function MemoDaybook() {
-  const list = useMemoReceiveDaybook();
+  const { requireApproval } = useApprovalSetting("memo-receive");
+  const daybook = useDaybook(DAYBOOK.memoReceive, requireApproval);
+  const list = useMemoReceiveDaybook(daybook);
+  const counts = useMemoReceiveDaybookCounts(daybook);
   return (
     <DocumentDaybook
       plural="memo receives"
+      requireApproval={requireApproval}
+      daybook={daybook}
+      counts={counts}
       href={memoReceiveHref}
       emptyText="No results found."
       state={daybookState(list, (error) => daybookLoadError(error, "memo receives"), (item) => String(item.vendorName ?? ""))}

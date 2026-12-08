@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isoDate } from "../load-to-stock/schemas";
+import { daybookCountsQuery, daybookQueryFields, refineDaybookList } from "../../platform/daybook";
 
 /**
  * Stock Transfer Location inputs (stock-transfer-location api-contract "Types", ADR-0060 D2/D12/D13): strict objects, decimals as
@@ -62,13 +63,18 @@ export const versionSchema = z.object({ expectedVersion: z.number().int().min(1)
 export const reviseSchema = z.object({ expectedVersion: z.number().int().min(1), note: z.string().trim().min(1).max(500) }).strict();
 export const rejectSchema = z.object({ expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) }).strict();
 
+/** Daybook list (daybook-filters SA-DBK-03/04/07): + `statuses` (comma list), `sort`, `from` / `to`; no party. */
 export const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   deleted: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-}).strict();
+  ...daybookQueryFields,
+}).strict().superRefine(refineDaybookList);
+export type ListQuery = z.output<typeof listQuerySchema>;
+/** `GET /stock-transfer-location/daybook-counts` (SA-DBK-09). */
+export const daybookCountsQuerySchema = daybookCountsQuery();
 
 export const nextNumberSchema = z.object({ docDate: isoDate }).strict();
 

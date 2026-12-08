@@ -3,6 +3,9 @@ import { z } from "zod";
 import { INVENTORY_QUERY_KEY } from "@/features/inventory/query-keys";
 import { inventoryRequest, type InventoryClientDeps } from "@/lib/inventory-client";
 import { retryTransient } from "@/lib/trpc-error";
+import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
+import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import type { AdjustmentForm } from "./form";
 import { toAdjustmentInput } from "./form";
 
@@ -28,7 +31,7 @@ const numberSchema = z.object({ docNo: z.string() });
 const stockPageSchema = z.object({ items: z.array(stockLotSchema), nextCursor: z.string().nullable() });
 
 const KEY = [...INVENTORY_QUERY_KEY, "stock-adjustment"] as const;
-export const adjustmentKeys = { all: KEY, options: [...KEY, "options"] as const, number: (date: string) => [...KEY, "number", date] as const, list: [...KEY, "list"] as const, detail: (id: string) => [...KEY, "detail", id] as const, stock: (location: string, q: string, exclude: string[]) => [...KEY, "stock", location, q, exclude] as const };
+export const adjustmentKeys = { all: KEY, options: [...KEY, "options"] as const, number: (date: string) => [...KEY, "number", date] as const, list: [...KEY, "list"] as const, daybook: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const, detail: (id: string) => [...KEY, "detail", id] as const, stock: (location: string, q: string, exclude: string[]) => [...KEY, "stock", location, q, exclude] as const };
 const base = "/stock-adjustment";
 const url = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
@@ -36,7 +39,8 @@ export function adjustmentCalls(deps: InventoryClientDeps = {}) {
   return {
     options: () => inventoryRequest(`${base}/options`, { schema: optionsSchema }, deps),
     nextNumber: (docDate: string) => inventoryRequest(`${base}/next-number`, { query: { docDate }, schema: numberSchema }, deps),
-    list: (cursor?: string | null) => inventoryRequest(base, { query: { deleted: false, cursor, limit: 50 }, schema: listSchema }, deps),
+    list: (cursor?: string | null, fields?: DaybookListFields) => inventoryRequest(base, { query: { deleted: false, cursor, limit: 50, ...inventoryListQuery(fields) }, schema: listSchema }, deps),
+    daybookCounts: (input: DaybookCountsInput) => inventoryRequest(`${base}/daybook-counts`, { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(url(id), { schema: adjustmentOutSchema }, deps),
     stock: (location: string, q: string, exclude: string[], cursor?: string | null) => inventoryRequest(`${base}/stock`, { query: { location, q: q.trim() || undefined, exclude: exclude.join(",") || undefined, cursor, limit: 50 }, schema: stockPageSchema }, deps),
     create: (value: AdjustmentForm) => inventoryRequest(base, { method: "POST", body: toAdjustmentInput(value), schema: writeSchema }, deps),
@@ -54,7 +58,10 @@ export const stockAdjustmentApi = adjustmentCalls();
 export function useAdjustmentOptions() { return useQuery({ queryKey: adjustmentKeys.options, queryFn: stockAdjustmentApi.options, retry: retryTransient, staleTime: 60_000 }); }
 export function useAdjustmentNumber(date: string, enabled: boolean) { return useQuery({ queryKey: adjustmentKeys.number(date), queryFn: () => stockAdjustmentApi.nextNumber(date), enabled, retry: retryTransient, staleTime: 60_000 }); }
 export function useAdjustmentDetail(id: string | null) { return useQuery({ queryKey: id ? adjustmentKeys.detail(id) : [...KEY, "detail", "disabled"], queryFn: () => stockAdjustmentApi.get(id!), enabled: Boolean(id), retry: retryTransient }); }
-export function useAdjustmentList() { return useInfiniteQuery({ queryKey: adjustmentKeys.list, queryFn: ({ pageParam }) => stockAdjustmentApi.list(pageParam), initialPageParam: null as string | null, getNextPageParam: (page) => page.nextCursor ?? undefined, retry: retryTransient }); }
+/** The Daybook's adjustments with its filters (daybook-filters R-1; no party). */
+export function useAdjustmentList(daybook?: DaybookController) { return useInfiniteQuery({ queryKey: adjustmentKeys.daybook(daybook?.fields), queryFn: ({ pageParam }) => stockAdjustmentApi.list(pageParam, daybook?.fields), initialPageParam: null as string | null, getNextPageParam: (page) => page.nextCursor ?? undefined, retry: retryTransient, enabled: daybook?.enabled ?? true }); }
+/** daybook-filters R-2: `GET /stock-adjustment/daybook-counts` for the Daybook's period. */
+export function useAdjustmentDaybookCounts(daybook: DaybookController) { return useInventoryDaybookCounts(adjustmentKeys.all, stockAdjustmentApi.daybookCounts, daybook); }
 export function useStockLots(location: string, q: string, exclude: string[], enabled: boolean) {
   return useInfiniteQuery({ queryKey: adjustmentKeys.stock(location, q, exclude), queryFn: ({ pageParam }) => stockAdjustmentApi.stock(location, q, exclude, pageParam), initialPageParam: null as string | null, getNextPageParam: (page) => page.nextCursor ?? undefined, enabled: enabled && Boolean(location), retry: retryTransient, staleTime: 10_000 });
 }

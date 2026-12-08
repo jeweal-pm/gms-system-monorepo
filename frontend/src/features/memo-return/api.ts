@@ -12,6 +12,8 @@ import type { DocumentApi } from "@/features/trade-document/document-form";
 import { lotPendingShortText, lotTooLargeMessage, sentLotLines } from "@/features/trade-document/lot-stock";
 import type { MemoStockItem } from "@/features/trade-document/memo-stock-api";
 import { stockRowMessage } from "@/features/trade-document/stock-row-errors";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { readDomainError, retryTransient } from "@/lib/trpc-error";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
@@ -202,9 +204,14 @@ export function useMemoReturnDetail(id: string | null) {
   return masterTrpc.memoReturn.get.useQuery(id === null ? skipToken : { id }, { staleTime: 30_000, retry: retryTransient });
 }
 
-/** FE-SD-001: the daybook's active or deleted memo returns, newest first, 50 a page; a new view starts on page one. */
-export function useMemoReturnDaybook() {
-  return masterTrpc.memoReturn.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** daybook-filters R-1: the Daybook's memo returns with its filters (period, party, statuses, sort), 50 a page; deleted ones left out. */
+export function useMemoReturnDaybook(daybook?: DaybookController) {
+  return masterTrpc.memoReturn.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + party. */
+export function useMemoReturnDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.memoReturn).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 export function useMemoReturnApi(vendorId: string | undefined, docDate: string, isNew: boolean): DocumentApi<MemoReturnInput, MemoReturnOptions> {

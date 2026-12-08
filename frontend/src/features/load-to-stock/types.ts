@@ -160,6 +160,9 @@ export const listItemSchema = z.object({
   rowCount: z.number().int(),
   totalPcs: z.number().int().optional(),
   totalWeightCt: dec,
+  /** daybook-filters SA-DBK-11: total cost in the company currency (printed report); optional until every server sends it. */
+  grandTotal: dec.optional(),
+  currency: z.string().optional(),
   autoApproved: z.boolean(),
   deleted: z.boolean(),
 });

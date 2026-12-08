@@ -6,10 +6,10 @@ import type { Db } from "../../platform/db";
 import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
-import { getDetail, listDocuments, nextNumber } from "./read";
+import { daybookCounts, getDetail, listDocuments, nextNumber } from "./read";
 import type { SaleService } from "./service";
 import { openReferencedMemoPhoto, previewRefFromQuery, type SalePhotoService } from "./photos";
-import { listQuerySchema, nextNumberSchema, optionsQuerySchema, rejectSchema, reserveLinesQuerySchema, reviseSchema, saleInputSchema, saleUpdateSchema, versionSchema, EXCLUDE_MAX } from "./schemas";
+import { daybookCountsQuerySchema, listQuerySchema, nextNumberSchema, optionsQuerySchema, rejectSchema, reserveLinesQuerySchema, reviseSchema, saleInputSchema, saleUpdateSchema, versionSchema, EXCLUDE_MAX } from "./schemas";
 
 /**
  * `/api/inventory/v1/sale*` (sale SA rev 1 api-contract "Public endpoints", authorization.md): every route checks its
@@ -92,6 +92,11 @@ export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: Ma
   api.get("/sale", async (c) => {
     requireGrant(c.get("principal"), "sale", "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
+  });
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /sale/:id.
+  api.get("/sale/daybook-counts", async (c) => {
+    requireGrant(c.get("principal"), "sale", "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
   });
   api.post("/sale", async (c) => {
     requireGrant(c.get("principal"), "sale", "ADD");

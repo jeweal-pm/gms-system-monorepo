@@ -53,7 +53,8 @@ describe("UT-AG-07 table (FE-AG-006)", () => {
     expect(markup).toContain("h-9");
     expect(markup).toContain("h-8");
     expect(markup).toContain("whitespace-nowrap");
-    expect(markup).toContain("overflow-x-auto");
+    // Owner 2026-12-04: fixed-height box scrolling both ways (pager stays on screen).
+    expect(markup).toContain("max-h-[max(20rem,calc(100dvh-23rem))] overflow-auto");
     expect(markup.match(/group\/row h-14/g)).toHaveLength(3);
     expect(markup).not.toContain("cursor-pointer border-b");
   });

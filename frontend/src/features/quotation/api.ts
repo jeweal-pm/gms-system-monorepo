@@ -6,6 +6,8 @@ import { renewAccess } from "@/lib/domain-trpc-fetch";
 import { skipToken } from "@tanstack/react-query";
 import type { InferQueryLikeData } from "@trpc/react-query/shared";
 import { authTrpc } from "@/lib/auth-trpc";
+import { daybookCountsOptions, masterDaybookCounts } from "@/features/trade-document/daybook/queries";
+import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { masterTrpc } from "@/lib/master-trpc";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
 import { daybookInput, daybookQueryOptions, deletedMessage, mapDocumentRestoreError } from "@/features/trade-document/document-api";
@@ -209,9 +211,14 @@ export function useNextNumber(docDate: string, enabled: boolean) {
   return masterTrpc.quotation.nextNumber.useQuery(enabled && /^\d{4}-\d{2}-\d{2}$/.test(docDate) ? { docDate } : skipToken, { staleTime: 10_000, retry: retryTransient });
 }
 
-/** Daybook: newest first, no cancelled documents (owner 2026-10-26, Q-QT-06); active or deleted (FE-SD-001), 50 a page. */
-export function useDaybook() {
-  return masterTrpc.quotation.list.useInfiniteQuery(daybookInput(), daybookQueryOptions);
+/** Daybook: no cancelled documents (owner 2026-10-26, Q-QT-06); filtered by the Daybook (daybook-filters R-1), 50 a page. */
+export function useDaybook(daybook?: DaybookController) {
+  return masterTrpc.quotation.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true });
+}
+
+/** daybook-filters R-2: status counts for the Daybook's period + customer. */
+export function useDaybookCounts(daybook: DaybookController) {
+  return masterDaybookCounts(masterTrpc.quotation).useQuery(daybook.countsInput, daybookCountsOptions);
 }
 
 export function useQuotationMutations() {

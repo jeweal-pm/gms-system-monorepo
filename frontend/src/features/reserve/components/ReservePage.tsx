@@ -1,12 +1,14 @@
 "use client";
 
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf } from "@/features/trade-document/flow-status";
 
 import { customerStockConfig } from "@/features/trade-document/customer-stock-config";
 import { daybookLoadError, daybookState, deletedInfo, DocumentDaybook, documentAccess, useDocumentAccess } from "@/features/trade-document/document-api";
 import { DocumentForm } from "@/features/trade-document/document-form";
-import { fromReserve, mapReserveSaveError, RESERVE_HREF, reserveHref, reserveLoadError, reserveRestoreError, useReserveApi, useReserveDaybook, useReserveDetail } from "../api";
+import { fromReserve, mapReserveSaveError, RESERVE_HREF, reserveHref, reserveLoadError, reserveRestoreError, useReserveApi, useReserveDaybook, useReserveDaybookCounts, useReserveDetail } from "../api";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
 
 export { RESERVE_HREF };
@@ -17,10 +19,14 @@ export function canViewReserve(mine: Parameters<typeof documentAccess>[0]): bool
 }
 
 function ReserveDaybook() {
-  const daybook = useReserveDaybook();
   const { requireApproval } = useApprovalSetting("reserve");
+  const filters = useDaybook(DAYBOOK.reserve, requireApproval);
+  const daybook = useReserveDaybook(filters);
+  const counts = useReserveDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="reserves"
       href={reserveHref}

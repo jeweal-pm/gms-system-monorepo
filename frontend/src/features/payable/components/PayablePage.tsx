@@ -1,17 +1,20 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BookOpen } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useFormContext, useWatch, type FieldErrors, type Resolver } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
-import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, SidePanel, TextInput, Toast } from "@/features/quotation/components/ui";
+import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
+import { RailButtons } from "@/features/quotation/components/rail/RightRail";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import {
   clearNotice,
   daybookLoadError,
@@ -50,6 +53,7 @@ import {
   toPayableInput,
   uploadSlip,
   usePayableDaybook,
+  usePayableDaybookCounts,
   usePayableDetail,
   usePayableNextNumber,
   usePayableOptions,
@@ -346,7 +350,9 @@ export function PayableForm({
           </ViewDetails>
         </fieldset>
 
-        <div className="mx-6 mt-4 flex flex-col gap-6 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6 xl:flex-row">
+        {/* daybook-filters FE-DB-003: the 40 px rail column (Daybook only) at the card's right edge; the panel opens inline. */}
+        <div className="relative mx-6 mt-4 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-6 xl:flex-row">
           <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center gap-4">
               <h2 className="text-base font-medium text-[#1C252E]">Payable</h2>
@@ -373,9 +379,6 @@ export function PayableForm({
                 </>
               )}
               {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
-              <IconButton label="Daybook" className="ml-auto" onClick={() => setDaybookOpen(true)}>
-                <BookOpen className="size-4" />
-              </IconButton>
             </div>
             <PayableTable
               rows={lines}
@@ -414,14 +417,13 @@ export function PayableForm({
             />
           </div>
         </div>
-
-        {daybookOpen && (
-          <div className="fixed top-20 right-6 bottom-6 z-30 w-[440px]">
-            <SidePanel title="Daybook" onClose={() => setDaybookOpen(false)} className="h-full">
+          {daybookOpen && (
+            <RailPanelSlot onClose={() => setDaybookOpen(false)} partySource={options.data}>
               <PayableDaybook />
-            </SidePanel>
-          </div>
-        )}
+            </RailPanelSlot>
+          )}
+          <RailButtons active={daybookOpen ? "daybook" : null} onChange={(panel) => setDaybookOpen(panel === "daybook")} panels={["daybook"]} />
+        </div>
       </div>
       {pickerOpen && values.vendorId && (
         <OutstandingPayableDialog
@@ -478,12 +480,16 @@ function PayableHeaderFields({
   );
 }
 
-/** The right-rail Daybook: saved payables, newest first. */
+/** The right-rail Daybook: saved payables with the Daybook filters (daybook-filters). */
 function PayableDaybook() {
-  const daybook = usePayableDaybook();
   const { requireApproval } = useApprovalSetting("payable");
+  const filters = useDaybook(DAYBOOK.payable, requireApproval);
+  const daybook = usePayableDaybook(filters);
+  const counts = usePayableDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="payables"
       href={payableHref}

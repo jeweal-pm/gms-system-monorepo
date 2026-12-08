@@ -24,10 +24,11 @@ describe("UT-NAV-RAIL-01 sidebar toggle", () => {
   it("rail: the toggle is the rail's first item over a short divider and the logo; full sidebar: right of the logo row (design 2026-11-11)", () => {
     expect(shell).toContain("toggle={<SidebarToggleButton expanded={false} controlsId={sidebarContainerId} onToggle={toggleSidebar} />}");
     expect(shell).not.toContain("h-gms-topbar shrink-0 items-center border-b border-gms-border-header bg-gms-page pl-3");
-    expect(rail).toContain('<div className="flex h-8 shrink-0 items-center justify-center">{toggle}</div>');
+    // Owner 2026-12-04: the toggle sits 6 px from the top, level with the Home tab pin (rail and full sidebar).
+    expect(rail).toContain('<div data-sidebar-toggle-slot className="mt-1.5 flex h-8 shrink-0 items-center justify-center">{toggle}</div>');
     expect(rail).toContain('<span aria-hidden className="mx-auto mt-1 h-px w-7 shrink-0 bg-gms-border" />');
     expect(shell).toContain("headerAction={<SidebarToggleButton expanded controlsId={sidebarContainerId} onToggle={toggleSidebar} />}");
-    expect(sidebar).toMatch(/<div className="flex shrink-0 items-start justify-between gap-2">\s*<Link href="\/"[\s\S]*?<\/Link>\s*\{headerAction\}/);
+    expect(sidebar).toMatch(/<div className="flex shrink-0 items-start justify-between gap-2">\s*<Link href="\/"[\s\S]*?<\/Link>[\s\S]*?\{headerAction && <div data-sidebar-toggle-slot className="-mt-2\.5">\{headerAction\}<\/div>\}/);
     // The button moves between the two places, so focus follows it after a switch.
     expect(shell).toContain('querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus()');
     // A rail group button still opens the sidebar at its section.

@@ -1,6 +1,8 @@
 "use client";
 
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { DAYBOOK } from "@/features/trade-document/daybook/model";
+import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf } from "@/features/trade-document/flow-status";
 
 import { QuotationInfoForm } from "@/features/quotation/components/info/QuotationInfoForm";
@@ -21,7 +23,7 @@ import {
   pickedOutLineIds,
   toMemoOutReturnInput,
   useMemoOutReturnApi,
-  useMemoOutReturnDaybook,
+  useMemoOutReturnDaybook, useMemoOutReturnDaybookCounts,
   useMemoOutReturnDetail,
   type MemoOutReturnFormValues,
   type MemoOutReturnInput,
@@ -34,10 +36,14 @@ import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
 export { MEMO_OUT_RETURN_HREF, MEMO_OUT_RETURN_NOTE_MAX };
 
 function MemoOutReturnDaybook() {
-  const daybook = useMemoOutReturnDaybook();
   const { requireApproval } = useApprovalSetting("memo-out-return");
+  const filters = useDaybook(DAYBOOK.memoOutReturn, requireApproval);
+  const daybook = useMemoOutReturnDaybook(filters);
+  const counts = useMemoOutReturnDaybookCounts(filters);
   return (
     <DocumentDaybook
+      daybook={filters}
+      counts={counts}
       requireApproval={requireApproval}
       plural="memo out returns"
       href={memoOutReturnHref}

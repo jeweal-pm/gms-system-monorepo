@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Fragment, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { headCase } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
 import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, saleHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsReceivableRow, OsReceivableSummary, SaleHistory } from "../types";
@@ -85,7 +85,7 @@ export function OsReceivableTable(props: TableProps) {
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.saleId));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.saleId));
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
       <table aria-label="O/S Receivable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">

@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -10,12 +10,16 @@ import { authClient } from "@/lib/auth-client";
 import { clearAccountCache } from "@/lib/session-cache";
 import { credentialsSchema, type CredentialsValues } from "./schemas";
 
-const demoAccounts = process.env.NODE_ENV === "development"
-  ? [
-      { label: "Super Admin", username: "superadmin@demo.com", password: "password123", highlighted: true },
-      { label: "User", username: "user@demo.com", password: "password123", highlighted: false },
-    ]
-  : [];
+/**
+ * Owner design 2026-12-04: 56 px filled fields (#F3F3F4, radius 8) with the 12 px label inside; hover = 1 px dark border,
+ * focus = 2 px dark border; an invalid field keeps a red border and its message (14 px, red) sits under it.
+ * Typed text: IBM Plex Sans Thai 16 px / 24 px, 400, letter-spacing 0 (owner 2026-12-04).
+ */
+const fieldClass =
+  "h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4] px-4 pt-5 font-sans text-base leading-6 font-normal tracking-normal text-[#1C252E] outline-none transition hover:border-[#1C252E] focus:border-[#1C252E] focus:ring-1 focus:ring-[#1C252E] aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:hover:border-[#DF1016] aria-[invalid=true]:focus:ring-[#DF1016]";
+const labelClass = "pointer-events-none absolute top-2 left-4 text-xs leading-4 font-medium text-[#1C252E]";
+const errorClass = "mt-2 text-sm leading-5 font-normal text-[#DF1016]";
+export const WRONG_CREDENTIALS = "That email and password combination is incorrect.";
 
 export function LoginForm() {
   const router = useRouter();
@@ -25,28 +29,23 @@ export function LoginForm() {
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<CredentialsValues>({
+  // Owner 2026-12-04: the fields start empty (no demo prefill, also in development).
+  const { register, handleSubmit, formState: { errors } } = useForm<CredentialsValues>({
     resolver: zodResolver(credentialsSchema),
     mode: "onBlur",
     reValidateMode: "onChange",
     shouldFocusError: true,
-    defaultValues: demoAccounts.length > 0 ? { username: demoAccounts[0]!.username, password: demoAccounts[0]!.password } : undefined,
+    defaultValues: { username: "", password: "" },
   });
 
+  const ticking = lockoutSeconds > 0;
   useEffect(() => {
-    const demoAccount = demoAccounts[0];
-    if (!demoAccount) return;
-    setValue("username", demoAccount.username);
-    setValue("password", demoAccount.password);
-  }, [setValue]);
-
-  useEffect(() => {
-    if (lockoutSeconds <= 0) return;
+    if (!ticking) return;
     const timer = window.setInterval(() => {
       setLockoutSeconds((seconds) => Math.max(0, seconds - 1));
     }, 1_000);
     return () => window.clearInterval(timer);
-  }, [lockoutSeconds > 0]);
+  }, [ticking]);
 
   const onSubmit = handleSubmit(async (values) => {
     setServerError("");
@@ -66,19 +65,14 @@ export function LoginForm() {
           };
         };
         const retryAfterSeconds = error.retryAfterSeconds ?? error.error?.retryAfterSeconds;
-        const attemptsRemaining = error.attemptsRemaining ?? error.error?.attemptsRemaining;
         if (error.code === "ACCOUNT_INACTIVE") {
           setServerError("This account is disabled. Please contact your administrator.");
-        } else if (error.status === 423 || retryAfterSeconds) {
-          const seconds = Math.max(1, retryAfterSeconds ?? 60);
-          setLockoutSeconds(seconds);
-          setServerError(`Wrong password 3 times. Please wait ${seconds} seconds.`);
-        } else if (error.status === 429) {
-          setServerError("Too many sign-in attempts. Please wait a moment and try again.");
-        } else if (attemptsRemaining !== undefined) {
-          setServerError(`Incorrect username or password (${attemptsRemaining} attempts left)`);
+        } else if (error.status === 423 || error.status === 429 || retryAfterSeconds) {
+          // Owner design 2026-12-04: the "Too many login attempts" notice shows while the wait runs.
+          setLockoutSeconds(Math.max(1, retryAfterSeconds ?? 60));
+          setServerError("");
         } else {
-          setServerError("Incorrect username or password");
+          setServerError(WRONG_CREDENTIALS);
         }
         return;
       }
@@ -93,45 +87,56 @@ export function LoginForm() {
     }
   });
 
-  return (
-    <form onSubmit={onSubmit} className="w-full min-w-0 space-y-6" noValidate>
-      {demoAccounts.map((account) => (
-        <button
-          key={account.username}
-          type="button"
-          onClick={() => {
-            setValue("username", account.username, { shouldValidate: true });
-            setValue("password", account.password, { shouldValidate: true });
-          }}
-          className={`flex min-h-[84px] w-full min-w-0 items-start gap-4 rounded-xl px-5 py-4 text-left text-gms-body text-[#31515d] transition hover:ring-2 hover:ring-[#54bfd7]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#45b7d0] ${account.highlighted ? "bg-[#d9f2fa]" : "bg-[#f5f5f7]"}`}
-        >
-          <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-[#55bed6] text-gms-label font-bold text-[#55bed6]">i</span>
-          <span className="min-w-0 break-words"><span>Use Username : <strong>{account.username}</strong></span><br /><span>Password : <strong>{account.password}</strong></span></span>
-        </button>
-      ))}
+  const locked = lockoutSeconds > 0;
+  const waitText = lockoutSeconds >= 60 ? `${Math.ceil(lockoutSeconds / 60)} minute${Math.ceil(lockoutSeconds / 60) === 1 ? "" : "s"}` : `${lockoutSeconds} second${lockoutSeconds === 1 ? "" : "s"}`;
+  // A rejected sign-in marks both fields red with the message under Password (design); validation marks only its field.
+  const credentialsError = !locked && serverError ? serverError : "";
+  const usernameInvalid = Boolean(errors.username) || Boolean(credentialsError);
+  const passwordInvalid = Boolean(errors.password) || Boolean(credentialsError);
 
-      <div className="relative mt-[27px] space-y-1">
-        <label className="absolute left-5 top-2 text-gms-label leading-4 text-[#89949a]" htmlFor="username">Username</label>
-        <input id="username" autoComplete="username" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={errors.username ? true : undefined} {...register("username")} defaultValue={demoAccounts[0]?.username ?? ""} className="h-[64px] w-full rounded-xl border border-transparent bg-[#eeeeef] px-5 pt-[17px] text-gms-body text-[#283942] outline-none transition focus:border-[#00817b] focus:ring-2 focus:ring-[#00817b]/15" />
-        {errors.username && <p className="px-1 text-gms-label text-red-600">{errors.username.message}</p>}
+  return (
+    <form onSubmit={onSubmit} className="w-full min-w-0" noValidate>
+      {locked && (
+        // Owner design 2026-12-04: amber notice above the fields — 16 px padding, 16 px icon gap; title 16 / 500, body 14 / 400.
+        <div role="alert" className="mb-6 flex gap-4 rounded-lg border border-[#D9A21B] bg-[#FBF5E8] p-4">
+          <TriangleAlert aria-hidden className="size-6 shrink-0 fill-[#D9A21B] text-white" />
+          <div className="min-w-0">
+            <p className="text-base leading-6 font-medium text-[#1C252E]">Too many login attempts</p>
+            <p className="mt-2 text-sm leading-5 font-normal text-gms-text-secondary">
+              {`You’ve exceeded the maximum number of login attempts. Please wait ${waitText} before trying again.`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div>
+        <div className="relative">
+          <label className={labelClass} htmlFor="username">Email</label>
+          <input id="username" autoComplete="username" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={usernameInvalid ? true : undefined} aria-describedby={errors.username ? "username-error" : undefined} {...register("username")} className={fieldClass} />
+        </div>
+        {errors.username && <p id="username-error" className={errorClass}>{errors.username.message}</p>}
       </div>
 
-      <div className="space-y-1">
+      <div className="mt-5">
         <div className="relative">
-          <label className="absolute left-5 top-2 text-gms-label leading-4 text-[#89949a]" htmlFor="password">Password</label>
-          <input id="password" autoComplete="current-password" type={showPassword ? "text" : "password"} {...register("password")} defaultValue={demoAccounts[0]?.password ?? ""} className="h-[64px] w-full rounded-xl border border-transparent bg-[#eeeeef] px-5 pr-14 pt-[17px] text-gms-body text-[#283942] outline-none transition focus:border-[#00817b] focus:ring-2 focus:ring-[#00817b]/15" />
-          <button aria-label={showPassword ? "Hide password" : "Show password"} type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-14 items-center justify-center text-[#8da0a6] hover:text-[#283942]">
-            {showPassword ? <Eye size={22} /> : <EyeOff size={22} />}
+          <label className={labelClass} htmlFor="password">Password</label>
+          <input id="password" autoComplete="current-password" type={showPassword ? "text" : "password"} aria-invalid={passwordInvalid ? true : undefined} aria-describedby={errors.password || credentialsError ? "password-error" : undefined} {...register("password")} className={`${fieldClass} pr-14`} />
+          <button aria-label={showPassword ? "Hide password" : "Show password"} type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-2 flex w-10 items-center justify-center text-[#1C252E]">
+            {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
           </button>
         </div>
-        {errors.password && <p className="px-1 text-gms-label text-red-600">{errors.password.message}</p>}
+        {(errors.password || credentialsError) && (
+          <p id="password-error" role={credentialsError ? "alert" : undefined} className={errorClass}>{errors.password?.message ?? credentialsError}</p>
+        )}
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-y-3 pt-1 text-gms-body">
-        <label className="flex items-center gap-2.5 text-[#657681]"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="size-5 rounded border border-[#cbdce2] accent-[#007570]" /> Remember this device</label>      </div>
-      {serverError && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-gms-body text-red-700">{lockoutSeconds > 0 ? `Account temporarily locked. Please wait ${lockoutSeconds} seconds.` : serverError}</p>}
-      <button disabled={submitting || lockoutSeconds > 0} type="submit" className="mt-[19px] h-[64px] w-full rounded-xl bg-[#006d70] text-gms-body font-semibold text-white shadow-sm transition hover:bg-[#005a5d] disabled:cursor-wait disabled:opacity-65">
-        {submitting ? "Logging in…" : lockoutSeconds > 0 ? `Try again in ${lockoutSeconds}s` : "Log in"}
+      <label className="mt-5 flex w-fit cursor-pointer items-center gap-3 text-sm leading-5 font-normal text-[#1C252E]">
+        <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="size-5" />
+        Remember this device
+      </label>
+
+      <button disabled={submitting || locked} type="submit" className="mt-10 h-14 w-full rounded-lg bg-[#006A70] text-base font-medium text-white transition hover:bg-[#00585D] disabled:cursor-not-allowed">
+        {submitting ? "Logging in…" : "Log in"}
       </button>
     </form>
   );

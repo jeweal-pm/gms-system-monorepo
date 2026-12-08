@@ -1,8 +1,9 @@
 "use client";
 
-import { FileSearch, RotateCcw, Trash2 } from "lucide-react";
-import Link from "next/link";
-import { formatDate } from "@/features/quotation/lib/format";
+import { RotateCcw, Trash2 } from "lucide-react";
+import { DaybookPanel, type DaybookState } from "./daybook/daybook-panel";
+import type { CountsQuery } from "./daybook/queries";
+import type { DaybookController } from "./daybook/use-daybook";
 import { authClient } from "@/lib/auth-client";
 import { authTrpc } from "@/lib/auth-trpc";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
@@ -11,13 +12,14 @@ import { daybookNote, flowDot, type DaybookDot, type DocReview } from "./flow-st
 
 /** Helpers shared by the memo documents (ADR-0033): permissions, error messages and the daybook list. */
 
-export type DocumentAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean; approve: boolean };
+export type DocumentAccess = { view: boolean; add: boolean; edit: boolean; delete: boolean; approve: boolean; print: boolean };
 type Mine = { isSuperAdmin: boolean; permissions: "ALL" | readonly string[] } | undefined;
 
 /** UX only; the server checks every call with the same catalog leaf. */
 export function documentAccess(mine: Mine, menu: string): DocumentAccess {
   const can = (action: string) => Boolean(mine && (mine.isSuperAdmin || mine.permissions === "ALL" || mine.permissions.includes(`${menu}:${action}`)));
-  return { view: can("VIEW"), add: can("ADD"), edit: can("EDIT"), delete: can("DELETE"), approve: can("APPROVE") };
+  // daybook-filters FE-DB-002 (Q-DB-06): `<leaf>:PRINT` gates the Daybook selection and Print report.
+  return { view: can("VIEW"), add: can("ADD"), edit: can("EDIT"), delete: can("DELETE"), approve: can("APPROVE"), print: can("PRINT") };
 }
 
 export function useDocumentAccess(menu: string): DocumentAccess | undefined {
@@ -195,31 +197,25 @@ export function clearNotice(id: string | undefined) {
   if (id) notices.delete(id);
 }
 
-// ---- daybook (right rail) ----
+// ---- daybook (right rail; daybook-filters FE-DB-004) ----
 
 export const DAYBOOK_PAGE_SIZE = 50;
 
-/** `<doc>.list` input; deleted documents are left out (owner 2026-11-06: they show nowhere, no Active / Deleted view). */
-export const daybookInput = () => ({ limit: DAYBOOK_PAGE_SIZE });
+/**
+ * `<doc>.list` input: 50 a page plus the Daybook's filters (`statuses`, `sort`, `from` / `to`, the party key —
+ * api-contract R-1). Deleted documents are left out (owner 2026-11-06: they show nowhere, no Active / Deleted view).
+ */
+export const daybookInput = <F extends object = Record<never, never>>(fields?: F) => ({ limit: DAYBOOK_PAGE_SIZE, ...(fields ?? ({} as F)) });
 export const daybookQueryOptions = {
   getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined,
   staleTime: 15_000,
   retry: retryTransient,
 };
 
-/** `note`: the Revise / Reject reason shown under the party (ADR-0050 D6). */
-type DaybookItem = { id: string; docNo: string; docDate: string; status: string; name: string; note?: string };
-export type DaybookState = {
-  isPending: boolean;
-  isError: boolean;
-  errorMessage?: string;
-  items: DaybookItem[];
-  hasMore?: boolean;
-  loadingMore?: boolean;
-  onLoadMore?: () => void;
-};
+export type { DaybookState };
 
-type ListRow = { id: string; docNo: string; docDate: string; status: string; review?: DocReview | null };
+/** `grandTotal` / `currency` feed the printed report (SA-DBK-11); rows without them print "—". */
+type ListRow = { id: string; docNo: string; docDate: string; status: string; review?: DocReview | null; grandTotal?: unknown; currency?: unknown };
 type InfiniteList<T> = {
   isPending: boolean;
   isError: boolean;
@@ -230,6 +226,8 @@ type InfiniteList<T> = {
   fetchNextPage: () => unknown;
 };
 
+const text = (value: unknown): string | null => (typeof value === "string" ? value : typeof value === "number" ? String(value) : null);
+
 /** An infinite `<doc>.list` query → the daybook's state. */
 export function daybookState<T extends ListRow>(list: InfiniteList<T>, loadError: (error: unknown) => string, name: (item: T) => string): DaybookState {
   return {
@@ -237,7 +235,16 @@ export function daybookState<T extends ListRow>(list: InfiniteList<T>, loadError
     isError: list.isError,
     errorMessage: list.error ? loadError(list.error) : undefined,
     items: (list.data?.pages ?? []).flatMap((page) =>
-      page.items.map((item) => ({ id: item.id, docNo: item.docNo, docDate: item.docDate, status: item.status, name: name(item), note: daybookNote(item) })),
+      page.items.map((item) => ({
+        id: item.id,
+        docNo: item.docNo,
+        docDate: item.docDate,
+        status: item.status,
+        name: name(item),
+        note: daybookNote(item),
+        grandTotal: text(item.grandTotal),
+        currency: text(item.currency),
+      })),
     ),
     hasMore: list.hasNextPage,
     loadingMore: list.isFetchingNextPage,
@@ -250,66 +257,34 @@ export type { DaybookDot };
 /** Daybook dot (FE-AS-012, ADR-0050 D6): Draft grey, Pending / Revise orange, Approved green, Rejected red. */
 export const daybookDot = (status: string, requireApproval?: boolean): DaybookDot => flowDot(status, requireApproval);
 
-
-/** Right-rail Daybook: the document's list, newest first (deleted documents left out), with Load more. */
-export function DocumentDaybook({ state, href, plural, dot, emptyText, requireApproval }: {
+/**
+ * Right-rail Daybook (daybook-filters): the panel with its header, filters, status counts, selection and Print report
+ * when the page passes its `daybook` controller (`useDaybook`) and `counts`; the plain list otherwise.
+ */
+export function DocumentDaybook({ state, href, dot, emptyText, requireApproval, daybook, counts, partyOptions }: {
   state: DaybookState;
   href: (id: string) => string;
+  /** The list's noun ("quotations"), used by the load-error text of the caller. */
   plural: string;
   /** A document with its own colors; default the ADR-0050 dots. */
   dot?: (status: string) => DaybookDot;
-  /** Empty text (default "No {plural} yet."). */
+  /** Empty text (default "No results found."). */
   emptyText?: string;
   /** The type's approval setting (`useApprovalSetting`); OFF shows every saved document green. */
   requireApproval?: boolean;
+  daybook?: DaybookController;
+  counts?: CountsQuery;
+  partyOptions?: readonly { value: string; label: string }[];
 }) {
-  return <DaybookBody state={state} href={href} empty={emptyText ?? `No ${plural} yet.`} dot={dot ?? ((status) => daybookDot(status, requireApproval))} />;
-}
-
-function DaybookBody({ state, href, empty, dot }: { state: DaybookState; href: (id: string) => string; empty: string; dot: (status: string) => DaybookDot }) {
-  if (state.isPending) return <p className="py-16 text-center text-sm text-[#6B7480]">Loading…</p>;
-  if (state.isError) return <p className="py-16 text-center text-sm text-[#E5484D]">{state.errorMessage}</p>;
-  if (state.items.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-20 text-[#6B7480]">
-        <FileSearch className="size-10 text-[#1C252E]" strokeWidth={1.5} />
-        {empty}
-      </div>
-    );
-  }
   return (
-    <ul className="px-5 py-3">
-      {state.items.map((e, i) => {
-        const mark = dot(e.status);
-        return (
-          <li key={e.id}>
-            <Link href={href(e.id)} className="flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-[#F6F7F8]">
-              <span className="w-8 shrink-0 text-[#1C252E]">#{i + 1}</span>
-              <span className={`mt-1.5 size-3 shrink-0 rounded-full ${mark.className}`} title={mark.label} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-[#1C252E]">{e.docNo}</span>
-                <span className="block truncate text-sm text-[#1C252E]">{e.name}</span>
-                {e.note && (
-                  <span className={`block text-xs break-words ${e.status === "REJECTED" ? "text-[#B42318]" : "text-[#B45309]"}`}>{e.note}</span>
-                )}
-              </span>
-              <span className="shrink-0 text-sm text-[#A9B1B9]">{formatDate(e.docDate)}</span>
-            </Link>
-          </li>
-        );
-      })}
-      {state.hasMore && (
-        <li className="pt-2 text-center">
-          <button
-            type="button"
-            onClick={state.onLoadMore}
-            disabled={state.loadingMore}
-            className="h-9 rounded-lg border border-[#E3E6EA] px-4 text-sm text-[#1C252E] hover:bg-[#F6F7F8] disabled:opacity-50"
-          >
-            {state.loadingMore ? "Loading…" : "Load more"}
-          </button>
-        </li>
-      )}
-    </ul>
+    <DaybookPanel
+      state={state}
+      href={href}
+      emptyText={emptyText}
+      dot={dot ?? ((status) => daybookDot(status, daybook?.requireApproval ?? requireApproval))}
+      daybook={daybook}
+      counts={counts}
+      partyOptions={partyOptions}
+    />
   );
 }

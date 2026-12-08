@@ -26,8 +26,8 @@ function SidebarLink({ item, pathname, onNavigate, badge }: Readonly<{ item: Nav
   const Icon = item.icon;
   return (
     <Link href={item.href} aria-current={active ? "page" : undefined} onNavigate={onNavigate} className={`${sidebarRow} ${active ? "bg-gms-nav-active font-semibold" : ""}`}>
-      {Icon && <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="shrink-0" />}
-      <span className="truncate">{item.label}</span>
+      {Icon && <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />}
+      <span className="gms-nav-label truncate">{item.label}</span>
       {badge ? <SidebarCountBadge count={badge} /> : null}
     </Link>
   );
@@ -118,7 +118,9 @@ export function Sidebar({
         <Link href="/" onNavigate={onNavigate} aria-label="GMS home" className={`flex h-[52px] shrink-0 items-start self-start rounded-gms-sm pt-0.5 ${sidebarFocusRing}`}>
           <GmsMark />
         </Link>
-        {headerAction}
+        {/* Owner 2026-12-04: the toggle lines up with the Home tab pin (centre 22 px below the top, as the 36 px tab in the
+            40 px tab bar): 6 px from the top, so 10 px above the 16 px padding. */}
+        {headerAction && <div data-sidebar-toggle-slot className="-mt-2.5">{headerAction}</div>}
       </div>
       <nav aria-label="Main menu" className="flex min-h-0 flex-1 flex-col">
         <div ref={listRef} className="scrollbar-none flex min-h-0 flex-1 flex-col gap-[15px] overflow-y-auto">

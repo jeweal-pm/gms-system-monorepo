@@ -74,7 +74,10 @@ describe("UT-SD-F01 daybook: deleted documents show nowhere (owner 2026-11-06, n
       ["purchase-order/api.ts", "purchaseOrder"],
       ["purchase/api.ts", "purchase"],
     ];
-    for (const [file, router] of hooks) expect(src(file)).toContain(`masterTrpc.${router}.list.useInfiniteQuery(daybookInput(), daybookQueryOptions)`);
+    // daybook-filters: the list input is the Daybook's filters (never `deleted`).
+    for (const [file, router] of hooks) {
+      expect(src(file)).toContain(`masterTrpc.${router}.list.useInfiniteQuery(daybookInput(daybook?.fields), { ...daybookQueryOptions, enabled: daybook?.enabled ?? true })`);
+    }
     for (const page of ["quotation/components/rail/RightRail.tsx", "reserve/components/ReservePage.tsx", "memo-receive/components/MemoReceiveForm.tsx", "memo-return/components/MemoReturnPage.tsx", "memo-out/components/MemoOutPage.tsx", "memo-out-return/components/MemoOutReturnPage.tsx", "purchase-order/components/PurchaseOrderForm.tsx", "purchase/components/PurchasePage.tsx"]) {
       expect(src(page)).not.toContain("onViewChange");
     }
@@ -109,9 +112,10 @@ describe("UT-SD-F02 daybook rows and empty text", () => {
     expect(quotationDot("REJECTED").className).toBe("bg-[#E5484D]");
   });
 
-  it("empty text: the page's own text, default \"No {plural} yet.\"", () => {
+  it("empty text: the page's own text, default \"No results found.\" (daybook-filters)", () => {
     const empty = { isPending: false, isError: false, items: [] };
-    expect(html(createElement(DocumentDaybook, { plural: "memo outs", href: (id) => id, state: empty }))).toContain("No memo outs yet.");
+    expect(html(createElement(DocumentDaybook, { plural: "memo outs", href: (id) => id, state: empty }))).toContain("No results found.");
+    expect(html(createElement(DocumentDaybook, { plural: "memo outs", href: (id) => id, emptyText: "Nothing here.", state: empty }))).toContain("Nothing here.");
     expect(html(createElement(DocumentDaybook, { plural: "quotations", href: (id) => id, emptyText: "No results found.", state: empty }))).toContain("No results found.");
   });
 });

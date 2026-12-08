@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
@@ -118,7 +118,6 @@ export function VendorFilter({ vendors, loading, failed, onRetry, selected, onCh
                           onChange={(event) => toggle(vendor.id, event.target.checked)}
                           className={cx("h-4 w-4 appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
                         />
-                        {checked && <Check size={12} strokeWidth={3} className="pointer-events-none absolute text-gms-on-primary" aria-hidden />}
                       </span>
                     </label>
                   </li>

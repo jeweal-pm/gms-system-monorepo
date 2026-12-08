@@ -22,7 +22,7 @@ function SidebarSubLink({ item, pathname, onNavigate }: Readonly<{ item: NavLink
         active ? "bg-gms-nav-active font-semibold text-gms-text" : "text-gms-text-secondary"
       }`}
     >
-      <span className="truncate">{item.label}</span>
+      <span className="gms-nav-label truncate">{item.label}</span>
     </Link>
   );
 }
@@ -47,8 +47,8 @@ export function SidebarDisclosure({
       {/* The chevron sits 3 px from the right edge (S3: ≈10 px) and the label may run up to it, so the
           longest labels ("Account Outstanding" ≈150 px on Windows rendering) are not truncated. */}
       <button type="button" aria-expanded={open} aria-controls={listId} onClick={onToggle} className={`${sidebarRow} relative pr-[21px]`}>
-        <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />
+        <span className="gms-nav-label min-w-0 flex-1 truncate">{item.label}</span>
         <Chevron aria-hidden size={20} strokeWidth={1.5} className="absolute top-1/2 right-[3px] -translate-y-1/2" />
       </button>
       <ul id={listId} hidden={!open} className="mt-px flex flex-col">

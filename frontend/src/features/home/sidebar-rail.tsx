@@ -305,7 +305,8 @@ export function SidebarRail({
     <div ref={railRef} className="flex h-full w-gms-rail shrink-0 flex-col border-r border-gms-border bg-gms-surface">
       {toggle && (
         <>
-          <div className="flex h-8 shrink-0 items-center justify-center">{toggle}</div>
+          {/* Owner 2026-12-04: 6 px from the top, level with the Home tab pin. */}
+          <div data-sidebar-toggle-slot className="mt-1.5 flex h-8 shrink-0 items-center justify-center">{toggle}</div>
           <span aria-hidden className="mx-auto mt-1 h-px w-7 shrink-0 bg-gms-border" />
         </>
       )}

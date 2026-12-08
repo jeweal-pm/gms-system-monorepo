@@ -7,10 +7,10 @@ import type { MasterApi } from "../../platform/master-api";
 import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
 import type { MergeSplitPhotoService } from "./photos";
-import { getDetail, listDocuments, nextNumber, stockPage, stockPhotos } from "./read";
+import { daybookCounts, getDetail, listDocuments, nextNumber, stockPage, stockPhotos } from "./read";
 import { LEAF } from "./repository";
 import type { MergeSplitService } from "./service";
-import { EXCLUDE_MAX, listQuerySchema, mergeSplitInputSchema, mergeSplitUpdateSchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, versionSchema } from "./schemas";
+import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, mergeSplitInputSchema, mergeSplitUpdateSchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, versionSchema } from "./schemas";
 
 /**
  * `/api/inventory/v1/merge-split*` (merge-split api-contract "Public endpoints", authorization.md): every route checks its live grant
@@ -101,6 +101,11 @@ export function registerMergeSplitRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
   api.get("/merge-split", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
     return c.json(await listDocuments(db, parse(listQuerySchema, queryObject(c))));
+  }));
+  // daybook-filters SA-DBK-09/13: VIEW before parsing; registered before /merge-split/:id.
+  api.get("/merge-split/daybook-counts", route(async (c) => {
+    requireGrant(c.get("principal"), LEAF, "VIEW");
+    return c.json(await daybookCounts(db, parse(daybookCountsQuerySchema, queryObject(c))));
   }));
   api.post("/merge-split", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "ADD");

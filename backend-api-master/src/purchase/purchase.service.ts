@@ -4,7 +4,7 @@ import type { Tx } from "../common/persistence";
 import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
-import { TradeDocumentEngine, type DocumentActor, type DocumentEffects, type LineHook, type TradeDocumentInput } from "../trade-document/document-engine";
+import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook, type TradeDocumentInput } from "../trade-document/document-engine";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "../trade-document/memo-out-return.service";
 import { purchaseOrderLines } from "./purchase-pickers";
 import { lockSourceHeaders } from "../trade-document/source-lock";
@@ -194,6 +194,10 @@ export class PurchaseService {
 
   list(input: PurchaseListInput) {
     return this.engine.list(input);
+  }
+  /** daybook-filters SA-DBK-09: chip counts (period + party), one grouped statement in the engine. */
+  daybookCounts(input: DocumentDaybookCountsInput) {
+    return this.engine.daybookCounts(input);
   }
 
   /** SA-PU-16/26: `limit*` / `min*` only while the purchase can still be changed (DRAFT / REVISION_REQUESTED). */

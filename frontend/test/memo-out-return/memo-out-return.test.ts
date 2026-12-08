@@ -66,7 +66,7 @@ describe("navigation and access (UT-MOR-01)", () => {
     expect(navigationHref({ label: "Memo Out Return", slug: "memo-out-return" })).toBe("/memo/memo-out-return");
     expect(MEMO_OUT_RETURN_HREF).toBe("/memo/memo-out-return");
     expect(memoOutReturnHref(ID)).toBe(`/memo/memo-out-return/${ID}`);
-    expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-out-return:VIEW", "memo-out-return:ADD"] }, "memo-out-return")).toEqual({ view: true, add: true, edit: false, delete: false, approve: false });
+    expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-out-return:VIEW", "memo-out-return:ADD"] }, "memo-out-return")).toEqual({ view: true, add: true, edit: false, delete: false, approve: false, print: false });
     expect(documentAccess({ isSuperAdmin: false, permissions: ["memo-out:VIEW"] }, "memo-out-return").view).toBe(false);
   });
 });
