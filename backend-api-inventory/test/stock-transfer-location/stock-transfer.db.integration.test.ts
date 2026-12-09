@@ -274,7 +274,7 @@ describe.runIf(canRun)("IT-STL stock transfer location on PostgreSQL", () => {
     await h.ownerDb.stock.update({ where: { id: c.id }, data: { on_hand_pcs: 0, on_hand_weight_ct: 0, reserved_pcs: 10, reserved_weight_ct: "5" } });
     const all = await maker.call("GET", `/stock-transfer-location/stock?q=${lot}`);
     expect(all.body.items.map((item: any) => item.stockUuid)).toEqual([a.id, b.id]);
-    expect(all.body.items[0]).toMatchObject({ stockId: a.stockId, lotKey: `OS${a.id}`, location: "Safe A", priceUnit: "PER_CT", stockPrice: "300.00", currency: "THB", onHandPcs: 10, onHandWeightCt: "5.000", refDocDate: "2026-01-01" });
+    expect(all.body.items[0]).toMatchObject({ stockId: a.stockId, lotKey: expect.stringMatching(/^OL[0-9a-f]{32}$/), location: "Safe A", priceUnit: "PER_CT", stockPrice: "300.00", currency: "THB", onHandPcs: 10, onHandWeightCt: "5.000", refDocDate: "2026-01-01" });
     expect(all.body.items[0]).not.toHaveProperty("costAmountBase");
     expect((await maker.call("GET", `/stock-transfer-location/stock?q=${lot}&location=safe%20b`)).body.items.map((item: any) => item.stockUuid)).toEqual([b.id]);
     expect((await maker.call("GET", `/stock-transfer-location/stock?q=${lot}&exclude=${a.id}`)).body.items.map((item: any) => item.stockUuid)).toEqual([b.id]);

@@ -211,7 +211,7 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     expect((await fetch(`${internalUrl}/api/inventory/v1/internal/v1/master/stock/batch`, { method: "POST" })).status).not.toBe(200);
   });
 
-  it("IT-LS-P2-01 / NP-LS-P2-01 fromStock.lots: our stock first (one lot per stock, Q4), then Memo Stock lots; stable keyset paging, location / q filters, ≤ 1 inventory call and query per page", async () => {
+  it("IT-LS-P2-01 / NP-LS-P2-01 fromStock.lots: our stock first (R2: one merged lot per detail set), then Memo Stock lots; stable keyset paging, location / q filters, ≤ 1 inventory call and query per page", async () => {
     const lot = `LOT-${TAG}`;
     const ownA = await ownStocks([{ pcs: 3, weightCt: "1.5", lot }, { pcs: 3, weightCt: "1.5", lot }], "2081-01-03");
     await ownStocks([{ pcs: 3, weightCt: "1.5", lot }], "2081-01-01");
@@ -231,23 +231,22 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     } while (cursor && pages.length < 10);
     expect(calls.filter((call) => call.op === "lotsAvailable").length).toBeLessThanOrEqual(pages.length); // ≤ one HTTP call per page
     const items = pages.flatMap((page) => page.items);
-    // Own stock is not merged (Q4): 3 stocks = 3 lots. The 4 Memo Stock items (same lot, same details, no cer no.) are ONE lot.
-    expect(items.map((item: any) => item.source)).toEqual(["OWN_STOCK", "OWN_STOCK", "OWN_STOCK", "MEMO_STOCK"]);
-    expect(new Set(items.map((item: any) => item.lotKey)).size).toBe(4);
-    expect(items.filter((item: any) => item.source === "OWN_STOCK").every((item: any) => item.merged === false && item.lotKey.startsWith("OS"))).toBe(true);
-    const ownDates = items.filter((item: any) => item.source === "OWN_STOCK").map((item: any) => item.ref.docDate);
-    expect([...ownDates].sort().reverse()).toEqual(ownDates);
+    // Revision 2 (SA-LOT-R2-01): own stock merges by lot again — 3 stocks of 2 loads, same details = ONE `OL` lot. The 4 Memo
+    // Stock items (same lot, same details, no cer no.) are ONE lot.
+    expect(items.map((item: any) => item.source)).toEqual(["OWN_STOCK", "MEMO_STOCK"]);
+    expect(new Set(items.map((item: any) => item.lotKey)).size).toBe(2);
     const own = items.find((item: any) => item.source === "OWN_STOCK");
-    expect(own).toMatchObject({ location: "Safe A", lot, unitPrice: null, amount: null, vendor: null, ref: { type: "LOAD", docNo: ownA.docNo }, pendingPcs: 3 });
+    expect(own).toMatchObject({ merged: true, refCount: 2, location: "Safe A", lot, unitPrice: null, amount: null, vendor: null, ref: { type: "LOAD", docNo: ownA.docNo }, pendingPcs: 9, pendingWeightCt: "4.500" });
+    expect(own.lotKey).toMatch(/^OL[0-9a-f]{32}$/);
     expect(JSON.stringify(own)).not.toMatch(/unitCost|stockId/);
-    expect(items[3]).toMatchObject({ source: "MEMO_STOCK", merged: true, pendingPcs: 8, pendingWeightCt: "4.000", refCount: 2 });
+    expect(items[1]).toMatchObject({ source: "MEMO_STOCK", merged: true, pendingPcs: 8, pendingWeightCt: "4.000", refCount: 2 });
     expect(pages.every((page) => page.ownStock === "OK")).toBe(true);
     calls = [];
     const memoOnly = await svc.fromStock.fromStockLots({ q: lot, location: "memo", limit: 50 });
     expect(calls).toHaveLength(0);
     expect(memoOnly.items.every((item: any) => item.source === "MEMO_STOCK")).toBe(true);
     const ownOnly = await svc.fromStock.fromStockLots({ q: lot, location: "safe a", limit: 50 });
-    expect(ownOnly.items.map((item: any) => item.source)).toEqual(["OWN_STOCK", "OWN_STOCK", "OWN_STOCK"]);
+    expect(ownOnly.items.map((item: any) => item.source)).toEqual(["OWN_STOCK"]);
   });
 
   it("IT-LS-P2-02 inventory stopped / slow: Memo Stock rows only with ownStock UNAVAILABLE within the 2 s budget", async () => {
@@ -336,7 +335,7 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     expect(detail.lines[0]).toMatchObject({ source: "OWN_STOCK", ownStockId: own.stocks[1].id, stockPendingPcs: 5, lot: "L-OWN", location: "Safe A" });
   });
 
-  it("IT-LS-P2-05 two Memo Outs of the same own stock (5 pcs; 4 and 3) approved concurrently: one wins, the other MEMO_OUT_PENDING_SHORT; on-hand 1", async () => {
+  it("IT-LS-P2-05 two Memo Outs of the same own stock (5 pcs; 4 and 3) approved concurrently: one wins, the other MEMO_OUT_PENDING_SHORT; on-hand = 5 − winner", async () => {
     const own = await ownStocks([{ pcs: 5, weightCt: "5" }]);
     await approval.setApproval(prisma(), "memo-out", true);
     try {
@@ -349,7 +348,9 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
       const rejected = results.find((result) => result.status === "rejected") as PromiseRejectedResult;
       expect(rejected.reason.getResponse().error).toMatchObject({ code: "MEMO_OUT_PENDING_SHORT", fieldErrors: [{ path: "lines.0.pcs", code: "exceeds_pending" }, { path: "lines.0.weightCt", code: "exceeds_pending" }] });
       const row = await stock(own.stocks[0].id);
-      expect([row.on_hand_pcs, row.memo_out_pcs, row.pcs]).toEqual([1, 4, 5]);
+      // Either approval may win the race (2026-12-09: the test used to assume the 4-pc one did and flaked).
+      const won = results[0].status === "fulfilled" ? 4 : 3;
+      expect([row.on_hand_pcs, row.memo_out_pcs, row.pcs]).toEqual([5 - won, won, 5]);
       const loser = results[0].status === "rejected" ? a.id : b.id;
       expect(await headerOf("memoOut", loser)).toMatchObject({ syncState: "IDLE", status: "PENDING_APPROVAL" });
       expect((await opOf("memo-out", loser))?.state).toBe("REFUSED");
@@ -591,38 +592,95 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
 
   const lotKeyOf = async (stockUuid: string) => (await h.ownerDb.$queryRaw<{ lot_key: string }[]>`SELECT "lot_key" FROM "inventory"."stock" WHERE "id" = ${stockUuid}::uuid`)[0].lot_key;
 
-  it("IT-LOT-I01 stock/lots/available and stock/lots: one row per own lot with the on-hand sum, no cost or price; FIFO candidates; invalid key → 422", async () => {
+  it("IT-LOT-I01 / IT-LOT-R2-01 / IT-LOT-R2-03 stock/lots/available and stock/lots: one merged row per own lot (no price in the key) with the on-hand sum and the weighted average Sale Price; cer no. and location split; FIFO candidates; OS keys resolve; invalid key → 422", async () => {
     const lot = `LOT-I01-${TAG.slice(-4)}`;
     const older = await ownStocks([{ pcs: 2, weightCt: "1", lot }], "2081-02-01");
     const newer = await ownStocks([{ pcs: 3, weightCt: "1.5", lot }, { pcs: 1, weightCt: "0.5", lot }], "2081-02-03");
-    // Owner 2026-11-21 (Q4): our stock is not merged this round — every stock is its own lot (OS + id).
+    // R2 screenshot case: one lot at Sale Price 200 and 300 (and a row saved with 0), different cost and Stock Price → ONE group.
+    await h.ownerDb.$executeRaw`UPDATE "inventory"."stock" SET "sale_price" = 300, "stock_price" = 150, "unit_cost_base" = 99 WHERE "id" = ${newer.stocks[0].id}::uuid`;
+    await h.ownerDb.$executeRaw`UPDATE "inventory"."stock" SET "sale_price" = 0 WHERE "id" = ${newer.stocks[1].id}::uuid`;
     const key = await lotKeyOf(older.stocks[0].id);
-    expect(key).toBe(`OS${older.stocks[0].id}`);
-    expect(await lotKeyOf(newer.stocks[1].id)).toBe(`OS${newer.stocks[1].id}`);
+    expect(key).toMatch(/^OL[0-9a-f]{32}$/);
+    expect(await lotKeyOf(newer.stocks[0].id)).toBe(key);
+    expect(await lotKeyOf(newer.stocks[1].id)).toBe(key);
+    // A certificate stock stays a group of one; another location is another group (owner "location ต่างกันแยกไว้").
+    const cer = await ownStocks([{ pcs: 1, weightCt: "0.5", lot }], "2081-02-02");
+    await h.ownerDb.$executeRaw`UPDATE "inventory"."stock" SET "cer_no" = 'GIA-1' WHERE "id" = ${cer.stocks[0].id}::uuid`;
+    expect(await lotKeyOf(cer.stocks[0].id)).toBe(`OS${cer.stocks[0].id}`);
+    const moved = await ownStocks([{ pcs: 1, weightCt: "0.5", lot }], "2081-02-02");
+    await h.ownerDb.$executeRaw`UPDATE "inventory"."stock" SET "location" = 'Safe B' WHERE "id" = ${moved.stocks[0].id}::uuid`;
+    const movedKey = await lotKeyOf(moved.stocks[0].id);
+    expect(movedKey).toMatch(/^OL/);
+    expect(movedKey).not.toBe(key);
     const real = invClient.createInventoryClient(new URL(internalUrl), masterToken);
     const measured: { queries: number; result: any } = await h.measured(() => real.lotsAvailable({ q: lot, limit: 51 }));
     expect(measured.queries).toBe(1); // N+1 budget: one statement for any number of lots
     expect(measured.result).toHaveLength(3);
-    expect(measured.result.every((row: any) => row.merged === false && row.refCount === 1)).toBe(true);
-    expect(measured.result.find((row: any) => row.lotKey === key)).toMatchObject({
-      source: "OWN_STOCK", lot, pendingPcs: 2, pendingWeightCt: "1.000", ref: expect.objectContaining({ type: "LOAD", docNo: older.docNo, docDate: "2081-02-01" }),
+    const merged = measured.result.find((row: any) => row.lotKey === key);
+    expect(merged).toMatchObject({
+      source: "OWN_STOCK", lot, merged: true, refCount: 2, pendingPcs: 6, pendingWeightCt: "3.000", ref: expect.objectContaining({ type: "LOAD", docNo: newer.docNo, docDate: "2081-02-03" }),
       unitPrice: null, netUnitPrice: null, amount: null, vendor: null, currency: null,
     });
-    // ADR-0058 D7: the lot carries its Sale Price (prefill of the Sale unit price) and nothing else priced: no cost, Stock Price or Stock ID.
-    expect(measured.result.every((row: any) => row.salePrice === "200.00")).toBe(true);
-    // Amount is computed here: Sale Price x the available weight (PER_CT): 1.000 ct x 200 = 200.00, 1.500 ct = 300.00.
-    expect(measured.result.find((row: any) => row.lotKey === key).saleAmount).toBe("200.00");
-    expect(measured.result.map((row: any) => row.saleAmount).sort()).toEqual(["100.00", "200.00", "300.00"]);
+    // SA-LOT-R2-05: weighted by weight (PER_CT), priced rows only: (200 x 1 + 300 x 1.5) / 2.5 = 260.00; Amount = 260 x 3.000 ct = 780.00.
+    expect(merged).toMatchObject({ salePrice: "260.00", saleAmount: "780.00" });
+    expect(measured.result.find((row: any) => row.lotKey === `OS${cer.stocks[0].id}`)).toMatchObject({ merged: false, cerNo: "GIA-1", salePrice: "200.00", saleAmount: "100.00" });
+    expect(measured.result.find((row: any) => row.lotKey === movedKey)).toMatchObject({ location: "Safe B", pendingPcs: 1 });
     expect(JSON.stringify(measured.result)).not.toMatch(/unitCost|stockPrice|stockId/);
     // Search never matches a Stock ID (Q-LOT-10a).
     expect(await real.lotsAvailable({ q: older.stocks[0].stock_id, limit: 51 })).toEqual([]);
+    const fifo = [older.stocks[0].id, newer.stocks[0].id, newer.stocks[1].id];
     const groups = await real.stockLots([key]);
-    expect(groups).toEqual([{ lotKey: key, rows: [expect.objectContaining({ stockUuid: older.stocks[0].id, onHandPcs: 2, refDocDate: "2081-02-01", loadSyncing: false })] }]);
+    expect(groups).toEqual([{ lotKey: key, currentLotKey: key, rows: fifo.map((id) => expect.objectContaining({ stockUuid: id, loadSyncing: false })) }]);
+    // SA-LOT-R2-08: a stored OS key of a now-merged stock resolves to the current group (≤ 2 statements).
+    const legacy = `OS${newer.stocks[1].id}`;
+    const resolved: { queries: number; result: any } = await h.measured(() => real.stockLots([legacy, `OS${cer.stocks[0].id}`]));
+    expect(resolved.queries).toBeLessThanOrEqual(2);
+    expect(resolved.result.map((group: any) => [group.lotKey, group.currentLotKey, group.rows.length])).toEqual([[legacy, key, 3], [`OS${cer.stocks[0].id}`, `OS${cer.stocks[0].id}`, 1]]);
     await expect(real.stockLots([`ML${"a".repeat(32)}`])).rejects.toMatchObject({ status: 422 });
     // INV-20261121-002 H3: an impossible calendar date in the cursor is a clean 422, not a database error (500).
     const badCursor = Buffer.from(`2026-02-31|${key}`).toString("base64url");
     await expect(real.lotsAvailable({ cursor: badCursor, limit: 51 })).rejects.toMatchObject({ status: 422 });
     expect(await real.lotsAvailable({ cursor: Buffer.from(`2090-01-01|${key}`).toString("base64url"), q: lot, limit: 51 })).toHaveLength(3);
+  });
+
+  it("IT-LOT-R2-02 Memo Out draft with a stored OS line: approve allocates FIFO over the merged group (hold per stock), the line keeps its key; save re-keys to OL; two lines of one group → duplicate_lot", async () => {
+    await approval.setApproval(prisma(), "memo-out", true);
+    const lot = `LOT-R2-${TAG.slice(-4)}`;
+    const a = await ownStocks([{ pcs: 2, weightCt: "1", lot }], "2081-05-01");
+    const b = await ownStocks([{ pcs: 3, weightCt: "1.5", lot }], "2081-05-02");
+    const other = await ownStocks([{ pcs: 3, weightCt: "1.5", lot: `${lot}-X` }], "2081-05-02");
+    const key = await lotKeyOf(a.stocks[0].id);
+    const legacyB = `OS${b.stocks[0].id}`;
+    // A draft saved before the migration: its line names one stock (OS), now inside the merged group.
+    const draft = await svc.memoOut.create(TAG, memoOutInput([line({}, 1, "0.5", { lotKey: key })]));
+    await prisma().$executeRawUnsafe(`UPDATE "partner"."memo_out_line" SET lot_key = $1, stock_count = 1 WHERE memo_out_id = $2::uuid`, legacyB, draft.id);
+    await svc.memoOut.submit({ id: TAG, name: null }, draft.id, draft.version);
+    await svc.memoOut.approve(TAG, draft.id, draft.version + 1);
+    // The key names B, the allocation is FIFO over the whole current group: the oldest stock (A) gives the piece.
+    expect((await holds("memo-out", draft.id)).map((hold: any) => [hold.stock_uuid, hold.pcs])).toEqual([[a.stocks[0].id, 1]]);
+    const stored = await prisma().memoOutLine.findFirstOrThrow({ where: { memoOutId: draft.id } });
+    expect(stored.lotKey).toBe(legacyB);
+    const allocs = await prisma().$queryRawUnsafe(`SELECT own_stock_id::text AS own, pcs FROM "partner"."memo_out_line_alloc" WHERE line_id = $1::uuid ORDER BY seq`, stored.id);
+    expect(allocs).toEqual([{ own: a.stocks[0].id, pcs: 1 }]);
+    // Next save of a legacy draft re-keys the line to the current group.
+    const edit = await svc.memoOut.create(TAG, memoOutInput([line({}, 1, "0.5", { lotKey: key })]));
+    await prisma().$executeRawUnsafe(`UPDATE "partner"."memo_out_line" SET lot_key = $1, stock_count = 1 WHERE memo_out_id = $2::uuid`, legacyB, edit.id);
+    const edited = await svc.memoOut.update(TAG, edit.id, edit.version, memoOutInput([line({}, 2, "1", { lotKey: legacyB })]));
+    expect((await prisma().memoOutLine.findFirstOrThrow({ where: { memoOutId: edit.id } }))).toMatchObject({ lotKey: key, stockCount: 2 });
+    // Two lines resolving to one group: refused on save ...
+    const twice = await failure(svc.memoOut.update(TAG, edit.id, edited.version, memoOutInput([line({}, 1, "0.5", { lotKey: key }), line({}, 1, "0.5", { lotKey: `OS${a.stocks[0].id}` })])));
+    expect(twice).toMatchObject({ status: 400, code: "VALIDATION_ERROR", fieldErrors: [{ path: "lines.1.reference", code: "duplicate_lot" }] });
+    await svc.memoOut.delete(TAG, edit.id, edited.version);
+    // ... and on approve of a legacy draft (nothing held, status unchanged).
+    const otherKey = await lotKeyOf(other.stocks[0].id);
+    const pair = await svc.memoOut.create(TAG, memoOutInput([line({}, 1, "0.5", { lotKey: key }), line({}, 1, "0.5", { lotKey: otherKey })]));
+    await prisma().$executeRawUnsafe(`UPDATE "partner"."memo_out_line" SET lot_key = $1 WHERE memo_out_id = $2::uuid AND position = 2`, `OS${a.stocks[0].id}`, pair.id);
+    await svc.memoOut.submit({ id: TAG, name: null }, pair.id, pair.version);
+    const refused = await failure(svc.memoOut.approve(TAG, pair.id, pair.version + 1));
+    expect(refused).toMatchObject({ status: 400, code: "VALIDATION_ERROR", fieldErrors: [{ path: "lines.1.reference", code: "duplicate_lot" }] });
+    expect(await holds("memo-out", pair.id)).toEqual([]);
+    expect(await headerOf("memoOut", pair.id)).toMatchObject({ status: "PENDING_APPROVAL", syncState: "IDLE" });
+    await approval.setApproval(prisma(), "memo-out", false);
   });
 
   it("IT-LOT-I02 / I03 Reserve with an own-stock lot: holds per stock = the FIFO allocation, own allocation rows; a stock taken between the pre-read and the PUT → line error, nothing held", async () => {

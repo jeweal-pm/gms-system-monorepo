@@ -2,7 +2,7 @@ import { AppError, validationError, type FieldError } from "../../platform/error
 import { Decimal } from "../../platform/db";
 import type { PriceUnit, SalePrepared, SaleStoneAttrs, SaleConsumptionLine } from "../../platform/master-api";
 import type { SaleInput, SaleSource } from "./schemas";
-import type { OwnLot } from "./own-stock";
+import { duplicateLotErrors, type OwnLot } from "./own-stock";
 import { calculateTotals, oversizeAmounts, type Discount } from "./totals";
 
 /**
@@ -130,6 +130,9 @@ export function normalizeSale(input: SaleInput, prepared: SalePrepared, options:
     }
   });
   if (unavailable.length > 0) throw new AppError(422, "SALE_REFERENCE_INVALID", { fieldErrors: unavailable.slice(0, 50) });
+  // SA-LOT-R2-08: own lines store the CURRENT group key (a stored `OS…` key re-keys here); two lines of one group must be combined.
+  const duplicates = duplicateLotErrors(lines.flatMap((line) => (line.source === "OWN_STOCK" ? [{ index: line.position - 1, currentLotKey: line.lotKey }] : [])));
+  if (duplicates.length > 0) throw validationError(duplicates);
 
   lines.forEach((line, index) => {
     const code = line.source === "RESERVE" ? "exceeds_open" : "exceeds_pending";

@@ -18,6 +18,9 @@ import { inventoryUnavailable, type OwnCopied } from "./own-stock-lines";
  * allocation rows inside tx1 (`currentOwnLotPlan`). Inventory's lock and guard stay authoritative: a concurrent
  * document taking a stock in between is refused there (`STOCK_HOLD_EXCEEDS_AVAILABLE`) and mapped to the lot line.
  * A load being saved (SYNCING) is left out of the candidates. Inventory down → 503 INVENTORY_UNAVAILABLE.
+ * Revision 2 (SA-LOT-R2-08): inventory resolves a stored `OS…` key to its stock's current group (`currentLotKey`). Save re-keys
+ * the line to the current key; approve keeps the stored key and allocates over the current group. Two lines of one document
+ * resolving to one group → VALIDATION_ERROR `lines.N.reference duplicate_lot` (the user combines them), before any hold.
  */
 const Decimal = Prisma.Decimal;
 
@@ -32,12 +35,18 @@ export const currentOwnLotPlan = (): OwnLotPlan | undefined => planStore.getStor
 type LotLine = { ownStockId?: string | null; lotKey?: string | null; pcs: number; weightCt: string; /** 0-based line position (error path `lines.N`) */ index?: number };
 
 /** Reads the candidates (and, when `details`, one stock's details per lot) of the own lots of `lines`. */
-async function readOwnLots(keys: readonly string[], details: boolean, actorId?: string) {
+async function readOwnLots(keys: readonly string[], details: boolean, actorId?: string, held?: ReadonlyMap<string, Qty>) {
   try {
-    const groups = await inventoryClient().stockLots(keys, { actorId });
-    const firsts = details ? groups.flatMap((group) => (group.rows.length > 0 ? [group.rows[group.rows.length - 1].stockUuid] : [])) : [];
+    // INV-20261209-001: ask for the stocks this document holds too, so a stock it holds in full is not dropped as "nothing left".
+    const groups = await inventoryClient().stockLots(keys, { actorId }, held ? [...held.keys()] : undefined);
+    // Two given keys may resolve to one group (R2-08, refused as duplicate_lot by the caller): one batch id per stock.
+    const firsts = details ? [...new Set(groups.flatMap((group) => (group.rows.length > 0 ? [group.rows[group.rows.length - 1].stockUuid] : [])))] : [];
     const batch = firsts.length > 0 ? await inventoryClient().batch(firsts, { actorId }) : [];
-    return { groups: new Map(groups.map((group) => [group.lotKey, group.rows])), stocks: new Map(batch.map((row) => [row.stockUuid, row])) };
+    return {
+      groups: new Map(groups.map((group) => [group.lotKey, group.rows])),
+      current: new Map(groups.map((group) => [group.lotKey, group.currentLotKey ?? group.lotKey])),
+      stocks: new Map(batch.map((row) => [row.stockUuid, row])),
+    };
   } catch (error) {
     if (error instanceof InventoryRefusal && error.code === "STOCK_LOT_TOO_LARGE") {
       const lotKey = typeof error.details?.lotKey === "string" ? error.details.lotKey : null;
@@ -45,6 +54,19 @@ async function readOwnLots(keys: readonly string[], details: boolean, actorId?: 
     }
     throw inventoryUnavailable();
   }
+}
+
+/** SA-LOT-R2-08: `lines.N.reference duplicate_lot` for each own-lot line whose current group an earlier line already names. */
+function duplicateLots(lines: readonly LotLine[], current: ReadonlyMap<string, string>): void {
+  const seen = new Set<string>();
+  const errors: FieldError[] = [];
+  lines.forEach((line, position) => {
+    if (line.ownStockId || !isOwnLot(line.lotKey)) return;
+    const key = current.get(line.lotKey) ?? line.lotKey;
+    if (seen.has(key)) errors.push({ path: `lines.${line.index ?? position}.reference`, code: "duplicate_lot" });
+    seen.add(key);
+  });
+  if (errors.length > 0) throw validationException(errors);
 }
 
 const keysOf = (lines: readonly LotLine[]) => [...new Set(lines.flatMap((line) => (!line.ownStockId && isOwnLot(line.lotKey) ? [line.lotKey] : [])))];
@@ -65,8 +87,9 @@ export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[]
   const keys = keysOf(lines);
   const plan: OwnLotPlan = new Map();
   if (keys.length === 0) return { lines: [...lines], plan };
-  const { groups, stocks } = await readOwnLots(keys, true, options.actorId);
   const held = options.held ?? new Map();
+  const { groups, current, stocks } = await readOwnLots(keys, true, options.actorId, held);
+  duplicateLots(lines, current);
   const unavailable: number[] = [];
   const quantities: FieldError[] = [];
   const completed = lines.map((line, index) => {
@@ -86,13 +109,13 @@ export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[]
       if (want.pcs > total.pcs) quantities.push({ path: `lines.${index}.pcs`, code: "exceeds_pending", params });
       if (want.weight.gt(total.weight)) quantities.push({ path: `lines.${index}.weightCt`, code: "exceeds_pending", params });
     } else {
-      plan.set(line.lotKey, result.rows.map((row) => ({ stockUuid: row.id, stockId: row.stockId, pcs: row.pcs, weight: row.weight })));
+      plan.set(current.get(line.lotKey) ?? line.lotKey, result.rows.map((row) => ({ stockUuid: row.id, stockId: row.stockId, pcs: row.pcs, weight: row.weight })));
     }
     const copy: OwnCopied & { lotKey: string; stockCount: number } = {
       ownStockId: null as unknown as string, stoneCodeId: null, stoneCode: detail.stoneCode, stone: detail.stone, shape: detail.shape, size: detail.size,
       color: detail.color, clarity: detail.clarity, cutting: detail.cutting, quality: detail.quality, lot: detail.lot, location: detail.location,
       cerType: detail.cerType, cerNo: detail.cerNo, priceUnit: detail.priceUnit, stockId: null,
-      stockPendingPcs: total.pcs, stockPendingWeightCt: total.weight.toFixed(3), lotKey: line.lotKey, stockCount: candidates.length,
+      stockPendingPcs: total.pcs, stockPendingWeightCt: total.weight.toFixed(3), lotKey: current.get(line.lotKey) ?? line.lotKey, stockCount: candidates.length,
     };
     const { ownStockId: _none, ...rest } = copy;
     return { ...line, ...rest } as L & OwnCopied & { lotKey: string; stockCount: number };
@@ -113,7 +136,8 @@ export async function planOwnLots(lines: readonly LotLine[], held: ReadonlyMap<s
   const keys = keysOf(lines);
   const plan: OwnLotPlan = new Map();
   if (keys.length === 0) return plan;
-  const { groups } = await readOwnLots(keys, false, actorId);
+  const { groups, current } = await readOwnLots(keys, false, actorId, held);
+  duplicateLots(lines, current);
   const short: ShortLine[] = [];
   lines.forEach((line, position) => {
     if (line.ownStockId || !isOwnLot(line.lotKey)) return;

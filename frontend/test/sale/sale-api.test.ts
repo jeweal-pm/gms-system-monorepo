@@ -113,6 +113,15 @@ describe("UT-SL-07c error mapping (error-handling.md)", () => {
     expect(validation.message).toBe("Row 2: Only 1 pcs / 8.4 ct are available");
   });
 
+  it("FE-LOT-R2-001 duplicate_lot (422 VALIDATION_ERROR): the form row, naming the earlier line with the same lot when known", () => {
+    const outcome = mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "lines.1.reference", code: "duplicate_lot" }] }), values);
+    expect(outcome.fieldErrors).toEqual([{ name: "lines.2.pcs", message: "This lot is already on another line. Merge the two lines into one." }]);
+    expect(outcome.message).toBe("Row 3: This lot is already on another line. Merge the two lines into one.");
+    const own = { ...lotToSaleLine(stockItem({ source: "OWN_STOCK", lotKey: "OL-1" })), unitPrice: "1" };
+    const twice = { ...values, lines: [own, own, ...values.lines.slice(3)] };
+    expect(mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "lines.1.reference", code: "duplicate_lot" }] }), twice).message).toBe("Row 2: This lot is already on line 1. Merge the two lines into one.");
+  });
+
   it("SALE_REFERENCE_INVALID names the row to remove; header validation names the field", () => {
     expect(mapSaleSaveError(fail(422, "SALE_REFERENCE_INVALID", { fieldErrors: [{ path: "lines.0.reference", code: "unavailable" }] }), values).message).toBe("Row 2: This item is no longer available. Remove the row.");
     const header = mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "exchangeRate", code: "required" }] }), values);

@@ -8,6 +8,18 @@ Conventions are unchanged:
 
 Consumers: FE-LOT-001…008 in [TODO](../../../../task/todo/lot-based-stock.md).
 
+## Revision 2 delta (proposed 2026-12-08, pending owner approval)
+
+Applies only after approval ([decisions § SA revision 2](decisions.md#sa-revision-2-proposed-2026-12-08-pending-owner-approval)). Shapes, procedures, routes, permissions and cursors are unchanged; only values and two error / field additions change.
+
+- `LotGroupRow` own stock: `lotKey` is `OL…` for every non-certificate stock (`merged: true`), `OS…` only with a cer no.; `refCount` = distinct Loads. `salePrice` = weighted average Sale Price (SA-LOT-R2-05), `saleAmount` = `salePrice` × available in the price unit; `unitPrice` / `netUnitPrice` / `amount` stay `null`; cost never returned. Applies to master `fromStock.lots`, inventory internal `stock/lots/available` and `GET /api/inventory/v1/sale/stock-lots`.
+- `LotGroupRow` Memo Stock: empty-lot, non-certificate rows are now `ML…` groups (`lot: ""`, `merged: true`, `cerNo: ""`); price fields unchanged (2026-11-21 average).
+- Save inputs (Quotation, Reserve, Memo Out, Memo Return, Purchase, Sale): a stored `MS` / `OS` line key is accepted and resolved to the current group; the saved line stores the resolved key. New error `VALIDATION_FAILED lines.N.reference duplicate_lot` (Sale: `VALIDATION_ERROR`, same path / code) when two lines resolve to one group.
+- `POST /internal/v1/master/stock/lots` (inventory): input may carry `OS…` keys of stocks now in a merged group; each output group adds `currentLotKey: LotKey` (= `lotKey` when unchanged) and its `rows` are the current group's rows. Additive; master uses `currentLotKey` for re-keying.
+- INV-20261209-001 (2026-12-09, owner "งั้นแก้เลย"): the same endpoint accepts optional `heldIds: uuid[] ≤ HOLD_MAX_STOCKS` = the stocks the edited document holds. Those stocks are listed even with 0 on hand (still `ACTIVE` only), so master adds the document's own holds back and an edit no longer fails as "nothing left". Other callers omit it and still see only open stocks. Additive, internal only.
+- Sale consumption v2 (`lotKey` lines) and `sale/prepare`: master resolves `MS` keys the same way; response shape unchanged.
+- `get` outputs return the stored `lotKey` (no cross-service read on get). Frontend dedupe by `lotKey` therefore cannot detect a legacy line in a merged group; the server's `duplicate_lot` is authoritative.
+
 ## Owner change 2026-11-21 (supersedes the parts below where they differ)
 
 - `LotGroupRow.unitPrice` / `netUnitPrice` (Memo Stock) = the average of the lot's open items weighted by their open quantity in the price unit (2 / 4 dp); `amount` = Σ item amounts. The key no longer contains a price, so one lot may hold items of different prices.
@@ -85,7 +97,7 @@ Errors: the existing short codes (`MEMO_OUT_PENDING_SHORT`, `RESERVE_PENDING_SHO
 | Route | Input | Output | Notes |
 |---|---|---|---|
 | `POST /internal/v1/master/stock/lots/available` | `{ q?, from?, to?, location?, cursor?, limit ≤ 51 }` | `{ items: LotGroupRow[] }` (source OWN_STOCK, bucket on_hand, no price/cost) | For `fromStock.lots`; 2 statements on `stock_lot_open_idx`; 2 s |
-| `POST /internal/v1/master/stock/lots` | `{ lotKeys: LotKey[] ≤ 200 (OL/OS only) }` | `{ groups: { lotKey, rows: { stockUuid, stockId, refDocDate, onHandPcs, onHandWeightCt, loadSyncing: boolean }[] ≤ 500 }[] }` FIFO order; > 500 → `422 STOCK_LOT_TOO_LARGE` | Read-only snapshot for master allocation; no lock |
+| `POST /internal/v1/master/stock/lots` | `{ lotKeys: LotKey[] ≤ 200 (OL/OS only), heldIds?: uuid[] (INV-20261209-001) }` | `{ groups: { lotKey, rows: { stockUuid, stockId, refDocDate, onHandPcs, onHandWeightCt, loadSyncing: boolean }[] ≤ 500 }[] }` FIFO order; > 500 → `422 STOCK_LOT_TOO_LARGE` | Read-only snapshot for master allocation; no lock |
 | `PUT /internal/v1/master/stock-holds/{type}/{id}` | **unchanged** (per-stock set) | unchanged | inventory guard authoritative |
 | `POST /internal/v1/master/stock/batch` | unchanged | unchanged | legacy own-stock lines |
 

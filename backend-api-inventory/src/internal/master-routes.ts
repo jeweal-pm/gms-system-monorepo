@@ -60,7 +60,8 @@ const lotsAvailableSchema = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.number().int().min(1).max(51),
 }).strict();
-const lotsSchema = z.object({ lotKeys: z.array(z.string().regex(OWN_LOT_KEY)).min(1).max(LOT_KEYS_MAX) }).strict()
+// INV-20261209-001: `heldIds` = the stocks the edited document holds; they are listed even with nothing left on hand.
+const lotsSchema = z.object({ lotKeys: z.array(z.string().regex(OWN_LOT_KEY)).min(1).max(LOT_KEYS_MAX), heldIds: z.array(z.uuid()).max(HOLD_MAX_STOCKS).optional() }).strict()
   .refine((value) => new Set(value.lotKeys).size === value.lotKeys.length, { path: ["lotKeys"], params: { code: "duplicate" }, message: "duplicate" });
 const batchSchema = z.object({ ids: z.array(z.uuid()).min(1).max(HOLD_MAX_STOCKS) }).strict()
   .refine((value) => new Set(value.ids.map((id) => id.toLowerCase())).size === value.ids.length, { path: ["ids"], params: { code: "duplicate" }, message: "duplicate" });
@@ -105,8 +106,8 @@ export function createMasterRoutes(deps: InternalDeps) {
     return c.json({ items: await lotsAvailablePage(deps.db, input) });
   });
   routes.post("/stock/lots", async (c) => {
-    const { lotKeys } = await jsonBody(c, lotsSchema);
-    return c.json(await lotCandidates(deps.db, lotKeys));
+    const { lotKeys, heldIds } = await jsonBody(c, lotsSchema);
+    return c.json(await lotCandidates(deps.db, lotKeys, heldIds));
   });
   routes.put("/stock-holds/:type/:id", async (c) => {
     const { type, id } = documentParams(c.req.param("type"), c.req.param("id"));

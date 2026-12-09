@@ -92,7 +92,7 @@ describe.runIf(canRun)("IT-MS merge / split on PostgreSQL", { timeout: 60_000 },
       [4, "2.000", 4, "400.00", "200.0000", "Safe B", source.ref_doc_no, s.loadId, "MS Vendor", "THB", "ACTIVE", 1, "450.00"],
       [6, "3.000", 6, "600.00", "200.0000", "Safe A", source.ref_doc_no, s.loadId, "MS Vendor", "THB", "ACTIVE", 1, "450.00"],
     ]);
-    expect(results.every((r) => r.lot_key === `OS${r.id}`)).toBe(true);
+    expect(results.every((r) => /^OL[0-9a-f]{32}$/.test(r.lot_key ?? ""))).toBe(true); // lot-based-stock R2: generated, no price, no cer no. → merged key
     const ledger = await h.ownerDb.stock_movement.findMany({ where: { document_id: created.body.id } });
     expect(ledger.map((m) => m.kind).sort()).toEqual(["SPLIT_IN", "SPLIT_IN", "SPLIT_OUT"]);
     expect(ledger.reduce((sum, m) => sum + Number(m.cost_delta_base), 0)).toBe(0);

@@ -50,6 +50,14 @@ describe("lot price prefill", () => {
     expect(lotToSaleLine(priced(), { currency: "USD", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("900.00");
     expect(lotToSaleLine(priced(), { currency: "THB", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
   });
+
+  it("FE-LOT-R2-001: a merged own lot (OL…) starts Quotation / Reserve / Memo Out rows at its average Sale Price, editable", () => {
+    const merged = memo({ source: "OWN_STOCK", lotKey: "OL-AVG", merged: true, refCount: 2, salePrice: "1066.67", saleAmount: "3200.01", saleCurrency: "THB" });
+    const line = lotToStockLine(merged, url, "THB");
+    expect(line.unitPrice).toBe("1066.67");
+    expect(line.lotKey).toBe("OL-AVG");
+    expect(lotToStockLine(merged, url, "USD").unitPrice).toBe("");
+  });
 });
 
 describe("Purchase and Memo Return carry the memo photos too", () => {
