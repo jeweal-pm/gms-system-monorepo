@@ -58,7 +58,8 @@ export type OwnLotRow = {
 };
 export type LotsAvailableInput = { q?: string; from?: string; to?: string; location?: string; cursor?: string; limit: number };
 export type OwnLotCandidate = { stockUuid: string; stockId: string; refDocDate: string; onHandPcs: number; onHandWeightCt: string; loadSyncing: boolean };
-export type OwnLotGroup = { lotKey: string; rows: OwnLotCandidate[] };
+/** lot-based-stock R2 (SA-LOT-R2-08): `currentLotKey` = the group a stored `OS…` key resolves to (= `lotKey` when unchanged); rows are that group's. */
+export type OwnLotGroup = { lotKey: string; currentLotKey?: string; rows: OwnLotCandidate[] };
 
 export interface InventoryClient {
   batch(ids: readonly string[], options?: CallOptions): Promise<OwnStockBatchRow[]>;
@@ -68,7 +69,8 @@ export interface InventoryClient {
   /** fromStock.lots: own lots page (2 s). */
   lotsAvailable(input: LotsAvailableInput, options?: CallOptions): Promise<OwnLotRow[]>;
   /** Own-stock lot candidates FIFO for allocation (≤ 200 keys, 5 s); > 500 per lot → InventoryRefusal 422 STOCK_LOT_TOO_LARGE. */
-  stockLots(lotKeys: readonly string[], options?: CallOptions): Promise<OwnLotGroup[]>;
+  /** `heldIds` (INV-20261209-001): stocks the edited document holds, listed even with nothing left on hand. */
+  stockLots(lotKeys: readonly string[], options?: CallOptions, heldIds?: readonly string[]): Promise<OwnLotGroup[]>;
 }
 
 /** Reads the token file (trailing newline trimmed); null when unset, unreadable or malformed. */
@@ -160,7 +162,7 @@ export function createInventoryClient(base: URL | null, token: string | null, lo
     putHolds: (type, id, body, options) => call<HoldResult>("PUT", `/stock-holds/${type}/${id}`, body, WRITE_TIMEOUT_MS, options),
     patchMetadata: async (type, id, body, options) => { await call("PATCH", `/stock-holds/${type}/${id}/metadata`, body, METADATA_TIMEOUT_MS, options); },
     lotsAvailable: async (input, options) => (await call<{ items: OwnLotRow[] }>("POST", "/stock/lots/available", input, PICKER_TIMEOUT_MS, options)).items,
-    stockLots: async (lotKeys, options) => (lotKeys.length === 0 ? [] : (await call<{ groups: OwnLotGroup[] }>("POST", "/stock/lots", { lotKeys: [...lotKeys] }, WRITE_TIMEOUT_MS, options)).groups),
+    stockLots: async (lotKeys, options, heldIds) => (lotKeys.length === 0 ? [] : (await call<{ groups: OwnLotGroup[] }>("POST", "/stock/lots", { lotKeys: [...lotKeys], ...(heldIds && heldIds.length > 0 ? { heldIds: [...heldIds] } : {}) }, WRITE_TIMEOUT_MS, options)).groups),
   };
 }
 

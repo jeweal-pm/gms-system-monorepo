@@ -4,15 +4,18 @@ import { Prisma } from "../../platform/db";
 
 /**
  * Own stock lot reads for api-master (lot-based-stock SA rev 1 / ADR-0055 D3/D7, api-contract "Inventory internal").
- * A lot group = the open stocks (ACTIVE, on-hand > 0) sharing the generated `stock.lot_key` (every item detail incl.
- * stone code, cost unit price, Stock Price and Sale Price; OS+id for a group of one). Cost and prices never leave
- * inventory here, and the Stock ID never reaches the browser (master keeps it server-side, owner Q-LOT-10).
+ * A lot group = the open stocks (ACTIVE, on-hand > 0) sharing the generated `stock.lot_key` (Revision 2, SA-LOT-R2-01/03:
+ * every item detail EXCEPT price, empty lot included; OS+id only for a stock with a cer no.). Cost never leaves inventory;
+ * the picker shows the quantity-weighted average Sale Price (SA-LOT-R2-05). The Stock ID never reaches the browser
+ * (master keeps it server-side, owner Q-LOT-10).
+ * - `resolveOwnLotKeys`: SA-LOT-R2-08, a stored `OS…` key (a stock that may now sit in a merged group) → the stock's
+ *   current `lot_key`; one batched PK statement, none when no `OS` key is given.
  * - `lotsAvailablePage`: one row per group for `fromStock.lots`; ONE statement (matching keys + aggregate in CTEs) on
  *   `stock_lot_open_idx`. A group is listed when ANY of its open stocks matches q / dates; quantities always cover the
  *   whole group. Order (newest ref date DESC, lot_key DESC), keyset cursor `base64url(YYYY-MM-DD|lotKey)`.
  * - `lotCandidates`: the open stocks of ≤ 200 groups in FIFO order (ref date ASC, Stock ID ASC), no lock (master
  *   allocates, then the unchanged hold PUT re-checks under inventory's lock). > 500 stocks in one group → 422
- *   STOCK_LOT_TOO_LARGE. One statement.
+ *   STOCK_LOT_TOO_LARGE. Each output group carries `currentLotKey` (the resolved key; rows = that group). ≤ 2 statements.
  */
 export const LOT_KEY = /^(ML|OL)[0-9a-f]{32}$|^(MS|OS)[0-9a-f-]{36}$/;
 export const OWN_LOT_KEY = /^OL[0-9a-f]{32}$|^OS[0-9a-f-]{36}$/;
@@ -41,7 +44,9 @@ export type LotFilters = { q?: string; from?: string; to?: string; location?: st
 type GroupRow = {
   lot_key: string; lot: string; stone_code: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string;
   quality: string; cer_type: string; cer_no: string; location: string; item_note: string; price_unit: string; currency_code: string;
-  load_id: string; ref_doc_no: string; ref_doc_date: string; ref_count: number; on_hand_pcs: number; on_hand_weight_ct: string; d: string; sale_price: string;
+  load_id: string; ref_doc_no: string; ref_doc_date: string; ref_count: number; on_hand_pcs: number; on_hand_weight_ct: string; d: string;
+  /** Σ sale_price·q and Σ q over priced open rows (q = weight for PER_CT, pcs for PER_PCS), SA-LOT-R2-05. */
+  sale_num: string | null; sale_den: string | null;
 };
 
 /** api-contract `LotGroupRow` of our stock: bucket = on-hand, no price / cost / vendor (master merges vendor-free rows). */
@@ -63,13 +68,39 @@ export function lotGroupRow(row: GroupRow) {
     priceUnit: row.price_unit as "PER_CT" | "PER_PCS",
     unitPrice: null, netUnitPrice: null, amount: null,
     currency: null, vendor: null,
-    // ADR-0058 D7: the lot's Sale Price (company currency per price unit) so Sale From Stock can prefill its editable unit price; no cost, no vendor.
-    salePrice: new Prisma.Decimal(row.sale_price).toFixed(2),
-    // Amount = Sale Price x the available quantity in the price unit (weight for PER_CT, pcs for PER_PCS), 2 dp half-up; a merged lot shares one price by key.
-    saleAmount: new Prisma.Decimal(row.sale_price).times(row.price_unit === "PER_CT" ? row.on_hand_weight_ct : row.on_hand_pcs).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2),
+    // ADR-0058 D7 / SA-LOT-R2-05: the group's quantity-weighted average Sale Price (company currency per price unit) so Sale From
+    // Stock can prefill its editable unit price (prefill only; cost and allocation stay per Stock ID); no cost, no vendor.
+    ...ownSalePricing(row.price_unit, row.sale_num, row.sale_den, row.on_hand_pcs, row.on_hand_weight_ct),
   };
 }
 export type OwnLotGroupRow = ReturnType<typeof lotGroupRow>;
+
+/**
+ * SA-LOT-R2-05 (Q-LOT-22): `salePrice` = round2_half_up(Σ sale_price·q / Σ q) over the priced open rows (`num` / `den` from SQL),
+ * `0.00` when none is priced; `saleAmount` = round2_half_up(salePrice × the group's available in the price unit).
+ */
+export function ownSalePricing(priceUnit: string, num: string | null, den: string | null, onHandPcs: number | string, onHandWeightCt: string) {
+  const denominator = new Prisma.Decimal(den ?? 0);
+  const price = denominator.gt(0) ? new Prisma.Decimal(num ?? 0).div(denominator).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) : new Prisma.Decimal(0);
+  const quantity = new Prisma.Decimal(priceUnit === "PER_CT" ? onHandWeightCt : onHandPcs);
+  return { salePrice: price.toFixed(2), saleAmount: price.times(quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2) };
+}
+
+/** Quantity in the price unit (weight ct for PER_CT, pcs for PER_PCS) of an open row (SQL). */
+const PRICE_QTY = Prisma.sql`(CASE WHEN s."price_unit" = 'PER_CT' THEN s."on_hand_weight_ct" ELSE s."on_hand_pcs"::numeric END)`;
+const PRICED = Prisma.sql`s."sale_price" > 0 AND ${PRICE_QTY} > 0`;
+
+/** SA-LOT-R2-08: stored own keys → current group key; an `OL` key (or an unknown stock) maps to itself. ≤ 1 statement. */
+export async function resolveOwnLotKeys(client: Client, lotKeys: readonly string[]): Promise<Map<string, string>> {
+  const keys = [...new Set(lotKeys)];
+  const resolved = new Map(keys.map((key) => [key, key]));
+  const ids = keys.flatMap((key) => (/^OS[0-9a-f-]{36}$/.test(key) ? [key.slice(2)] : []));
+  if (ids.length === 0) return resolved;
+  const rows = await client.$queryRaw<{ id: string; lot_key: string }[]>(Prisma.sql`
+    SELECT s."id"::text AS "id", s."lot_key" FROM "inventory"."stock" s WHERE s."id" = ANY(${ids}::uuid[])`);
+  for (const row of rows) resolved.set(`OS${row.id}`, row.lot_key);
+  return resolved;
+}
 
 export type AdjustmentStockFilters = { location: string; q?: string; exclude: string[]; cursor?: string; limit: number };
 type AdjustmentStockRow = {
@@ -146,15 +177,17 @@ export async function lotsAvailablePage(client: Client, input: LotFilters): Prom
       ORDER BY d DESC, s."lot_key" DESC
       LIMIT ${input.limit}
     ), g AS (
-      SELECT s."lot_key", sum(s."on_hand_pcs") AS on_hand_pcs, sum(s."on_hand_weight_ct") AS on_hand_weight_ct, count(DISTINCT s."load_id") AS ref_count
+      SELECT s."lot_key", sum(s."on_hand_pcs") AS on_hand_pcs, sum(s."on_hand_weight_ct") AS on_hand_weight_ct, count(DISTINCT s."load_id") AS ref_count,
+        sum(s."sale_price" * ${PRICE_QTY}) FILTER (WHERE ${PRICED}) AS sale_num, sum(${PRICE_QTY}) FILTER (WHERE ${PRICED}) AS sale_den
       FROM "inventory"."stock" s WHERE s."lot_key" IN (SELECT "lot_key" FROM k) AND ${OPEN} GROUP BY s."lot_key"
     ), n AS (
       SELECT DISTINCT ON (s."lot_key") s."lot_key", s."lot", s."stone_code", s."stone", s."shape", s."size", s."color", s."clarity", s."cutting", s."quality",
-        s."cer_type", s."cer_no", s."location", s."item_note", s."price_unit", s."sale_price"::text AS "sale_price", s."currency_code", s."load_id", s."ref_doc_no", to_char(s."ref_doc_date", 'YYYY-MM-DD') AS "ref_doc_date"
+        s."cer_type", s."cer_no", s."location", s."item_note", s."price_unit", s."currency_code", s."load_id", s."ref_doc_no", to_char(s."ref_doc_date", 'YYYY-MM-DD') AS "ref_doc_date"
       FROM "inventory"."stock" s WHERE s."lot_key" IN (SELECT "lot_key" FROM k) AND ${OPEN}
       ORDER BY s."lot_key", s."ref_doc_date" DESC, s."stock_id" DESC
     )
-    SELECT n.*, g."ref_count"::int AS "ref_count", g."on_hand_pcs"::int AS "on_hand_pcs", g."on_hand_weight_ct"::text AS "on_hand_weight_ct", to_char(k.d, 'YYYY-MM-DD') AS d
+    SELECT n.*, g."ref_count"::int AS "ref_count", g."on_hand_pcs"::int AS "on_hand_pcs", g."on_hand_weight_ct"::text AS "on_hand_weight_ct", to_char(k.d, 'YYYY-MM-DD') AS d,
+      g."sale_num"::text AS "sale_num", g."sale_den"::text AS "sale_den"
     FROM k JOIN g ON g."lot_key" = k."lot_key" JOIN n ON n."lot_key" = k."lot_key"
     ORDER BY k.d DESC, k."lot_key" DESC`);
   return rows.map(lotGroupRow);
@@ -162,16 +195,25 @@ export async function lotsAvailablePage(client: Client, input: LotFilters): Prom
 
 type CandidateRow = { lot_key: string; id: string; stock_id: string; ref_doc_date: string; on_hand_pcs: number; on_hand_weight_ct: string; load_syncing: boolean; n: number };
 
-/** FIFO candidates of ≤ 200 own lots (no lock); a group above 500 stocks → 422 STOCK_LOT_TOO_LARGE {lotKey, limit}. */
-export async function lotCandidates(client: Client, lotKeys: readonly string[]) {
+/**
+ * FIFO candidates of ≤ 200 own lots (no lock); a group above 500 stocks → 422 STOCK_LOT_TOO_LARGE {lotKey, limit}. A stored `OS…` key
+ * resolves to its stock's current group (SA-LOT-R2-08): the output keeps the input `lotKey`, adds `currentLotKey` and lists the
+ * current group's rows. Two input keys of one group return the same rows (master refuses that with `duplicate_lot`).
+ * INV-20261209-001: `heldIds` (stocks the edited document holds) are listed even with 0 on hand, so master can add the
+ * document's own holds back; other callers still see only open stocks.
+ */
+export async function lotCandidates(client: Client, lotKeys: readonly string[], heldIds: readonly string[] = []) {
   if (lotKeys.length === 0) return { groups: [] };
+  const resolved = await resolveOwnLotKeys(client, lotKeys);
+  const current = [...new Set(resolved.values())];
   const rows = await client.$queryRaw<CandidateRow[]>(Prisma.sql`
     SELECT x.* FROM (
       SELECT s."lot_key", s."id", s."stock_id", to_char(s."ref_doc_date", 'YYYY-MM-DD') AS "ref_doc_date", s."on_hand_pcs", s."on_hand_weight_ct"::text AS "on_hand_weight_ct",
         (l."sync_state" = 'SYNCING') AS "load_syncing",
         row_number() OVER (PARTITION BY s."lot_key" ORDER BY s."ref_doc_date", s."stock_id")::int AS n
       FROM "inventory"."stock" s JOIN "inventory"."load_to_stock" l ON l."id" = s."load_id"
-      WHERE s."lot_key" = ANY(${[...lotKeys]}::varchar[]) AND ${OPEN}
+      WHERE s."lot_key" = ANY(${current}::varchar[])
+        AND s."status" = 'ACTIVE' AND (s."on_hand_pcs" > 0 OR s."on_hand_weight_ct" > 0 OR s."id" = ANY(${[...heldIds]}::uuid[]))
     ) x WHERE x.n <= ${LOT_GROUP_MAX + 1}
     ORDER BY x."lot_key", x.n
     LIMIT ${LOT_CANDIDATES_MAX + 1}`);
@@ -179,14 +221,19 @@ export async function lotCandidates(client: Client, lotKeys: readonly string[]) 
   if (tooLarge) throw new AppError(422, "STOCK_LOT_TOO_LARGE", { lotKey: tooLarge.lot_key, limit: LOT_GROUP_MAX });
   if (rows.length > LOT_CANDIDATES_MAX) throw new AppError(422, "STOCK_LOT_TOO_LARGE", { limit: LOT_CANDIDATES_MAX });
   const groups = new Map<string, { stockUuid: string; stockId: string; refDocDate: string; onHandPcs: number; onHandWeightCt: string; loadSyncing: boolean }[]>();
-  for (const key of lotKeys) groups.set(key, []);
+  for (const key of current) groups.set(key, []);
   for (const row of rows) {
     groups.get(row.lot_key)?.push({
       stockUuid: row.id, stockId: row.stock_id, refDocDate: row.ref_doc_date, onHandPcs: row.on_hand_pcs,
       onHandWeightCt: new Prisma.Decimal(row.on_hand_weight_ct).toFixed(3), loadSyncing: row.load_syncing,
     });
   }
-  return { groups: [...groups].map(([lotKey, stocks]) => ({ lotKey, rows: stocks })) };
+  return {
+    groups: lotKeys.map((lotKey) => {
+      const currentLotKey = resolved.get(lotKey) ?? lotKey;
+      return { lotKey, currentLotKey, rows: groups.get(currentLotKey) ?? [] };
+    }),
+  };
 }
 
 // ---------- Stock Transfer Location From Stock picker (ADR-0060 D11) ----------

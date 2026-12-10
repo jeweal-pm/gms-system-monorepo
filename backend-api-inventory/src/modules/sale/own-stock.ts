@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { uuidV7 } from "@gms/storage";
-import { AppError, type FieldError } from "../../platform/errors";
+import { AppError, validationError, type FieldError } from "../../platform/errors";
 import { Decimal, Prisma, type Client, type Dec, type Tx } from "../../platform/db";
 import type { PriceUnit, SaleStoneAttrs } from "../../platform/master-api";
-import { LOT_CANDIDATES_MAX, LOT_GROUP_MAX } from "../stock/lots";
+import { LOT_CANDIDATES_MAX, LOT_GROUP_MAX, resolveOwnLotKeys } from "../stock/lots";
 
 /**
  * Sale own stock (ADR-0058, ADR-0054 D11, ADR-0055 D5): a Sale line with source OWN_STOCK names one own-stock lot (`stock.lot_key`
@@ -15,8 +15,10 @@ import { LOT_CANDIDATES_MAX, LOT_GROUP_MAX } from "../stock/lots";
  *   (ref date, Stock ID; pcs and weight separately), moves on-hand -> sold in ONE set-based UPDATE, stores the allocation
  *   (`sale_line_alloc.own_stock_uuid`) and appends `SALE_OUT` ledger rows. Short stock changes nothing: 409 SALE_SOURCE_SHORT.
  * - `releaseOwn`: reads the stored allocation, moves sold -> on-hand exactly, appends `SALE_OUT_REVERSAL`, deletes the allocation.
- * Both run in the caller's transaction (a re-apply releases first, then consumes the new set), with <= 7 statements for any
+ * Both run in the caller's transaction (a re-apply releases first, then consumes the new set), with <= 8 statements for any
  * number of lines.
+ * Revision 2 (SA-LOT-R2-08): a stored `OS…` key resolves to its stock's current group (`OwnLot.lotKey` is the current key, so a
+ * save re-keys the line); two lines of one Sale resolving to one group → VALIDATION_ERROR `lines.N.reference duplicate_lot`.
  */
 export type OwnLot = {
   lotKey: string; attrs: SaleStoneAttrs; priceUnit: PriceUnit; stockCount: number; loadId: string; loadDocNo: string;
@@ -29,19 +31,27 @@ const OPEN = Prisma.sql`s."status" = 'ACTIVE' AND (s."on_hand_pcs" > 0 OR s."on_
 type LotRow = SaleStoneRow & { lot_key: string; price_unit: string; load_id: string; ref_doc_no: string; stock_count: number; available_pcs: number; available_weight_ct: string };
 type SaleStoneRow = { stone_code: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string; lot: string; location: string; cer_type: string; cer_no: string };
 
-/** The lot groups behind `lotKeys` (<= 200), available = on-hand + what `saleId` itself holds in the lot. One statement. */
+/**
+ * The lot groups behind `lotKeys` (<= 200), available = on-hand + what `saleId` itself holds in the lot. One statement. The map is
+ * keyed by the GIVEN key; `lotKey` of each entry is the current group key (an `OS…` key of a stock now merged resolves, R2-08).
+ */
 export async function resolveOwnLots(client: Client, lotKeys: readonly string[], saleId: string | null): Promise<Map<string, OwnLot>> {
   const keys = [...new Set(lotKeys)];
   if (keys.length === 0) return new Map();
-  const rows = await client.$queryRaw<LotRow[]>(Prisma.sql`
-    WITH mine AS (
+  const rows = await client.$queryRaw<(LotRow & { input_key: string })[]>(Prisma.sql`
+    WITH r AS (
+      SELECT k."key" AS input_key, COALESCE(st."lot_key", k."key") AS lot_key
+      FROM unnest(${keys}::varchar[]) AS k("key")
+      -- INV-20261209-003: compare as uuid so the primary-key index is used (a text cast of st.id scanned the whole table).
+      LEFT JOIN "inventory"."stock" st ON st."id" = CASE WHEN k."key" ~ '^OS[0-9a-f-]{36}$' THEN substr(k."key", 3)::uuid END
+    ), mine AS (
       SELECT a."own_stock_uuid" AS id, sum(a."pcs")::int AS p, sum(a."weight_ct") AS w
       FROM "inventory"."sale_line_alloc" a JOIN "inventory"."sale_line" l ON l."id" = a."sale_line_id"
       WHERE l."sale_id" = ${saleId}::uuid AND a."own_stock_uuid" IS NOT NULL GROUP BY a."own_stock_uuid"
     ), o AS (
       SELECT s.*, COALESCE(m.p, 0) AS mp, COALESCE(m.w, 0) AS mw
       FROM "inventory"."stock" s LEFT JOIN mine m ON m.id = s."id"
-      WHERE s."lot_key" = ANY(${keys}::varchar[]) AND s."status" = 'ACTIVE' AND ((s."on_hand_pcs" > 0 OR s."on_hand_weight_ct" > 0) OR m.id IS NOT NULL)
+      WHERE s."lot_key" IN (SELECT "lot_key" FROM r) AND s."status" = 'ACTIVE' AND ((s."on_hand_pcs" > 0 OR s."on_hand_weight_ct" > 0) OR m.id IS NOT NULL)
     ), g AS (
       SELECT "lot_key", sum("on_hand_pcs" + mp)::int AS available_pcs, sum("on_hand_weight_ct" + mw)::text AS available_weight_ct, count(*)::int AS stock_count
       FROM o GROUP BY "lot_key"
@@ -50,8 +60,8 @@ export async function resolveOwnLots(client: Client, lotKeys: readonly string[],
         "price_unit", "load_id", "ref_doc_no"
       FROM o ORDER BY "lot_key", "ref_doc_date" DESC, "stock_id" DESC
     )
-    SELECT n.*, g."available_pcs", g."available_weight_ct", g."stock_count" FROM n JOIN g ON g."lot_key" = n."lot_key"`);
-  return new Map(rows.map((row) => [row.lot_key, {
+    SELECT r.input_key, n.*, g."available_pcs", g."available_weight_ct", g."stock_count" FROM r JOIN n ON n."lot_key" = r."lot_key" JOIN g ON g."lot_key" = n."lot_key"`);
+  return new Map(rows.map((row) => [row.input_key, {
     lotKey: row.lot_key,
     attrs: {
       stoneCode: row.stone_code, stone: row.stone, shape: row.shape, size: row.size, color: row.color, clarity: row.clarity, cutting: row.cutting, quality: row.quality,
@@ -60,6 +70,18 @@ export async function resolveOwnLots(client: Client, lotKeys: readonly string[],
     priceUnit: row.price_unit as PriceUnit, stockCount: Number(row.stock_count), loadId: row.load_id, loadDocNo: row.ref_doc_no,
     availablePcs: Number(row.available_pcs), availableWeightCt: new Decimal(row.available_weight_ct).toFixed(3),
   }]));
+}
+
+/** SA-LOT-R2-08: `lines.N.reference duplicate_lot` for every line whose (current) group an earlier line of the same Sale already names. */
+export function duplicateLotErrors(lines: readonly { index: number; currentLotKey: string | null | undefined }[]): FieldError[] {
+  const seen = new Set<string>();
+  const errors: FieldError[] = [];
+  for (const line of lines) {
+    if (!line.currentLotKey) continue;
+    if (seen.has(line.currentLotKey)) errors.push({ path: `lines.${line.index}.reference`, code: "duplicate_lot" });
+    seen.add(line.currentLotKey);
+  }
+  return errors;
 }
 
 export type OwnConsumeLine = { lineId: string; index: number; lotKey: string; pcs: number; weightCt: string };
@@ -87,7 +109,11 @@ export function allocate(stocks: readonly Locked[], pcsWant: number, weightWant:
 /** Locks, allocates FIFO and moves the stock of the given own lines (the caller's transaction). */
 export async function consumeOwn(tx: Tx, context: OwnContext, lines: readonly OwnConsumeLine[]): Promise<void> {
   if (lines.length === 0) return;
-  const keys = [...new Set(lines.map((line) => line.lotKey))];
+  // R2-08: stored keys of a draft / edit resolve to the current groups (≤ 1 PK statement, none without an `OS` key).
+  const current = await resolveOwnLotKeys(tx, lines.map((line) => line.lotKey));
+  const duplicates = duplicateLotErrors(lines.map((line) => ({ index: line.index, currentLotKey: current.get(line.lotKey) })));
+  if (duplicates.length > 0) throw validationError(duplicates.slice(0, 50));
+  const keys = [...new Set(current.values())];
   const locked = await tx.$queryRaw<Locked[]>(Prisma.sql`
     SELECT s."id", s."stock_id", s."lot_key", to_char(s."ref_doc_date", 'YYYY-MM-DD') AS "ref_doc_date", s."on_hand_pcs", s."on_hand_weight_ct"::text AS "on_hand_weight_ct",
       (l."sync_state" = 'SYNCING') AS "load_syncing"
@@ -102,7 +128,7 @@ export async function consumeOwn(tx: Tx, context: OwnContext, lines: readonly Ow
   const short: FieldError[] = [];
   const plan: { line: OwnConsumeLine; takes: Take[] }[] = [];
   for (const line of lines) {
-    const stocks = (byLot.get(line.lotKey) ?? []).sort((a, b) => (a.ref_doc_date === b.ref_doc_date ? (a.stock_id < b.stock_id ? -1 : 1) : a.ref_doc_date < b.ref_doc_date ? -1 : 1));
+    const stocks = (byLot.get(current.get(line.lotKey) ?? line.lotKey) ?? []).sort((a, b) => (a.ref_doc_date === b.ref_doc_date ? (a.stock_id < b.stock_id ? -1 : 1) : a.ref_doc_date < b.ref_doc_date ? -1 : 1));
     if (stocks.length === 0) { gone.push({ path: `lines.${line.index}.reference`, code: "unavailable" }); continue; }
     if (stocks.length > LOT_GROUP_MAX) throw new AppError(422, "STOCK_LOT_TOO_LARGE", { lotKey: line.lotKey, limit: LOT_GROUP_MAX });
     const result = allocate(stocks, line.pcs, new Decimal(line.weightCt));

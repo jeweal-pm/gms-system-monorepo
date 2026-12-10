@@ -169,3 +169,28 @@ Key fields follow the owner's Q-LOT-04 answer: every item-level detail, includin
 - The generated columns can be dropped at any time without data loss.
 
 **Data size:** thousands of rows a year. Each backfill touches ≤ the existing line count, and the migration time is seconds.
+
+## Revision 2 (proposed 2026-12-08)
+
+Pending owner approval; decisions in [decisions § SA revision 2](decisions.md#sa-revision-2-proposed-2026-12-08-pending-owner-approval). No new table, column, FK or CHECK; two generated expressions change.
+
+```sql
+-- master 20261208xxxxxx_lot_key_empty_lot (PostgreSQL 18: SET EXPRESSION rewrites the table and rebuilds its indexes)
+ALTER TABLE "partner"."memo_stock" ALTER COLUMN "lot_key" SET EXPRESSION AS (
+  CASE WHEN btrim("cer_no") <> '' THEN 'MS' || "id"::text
+  ELSE 'ML' || md5(<exactly the 20261121090000_lot_key_without_price concatenation>) END);
+-- inventory 20261208xxxxxx_own_lot_key_without_price
+ALTER TABLE "inventory"."stock" ALTER COLUMN "lot_key" SET EXPRESSION AS (
+  CASE WHEN btrim("cer_no") <> '' THEN 'OS' || "id"::text
+  ELSE 'OL' || md5(upper(btrim("lot")) || chr(31) || "vendor_id"::text || chr(31) || "currency_code" || chr(31) || "stone_code"
+    || chr(31) || "stone" || chr(31) || "shape" || chr(31) || "size" || chr(31) || "color" || chr(31) || "clarity" || chr(31) || "cutting"
+    || chr(31) || "quality" || chr(31) || "cer_type" || chr(31) || "location" || chr(31) || "price_unit" || chr(31) || "item_note") END);
+```
+
+- Every input column is NOT NULL (default ''), so the expression is never NULL. The Memo Stock `ML` input is byte-identical for rows with a lot, so stored `ML…` line keys stay valid; only empty-lot, no-cer rows move from `MS…` to `ML…`.
+- Indexes `memo_stock_lot_open_idx`, `memo_stock_lot_sold_open_idx`, `stock_lot_open_idx` are rebuilt by the rewrite (if the implementation uses DROP / ADD COLUMN as in 2026-11-21, recreate them with the same definitions).
+- Guard (in each migration): abort if any document / Sale line stores an `OL…` key (none can exist since 2026-11-21) — such a key would silently change meaning.
+- No guard on `MS…` / `OS…` line keys: they stay valid through resolution (SA-LOT-R2-08). No backfill; allocations, holds, ledgers, `sale_consumption` results and `stock_adjustment_line.lot_key` are untouched.
+- Lock and time: ACCESS EXCLUSIVE on `memo_stock` / `stock` for a rewrite of thousands of rows (seconds). Deploy master, then inventory, then frontend, in a maintenance window.
+- Pre-release check (read-only, production snapshot): `SELECT lot_key, count(*) FROM <table> WHERE <open bucket> GROUP BY 1 ORDER BY 2 DESC LIMIT 5` after computing the new expression; record the maximum (bound 500).
+- Rollback: `SET EXPRESSION` back to the 2026-11-21 definitions **only while no line stores a new `ML` (empty lot) or `OL` key**; afterwards forward-fix only.

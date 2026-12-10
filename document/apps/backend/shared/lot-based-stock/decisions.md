@@ -112,3 +112,54 @@ Direct owner instruction (authorizes the change of the approved design), verbati
 | Q4 | Own stock (Load) is not merged this round. | New inventory migration `20261121090000_own_lot_key_per_stock`: `stock.lot_key = 'OS' || id` for every stock, so each own-stock row of `fromStock.lots` is one stock (`merged: false`, still listed first) and an own-stock lot line names exactly one stock (allocation and hold paths unchanged). Chosen as the least risky way: no code path changes, only the key. |
 
 Both migrations refuse to run while any document / Sale line already names a lot (none exist on dev or production).
+
+## SA revision 2 (proposed 2026-12-08, pending owner approval)
+
+- Status: **pending-review**. SA revision 2 / UI notes revision 2 ([TODO § Revision 2](../../../../task/todo/lot-based-stock.md#revision-2-proposed-2026-12-08)). Revision 1 and the 2026-11-21 change stay in force until the owner approves.
+- Request, owner chat 2026-12-08 (requirements for this draft, not approval), verbatim: "ใช่ เฉลี่ยราคา" / "location ต่างกันแยกไว้" / "ไม่มี lot แต่ detail ตรงกันรวมกันเหมือนกันนะ". Evidence: owner screenshot of Sale › Add From Stock: own-stock lot LS-9 / LS-8 rows split (Sale Price 25,000 vs 30,000), LOT4 split by location (correct), empty-lot LS-3 rows split.
+- Finding (checkout 2026-12-08): Memo Stock already has **no price** in its key (migration `20261121090000_lot_key_without_price`). Own stock is **not merged at all** (`20261121090000_own_lot_key_per_stock`: key = `OS` + id), so every own stock is its own row whatever its price. Rows with an empty lot are groups of one in both stocks. Revision 2 therefore changes the own-stock key and the empty-lot rule; the Memo Stock price rule is reused unchanged.
+
+### Decisions (revision 2)
+
+| ID | Decision |
+|---|---|
+| SA-LOT-R2-01 | **Own stock merges by lot again** (reverses owner 2026-11-21 Q4, see Q-LOT-19). Key = `'OL' \|\| md5(` upper(btrim(lot)), vendor_id, currency_code, stone_code, stone, shape, size, color, clarity, cutting, quality, cer_type, location, price_unit, item_note `)`. **No price** field: `unit_cost_base`, `stock_price`, `sale_price` are removed (Q-LOT-21). |
+| SA-LOT-R2-02 | **Memo Stock key unchanged** for rows with a lot: same fields and the same concatenation as `20261121090000_lot_key_without_price`, so every stored `ML…` key stays valid. `unit_price` / `net_unit_price` are already out of the key; the owner's "เฉลี่ยราคา" is consistent with it. Memo Stock price display and amounts keep the 2026-11-21 rule (no break). |
+| SA-LOT-R2-03 | **Empty lot merges** (Q-LOT-20): in both stocks a row with `btrim(lot) = ''` gets the `ML` / `OL` key of its other fields (lot = ''), so empty-lot rows whose every other key field matches are one group. **Recommended default:** a row with a certificate number (`btrim(cer_no) <> ''`) stays a group of one (`MS` / `OS` + id). |
+| SA-LOT-R2-04 | **Location stays in the key** (owner "location ต่างกันแยกไว้"). `price_unit` stays in the key, so a group has one price unit. |
+| SA-LOT-R2-05 | **Average price** (Q-LOT-22). Weight `q_i` = the open quantity of row i in the bucket the picker takes from (own: on-hand; Memo Stock: pending, or sold − purchased in the Purchase Sold group), in the group's price unit: weight ct for `PER_CT`, pcs for `PER_PCS`. **Own stock:** `salePrice = round2_half_up(Σ sale_price_i · q_i / Σ q_i)` over rows with `sale_price_i > 0` and `q_i > 0` (as ADR-0057 D3); if none, `0.00` (no price list: the UI does not prefill). `saleAmount = round2_half_up(salePrice × Σ q_i over all open rows)`. Cost (`unit_cost_base`) and `stock_price` are never averaged or returned. **Memo Stock:** unchanged (2026-11-21): `unitPrice` 2 dp / `netUnitPrice` 4 dp quantity-weighted, plain average when Σ q = 0; `amount` = Σ item amounts; `salePrice` / `saleAmount` as implemented in `memoLotRow`. |
+| SA-LOT-R2-06 | **Document line price** (Q-LOT-23): the picker average only **prefills** the line. Quotation / Reserve / Memo Out / Sale lines keep the user-editable customer price as today (Sale: `salePrice ÷ Selling Rate`, ADR-0058 D7); the saved line stores what the user saved and is never recomputed. Memo Return and Purchase line snapshots show the Memo Stock average; their applied amounts, Purchase cost and every report keep **each Stock ID's own price** through the allocation (2026-11-21 rule). Own-stock cost, Stock Value and Stock Card stay per Stock ID (`unit_cost_base`, `card_key`, `item_key`). |
+| SA-LOT-R2-07 | **Allocation unchanged**: FIFO per Stock ID (D5), `<doc>_line_alloc` / `sale_line_alloc`, holds per stock, bounds 500 / 2,000. |
+| SA-LOT-R2-08 | **Stored lines are not rewritten by the migration** (Q-LOT-24, keeps Q-LOT-09). A stored line key with prefix `MS` / `OS` (a stock that may now sit in a merged group) **resolves** to the current `lot_key` of that stock (one PK lookup, batched) wherever a key is used for candidates or availability: save validation, apply / pre-read, Sale prepare and consumption. On the next save the line takes the resolved key and new `stock_count`; if two lines of one document resolve to the same group the save is refused with `VALIDATION_FAILED lines.N.reference duplicate_lot` (the user combines them). Applied quantities are released / settled from the stored allocation, so they never depend on the key. |
+| SA-LOT-R2-09 | Stock ID visibility, search fields, ordering (own first), cursor format and every other revision 1 / 2026-11-21 rule are unchanged. No package, container, route or service is added; no infra or devops change. |
+
+### Owner questions (revision 2)
+
+| ID | Question | Recommended default | Alternatives |
+|---|---|---|---|
+| Q-LOT-19 | Own stock (Load) merges by lot now? (the screenshot is own stock) | **Yes**, in every own-stock lot picker: Add From Stock of Quotation, Reserve, Memo Out and Sale | Keep own stock unmerged (then only empty-lot Memo Stock changes) |
+| Q-LOT-20 | Items without a lot | **Merge** when every other key field matches (owner 2026-12-08). **Items with a cer no. stay separate** (one certificate = one stone) | Merge certificate items too |
+| Q-LOT-21 | Own-stock key | Every detail except price: lot, **vendor, currency**, stone code, stone, shape, size, colour, clarity, cutting, quality, cer type, location, price unit, item note | Leave vendor / currency out for own stock (more merging; cost stays per Stock ID either way) |
+| Q-LOT-22 | Which price is averaged and how | Own stock: **Sale Price**, weighted by available quantity in the price unit, priced items only, 2 dp half-up; Amount = shown price × available. Memo Stock: unchanged (memo price average) | Plain (unweighted) average; include zero prices |
+| Q-LOT-23 | Price on the created document line | The average **prefills** the editable price; the saved price is kept. Cost and vendor amounts stay per Stock ID | Lock the line price to the average |
+| Q-LOT-24 | Draft / pending documents that already name a stock now in a merged group | Not rewritten; resolved to the new group on apply; re-keyed on the next save; two such lines in one document must be combined (`duplicate_lot`) | One-time re-key script that merges lines automatically (changes saved documents) |
+
+### Migration impact (detail in [database-diagram § Revision 2](database-diagram.md#revision-2-proposed-2026-12-08))
+
+- Rebuilt: `partner.memo_stock.lot_key` (only empty-lot, no-cer rows change: `MS…` → `ML…`) and `inventory.stock.lot_key` (non-cer rows `OS…` → `OL…`), with their partial indexes.
+- Existing documents: numbers, quantities, prices and snapshots unchanged. Stored `lot_key` on lines and `stock_adjustment_line.lot_key` are snapshots and are not rewritten. Existing allocations, holds, ledgers, consumption results and reports are per Stock ID and unchanged.
+- Risk: empty-lot groups can be large. Before release, measure the largest open group per new key on a production snapshot (read-only query, BE-LOT-R2-001); a group above 500 rows fails at apply with `STOCK_LOT_TOO_LARGE` (H4). If any exists, the owner decides before release.
+
+### Affected modules and pages
+
+- **backend-api-master:** migration; `trade-document/lot-key.ts` (resolve `MS`/`OS` keys), `lot-apply.ts` / `lot-allocation.ts` callers (resolved candidates), `own-stock-lines.ts` + `inventory-hold-saga.ts` (pre-read with resolved keys), save validation of Quotation, Reserve, Memo Out, Memo Return, Purchase (`duplicate_lot`, re-key on save), `inventory-internal/**` (Sale consumption, `sale/prepare`, `sale/memo-lots`), `inventory-client/**` (`currentLotKey`). `lot-stock.service.ts` SQL unchanged except tests for empty-lot groups.
+- **backend-api-inventory:** migration; `modules/stock/lots.ts` (`lotsAvailablePage` average Sale Price, `lotCandidates` resolve + `currentLotKey`), `modules/sale/{own-stock,prepare,service,read}.ts` (resolve, `duplicate_lot`, average). No change: Stock Adjustment, Stock Transfer Location, Merge/Split (keys are generated), Stock Card, Stock Value, Aging.
+- **frontend:** Add From Stock (`trade-document/memo-stock-modal.tsx`, `customer-stock-config.tsx`; Quotation, Reserve, Memo Out), Sale From Stock (`sale/**`), Memo Return and Purchase pickers (empty-lot Memo Stock groups), `trade-document/stock-row-errors` (`duplicate_lot`). Pages: Quotation, Reserve, Memo Out, Sale, Memo Return, Purchase.
+
+
+### Owner answers 2026-12-08 (rev 2 draft)
+
+- Memo Stock: **no change** — "ของฝากขาย (Memo Stock) ไม่ต้องเปลี่ยน เราไม่น่าต้องรวมของที่ไม่มี lot ของคนอื่น". SA-LOT-R2-03 / Q-LOT-20 apply to **own stock only**; `memo_stock.lot_key` is not rebuilt; Memo Stock unlotted rows stay groups of one.
+- Q-LOT-22: owner noted Sale Price is required on Load to Stock (Q-LS-13), so every own-stock row normally has a price; the weighted average by quantity stands, and the "priced rows only" rule only covers a row saved with 0.
+- Q-LOT-23: recommended default (average prefills an editable price).
+- Q-LOT-24: recommended default (no rewrite; re-key on next save, `duplicate_lot` asks the user to merge lines).

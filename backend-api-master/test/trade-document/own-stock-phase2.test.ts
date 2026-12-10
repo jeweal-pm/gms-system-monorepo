@@ -5,6 +5,7 @@ import { Prisma } from "../../src/generated/prisma/client";
 import { createInventoryClient, inventoryBaseUrl, InventoryRefusal, InventoryUnavailable, setInventoryClient, type InventoryClient } from "../../src/inventory-client/inventory-client";
 import { covered, holdsEqual, lineIndexOf, splitHolds, sumLines, toEntries, type HoldSet } from "../../src/trade-document/inventory-hold-saga";
 import { completeOwnStockLines, storedOwnLines } from "../../src/trade-document/own-stock-lines";
+import { completeOwnLotLines, planOwnLots } from "../../src/trade-document/own-lot-lines";
 import { createMemoOutSchema } from "../../src/trade-document/memo-schemas";
 import { createQuotationSchema } from "../../src/quotation/quotation.schemas";
 
@@ -131,5 +132,76 @@ describe("own-stock line completion (D17 kept rule)", () => {
     expect(kept.lines[0]).toMatchObject({ lot: "OLD", stockPendingPcs: 9 });
     const other = "00000000-0000-4000-8000-0000000000bb";
     await expect(completeOwnStockLines([{ ownStockId: other, pcs: 1, weightCt: "1" }], { referenceInvalid: refInvalid })).rejects.toMatchObject({ fields: [{ path: "lines.0.ownStockId", code: "invalid_reference" }] });
+  });
+});
+
+describe("UT-LOT-R2-02 own-lot key resolution (lot-based-stock R2, SA-LOT-R2-08)", () => {
+  const A = "00000000-0000-4000-8000-0000000000a1";
+  const B = "00000000-0000-4000-8000-0000000000b2";
+  const OL = `OL${"c".repeat(32)}`;
+  const row = { stockUuid: B, stockId: "810002", status: "ACTIVE" as const, stoneCodeId: null, location: "Safe A", priceUnit: "PER_CT" as const, stoneCode: "SC", stone: "Ruby", shape: "", size: "", color: "", clarity: "", cutting: "", quality: "", lot: "L1", cerType: "", cerNo: "", pcs: 3, weightCt: "3.000", availablePcs: 3, availableWeightCt: "3.000", stockPrice: "1.00", salePrice: "2.00", currency: "THB", vendor: { id: "v", code: "V", name: "N" }, load: { id: "l", docNo: "LS", docDate: "2026-11-01" }, itemNote: "" };
+  const rows = [
+    { stockUuid: A, stockId: "810001", refDocDate: "2026-11-01", onHandPcs: 2, onHandWeightCt: "2.000", loadSyncing: false },
+    { stockUuid: B, stockId: "810002", refDocDate: "2026-11-02", onHandPcs: 3, onHandWeightCt: "3.000", loadSyncing: false },
+  ];
+  let batchIds: string[][] = [];
+  const fake: InventoryClient = {
+    batch: async (ids) => { batchIds.push([...ids]); return [row]; }, putHolds: async () => { throw new Error("no"); }, patchMetadata: async () => undefined, lotsAvailable: async () => [],
+    stockLots: async (keys) => keys.map((lotKey) => ({ lotKey, currentLotKey: lotKey.startsWith("OS") ? OL : lotKey, rows })),
+  };
+  beforeAll(() => setInventoryClient(fake));
+  afterAll(() => setInventoryClient(null));
+
+  it("save re-keys an OS line to the current group and plans FIFO over it", async () => {
+    const done = await completeOwnLotLines([{ lotKey: `OS${B}`, pcs: 3, weightCt: "3" }], {});
+    expect(done.lines[0]).toMatchObject({ lotKey: OL, stockCount: 2, stockPendingPcs: 5 });
+    expect([...done.plan.keys()]).toEqual([OL]);
+    expect(done.plan.get(OL)!.map((alloc) => [alloc.stockUuid, alloc.pcs])).toEqual([[A, 2], [B, 1]]);
+  });
+  it("two lines resolving to one group → VALIDATION_ERROR lines.1.reference duplicate_lot (save and approve), one batch id per stock", async () => {
+    batchIds = [];
+    await expect(completeOwnLotLines([{ lotKey: OL, pcs: 1, weightCt: "1" }, { lotKey: `OS${A}`, pcs: 1, weightCt: "1" }], {}))
+      .rejects.toMatchObject({ response: { error: { code: "VALIDATION_ERROR", fieldErrors: [{ path: "lines.1.reference", code: "duplicate_lot" }] } } });
+    expect(batchIds).toEqual([[B]]);
+    await expect(planOwnLots([{ lotKey: OL, pcs: 1, weightCt: "1", index: 0 }, { lotKey: `OS${A}`, pcs: 1, weightCt: "1", index: 3 }], new Map(), () => new Error("short")))
+      .rejects.toMatchObject({ response: { error: { fieldErrors: [{ path: "lines.3.reference", code: "duplicate_lot" }] } } });
+  });
+  it("approve keeps the stored key in the plan (the stored line is not rewritten)", async () => {
+    const plan = await planOwnLots([{ lotKey: `OS${B}`, pcs: 1, weightCt: "1", index: 0 }], new Map(), () => new Error("short"));
+    expect([...plan.keys()]).toEqual([`OS${B}`]);
+    expect(plan.get(`OS${B}`)!.map((alloc) => alloc.stockUuid)).toEqual([A]);
+  });
+});
+
+describe("UT-INV-20261209-001 editing a document that holds a whole own stock", () => {
+  const A = "00000000-0000-4000-8000-0000000000a9";
+  const OL = `OL${"d".repeat(32)}`;
+  const row = { stockUuid: A, stockId: "810009", status: "ACTIVE" as const, stoneCodeId: null, location: "Safe A", priceUnit: "PER_CT" as const, stoneCode: "SC", stone: "Ruby", shape: "", size: "", color: "", clarity: "", cutting: "", quality: "", lot: "L9", cerType: "", cerNo: "", pcs: 1, weightCt: "0.500", availablePcs: 0, availableWeightCt: "0.000", stockPrice: "1.00", salePrice: "2.00", currency: "THB", vendor: { id: "v", code: "V", name: "N" }, load: { id: "l", docNo: "LS", docDate: "2026-12-04" }, itemNote: "" };
+  let asked: (readonly string[] | undefined)[] = [];
+  // Inventory lists a stock with 0 on hand only when master names it in heldIds (the document's own holds).
+  const fake: InventoryClient = {
+    batch: async () => [row], putHolds: async () => { throw new Error("no"); }, patchMetadata: async () => undefined, lotsAvailable: async () => [],
+    stockLots: async (keys, _options, heldIds) => {
+      asked.push(heldIds);
+      return keys.map((lotKey) => ({ lotKey, currentLotKey: lotKey, rows: heldIds?.includes(A) ? [{ stockUuid: A, stockId: "810009", refDocDate: "2026-12-04", onHandPcs: 0, onHandWeightCt: "0.000", loadSyncing: false }] : [] }));
+    },
+  };
+  beforeAll(() => setInventoryClient(fake));
+  afterAll(() => setInventoryClient(null));
+
+  it("save and approve send the document's held stocks and count them back as available", async () => {
+    asked = [];
+    const held = new Map([[A, { pcs: 1, weight: new Prisma.Decimal("0.5") }]]);
+    const done = await completeOwnLotLines([{ lotKey: OL, pcs: 1, weightCt: "0.500" }], { held });
+    expect(done.lines[0]).toMatchObject({ lotKey: OL, stockPendingPcs: 1, stockPendingWeightCt: "0.500" });
+    expect(done.plan.get(OL)!.map((alloc) => [alloc.stockUuid, alloc.pcs])).toEqual([[A, 1]]);
+    const plan = await planOwnLots([{ lotKey: OL, pcs: 1, weightCt: "0.500", index: 0 }], held, () => new Error("short"));
+    expect(plan.get(OL)!.map((alloc) => alloc.stockUuid)).toEqual([A]);
+    expect(asked).toEqual([[A], [A]]);
+  });
+  it("another document (holding nothing) still finds the lot unavailable", async () => {
+    asked = [];
+    await expect(completeOwnLotLines([{ lotKey: OL, pcs: 1, weightCt: "0.500" }], {})).rejects.toMatchObject({ response: { error: { code: "STOCK_LOT_UNAVAILABLE" } } });
+    await expect(planOwnLots([{ lotKey: OL, pcs: 1, weightCt: "0.500", index: 0 }], new Map(), () => new Error("short"))).rejects.toThrow("short");
   });
 });

@@ -273,6 +273,16 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(html).not.toMatch(/Stock ID/);
   });
 
+  it("FE-LOT-R2-001: a merged own lot (OL…, several Loads) is one row with its average Sale Price and amount; picked by its lotKey", () => {
+    const merged = { ...ownItem, lotKey: "OL-MERGED", merged: true, refCount: 3, salePrice: "1066.67", saleAmount: "3200.01", saleCurrency: "THB" } as FromStockItem;
+    const html = render(seed([{ items: [merged], nextCursor: null, ownStock: "OK" }]), picker());
+    expect(html).toContain("RU-OV");
+    expect(html).toContain("1,066.67 THB");
+    expect(html).toContain("3,200.01");
+    expect(pickKey(merged)).toBe("OL-MERGED");
+    expect(render(seed([{ items: [merged], nextCursor: null, ownStock: "OK" }]), picker(new Set(["OL-MERGED"])))).not.toContain("RU-OV");
+  });
+
   it("Sale (ADR-0058): our stock rows come first with their real Location, then Memo Stock lots; the notice shows when our stock is down", () => {
     const sale = (ownStock: "OK" | "UNAVAILABLE") => render(seed([{ items: [ownItem, memoItem], nextCursor: null, ownStock }]), createElement(MemoStockModal, { title: "Add From Stock", fromStock: true, showPrice: false, emptyText: "none", pickedIds: new Set<string>(), onCancel: () => undefined, onConfirm: () => undefined }));
     expect(sale("OK")).toContain("L-7");

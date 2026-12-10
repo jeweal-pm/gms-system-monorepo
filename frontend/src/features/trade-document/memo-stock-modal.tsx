@@ -137,8 +137,11 @@ type MemoStockModalProps = {
     }
 );
 
-/** The picker key of a transfer lot (its `lotKey`, else its stock UUID). */
-export const transferLotKey = (lot: Pick<TransferStockLot, "lotKey" | "stockUuid">) => lot.lotKey || lot.stockUuid;
+/**
+ * The picker key of a transfer lot: its stock UUID. lot-based-stock Revision 2 (FE-LOT-R2-001): several stocks can share
+ * one `lotKey` (own lot key without price), so the lot key no longer identifies a row.
+ */
+export const transferLotKey = (lot: Pick<TransferStockLot, "stockUuid">) => lot.stockUuid;
 
 /** A transfer lot in the picker's row shape: on hand as Pcs / Weight, the Stock Price as the unit price. */
 export function transferPickerRow(lot: TransferStockLot): FromStockItem {

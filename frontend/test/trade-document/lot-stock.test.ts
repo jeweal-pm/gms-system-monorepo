@@ -126,6 +126,9 @@ describe("UT-LOT-FE-05 row error texts (FE-LOT-007)", () => {
     expect(lotReferenceText(1, "lot_required", "memo out")).toBe("Row 1: Pick this item again from the list");
     expect(lotReferenceText(3, "duplicate", "reserve")).toBe("Row 3: This lot is already on the reserve.");
     expect(lotReferenceText(3, "not_mergeable", "reserve")).toContain("Row 3: This lot can't be used any more");
+    // Revision 2 (FE-LOT-R2-001): two lines resolve to one merged lot.
+    expect(lotReferenceText(3, "duplicate_lot", "reserve", 1)).toBe("Row 3: This lot is already on line 1. Merge the two lines into one.");
+    expect(lotReferenceText(3, "duplicate_lot", "reserve")).toBe("Row 3: This lot is already on another line. Merge the two lines into one.");
   });
 
   it("short lot: 'only x pcs / y ct left in lot L'; no name → 'in this lot'", () => {
@@ -141,6 +144,10 @@ describe("UT-LOT-FE-05 row error texts (FE-LOT-007)", () => {
     expect(stockRowMessage([{ path: "lines.0.reference", code: "duplicate" }], "reserve", () => "x")).toBe("Row 1: This lot is already on the reserve.");
     expect(stockRowMessage([{ path: "lines.0.memoStockId", code: "duplicate" }], "reserve", () => "x")).toBe("Row 1: This stock item is already on the reserve.");
     expect(stockRowMessage([{ path: "lines.0.exceeds", code: "x" }], "reserve", () => "x")).toBeUndefined();
+    // duplicate_lot (master 400 VALIDATION_ERROR): the earlier line with the same lotKey is named when known, 1-based.
+    const dupLines = [{ lotKey: "OL-A", lot: "" }, { lotKey: MEMO_LOT, lot: "L-7" }, { lotKey: "OL-A", lot: "" }];
+    expect(stockRowMessage([{ path: "lines.2.reference", code: "duplicate_lot" }], "quotation", () => "x", dupLines)).toBe("Row 3: This lot is already on line 1. Merge the two lines into one.");
+    expect(stockRowMessage([{ path: "lines.1.reference", code: "duplicate_lot" }], "memo out", () => "x", dupLines)).toBe("Row 2: This lot is already on another line. Merge the two lines into one.");
   });
 
   it("short details lines: read per row; a short own lot without details says it changed", () => {
