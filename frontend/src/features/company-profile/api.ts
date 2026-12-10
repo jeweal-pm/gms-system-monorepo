@@ -1,12 +1,15 @@
 import type { inferRouterClient } from "@trpc/client";
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js";
 import type { MasterRouter } from "@gem-crm/backend-api-master/src/master/router";
+import type { FieldPath } from "react-hook-form";
 import type { ServerFieldError } from "@/lib/trpc-error";
-import { normalizePlainText, type CompanyProfileFormValues } from "./schema";
+import { BANK_ACCOUNT_MESSAGES, normalizePlainText, type CompanyProfileFormValues } from "./schema";
 
 /**
  * company-profile SA revision 3 contract mapping (FE-CP-009): profile ↔ form values, logo REST
  * upload, and error messages. Server data stays in TanStack Query; nothing is cached here.
+ * company-bank-accounts revision 2 (FE-CBA-003, owner 2026-12-10): `profile.bankAccounts` and the
+ * `bankAccounts` save input (replace-set in list order) carry a free-text `bankName`; there is no bank list.
  */
 
 type CompanyProfileClient = inferRouterClient<MasterRouter>["companyProfile"];
@@ -34,6 +37,10 @@ export function toFormValues(profile: CompanyProfile): CompanyProfileFormValues 
     city: profile.city,
     postcode: profile.postcode,
     currencyCode: profile.currencyCode,
+    // An api-master still on the previous build sends no list: treat it as none instead of crashing the page.
+    bankAccounts: [...(profile.bankAccounts ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((account) => ({ id: account.id, bankName: account.bankName, accountDetails: account.accountDetails, showOnInvoice: account.showOnInvoice })),
     bankDetails: profile.bankDetails,
     showBankDetailsOnInvoice: profile.showBankDetailsOnInvoice,
   };
@@ -57,20 +64,39 @@ export function toSaveInput(values: CompanyProfileFormValues, expectedVersion: n
     city: values.city.trim(),
     postcode: values.postcode.trim(),
     currencyCode: values.currencyCode,
+    // Replace-set (api-contract §2): list order = position; `id: null` = new; omitted saved ids are removed.
+    bankAccounts: (values.bankAccounts ?? []).map((account) => ({
+      id: account.id,
+      bankName: account.bankName.trim(),
+      accountDetails: normalizePlainText(account.accountDetails),
+      showOnInvoice: account.showOnInvoice,
+    })),
     bankDetails: normalizePlainText(values.bankDetails),
     showBankDetailsOnInvoice: values.showBankDetailsOnInvoice,
     expectedVersion,
   };
 }
 
-/** Server field path → form field (`phone.e164` → `phone`); unknown paths return null. */
-export function formFieldFor(path: string): keyof CompanyProfileFormValues | null {
+/**
+ * Server field path → form field (`phone.e164` → `phone`); unknown paths return null. Bank account paths keep their
+ * index: `bankAccounts.N.bankName` / `.accountDetails`; an `.id` problem (account removed meanwhile) shows on the Bank.
+ */
+export function formFieldFor(path: string): FieldPath<CompanyProfileFormValues> | null {
+  const account = /^bankAccounts\.(\d+)\.(bankName|accountDetails|id)$/.exec(path);
+  if (account) return `bankAccounts.${Number(account[1])}.${account[2] === "accountDetails" ? "accountDetails" : "bankName"}`;
   const head = path.split(".")[0];
   const fields: readonly string[] = [
     "name", "taxId", "contactName", "phone", "email", "website", "address", "address2", "roadStreet",
-    "countryCode", "state", "city", "postcode", "currencyCode", "bankDetails",
+    "countryCode", "state", "city", "postcode", "currencyCode", "bankAccounts", "bankDetails",
   ];
   return fields.includes(head) ? (head as keyof CompanyProfileFormValues) : null;
+}
+
+/** DOM id (without the `cp-` prefix) of a form field, for focus: bank account fields are `bankAccounts-N-bank|details`. */
+export function fieldDomId(field: string): string {
+  const account = /^bankAccounts\.(\d+)\.(bankName|accountDetails)$/.exec(field);
+  if (account) return `bankAccounts-${account[1]}-${account[2] === "bankName" ? "bank" : "details"}`;
+  return field;
 }
 
 const fieldMessages: Record<string, string> = {
@@ -79,6 +105,14 @@ const fieldMessages: Record<string, string> = {
 };
 
 export function fieldErrorMessage(error: ServerFieldError): string {
+  if (/^bankAccounts\.\d+\./.test(error.path) || error.path === "bankAccounts") {
+    if (error.code === "duplicate" && error.path.endsWith(".accountDetails")) return BANK_ACCOUNT_MESSAGES.duplicate;
+    if (error.code === "required" && error.path.endsWith(".bankName")) return BANK_ACCOUNT_MESSAGES.bank;
+    if (error.code === "too_long" && error.path.endsWith(".bankName")) return BANK_ACCOUNT_MESSAGES.bankTooLong;
+    if (error.code === "too_long" && error.path.endsWith(".accountDetails")) return "Account details must be 1,000 characters or fewer";
+    if (error.code === "too_many") return BANK_ACCOUNT_MESSAGES.tooMany;
+    if (error.path.endsWith(".id")) return "This bank account was removed by someone else. Reload to see the latest.";
+  }
   return fieldMessages[error.code] ?? "Check this field";
 }
 

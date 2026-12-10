@@ -65,10 +65,11 @@ describe("IT-RC-01 payment methods panel (Receivable labels, inventory slip adap
     expect(panel({})).toContain("Payment Methods open once the Grand Total is more than 0. Choose the customer, then add Sale No. lines with Outstanding Receivable.");
   });
   it("short panel says Received; ids use the receivable prefix", () => {
-    const html = panel({ payments: typeAmount([bank()], "BANK_TRANSFER", "30000"), grandTotal: dec("40800"), errors: new Map([["payments.0.bankName", "Enter the bank."]]) });
+    const html = panel({ payments: typeAmount([bank()], "BANK_TRANSFER", "30000"), grandTotal: dec("40800"), errors: new Map([["payments.0.bankAccountId", "Choose a bank account."]]) });
     expect(html).toContain("<strong>10,800.00</strong> still to split. Received in the table is 10,800.00 more than the payment methods.");
     expect(html).toContain("or lower Received in the table");
-    expect(html).toContain('id="receivable-BANK_TRANSFER-bank-error"');
+    expect(html).toContain('id="receivable-BANK_TRANSFER-bankAccount-error"');
+    expect(html).toContain('name="payments.0.bankAccountId"');
     expect(html).toContain("Attach Slip");
   });
   it("view mode shows the slip chip from the inventory URL", () => {

@@ -26,6 +26,7 @@ const SALE = "0193a6c0-0000-7000-8000-00000000000a";
 const SALE2 = "0193a6c0-0000-7000-8000-00000000000b";
 const CUSTOMER = "0193a6c0-0000-7000-8000-0000000000c1";
 const SLIP = "0193a6c0-0000-7000-8000-0000000000f1";
+const ACCOUNT = "0193a6c0-0000-7000-8000-0000000000ba";
 
 const body = (patch: Record<string, unknown> = {}) => ({
   docDate: "2026-12-02", customerId: CUSTOMER, ref: "", documentNote: "",
@@ -42,11 +43,11 @@ const issues = (value: unknown, schema = receivableInputSchema) => {
 describe("UT-RC-B01 input schema", () => {
   it("accepts a valid body; strict keys; no currency input; shapes payments per method", () => {
     const parsed = receivableInputSchema.parse(body({ payments: [
-      { method: "BANK_TRANSFER", amount: "40", bankName: "  KBank ", paidAt: "2026-12-02T10:00:00+07:00", slipFileId: SLIP },
+      { method: "BANK_TRANSFER", amount: "40", bankAccountId: ACCOUNT.toUpperCase(), paidAt: "2026-12-02T10:00:00+07:00", slipFileId: SLIP },
       { method: "CASH", amount: "20" }, { method: "CARD", amount: "20", note: "visa" }, { method: "OTHER", amount: "20", note: " cheque " },
     ] }));
     expect(parsed.payments).toEqual([
-      { method: "BANK_TRANSFER", amount: "40", bankName: "KBank", paidAt: "2026-12-02T10:00:00+07:00", slipFileId: SLIP },
+      { method: "BANK_TRANSFER", amount: "40", bankAccountId: ACCOUNT, paidAt: "2026-12-02T10:00:00+07:00", slipFileId: SLIP },
       { method: "CASH", amount: "20" }, { method: "CARD", amount: "20", note: "visa" }, { method: "OTHER", amount: "20", note: "cheque" },
     ]);
     expect(issues(body({ currency: "THB" }))).toEqual([":unrecognized_keys"]);
@@ -69,8 +70,8 @@ describe("UT-RC-B01 input schema", () => {
     expect(issues(body({ payments: [] }))).toContain("payments:required");
     expect(issues(body({ payments: Array.from({ length: 5 }, () => ({ method: "CASH", amount: "20" })) }))).toEqual(["payments:too_many"]);
     expect(issues(body({ payments: [{ method: "CASH", amount: "50" }, { method: "CASH", amount: "50" }] }))).toEqual(["payments.1.method:duplicate"]);
-    expect(issues(body({ payments: [{ method: "BANK_TRANSFER", amount: "100" }] }))).toEqual(["payments.0.bankName:required", "payments.0.paidAt:required"]);
-    expect(issues(body({ payments: [{ method: "BANK_TRANSFER", amount: "100", bankName: "x".repeat(101), paidAt: "2026-12-02" }] }))).toEqual(["payments.0.bankName:too_long", "payments.0.paidAt:invalid"]);
+    expect(issues(body({ payments: [{ method: "BANK_TRANSFER", amount: "100" }] }))).toEqual(["payments.0.bankAccountId:required", "payments.0.paidAt:required"]);
+    expect(issues(body({ payments: [{ method: "BANK_TRANSFER", amount: "100", bankAccountId: "x", paidAt: "2026-12-02" }] }))).toEqual(["payments.0.bankAccountId:invalid", "payments.0.paidAt:invalid"]);
     expect(issues(body({ payments: [{ method: "CASH", amount: "100", note: "x" }] }))).toEqual(["payments.0.note:not_allowed"]);
     expect(issues(body({ payments: [{ method: "CARD", amount: "100", bankName: "B" }] }))).toEqual(["payments.0.bankName:not_allowed"]);
     expect(issues(body({ payments: [{ method: "OTHER", amount: "100", note: "  " }] }))).toEqual(["payments.0.note:required"]);
@@ -254,13 +255,19 @@ describe("platform wiring (BE-RC-003)", () => {
     expect(approvalTypeSchema.safeParse("receivable").success).toBe(true);
     expect(NOTIFICATION_DOCUMENT_TYPES).toContain("receivable");
     const calls: string[] = [];
-    const prepared: ReceivablePrepared = { customer: { id: CUSTOMER, code: "C1", name: "Cust", active: true }, companyCurrency: "THB" };
-    const transport = { json: vi.fn(async (method: string, path: string) => { calls.push(`${method} ${path}`); return path.startsWith("/receivable/prepare") ? prepared : { customers: [], companyCurrency: "THB", numbering: { configured: true } }; }), stream: vi.fn() };
+    const prepared: ReceivablePrepared = { customer: { id: CUSTOMER, code: "C1", name: "Cust", active: true }, companyCurrency: "THB", bankAccount: null };
+    // An older master omits `bankAccount` (company-bank-accounts SA-CBA-08): the client reads it as null.
+    const { bankAccount: _absent, ...legacy } = prepared;
+    const transport = { json: vi.fn(async (method: string, path: string) => { calls.push(`${method} ${path}`); return path.startsWith("/receivable/prepare") ? legacy : { customers: [], companyCurrency: "THB", numbering: { configured: true } }; }), stream: vi.fn() };
     const api = new MasterApi(transport as never);
     await api.receivableReference(undefined);
     await api.receivableReference(CUSTOMER);
     expect(await api.receivablePrepare(CUSTOMER)).toEqual(prepared);
-    expect(calls).toEqual(["GET /receivable/reference", `GET /receivable/reference?includeCustomerId=${CUSTOMER}`, `GET /receivable/prepare?customerId=${CUSTOMER}`]);
+    await api.receivablePrepare(CUSTOMER, undefined, ACCOUNT);
+    expect(calls).toEqual([
+      "GET /receivable/reference", `GET /receivable/reference?includeCustomerId=${CUSTOMER}`, `GET /receivable/prepare?customerId=${CUSTOMER}`,
+      `GET /receivable/prepare?customerId=${CUSTOMER}&bankAccountId=${ACCOUNT}`,
+    ]);
     transport.json.mockRejectedValueOnce(new (await import("../../src/platform/master-client")).MasterUnavailable("timeout"));
     await expect(api.receivablePrepare(CUSTOMER)).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
     expect(createLogger("silent")).toBeTruthy();

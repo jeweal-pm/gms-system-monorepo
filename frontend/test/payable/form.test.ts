@@ -36,7 +36,7 @@ import {
   unusedMethods,
   validatePayable,
 } from "@/features/payable/form";
-import { bank, cash, formValues, outstandingRow, savedPayable, tableRow, usdRow } from "./fixtures";
+import { BANK_ACCOUNT_ID, bank, cash, formValues, outstandingRow, savedPayable, tableRow, usdRow } from "./fixtures";
 
 const GT = (value: string) => dec(value);
 
@@ -146,12 +146,14 @@ describe("UT-PA-04 validation S-01…S-09 and the error-count toast", () => {
     expect(validatePayable(formValues({ lines: [tableRow({ paidAmount: "40800.01" })] })).issues).toContainEqual({ name: "lines.0.paidAmount", message: "Paid can't be more than the outstanding 40,800.00." });
   });
   it("S-07 Bank 1–100 and Date & Time; S-08 Describe; S-09 a 0 method is not checked", () => {
-    expect(validatePayable(formValues({ payments: [bank({ bankName: " " })] })).issues).toContainEqual({ name: "payments.0.bankName", message: "Enter the bank." });
-    expect(validatePayable(formValues({ payments: [bank({ bankName: "x".repeat(101) })] })).issues[0]!.name).toBe("payments.0.bankName");
+    // company-bank-accounts: an account must be chosen; a legacy text alone is not enough; a removed account is refused once the options are known.
+    expect(validatePayable(formValues({ payments: [bank({ bankAccountId: "" })] })).issues).toContainEqual({ name: "payments.0.bankAccountId", message: "Choose a bank account." });
+    expect(validatePayable(formValues({ payments: [bank()] }), new Set([BANK_ACCOUNT_ID])).issues).toEqual([]);
+    expect(validatePayable(formValues({ payments: [bank()] }), new Set(["other"])).issues).toContainEqual({ name: "payments.0.bankAccountId", message: "Choose a bank account." });
     expect(validatePayable(formValues({ payments: [bank({ paidTime: "" })] })).issues).toContainEqual({ name: "payments.0.paidAt", message: "Enter the date and time." });
     const other = validatePayable(formValues({ payments: [bank({ amount: "20800", typed: true }), { ...cash(), method: "OTHER", amount: "20000", typed: true, note: "" }] }));
     expect(other.issues).toContainEqual({ name: "payments.1.note", message: "Describe the payment." });
-    const zeroBank = validatePayable(formValues({ payments: [bank({ bankName: "", amount: "0", typed: true }), cash({ amount: "40800", typed: true })] }));
+    const zeroBank = validatePayable(formValues({ payments: [bank({ bankAccountId: "", amount: "0", typed: true }), cash({ amount: "40800", typed: true })] }));
     expect(zeroBank).toEqual({ issues: [], balance: null });
   });
   it("toast: balance alone uses its own text; otherwise counts things to fix", () => {
@@ -174,7 +176,7 @@ describe("input / output mapping", () => {
     values.payments = [bank({ amount: "40800", typed: true }), cash({ amount: "0", typed: true })];
     const input = toPayableInput(values);
     expect(input.lines).toEqual([{ purchaseId: values.lines[0]!.purchaseId, paidAmount: "40800.00", remark: "" }]);
-    expect(input.payments).toEqual([{ method: "BANK_TRANSFER", amount: "40800.00", bankName: "KBank", paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }]);
+    expect(input.payments).toEqual([{ method: "BANK_TRANSFER", amount: "40800.00", bankAccountId: BANK_ACCOUNT_ID, paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }]);
     expect(Object.keys(input)).not.toContain("currency");
     expect(toPayableInput(formValues()).payments[0]!.amount).toBe("40800.00");
   });
@@ -188,9 +190,13 @@ describe("input / output mapping", () => {
     expect(values.lines.map((l) => l.docNo)).toEqual(["PUGMS2609001", "PUGMS2609002"]);
     expect(values.lines[1]!.outstandingDoc).toBe("1200.00");
     expect(values.payments.map((p) => p.method)).toEqual(["BANK_TRANSFER", "CASH"]);
-    expect(values.payments[0]).toMatchObject({ bankName: "KBank", paidDate: "2026-12-01", paidTime: "10:30", typed: true });
+    expect(values.payments[0]).toMatchObject({ bankAccountId: BANK_ACCOUNT_ID, bankName: "KBank", paidDate: "2026-12-01", paidTime: "10:30", typed: true });
     expect(values.payments[0]!.slip?.fileId).toBeTruthy();
     expect(bankLine(values.payments[0]!)).toBe("KBank · 2026-12-01 10:30");
+    // A legacy free-text payment (no account): no id, the old text stays for display.
+    const legacy = savedPayable();
+    legacy.payments[0] = { ...legacy.payments[0]!, bankAccountId: null, bankAccountDetails: null, bankName: "SCB old" };
+    expect(fromPayable(legacy).payments[0]).toMatchObject({ bankAccountId: "", bankName: "SCB old" });
   });
   it("toasts and sizes", () => {
     expect(paidToast("PAGMS2609001", "40800", "THB", "Aom Gems")).toBe("PAGMS2609001 saved · 40,800.00 THB paid to Aom Gems.");

@@ -11,7 +11,6 @@ import { slipNameOf } from "./slip";
  */
 
 export const REMARK_MAX = 250;
-export const BANK_MAX = 100;
 export const NOTE_MAX = 200;
 export const REF_MAX = 100;
 export const SETTLEMENT_NOTE_MAX = 250;
@@ -63,6 +62,9 @@ export type PaymentRow = {
   method: PaymentMethod;
   amount: string;
   typed: boolean;
+  /** company-bank-accounts SA-CBA-07: the chosen Company Profile bank account ("" = none chosen). */
+  bankAccountId: string;
+  /** The stored bank text (server snapshot, or a legacy free-text bank): shown read-only, never sent. */
   bankName: string;
   /** Date & Time of a bank transfer: yyyy-mm-dd and HH:mm (Asia/Bangkok). */
   paidDate: string;
@@ -71,9 +73,12 @@ export type PaymentRow = {
   note: string;
 };
 
-/** The payment inputs of both contracts (Payable SA rev 2, Receivable SA rev 1): one per method. */
+/**
+ * The payment inputs of both contracts (Payable SA rev 2, Receivable SA rev 1): one per method. company-bank-accounts
+ * SA revision 1 (breaking): BANK_TRANSFER sends `bankAccountId`; the server writes the `bankName` snapshot.
+ */
 export type SettlementPaymentInput =
-  | { method: "BANK_TRANSFER"; amount: string; bankName: string; paidAt: string; slipFileId: string | null }
+  | { method: "BANK_TRANSFER"; amount: string; bankAccountId: string; paidAt: string; slipFileId: string | null }
   | { method: "CASH"; amount: string }
   | { method: "CARD"; amount: string; note: string }
   | { method: "OTHER"; amount: string; note: string };
@@ -84,6 +89,9 @@ export type SettlementSavedPayment = {
   method: PaymentMethod;
   amount: string;
   bankName: string | null;
+  /** company-bank-accounts: null on legacy free-text rows (optional until every reader sends it). */
+  bankAccountId?: string | null;
+  bankAccountDetails?: string | null;
   paidAt: string | null;
   note: string;
   slip: { fileId: string; contentType: string; sizeBytes: number; url: string } | null;
@@ -141,7 +149,7 @@ export function fromPaidAtIso(iso: string | null | undefined): { date: string; t
 
 export function emptyPayment(method: PaymentMethod, now: Date = new Date()): PaymentRow {
   const { date, time } = method === "BANK_TRANSFER" ? bangkokNow(now) : { date: "", time: "" };
-  return { method, amount: "0.00", typed: false, bankName: "", paidDate: date, paidTime: time, slip: null, note: "" };
+  return { method, amount: "0.00", typed: false, bankAccountId: "", bankName: "", paidDate: date, paidTime: time, slip: null, note: "" };
 }
 
 export { todayIso };
@@ -274,6 +282,15 @@ export function addMethod(payments: readonly PaymentRow[], method: PaymentMethod
   return [...effectivePayments(payments, grandTotal), emptyPayment(method)];
 }
 
+/**
+ * company-bank-accounts Q-CBA-09: a new Bank method (no account, no stored text) takes the only company account when
+ * exactly one exists; otherwise nothing is chosen (there is no default account, D-02).
+ */
+export function preselectBankAccount(payments: readonly PaymentRow[], accountIds: readonly string[]): PaymentRow[] {
+  if (accountIds.length !== 1) return [...payments];
+  return payments.map((payment) => (payment.method === "BANK_TRANSFER" && !payment.bankAccountId && !payment.bankName.trim() ? { ...payment, bankAccountId: accountIds[0]! } : payment));
+}
+
 /** Remove: back to one method, it follows the Grand Total again. */
 export function removeMethod(payments: readonly PaymentRow[], method: PaymentMethod): PaymentRow[] {
   const rest = payments.filter((payment) => payment.method !== method);
@@ -300,8 +317,7 @@ export function applySplitAction(payments: readonly PaymentRow[], kind: "add" | 
 
 export const PAYMENT_MESSAGES = {
   docDate: "Choose the document date.",
-  bank: "Enter the bank.",
-  bankLong: `Keep the bank to ${BANK_MAX} characters or fewer.`,
+  bank: "Choose a bank account.",
   paidAt: "Enter the date and time.",
   describe: "Describe the payment.",
   noteLong: `Keep it to ${NOTE_MAX} characters or fewer.`,
@@ -309,13 +325,24 @@ export const PAYMENT_MESSAGES = {
   duplicateMethod: "Each method can be used once.",
 } as const;
 
+/** company-bank-accounts error-handling: the chosen account was removed (server `payments.N.bankAccountId` invalid_reference). */
+export const BANK_ACCOUNT_REMOVED = "This bank account is no longer available. Choose a bank account.";
+
 export type FieldIssue = { name: string; message: string };
 export type SettlementValidation = { issues: FieldIssue[]; balance: { kind: "short" | "over"; difference: string } | null };
 export type SettlementValues = { docDate: string; partyId: string; lines: readonly (Amounts & { remark: string })[]; payments: readonly PaymentRow[] };
 
 const positive = (value: string) => /^\d+(\.\d{1,2})?$/.test(value.trim()) && dec(value) > ZERO;
 
-export function validateSettlement(values: SettlementValues, labels: Pick<SettlementLabels, "partyField" | "amountField" | "messages">): SettlementValidation {
+/**
+ * `bankAccountIds`: the accounts the Bank select offers now (company-bank-accounts). When known, a chosen id that is no
+ * longer offered (removed account) must be chosen again; null while the options are not loaded (the server checks).
+ */
+export function validateSettlement(
+  values: SettlementValues,
+  labels: Pick<SettlementLabels, "partyField" | "amountField" | "messages">,
+  bankAccountIds: ReadonlySet<string> | null = null,
+): SettlementValidation {
   const issues: FieldIssue[] = [];
   if (!values.docDate) issues.push({ name: "docDate", message: PAYMENT_MESSAGES.docDate });
   if (!values.partyId) issues.push({ name: labels.partyField, message: labels.messages.party });
@@ -335,9 +362,8 @@ export function validateSettlement(values: SettlementValues, labels: Pick<Settle
     // S-09: a method left at 0 is dropped on save, so its fields are not checked.
     if (dec(payment.amount) <= ZERO) return;
     if (payment.method === "BANK_TRANSFER") {
-      const bank = payment.bankName.trim();
-      if (!bank) issues.push({ name: `payments.${index}.bankName`, message: PAYMENT_MESSAGES.bank });
-      else if (bank.length > BANK_MAX) issues.push({ name: `payments.${index}.bankName`, message: PAYMENT_MESSAGES.bankLong });
+      const accountId = payment.bankAccountId ?? "";
+      if (!accountId || (bankAccountIds && !bankAccountIds.has(accountId))) issues.push({ name: `payments.${index}.bankAccountId`, message: PAYMENT_MESSAGES.bank });
       if (!payment.paidDate || !/^\d{2}:\d{2}$/.test(payment.paidTime)) issues.push({ name: `payments.${index}.paidAt`, message: PAYMENT_MESSAGES.paidAt });
     }
     if (payment.method === "OTHER") {
@@ -379,7 +405,7 @@ export function toPaymentInputs(payments: readonly PaymentRow[], grandTotal: Dec
   for (const payment of effectivePayments(payments, grandTotal)) {
     const amount = toFixed(dec(payment.amount));
     if (dec(amount) <= ZERO || result.some((entry) => entry.method === payment.method)) continue;
-    if (payment.method === "BANK_TRANSFER") result.push({ method: "BANK_TRANSFER", amount, bankName: payment.bankName.trim(), paidAt: toPaidAtIso(payment.paidDate, payment.paidTime), slipFileId: payment.slip?.fileId ?? null });
+    if (payment.method === "BANK_TRANSFER") result.push({ method: "BANK_TRANSFER", amount, bankAccountId: payment.bankAccountId, paidAt: toPaidAtIso(payment.paidDate, payment.paidTime), slipFileId: payment.slip?.fileId ?? null });
     else if (payment.method === "CASH") result.push({ method: "CASH", amount });
     else result.push({ method: payment.method, amount, note: payment.note.trim() });
   }
@@ -396,6 +422,8 @@ export function fromSavedPayments(payments: readonly SettlementSavedPayment[]): 
         method: payment.method,
         amount: toFixed(dec(payment.amount)),
         typed: payments.length > 1,
+        // A legacy free-text row has no account: the select starts empty and shows "Previously entered".
+        bankAccountId: payment.bankAccountId ?? "",
         bankName: payment.bankName ?? "",
         paidDate: at.date,
         paidTime: at.time,

@@ -3,6 +3,7 @@
 - feature-id: `receivable`
 - revision: 1 (UI rev 1)
 - status: **approved** 2026-12-02 — UI revision 1 approved by the owner; implementation in progress (FE-RC-012 security/manual test deferred by the owner)
+- follow-up: [company-bank-accounts](company-bank-accounts.md) UI rev 1 (2026-12-08, **pending-review**) proposes replacing the free-text Bank (Q-RC-01) with a dropdown of Company Profile bank accounts for new entries; nothing here changes until that revision and its SA bundle are approved.
 - request: owner 2026-12-02 (Thai, translated by the parent): "Start the Receivable page like Payable; the only differences: Receivable takes Sale documents to receive payment, and the account is a customer."
 - source: owner design `21.png` (empty state only), copied to [apps/frontend/receivable/source/21.png](../../apps/frontend/receivable/source/21.png) (inspected 2026-12-02); all other states reuse the approved Payable frames `07`…`20`
 - ui-spec: [ui-spec.md](../../apps/frontend/receivable/ui-spec.md)

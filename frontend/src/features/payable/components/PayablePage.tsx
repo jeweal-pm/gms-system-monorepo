@@ -32,11 +32,13 @@ import { settlementSource } from "@/features/export-print/targets/stock-sources"
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
 import { ViewDetails } from "@/features/trade-document/view-details";
+import { useBankAccountChoices } from "@/features/settlement/bank-account-choices";
 import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
 import {
   CHOOSE_VENDOR_FIRST,
   emptyPayable,
   emptyPayment,
+  preselectBankAccount,
   fromPayable,
   grandTotalOf,
   invalidToast,
@@ -50,7 +52,7 @@ import {
   PAYABLE_NOTE_MAX,
   payableHref,
   payableLoadError,
-  payableSchema,
+  payableSchemaFor,
   paidToast,
   REF_MAX,
   toPayableInput,
@@ -139,8 +141,11 @@ export function PayableForm({
   const focusPicker = () => pickerButton.current?.querySelector("button")?.focus();
   const { confirm, dialog } = useConfirm();
 
-  const form = useForm<PayableFormValues>({ resolver: zodResolver(payableSchema as never) as unknown as Resolver<PayableFormValues>, defaultValues: initial ?? emptyPayable() });
-  const { control, reset, resetField, getValues, setValue, handleSubmit, formState, setError, clearErrors } = form;
+  const options = usePayableOptions(saved?.vendorId);
+  // company-bank-accounts FE-CBA-004: the Bank choices; Save requires an offered account.
+  const bankChoices = useBankAccountChoices(options);
+  const form = useForm<PayableFormValues>({ resolver: zodResolver(payableSchemaFor(bankChoices.currentIds) as never) as unknown as Resolver<PayableFormValues>, defaultValues: initial ?? emptyPayable() });
+  const { control, reset, resetField, getValues, getFieldState, setValue, handleSubmit, formState, setError, clearErrors } = form;
   const values = useWatch({ control }) as PayableFormValues;
   const lines = useMemo(() => values.lines ?? [], [values.lines]);
   const payments = useMemo(() => values.payments ?? [], [values.payments]);
@@ -148,7 +153,6 @@ export function PayableForm({
 
   const isDeleted = Boolean(initialDeleted && saved?.id);
   const readOnly = mode === "view" || isDeleted;
-  const options = usePayableOptions(saved?.vendorId);
   const next = usePayableNextNumber(values.docDate ?? "", !saved?.docNo);
   const writes = usePayableWrites();
   const companyCurrency = values.currency || options.data?.companyCurrency || "";
@@ -204,6 +208,15 @@ export function PayableForm({
     if (!saved && currency && getValues("currency") === "") resetField("currency", { defaultValue: currency });
   }, [saved, options.data?.companyCurrency, getValues, resetField]);
   useEffect(() => clearNotice(initial?.id), [initial?.id]);
+  // Q-CBA-09: a new document's untouched Bank method takes the only company account (not a user change: no dirty).
+  const bankAccountIds = bankChoices.choices.accounts.map((account) => account.id).join(" ");
+  useEffect(() => {
+    if (saved || !bankAccountIds || getFieldState("payments").isDirty) return;
+    const current = getValues("payments");
+    const next = preselectBankAccount(current, bankAccountIds.split(" "));
+    if (next.some((payment, index) => payment.bankAccountId !== current[index]?.bankAccountId)) resetField("payments", { defaultValue: next });
+  }, [saved, bankAccountIds, getFieldState, getValues, resetField]);
+  const freshPayments = () => preselectBankAccount([emptyPayment("BANK_TRANSFER")], bankChoices.choices.accounts.map((account) => account.id));
 
   const setLines = (next: PayableRow[]) => setValue("lines", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
   const setPayments = (next: PaymentRow[]) => {
@@ -222,6 +235,7 @@ export function PayableForm({
     }
     for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
     if (outcome.balance) setBalanceFailed(true);
+    if (outcome.bankAccount) void options.refetch();
     if (outcome.deleted) refuse(outcome.message);
     else setToast(outcome.message);
     focusField(outcome.fieldErrors[0]?.name);
@@ -260,7 +274,7 @@ export function PayableForm({
       }
     },
     () => {
-      const result = validatePayable(getValues());
+      const result = validatePayable(getValues(), bankChoices.ids);
       setBalanceFailed(Boolean(result.balance));
       setToast(invalidToast(result));
       focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
@@ -291,7 +305,7 @@ export function PayableForm({
     setValue("vendorId", vendorId, { shouldDirty: true, shouldValidate: formState.isSubmitted });
     if (getValues("lines").length > 0) {
       setValue("lines", [], { shouldDirty: true });
-      setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+      setValue("payments", freshPayments(), { shouldDirty: true });
     }
   };
 
@@ -315,7 +329,7 @@ export function PayableForm({
       if (getValues("lines").length > 0 && !(await confirm(vendorChangeConfirm))) return;
       if (vendorId !== getValues("vendorId")) {
         setValue("vendorId", vendorId, { shouldDirty: true });
-        setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+        setValue("payments", freshPayments(), { shouldDirty: true });
       }
       const added = rows.slice(0, PAYABLE_MAX_LINES).map(outstandingToRow);
       setLines(added);
@@ -431,6 +445,7 @@ export function PayableForm({
               errors={paymentErrors}
               onChange={setPayments}
               onToast={setToast}
+              bankAccounts={bankChoices.choices}
               uploadSlip={uploadSlip}
             />
           </div>

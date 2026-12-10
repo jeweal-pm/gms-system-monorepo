@@ -3,6 +3,7 @@
 - feature-id: `payable`
 - revision: 2 (UI rev 2)
 - status: **approved** — UI revision 2 approved by the owner on 2026-12-01; frontend work may start (items that need the SA contract wait for the matching backend endpoint)
+- follow-up: [company-bank-accounts](company-bank-accounts.md) UI rev 1 (2026-12-08, **pending-review**) proposes replacing the free-text Bank (Q-PA-01, FE-PA-009) with a dropdown of Company Profile bank accounts for new entries; nothing here changes until that revision and its SA bundle are approved.
 - request: owner 2026-12-01 (Thai, translated in the [ui-spec](../../apps/frontend/payable/ui-spec.md)): Payable pays approved Purchase (PU) amounts; Outstanding Payable dialog lists the vendor's unpaid purchases (multi-select); Paid typed per row sums to the Grand Total, which is split across payment methods with short/over messages; Attach Slip optional; partial payment allowed; a PU leaves the dialog only when fully paid
 - source: owner screenshots 4…20, copied to [apps/frontend/payable/source/](../../apps/frontend/payable/source/) (inspected 2026-12-01; `20.png` = over case, added in rev 2)
 - ui-spec: [ui-spec.md](../../apps/frontend/payable/ui-spec.md)

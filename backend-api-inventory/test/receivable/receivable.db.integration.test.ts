@@ -35,6 +35,9 @@ const customerB = randomUUID();
 const customerOff = randomUUID();
 const customers = [customerA.id, customerB, customerOff];
 const fixtureNumbering = randomUUID();
+/** company-bank-accounts SA-CBA-07: master company bank accounts the BANK_TRANSFER payments refer to (removed in afterAll). */
+const BANK = randomUUID();
+const bankIds = [BANK];
 const loadIds: string[] = [];
 let seq = 0;
 let setupState: { created: boolean; original: any; version: number } = { created: false, original: null, version: 1 };
@@ -146,6 +149,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     await make(customerB, "B", true);
     await make(customerOff, "C", false);
     await configureNumbering();
+    await prisma.companyBankAccount.create({ data: { id: BANK, position: 20, bankName: "Kasikornbank", accountDetails: "RC IT 001-1", createdBy: TAG, updatedBy: TAG } });
     maker = await h.user(MAKER, { name: "Receivable Maker" });
     approver = await h.user(APPROVER, { name: "Receivable Approver" });
     viewer = await h.user(["receivable:VIEW"], { name: "Receivable Viewer" });
@@ -168,6 +172,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     await cleanupLoads(h, loadIds);
     await restoreNumbering();
     await prisma.customer.deleteMany({ where: { id: { in: customers } } });
+    await prisma.companyBankAccount.deleteMany({ where: { id: { in: bankIds } } });
     await fx.cleanup();
     await h.close();
   });
@@ -205,7 +210,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     expect(json.customers.find((row: any) => row.id === customerOff)).toMatchObject({ active: false });
     expect(json.customers.find((row: any) => row.id === customerA.id)).toEqual({ id: customerA.id, code: expect.any(String), name: `RC Inv Customer A ${TAG}`, active: true });
     expect(await h.masterApi.receivablePrepare(customerOff)).toMatchObject({ customer: { id: customerOff, active: false }, companyCurrency: "THB" });
-    expect(await h.masterApi.receivablePrepare(randomUUID())).toEqual({ customer: null, companyCurrency: "THB" });
+    expect(await h.masterApi.receivablePrepare(randomUUID())).toEqual({ customer: null, companyCurrency: "THB", bankAccount: null });
     const bad = await fetch(`${h.master.url}/internal/v1/inventory/receivable/prepare?customerId=x`, { headers: { authorization: `Bearer ${h.token}` } });
     expect(bad.status).toBe(400);
     expect((await h.masterApi.numbering(DATE, false, {}, "receivable")).numbering).toMatchObject({ prefix: "REGMS", startNo: 2609001 });
@@ -222,7 +227,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     expect(preview.body).toEqual({ docNo: expected });
     expect((await prisma.documentNumbering.findUniqueOrThrow({ where: { id: numberingId } })).externalUsedAt).toBeNull();
     const saved = await create(maker, body([line(thb.id, "400.00"), line(usd.id, "35123.46")], [
-      { method: "BANK_TRANSFER", amount: "30000.00", bankName: "KBank", paidAt: "2026-12-02T10:00:00+07:00", slipFileId: null }, { method: "CASH", amount: "5523.46" },
+      { method: "BANK_TRANSFER", amount: "30000.00", bankAccountId: BANK, paidAt: "2026-12-02T10:00:00+07:00", slipFileId: null }, { method: "CASH", amount: "5523.46" },
     ]));
     expect(saved.status).toBe(201);
     expect(saved.body).toEqual({ id: expect.any(String), docNo: expected, version: 1, status: "APPROVED", grandTotal: "35523.46" });
@@ -238,7 +243,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
       flow: { status: "APPROVED", autoApproved: true, canEdit: true, canDelete: true, canSubmit: false, canRestore: false, usedBy: null } });
     expect(doc.lines[1]).toMatchObject({ saleId: usd.id, receivedAmount: "35123.46", receivedAmountDoc: "1000.00", sale: { currency: "USD", rate: "35.123456", grandTotalDoc: "1000.00", outstandingNow: "35123.46" } });
     expect(doc.lines[0].sale.outstandingNow).toBe("1000.00");
-    expect(doc.payments[0]).toMatchObject({ method: "BANK_TRANSFER", bankName: "KBank", paidAt: "2026-12-02T03:00:00.000Z", slip: null });
+    expect(doc.payments[0]).toMatchObject({ method: "BANK_TRANSFER", bankName: "Kasikornbank", bankAccountId: BANK, bankAccountDetails: "RC IT 001-1", paidAt: "2026-12-02T03:00:00.000Z", slip: null });
     const next = await create(maker, body([line(thb.id, "1.00")], cash("1.00")));
     expect(next.body.docNo).toBe(`REGMS${Number(expected.slice(5)) + 1}`);
     await invariantsHold();
@@ -414,7 +419,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     const s = await sale({ total: "100.00" });
     const mine = (await maker.call("POST", "/receivable/slips", form(png()))).body.id as string;
     const theirs = (await otherMaker.call("POST", "/receivable/slips", form(png()))).body.id as string;
-    const bank = (slipFileId: string) => [{ method: "BANK_TRANSFER", amount: "5.00", bankName: "SCB", paidAt: "2026-12-02T09:00:00Z", slipFileId }];
+    const bank = (slipFileId: string) => [{ method: "BANK_TRANSFER", amount: "5.00", bankAccountId: BANK, paidAt: "2026-12-02T09:00:00Z", slipFileId }];
     const foreign = await create(maker, body([line(s.id, "5.00")], bank(theirs)));
     expect(foreign.status).toBe(400);
     expect(foreign.body.error).toMatchObject({ code: "RECEIVABLE_SLIP_INVALID", details: { fieldErrors: [{ path: "payments.0.slipFileId", code: "invalid_slip" }] } });
@@ -452,11 +457,11 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     // Linked → readable by VIEW holders; slip metadata on the detail.
     await setting(true);
     const s = await sale({ total: "20.00" });
-    const saved = await create(maker, body([line(s.id, "20.00")], [{ method: "BANK_TRANSFER", amount: "20.00", bankName: "BBL", paidAt: "2026-12-02T09:00:00Z", slipFileId: up.body.id }]));
+    const saved = await create(maker, body([line(s.id, "20.00")], [{ method: "BANK_TRANSFER", amount: "20.00", bankAccountId: BANK, paidAt: "2026-12-02T09:00:00Z", slipFileId: up.body.id }]));
     expect((await detail(saved.body.id)).payments[0].slip).toEqual({ fileId: up.body.id, contentType: "image/png", sizeBytes: 12, url: `/api/inventory/v1/receivable/slips/${up.body.id}` });
     expect((await viewer.call("GET", `/receivable/slips/${up.body.id}`)).status).toBe(200);
     expect((await create(maker, body([line(s.id, "20.00")], [
-      { method: "BANK_TRANSFER", amount: "10.00", bankName: "A", paidAt: "2026-12-02T09:00:00Z" }, { method: "BANK_TRANSFER", amount: "10.00", bankName: "B", paidAt: "2026-12-02T09:00:00Z" },
+      { method: "BANK_TRANSFER", amount: "10.00", bankAccountId: BANK, paidAt: "2026-12-02T09:00:00Z" }, { method: "BANK_TRANSFER", amount: "10.00", bankAccountId: BANK, paidAt: "2026-12-02T09:00:00Z" },
     ]))).body.error.details.fieldErrors).toEqual([{ path: "payments.1.method", code: "duplicate" }]);
     const gates: (() => void)[] = [];
     const held = [0, 1, 2].map(() => h.photos.writes.run(() => new Promise<void>((done) => gates.push(done))));
@@ -685,5 +690,105 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     expect(await h.ownerDb.receivable.count()).toBe(before);
     expect(await detail(draft.body.id)).toMatchObject({ version: 1, grandTotal: "10.00", flow: { status: "DRAFT" } });
     expect(await counters(s.id)).toMatchObject({ reserved: "0.00", received: "0.00" });
+  });
+
+  // ---------- company-bank-accounts SA rev 1 (ADR-0067): IT-CBA-B08 / B09 / B10 / B11, inventory side ----------
+
+  it("IT-CBA-B09 migration 20261208100000: columns + validated CHECK; the CHECK refuses an id without details or on another method; rollback drops only the two columns", async () => {
+    const [check] = await h.ownerDb.$queryRaw<{ ok: boolean }[]>`SELECT convalidated AS "ok" FROM pg_constraint WHERE conname = 'receivable_payment_bank_account_check'`;
+    expect(check.ok).toBe(true);
+    const [applied] = await h.ownerDb.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS "n" FROM "inventory"."_prisma_migrations" WHERE "migration_name" = '20261208100000_receivable_bank_account' AND "finished_at" IS NOT NULL`;
+    expect(applied.n).toBe(1);
+    await setting(true);
+    const s = await sale({ total: "100.00" });
+    const saved = await create(maker, body([line(s.id, "10.00")], [{ method: "BANK_TRANSFER", amount: "10.00", bankAccountId: BANK, paidAt: "2026-12-08T09:00:00Z", slipFileId: null }]));
+    expect(saved.status).toBe(201);
+    await expect(h.ownerDb.$executeRaw`UPDATE "inventory"."receivable_payment" SET "bank_account_details" = NULL WHERE "receivable_id" = ${saved.body.id}::uuid`).rejects.toThrow();
+    const cashDoc = await create(maker, body([line(s.id, "1.00")], cash("1.00")));
+    await expect(h.ownerDb.$executeRaw`UPDATE "inventory"."receivable_payment" SET "bank_account_id" = ${BANK}::uuid, "bank_account_details" = 'x' WHERE "receivable_id" = ${cashDoc.body.id}::uuid`).rejects.toThrow();
+    const columns = (tx: any) => tx.$queryRaw`SELECT column_name AS "name" FROM information_schema.columns WHERE table_schema = 'inventory' AND table_name = 'receivable_payment' ORDER BY 1` as Promise<{ name: string }[]>;
+    const before = (await columns(h.ownerDb)).map((row) => row.name);
+    expect(before).toEqual(expect.arrayContaining(["bank_account_id", "bank_account_details", "bank_name"]));
+    const script = readFileSync(resolve(__dirname, "../../prisma/rollback/20261208100000_receivable_bank_account.down.sql"), "utf8");
+    const probe = await h.ownerDb.$transaction(async (tx) => {
+      for (const statement of statements(script)) await tx.$executeRawUnsafe(statement);
+      throw Object.assign(new Error("rollback probe"), { result: (await columns(tx)).map((row) => row.name) });
+    }, { timeout: 20_000, maxWait: 5_000 }).catch((error: any) => error.result ?? error);
+    expect(probe).toEqual(before.filter((name) => name !== "bank_account_id" && name !== "bank_account_details"));
+    expect((await columns(h.ownerDb)).map((row) => row.name)).toEqual(before);
+  });
+
+  it("IT-CBA-B08 / B10 receivable through the real master: options for VIEW; id + snapshot; edit keeps the old snapshot; removed + same id keeps it; other removed id refused; legacy row; bankName refused", async () => {
+    await setting(true);
+    const [acc2, acc3] = [randomUUID(), randomUUID()];
+    bankIds.push(acc2, acc3);
+    await prisma.companyBankAccount.createMany({ data: [
+      { id: acc2, position: 19, bankCode: "OTHER", accountDetails: "Bank of Tokyo\nRC 2", createdBy: TAG, updatedBy: TAG },
+      { id: acc3, position: 18, bankName: "Siam Commercial Bank", accountDetails: "RC 3", createdBy: TAG, updatedBy: TAG },
+    ] });
+    const options = await viewer.call("GET", "/receivable/options");
+    expect(options.status).toBe(200);
+    const listed = options.body.bankAccounts.filter((row: any) => bankIds.includes(row.id));
+    expect(listed).toEqual(expect.arrayContaining([
+      { id: BANK, bankName: "Kasikornbank", accountDetails: "RC IT 001-1" },
+      { id: acc2, bankCode: "OTHER", bankName: "Bank of Tokyo", accountDetails: "Bank of Tokyo\nRC 2" },
+    ]));
+    expect(options.body.bankAccounts.every((row: any) => !("showOnInvoice" in row) && !("bankCode" in row))).toBe(true);
+    expect((await outsider.call("GET", "/receivable/options")).status).toBe(403);
+
+    const s = await sale({ total: "100.00" });
+    const transfer = (bankAccountId: string, extra: Record<string, unknown> = {}) => [{ method: "BANK_TRANSFER", amount: "10.00", bankAccountId, paidAt: "2026-12-08T09:00:00Z", slipFileId: null, ...extra }];
+    const saved = await create(maker, body([line(s.id, "10.00")], transfer(acc2.toUpperCase())));
+    expect(saved.status).toBe(201);
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankName: "Bank of Tokyo", bankAccountDetails: "Bank of Tokyo\nRC 2" });
+    // Edit in master: the stored document keeps its snapshot; a re-save while active refreshes it.
+    await prisma.companyBankAccount.update({ where: { id: acc2 }, data: { accountDetails: "Bank of Tokyo (Bangkok)\nRC 2" } });
+    expect((await detail(saved.body.id)).payments[0].bankAccountDetails).toBe("Bank of Tokyo\nRC 2");
+    const put = (version: number, payments: unknown[]) => maker.call("PUT", `/receivable/${saved.body.id}`, { ...body([line(s.id, "10.00")], payments), expectedVersion: version });
+    expect((await put(1, transfer(acc2))).status).toBe(200);
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankName: "Bank of Tokyo (Bangkok)", bankAccountDetails: "Bank of Tokyo (Bangkok)\nRC 2" });
+    // Removed in master: the same stored id keeps the stored snapshot; another removed id / a create with it is refused.
+    await prisma.companyBankAccount.updateMany({ where: { id: { in: [acc2, acc3] } }, data: { deletedAt: new Date(), deletedBy: TAG } });
+    expect((await put(2, transfer(acc2))).status).toBe(200);
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankAccountDetails: "Bank of Tokyo (Bangkok)\nRC 2" });
+    const refused = await put(3, transfer(acc3));
+    expect([refused.status, refused.body.error.code, refused.body.error.details.fieldErrors]).toEqual([422, "RECEIVABLE_REFERENCE_INVALID", [{ path: "payments.0.bankAccountId", code: "invalid_reference" }]]);
+    expect((await create(maker, body([line(s.id, "10.00")], transfer(acc2)))).body.error.code).toBe("RECEIVABLE_REFERENCE_INVALID");
+    expect((await create(maker, body([line(s.id, "10.00")], transfer(randomUUID())))).body.error.code).toBe("RECEIVABLE_REFERENCE_INVALID");
+    // Legacy free-text row: readable with null id / details; it must pick an active account when re-saved.
+    await h.ownerDb.$executeRaw`UPDATE "inventory"."receivable_payment" SET "bank_account_id" = NULL, "bank_account_details" = NULL, "bank_name" = 'KBank (old text)' WHERE "receivable_id" = ${saved.body.id}::uuid`;
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankName: "KBank (old text)", bankAccountId: null, bankAccountDetails: null });
+    expect((await put(3, transfer(acc2))).body.error.code).toBe("RECEIVABLE_REFERENCE_INVALID");
+    const bad = await put(3, transfer(BANK, { bankName: "KBank" }));
+    expect([bad.status, bad.body.error.code, bad.body.error.details.fieldErrors]).toEqual([422, "VALIDATION_ERROR", [{ path: "payments.0.bankName", code: "not_allowed" }]]);
+    expect((await put(3, transfer(BANK))).status).toBe(200);
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: BANK, bankName: "Kasikornbank", bankAccountDetails: "RC IT 001-1" });
+    // Submit does not re-validate the account (snapshot used): still one prepare call without bankAccountId.
+    const submitted = await h.measured(() => maker.call("POST", `/receivable/${saved.body.id}/submit`, { expectedVersion: 4 }));
+    expect(submitted.result.status).toBe(200);
+    expect(submitted.master).toEqual(["GET /internal/v1/inventory/receivable/prepare"]);
+    await approver.call("POST", `/receivable/${saved.body.id}/reject`, { expectedVersion: 5, reason: "cba" });
+    await invariantsHold();
+  });
+
+  it("IT-CBA-B08 master unavailable on a BANK_TRANSFER create → 503, nothing written; IT-CBA-B11 budgets: a BANK_TRANSFER save costs the same statements and master calls as a cash save", async () => {
+    await setting(true);
+    const s = await sale({ total: "100.00" });
+    const before = await h.ownerDb.receivable.count();
+    vi.spyOn(h.masterApi.transport, "json").mockRejectedValueOnce(new MasterUnavailable("down"));
+    const down = await create(maker, body([line(s.id, "10.00")], [{ method: "BANK_TRANSFER", amount: "10.00", bankAccountId: BANK, paidAt: "2026-12-08T09:00:00Z", slipFileId: null }]));
+    vi.restoreAllMocks();
+    expect([down.status, down.body.error.code]).toEqual([503, "MASTER_UNAVAILABLE"]);
+    expect(await h.ownerDb.receivable.count()).toBe(before);
+
+    const viaCash = await h.measured(() => create(maker, body([line(s.id, "1.00")], cash("1.00"))));
+    const viaBank = await h.measured(() => create(maker, body([line(s.id, "1.00")], [{ method: "BANK_TRANSFER", amount: "1.00", bankAccountId: BANK, paidAt: "2026-12-08T09:00:00Z", slipFileId: null }])));
+    expect([viaCash.result.status, viaBank.result.status]).toEqual([201, 201]);
+    expect(viaBank.queries).toBe(viaCash.queries);
+    expect(viaBank.master).toEqual(["GET /internal/v1/inventory/receivable/prepare", "POST /internal/v1/inventory/document-numbering/resolve"]);
+    const options = await h.measured(() => maker.call("GET", "/receivable/options"));
+    expect([options.queries, options.master]).toEqual([1, ["GET /internal/v1/inventory/receivable/reference"]]);
+    const getBank = await h.measured(() => maker.call("GET", `/receivable/${viaBank.result.body.id}`));
+    expect(getBank.queries).toBe(3);
   });
 });

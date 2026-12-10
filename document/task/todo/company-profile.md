@@ -3,6 +3,7 @@
 - feature-id: `company-profile`
 - revision: **3** (owner redesign 2026-10-17; revision 2 items below remain the base)
 - status: in-progress — UI revision 3 and SA revision 3 implemented (unit tests, typecheck, lint pass); browser check and security reviews pending (FE-CP-017)
+- follow-up: [company-bank-accounts](company-bank-accounts.md) UI rev 1 (2026-12-08, **pending-review**) adds the "Select Bank" section after Company Currency; Company Bank Details textarea + "Need to show on invoice" unchanged (owner decision 2026-12-08). This TODO's items and approvals are not changed.
 - sa-revision-3-approval: owner 2026-10-17 "อนุมัติ company-profile SA revision 3" ([decisions](../../apps/backend/partner/company-profile/decisions.md))
 - rev3-approval-evidence: owner 2026-10-17 "design หน้า company profile เปลี่ยน ช่วยแก้แบบ companyprofile ให้หน่อยเอาแบบในรูปนะ" + answers (Road/Street "เพิ่มจริง ทำ SA + backend"; City/State "ทำหน้าตาแบบ dropdown แต่ยังพิมพ์เองได้"; Bank "เปลี่ยนเป็นข้อความธรรมดา"; Terms "เอาออกจากหน้า เอาออกจาก schema ด้วย…"). Instruction to implement the supplied design = UI revision 3 approval; it does not approve SA revision 3.
 

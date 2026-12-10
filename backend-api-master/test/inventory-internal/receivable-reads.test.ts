@@ -22,6 +22,9 @@ describe("UT-RC-M01 receivable numbering key and query schemas", () => {
     expect(receivablePrepareQuerySchema.safeParse({}).success).toBe(false);
     expect(receivablePrepareQuerySchema.safeParse({ customerId: CUSTOMER, includeCustomerId: CUSTOMER }).success).toBe(false);
     expect(receivablePrepareQuerySchema.parse({ customerId: CUSTOMER })).toEqual({ customerId: CUSTOMER });
+    // company-bank-accounts SA-CBA-08: optional bankAccountId (uuid).
+    expect(receivablePrepareQuerySchema.parse({ customerId: CUSTOMER, bankAccountId: CUSTOMER })).toEqual({ customerId: CUSTOMER, bankAccountId: CUSTOMER });
+    expect(receivablePrepareQuerySchema.safeParse({ customerId: CUSTOMER, bankAccountId: "KBank" }).success).toBe(false);
   });
 });
 

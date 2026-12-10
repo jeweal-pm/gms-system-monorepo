@@ -261,7 +261,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     const html = render(seed([{ items: [priced, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
     expect(html).toContain("Sale price");
     expect(html).toContain("Amount");
-    expect(html.indexOf("Weight (ct)")).toBeLessThan(html.indexOf("Sale price"));
+    expect(html.indexOf("Weight (cts)")).toBeLessThan(html.indexOf("Sale price"));
     expect(html).toContain("1,250.50 THB");
     expect(html).toContain("2,501.00");
     expect(html).toContain("<td class=\"px-3 py-2 align-top text-right tabular-nums\">—");

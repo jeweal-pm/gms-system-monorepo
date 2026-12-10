@@ -56,9 +56,9 @@ export function documentRowHeight(row: Readonly<Record<string, Cell>>, keys: rea
 
 export function lowerHeight(doc: DocumentPrint): number {
   if (!doc.lower) return 0;
-  const { note, payment, summary, grandTotal, words } = doc.lower;
+  const { note, terms, summary, grandTotal, words } = doc.lower;
   const textLines = (text: string | null) => (text ? text.split("\n").length + Math.floor(text.length / 70) : 0);
-  const left = (note ? LINE + 10 + textLines(note) * LINE : 0) + (payment ? LINE + 14 + textLines(payment) * LINE : 0);
+  const left = (note ? LINE + 10 + textLines(note) * LINE : 0) + (terms ? LINE + 14 + textLines(terms) * LINE : 0);
   const right = summary.length * (LINE + 4) + (grandTotal ? line(12) + 12 : 0) + (words ? SUB + 6 : 0);
   return 16 + Math.max(left, right);
 }

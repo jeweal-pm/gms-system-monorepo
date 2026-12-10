@@ -16,7 +16,10 @@ type MetadataRow = Record<string, unknown>;
 const state = vi.hoisted(() => ({ row: null as ProfileRow | null, metadata: [] as MetadataRow[] }));
 
 vi.mock("../../src/database/prisma-client", () => {
+  // company-bank-accounts SA-CBA-05: the logo routes also return the (here empty) bank account list.
+  const companyBankAccount = { findMany: vi.fn(async () => []) };
   const tx = {
+    companyBankAccount,
     $queryRaw: vi.fn(async () => state.row ? [{ version: state.row.version }] : []),
     companyProfile: {
       findUnique: vi.fn(async () => state.row),
@@ -42,6 +45,7 @@ vi.mock("../../src/database/prisma-client", () => {
   };
   return {
     prisma: {
+      companyBankAccount,
       $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
       companyProfile: {
         findUnique: vi.fn(async ({ select }: { select?: Record<string, boolean> }) => {

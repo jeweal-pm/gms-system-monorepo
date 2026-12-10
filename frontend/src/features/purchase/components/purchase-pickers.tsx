@@ -9,7 +9,7 @@ import { formatDate, formatMoneyText, formatUnitPrice, formatWeight } from "@/fe
 import { documentLoadError } from "@/features/trade-document/document-api";
 import { memoStockLoadError } from "@/features/trade-document/memo-stock-api";
 import { stockRefLabel } from "@/features/trade-document/stock-ref";
-import { PickerChip, PickerLot, PickerNote, lotSelectLabel, pickerCell, pickerSub, type PickerSortValue } from "@/features/trade-document/picker-ui";
+import { PickerChip, PickerLot, PickerLotText, PickerNote, lotSelectLabel, pickerCell, pickerSub, type PickerSortValue } from "@/features/trade-document/picker-ui";
 import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import { memoStockKey, type PurchaseMemoStockRow, type PurchaseOrderLineRow } from "../form";
@@ -200,7 +200,7 @@ export function MemoStockCells({ row, currency }: { row: PurchaseMemoStockRow; c
   return (
     <>
       <td className={cell}>
-        <div>{row.lot ? <PickerLot>{row.lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}</div>
+        <div>{row.lot ? <PickerLotText>{row.lot}</PickerLotText> : <span className="text-gms-text-muted">—</span>}</div>
         <div className={sub}>{[row.stoneCode || "—", stockRefLabel(row)].filter(Boolean).join(" · ")}</div>
         <Note text={row.itemNote} />
       </td>

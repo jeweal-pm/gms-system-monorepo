@@ -293,6 +293,19 @@ describe("staged master domain tRPC boundary", () => {
     expect(companyProfile.removeLogo).toHaveBeenCalledWith("user-1", 1);
     await expect(router.createCaller(context(["company-profile:VIEW"])).companyProfile.save(profile)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(caller.companyProfile.removeLogo({ expectedVersion: 0 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // company-bank-accounts IT-CBA-B10 / api-contract §2 (rev 2 free-text bankName): bankAccounts passes through; refusals carry field errors; EDIT + CSRF.
+    const accounts = [{ id: null, bankName: " Kasikornbank ", accountDetails: "Acc 1\r\n", showOnInvoice: true }];
+    await caller.companyProfile.save({ ...profile, bankAccounts: accounts });
+    expect(companyProfile.save).toHaveBeenLastCalledWith("user-1", expect.objectContaining({ bankAccounts: [{ id: null, bankName: "Kasikornbank", accountDetails: "Acc 1", showOnInvoice: true }] }));
+    const error = await caller.companyProfile.save({ ...profile, bankAccounts: [...accounts, { ...accounts[0], bankName: "KASIKORNBANK" }, { id: null, bankName: "  ", accountDetails: " ", showOnInvoice: false }, { id: null, bankName: "x".repeat(101), showOnInvoice: false }] }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "BAD_REQUEST", message: "VALIDATION_ERROR" });
+    const shape = router._def._config.errorFormatter({ shape: { data: {} } as never, error: error as never, type: "mutation", path: "companyProfile.save", input: undefined, ctx: undefined });
+    expect((shape as { data: { fieldErrors: unknown } }).data.fieldErrors).toEqual([
+      { path: "bankAccounts.2.bankName", code: "required" }, { path: "bankAccounts.3.bankName", code: "too_long" }, { path: "bankAccounts.1.accountDetails", code: "duplicate" },
+    ]);
+    expect(companyProfile.save).toHaveBeenCalledTimes(2);
+    await expect(router.createCaller({ ...context(["company-profile:EDIT"]), csrfVerified: false }).companyProfile.save({ ...profile, bankAccounts: accounts })).rejects.toMatchObject({ code: "FORBIDDEN", message: "CSRF_INVALID" });
   });
 
   it("GP-MT-01 preserves stone master family names and exact view/add/edit/delete gates", async () => {

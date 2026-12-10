@@ -80,11 +80,11 @@ describe("companyProfileSchema", () => {
     expect(errors({ ...validForm(), website: "" })).toEqual({});
   });
 
-  it("UT-CP-F09 limits bank details to 5,000 characters as the server counts them", () => {
+  it("UT-CP-F09 limits Terms and Conditions (bankDetails) to 5,000 characters as the server counts them", () => {
     expect(errors({ ...validForm(), bankDetails: "a".repeat(5_000) })).toEqual({});
     // Trailing whitespace is trimmed and CRLF counts as one character (SA-CP-13).
     expect(errors({ ...validForm(), bankDetails: `${"a".repeat(5_000)}  \r\n` })).toEqual({});
-    expect(errors({ ...validForm(), bankDetails: "a".repeat(5_001) }).bankDetails).toBe("Bank details must be 5,000 characters or fewer");
+    expect(errors({ ...validForm(), bankDetails: "a".repeat(5_001) }).bankDetails).toBe("Terms and conditions must be 5,000 characters or fewer");
   });
 
   it("UT-CP-F10 enforces the length limits of text fields", () => {

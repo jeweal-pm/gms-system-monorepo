@@ -65,8 +65,10 @@ function familyInclude(id: DocumentTargetId): IncludeOption[] {
     list.push(opt("summary", "Summary and Grand total", "Gross amount, discount, subtotal, VAT and Grand total"));
     list.push(opt("words", "Amount in words", "Under the Grand total"));
   }
-  list.push(opt("note", "Note and terms", `Note of this ${title.toLowerCase()} and the terms & conditions`));
-  if ((family === "T1" && party === "customer") || id === "receivable") list.push(opt("payment", "Payment details", "Bank and account to pay into"));
+  list.push(opt("note", "Note and terms", `Note of this ${title.toLowerCase()}`));
+  // company-bank-accounts revision 2 (owner 2026-12-10): Terms & conditions replace Payment details. The key stays
+  // "payment" so the INCLUDE choice users already saved keeps applying.
+  if ((family === "T1" && party === "customer") || id === "receivable") list.push(opt("payment", "Terms & conditions", "Terms and conditions from Company Profile"));
   list.push(opt("signatures", "Signature lines", signatureLabels(id).join(", ")));
   return list;
 }
@@ -184,10 +186,15 @@ const COLUMN_LAYOUT: Record<string, Omit<DocColumn, "key" | "label">> = {
 
 const unitText = (unit: SourceLine["priceUnit"]) => (unit === "CT" ? "ct" : unit === "PCS" ? "pcs" : "");
 
-/** Payment details shown only with Company Profile "show on invoice" and bank details (ui-spec V1 INCLUDE). */
-export function paymentDisabledReason(context: PrintContext | null): string | null {
+/**
+ * Terms & conditions (formerly Payment details) print only when Company Profile has the text (`bankDetails`, now the
+ * Terms and Conditions field) and "Show on documents" (`showBankDetailsOnInvoice`) is ticked.
+ */
+export const NO_TERMS_REASON = "No terms and conditions to show in Company Profile";
+
+export function termsDisabledReason(context: PrintContext | null): string | null {
   const company = context?.company;
-  return company && company.showBankDetailsOnInvoice && company.bankDetails.trim() ? null : "No bank details in Company Profile";
+  return company && company.showBankDetailsOnInvoice && company.bankDetails.trim() ? null : NO_TERMS_REASON;
 }
 
 export function buildDocument(source: DocumentSource, { settings, include, places, context }: BuildContext): DocumentPrint {
@@ -249,12 +256,12 @@ export function buildDocument(source: DocumentSource, { settings, include, place
   const showSummary = type.family !== "T3" && include.has("summary");
   const lower: DocumentPrint["lower"] = {
     note: include.has("note") && source.note?.trim() ? source.note.trim() : null,
-    payment: include.has("payment") && !paymentDisabledReason(context) ? company!.bankDetails.trim() : null,
+    terms: include.has("payment") && !termsDisabledReason(context) ? company!.bankDetails.trim() : null,
     summary: showSummary ? (source.summary ?? []).map((pair): Pair => [pair.label, pair.negative && Number(pair.value) !== 0 ? `${f.MINUS}${money(pair.value)}` : money(pair.value)]) : [],
     grandTotal: showSummary && source.grandTotal ? `${money(source.grandTotal)}${currency ? ` ${currency}` : ""}` : null,
     words: type.family !== "T3" && include.has("words") && source.grandTotal ? amountInWords(source.grandTotal, currency) : null,
   };
-  const hasLower = Boolean(lower.note || lower.payment || lower.summary.length || lower.grandTotal || lower.words);
+  const hasLower = Boolean(lower.note || lower.terms || lower.summary.length || lower.grandTotal || lower.words);
   const partyLabel = type.party === "vendor" ? "VENDOR" : source.target === "quotation" ? "QUOTATION TO" : "CUSTOMER";
 
   return {

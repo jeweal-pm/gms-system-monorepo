@@ -22,6 +22,9 @@ export const receivableOptionsSchema = z.object({
   companyCurrency: z.string().nullable(),
   requireApproval: z.boolean(),
   numbering: z.object({ configured: z.boolean() }),
+  // company-bank-accounts SA-CBA-06 (revision 2: free-text bank, no code; an older server's `bankCode` is dropped):
+  // active Company Profile accounts in order; [] from an older server.
+  bankAccounts: z.array(z.object({ id: z.string(), bankName: z.string(), accountDetails: z.string() })).optional().default([]),
 });
 export type ReceivableOptions = z.infer<typeof receivableOptionsSchema>;
 
@@ -87,6 +90,9 @@ const paymentSchema = z.object({
   method: paymentMethodSchema,
   amount: money,
   bankName: z.string().nullable(),
+  // company-bank-accounts: null on legacy free-text rows.
+  bankAccountId: z.string().nullable().optional().transform((value) => value ?? null),
+  bankAccountDetails: z.string().nullable().optional().transform((value) => value ?? null),
   paidAt: z.string().nullable(),
   note: text,
   slip: z.object({ fileId: z.string(), contentType: z.enum(["image/jpeg", "image/png"]), sizeBytes: z.number().int(), url: z.string() }).nullable(),
@@ -147,7 +153,8 @@ export const slipIdSchema = z.object({ id: z.string() });
 
 export type ReceivableLineInput = { saleId: string; receivedAmount: string; remark: string };
 export type ReceivablePaymentInput =
-  | { method: "BANK_TRANSFER"; amount: string; bankName: string; paidAt: string; slipFileId: string | null }
+  // company-bank-accounts SA revision 1 (breaking): the chosen account; the server writes the `bankName` snapshot.
+  | { method: "BANK_TRANSFER"; amount: string; bankAccountId: string; paidAt: string; slipFileId: string | null }
   | { method: "CASH"; amount: string }
   | { method: "CARD"; amount: string; note: string }
   | { method: "OTHER"; amount: string; note: string };

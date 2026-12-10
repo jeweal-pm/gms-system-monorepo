@@ -25,7 +25,7 @@ import { SlipUploadError, slipFileError, SLIP_INVALID } from "@/features/settlem
 
 /** UT-RC-01 (FE-RC-002): the shared settlement rules with both label sets. */
 
-const bank = () => ({ ...emptyPayment("BANK_TRANSFER", new Date("2026-12-01T03:30:00Z")), bankName: "KBank" });
+const bank = () => ({ ...emptyPayment("BANK_TRANSFER", new Date("2026-12-01T03:30:00Z")), bankAccountId: "acc-1", bankName: "KBank" });
 
 describe("UT-RC-01 shared totals and split texts", () => {
   it("totals are exact decimals in domain-neutral names", () => {
@@ -68,8 +68,8 @@ describe("UT-RC-01 shared validation (S-01…S-09)", () => {
     expect(validateSettlement(values({ partyId: "" }), PAYABLE_LABELS).issues[0]).toEqual({ name: "vendorId", message: "Choose a vendor." });
   });
   it("bank fields, balance and the error-count toast", () => {
-    const result = validateSettlement(values({ payments: [{ ...bank(), bankName: " ", amount: "60", typed: true }] }), RECEIVABLE_LABELS);
-    expect(result.issues).toEqual([{ name: "payments.0.bankName", message: "Enter the bank." }]);
+    const result = validateSettlement(values({ payments: [{ ...bank(), bankAccountId: "", amount: "60", typed: true }] }), RECEIVABLE_LABELS);
+    expect(result.issues).toEqual([{ name: "payments.0.bankAccountId", message: "Choose a bank account." }]);
     expect(result.balance).toEqual({ kind: "short", difference: "40.00" });
     expect(invalidToast(result)).toBe("Can't save. 2 things to fix.");
     expect(invalidToast({ issues: [], balance: { kind: "over", difference: "5" } })).toBe("Can't save. Payment methods are 5.00 over the Grand Total.");
@@ -79,7 +79,7 @@ describe("UT-RC-01 shared validation (S-01…S-09)", () => {
 describe("UT-RC-01 payments mapping and dialog helpers", () => {
   it("toPaymentInputs drops 0 methods; fromSavedPayments keeps the order and slip", () => {
     const inputs = toPaymentInputs([{ ...bank(), amount: "100", typed: true }, { ...emptyPayment("CASH"), amount: "0", typed: true }], dec("100"));
-    expect(inputs).toEqual([{ method: "BANK_TRANSFER", amount: "100.00", bankName: "KBank", paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }]);
+    expect(inputs).toEqual([{ method: "BANK_TRANSFER", amount: "100.00", bankAccountId: "acc-1", paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }]);
     const rows = fromSavedPayments([
       { position: 1, method: "CASH", amount: "5", bankName: null, paidAt: null, note: "", slip: null },
       { position: 0, method: "BANK_TRANSFER", amount: "95", bankName: "KBank", paidAt: "2026-12-01T03:30:00.000Z", note: "", slip: { fileId: "f", contentType: "image/png", sizeBytes: 10, url: "/x/f" } },

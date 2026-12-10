@@ -333,6 +333,14 @@ export function PickerLot({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center rounded-gms-sm bg-gms-warning-subtle px-1.5 py-px font-mono text-xs leading-4 text-gms-warning-text">{children}</span>;
 }
 
+/**
+ * Lot as the first line of an identity cell (owner 2026-12-08, Label/14Medium-Medium): plain text, IBM Plex Sans Thai
+ * 14 px / 20 px, weight 500, no badge. `PickerLot` (the chip) stays where the lot is a secondary detail.
+ */
+export function PickerLotText({ children }: { children: ReactNode }) {
+  return <span className="font-sans text-sm leading-5 font-medium text-[#1C252E]">{children}</span>;
+}
+
 /** Cer Type chip (design: light grey). */
 export function PickerChip({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center rounded-gms-sm bg-[#EEF0F2] px-1.5 py-0.5 text-sm leading-4 font-medium text-[#1C252E]">{children}</span>;
@@ -356,7 +364,7 @@ export function PickerNote({ text }: { text: string | null | undefined }) {
 export function LotCell({ lot, stoneCode, note, detail }: { lot: string | null | undefined; stoneCode: string | null | undefined; note?: string | null; detail?: ReactNode }) {
   return (
     <td className={pickerCell}>
-      <div>{lot ? <PickerLot>{lot}</PickerLot> : <span className="text-gms-text-muted">—</span>}</div>
+      <div>{lot ? <PickerLotText>{lot}</PickerLotText> : <span className="text-gms-text-muted">—</span>}</div>
       <div className={pickerSub}>{stoneCode || "—"}</div>
       {detail && <div className={pickerSub}>{detail}</div>}
       <PickerNote text={note} />
