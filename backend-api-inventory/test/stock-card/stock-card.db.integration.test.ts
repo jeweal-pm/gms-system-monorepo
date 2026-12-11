@@ -149,16 +149,22 @@ describe.runIf(canRun)("IT-SC stock card on PostgreSQL", () => {
       expect(page.totals).toEqual({ inPcs: 6, inWeightCt: "1.860", outPcs: 2, outWeightCt: "0.620", balancePcs: 4, balanceWeightCt: "1.240" });
     });
 
-    it("Reserve is not a movement: no row, balance unchanged; release the same", async () => {
+    it("Reserve is OUT on the card (2026-12-11): OUT row, balance = on hand; an edit shows the new net; release removes the row", async () => {
       const n = uniq();
       const load = await seed({ stoneCode: code(n), pcs: 4, weightCt: "2.000" });
       const key = await cardKeyOf(load.id);
       const reserve = doc();
-      expect((await internal.hold("reserve", reserve, [{ stockUuid: load.id, pcs: 1, weightCt: "0.500" }], { docDate: "2026-09-10", party: party() })).status).toBe(200);
+      expect((await internal.hold("reserve", reserve, [{ stockUuid: load.id, pcs: 1, weightCt: "0.500" }], { docDate: "2026-09-10", party: party() }, `RS-${TAG}`)).status).toBe(200);
       let page = await transactions(key);
-      expect(page.items.map((row) => row.docType)).toEqual(["load-to-stock"]);
-      expect(page.totals.balancePcs).toBe(4);
-      expect((await cards(`?q=${code(n)}`)).items[0]).toMatchObject({ balancePcs: 4, balanceWeightCt: "2.000" });
+      expect(page.items.map((row) => [row.docType, row.docTypeLabel, row.docNo, row.stockId, row.outPcs, row.outWeightCt, row.balancePcs])).toEqual([
+        ["load-to-stock", "Load to Stock", load.docNo, load.stockId, null, null, 4],
+        ["reserve", "Reserve", `RS-${TAG}`, null, 1, "0.500", 3],
+      ]);
+      expect(page.totals).toMatchObject({ outPcs: 1, balancePcs: 3, balanceWeightCt: "1.500" });
+      expect((await cards(`?q=${code(n)}`)).items[0]).toMatchObject({ balancePcs: 3, balanceWeightCt: "1.500" });
+      expect((await viewer.call("GET", `/stock-card/cards/${key}`)).body).toMatchObject({ currentBalancePcs: 3, currentBalanceWeightCt: "1.500" });
+      expect((await internal.hold("reserve", reserve, [{ stockUuid: load.id, pcs: 2, weightCt: "1.000" }])).status).toBe(200);
+      expect((await transactions(key)).items[1]).toMatchObject({ docType: "reserve", outPcs: 2, outWeightCt: "1.000", balancePcs: 2 });
       expect((await internal.hold("reserve", reserve, [])).status).toBe(200);
       page = await transactions(key);
       expect(page.items).toHaveLength(1);
@@ -206,7 +212,7 @@ describe.runIf(canRun)("IT-SC stock card on PostgreSQL", () => {
 
   // ---------------------------------------------------------------- IT-SC-L4
   describe("IT-SC-L4 invariant after a seeded random sequence", () => {
-    it("for every stock the card-kind deltas sum to on_hand + reserved, and CURRENT equals RANGE without dates", async () => {
+    it("for every stock the card-kind deltas (Reserve included) sum to on_hand, and CURRENT equals RANGE without dates", async () => {
       const n = uniq();
       const stocks: SeededStock[] = [];
       for (let index = 0; index < 4; index += 1) stocks.push(await seed({ stoneCode: code(n), lot: `P${index % 2}`, location: index < 2 ? "Safe A" : "Safe B", pcs: 6, weightCt: "3.000" }));
@@ -226,9 +232,9 @@ describe.runIf(canRun)("IT-SC stock card on PostgreSQL", () => {
       }
       expect(applied).toBeGreaterThan(15);
       const rows = await h.ownerDb.$queryRaw<{ id: string; ledger_pcs: number; ledger_weight: string; book_pcs: number; book_weight: string }[]>`
-        SELECT s."id", COALESCE(sum(m."pcs_delta") FILTER (WHERE m."kind" IN ('LOAD_IN', 'LOAD_ADJUST', 'LOAD_REVERSAL', 'MEMO_OUT', 'MEMO_OUT_REVERSAL', 'MEMO_OUT_RETURN', 'MEMO_OUT_RETURN_REVERSAL')), 0)::int AS "ledger_pcs",
-          COALESCE(sum(m."weight_delta") FILTER (WHERE m."kind" IN ('LOAD_IN', 'LOAD_ADJUST', 'LOAD_REVERSAL', 'MEMO_OUT', 'MEMO_OUT_REVERSAL', 'MEMO_OUT_RETURN', 'MEMO_OUT_RETURN_REVERSAL')), 0)::text AS "ledger_weight",
-          (s."on_hand_pcs" + s."reserved_pcs") AS "book_pcs", (s."on_hand_weight_ct" + s."reserved_weight_ct")::text AS "book_weight"
+        SELECT s."id", COALESCE(sum(m."pcs_delta") FILTER (WHERE m."kind" IN ('LOAD_IN', 'LOAD_ADJUST', 'LOAD_REVERSAL', 'MEMO_OUT', 'MEMO_OUT_REVERSAL', 'MEMO_OUT_RETURN', 'MEMO_OUT_RETURN_REVERSAL', 'HOLD_RESERVE', 'RELEASE_RESERVE')), 0)::int AS "ledger_pcs",
+          COALESCE(sum(m."weight_delta") FILTER (WHERE m."kind" IN ('LOAD_IN', 'LOAD_ADJUST', 'LOAD_REVERSAL', 'MEMO_OUT', 'MEMO_OUT_REVERSAL', 'MEMO_OUT_RETURN', 'MEMO_OUT_RETURN_REVERSAL', 'HOLD_RESERVE', 'RELEASE_RESERVE')), 0)::text AS "ledger_weight",
+          s."on_hand_pcs" AS "book_pcs", s."on_hand_weight_ct"::text AS "book_weight"
         FROM "inventory"."stock" s LEFT JOIN "inventory"."stock_movement" m ON m."stock_uuid" = s."id" WHERE s."id" = ANY(${stocks.map((stock) => stock.id)}::uuid[]) GROUP BY s."id"`;
       for (const row of rows) {
         expect(row.ledger_pcs).toBe(row.book_pcs);

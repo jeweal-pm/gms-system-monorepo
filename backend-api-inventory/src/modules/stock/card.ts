@@ -1,6 +1,6 @@
 import { AppError } from "../../platform/errors";
 import { Decimal, Prisma, type Client, type Dec } from "../../platform/db";
-import { ADJUSTMENT_SOURCED_TYPES, HIDDEN_STOCK_ID_TYPES, MERGE_SPLIT_SOURCED_TYPES, MOVEMENT_KINDS, STOCK_SOURCED_TYPES, TRANSFER_SOURCED_TYPES, documentTypeLabel } from "./card-kinds";
+import { ADJUSTMENT_SOURCED_TYPES, HIDDEN_STOCK_ID_TYPES, MERGE_SPLIT_SOURCED_TYPES, MOVEMENT_KINDS, RESERVE_OUT_KINDS, STOCK_SOURCED_TYPES, TRANSFER_SOURCED_TYPES, documentTypeLabel } from "./card-kinds";
 
 /**
  * Stock Card read functions (stock-card SA rev 1, ADR-0056 D1-D8; architecture.md "Read paths" and "Entry computation").
@@ -18,10 +18,13 @@ export const CARD_MAX_ENTRIES = 5_000;
 export const CARD_MAX_MOVEMENTS = 50_000;
 export const CARD_OPTION_LOCATIONS_MAX = 500;
 export const CARD_KEY = /^SC[0-9a-f]{32}$/;
+export const STOCK_CARD_VIEW: CardView = { reserveOut: true };
 
 export type CardListSort = "stoneCode" | "location" | "lot" | "balancePcs" | "balanceWeightCt";
 export type TransactionSort = "date" | "docNo" | "stockId" | "account";
 export type Dir = "asc" | "desc";
+/** `reserveOut`: Stock Card view (Reserve counts as OUT, balance = on hand); omitted = book stock (Stock Value, ADR-0056 D4). */
+export type CardView = { reserveOut?: boolean };
 
 export type CardsParams = { q?: string; location?: string; from?: string; to?: string; sort: CardListSort; dir: Dir; page: number; pageSize: number };
 export type TransactionsParams = { q?: string; from?: string; to?: string; sort: TransactionSort; dir: Dir; page: number; pageSize: number };
@@ -114,15 +117,30 @@ export const CARD_COLUMNS = Prisma.sql`
  * dropped) and `dated` (document date, number and account). `pattern` (nullable) feeds `stock_match`: a visible Stock ID of the
  * document matches the detail search.
  */
-export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null): Prisma.Sql {
+export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null, options: CardView = {}): Prisma.Sql {
+  // Stock Card (2026-12-11 owner change): a Reserve is OUT; the part of it a Sale took is moved off the Reserve row (the Sale row
+  // shows it), so a fully sold Reserve leaves only the Sale row and a partly sold one shows both. Stock Value keeps D4 (book stock).
+  const kinds = options.reserveOut ? RESERVE_OUT_KINDS : MOVEMENT_KINDS;
+  const soldFromReserve = options.reserveOut
+    ? Prisma.sql`
+      UNION ALL
+      SELECT s."card_key", s."id", s."stock_id", s."status", s."vendor_id", s."vendor_name_snapshot", s."ref_doc_date", s."ref_doc_no", s."created_at",
+        'reserve'::varchar, l."reserve_id", a."pcs", a."weight_ct", NULL::timestamptz
+      FROM "inventory"."stock" s JOIN "inventory"."sale_line_alloc" a ON a."own_stock_uuid" = s."id" JOIN "inventory"."sale_line" l ON l."id" = a."sale_line_id"
+      WHERE ${cardFilter} AND l."source" = 'RESERVE' AND l."reserve_id" IS NOT NULL`
+    : Prisma.empty;
   return Prisma.sql`
-  ps AS (
+  mv AS (
     SELECT s."card_key", s."id" AS "stock_uuid", s."stock_id", s."status", s."vendor_id", s."vendor_name_snapshot" AS "vendor_name", s."ref_doc_date", s."ref_doc_no",
-      s."created_at" AS "stock_created", m."document_type", m."document_id",
-      sum(m."pcs_delta")::int AS "pcs", sum(m."weight_delta") AS "weight", min(m."created_at") AS "first_at", count(*)::int AS "n_mv"
+      s."created_at" AS "stock_created", m."document_type", m."document_id", m."pcs_delta", m."weight_delta", m."created_at"
     FROM "inventory"."stock" s JOIN "inventory"."stock_movement" m ON m."stock_uuid" = s."id"
-    WHERE ${cardFilter} AND m."kind" = ANY(${[...MOVEMENT_KINDS]}::text[])
-    GROUP BY s."card_key", s."id", m."document_type", m."document_id"
+    WHERE ${cardFilter} AND m."kind" = ANY(${[...kinds]}::text[])${soldFromReserve}
+  ),
+  ps AS (
+    SELECT "card_key", "stock_uuid", "stock_id", "status", "vendor_id", "vendor_name", "ref_doc_date", "ref_doc_no", "stock_created", "document_type", "document_id",
+      sum("pcs_delta")::int AS "pcs", sum("weight_delta") AS "weight", min("created_at") AS "first_at", count("created_at")::int AS "n_mv"
+    FROM mv
+    GROUP BY "card_key", "stock_uuid", "stock_id", "status", "vendor_id", "vendor_name", "ref_doc_date", "ref_doc_no", "stock_created", "document_type", "document_id"
   ),
   doc AS (
     SELECT p."card_key", p."document_type", p."document_id", sum(p."pcs")::int AS "pcs", sum(p."weight") AS "weight", min(p."first_at") AS "first_at",
@@ -178,12 +196,20 @@ export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null): Pris
 
 // ---------- list ----------
 
+/** Current balance of a stock row: book stock (on hand + reserved) or, for the Stock Card view, on hand only. Fixed SQL, no user text. */
+export function balanceSql(view: CardView): { pcs: Prisma.Sql; weight: Prisma.Sql } {
+  return view.reserveOut
+    ? { pcs: Prisma.raw('s."on_hand_pcs"'), weight: Prisma.raw('s."on_hand_weight_ct"') }
+    : { pcs: Prisma.raw('(s."on_hand_pcs" + s."reserved_pcs")'), weight: Prisma.raw('(s."on_hand_weight_ct" + s."reserved_weight_ct")') };
+}
+
 /**
  * The CTE `g` of the list: one row per card (card_key, bal_pcs, bal_w, newest_id, vendor_count). `CURRENT` (no Start, no Due)
  * groups the ACTIVE stocks' book balance; `RANGE` builds it from the document entries (balance at Due, cards that moved in
  * the range or still hold a balance). Shared by Stock Card and Stock Value so both lists show the same cards and balances.
  */
-export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "from" | "to">): { sql: Prisma.Sql; ranged: boolean } {
+export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "from" | "to">, view: CardView = {}): { sql: Prisma.Sql; ranged: boolean } {
+  const book = balanceSql(view);
   const pattern = params.q ? likePattern(params.q) : null;
   const ranged = params.from !== undefined || params.to !== undefined;
   const location = locationFilter(params.location);
@@ -197,7 +223,7 @@ export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "fr
         SELECT s."card_key" FROM "inventory"."stock" s WHERE s."status" = 'ACTIVE' ${location}
         GROUP BY s."card_key" ${pattern ? Prisma.sql`HAVING bool_or(${stockMatch(pattern)})` : Prisma.empty}
       ),
-      ${entriesSql(Prisma.sql`s."card_key" IN (SELECT "card_key" FROM c)`, null)},
+      ${entriesSql(Prisma.sql`s."card_key" IN (SELECT "card_key" FROM c)`, null, view)},
       agg AS (
         SELECT "card_key",
           COALESCE(sum("pcs") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0)::int AS "bal_pcs",
@@ -216,11 +242,11 @@ export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "fr
       )`
     : Prisma.sql`
       g AS (
-        SELECT s."card_key", sum(s."on_hand_pcs" + s."reserved_pcs")::int AS "bal_pcs", sum(s."on_hand_weight_ct" + s."reserved_weight_ct") AS "bal_w",
+        SELECT s."card_key", sum(${book.pcs})::int AS "bal_pcs", sum(${book.weight}) AS "bal_w",
           (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"
         FROM "inventory"."stock" s WHERE s."status" = 'ACTIVE' ${location}
         GROUP BY s."card_key"
-        HAVING (sum(s."on_hand_pcs" + s."reserved_pcs") <> 0 OR sum(s."on_hand_weight_ct" + s."reserved_weight_ct") <> 0) ${searchHaving}
+        HAVING (sum(${book.pcs}) <> 0 OR sum(${book.weight}) <> 0) ${searchHaving}
       )`;
 
   return { sql: grouped, ranged };
@@ -228,7 +254,7 @@ export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "fr
 
 export async function readCards(client: Client, params: CardsParams): Promise<CardsPage> {
   const offset = (params.page - 1) * params.pageSize;
-  const { sql: grouped, ranged } = groupedCardsSql(params);
+  const { sql: grouped, ranged } = groupedCardsSql(params, STOCK_CARD_VIEW);
 
   // One statement: the total comes from the same CTE (count over g), the page from a lateral subselect, so an out-of-range
   // page still reports the exact total.
@@ -258,16 +284,16 @@ export async function readOptions(client: Client): Promise<{ locations: string[]
 // ---------- header ----------
 
 /** The CTE `g` of one card's header (current book balance of its ACTIVE stocks); shared with Stock Value. */
-export const headerGroupSql = (cardKey: string) => Prisma.sql`
+export const headerGroupSql = (cardKey: string, view: CardView = {}) => Prisma.sql`
   g AS (
-    SELECT s."card_key", sum(s."on_hand_pcs" + s."reserved_pcs")::int AS "bal_pcs", sum(s."on_hand_weight_ct" + s."reserved_weight_ct") AS "bal_w",
+    SELECT s."card_key", sum(${balanceSql(view).pcs})::int AS "bal_pcs", sum(${balanceSql(view).weight}) AS "bal_w",
       (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"
     FROM "inventory"."stock" s WHERE s."card_key" = ${cardKey} AND s."status" = 'ACTIVE' GROUP BY s."card_key"
   )`;
 
 export async function readHeader(client: Client, cardKey: string): Promise<CardHeader> {
   const [row] = await client.$queryRaw<(ListRow & { card_key: string })[]>(Prisma.sql`
-    WITH ${headerGroupSql(cardKey)}
+    WITH ${headerGroupSql(cardKey, STOCK_CARD_VIEW)}
     SELECT ${CARD_COLUMNS} FROM g JOIN "inventory"."stock" n ON n."id" = g."newest_id"`);
   if (!row) throw new AppError(404, "STOCK_CARD_NOT_FOUND");
   const card = mapCard(row);
@@ -335,7 +361,7 @@ export async function readTransactions(client: Client, cardKey: string, params: 
   const pattern = params.q ? likePattern(params.q) : null;
   const start = params.from ?? null;
   const due = params.to ?? null;
-  const entries = entriesSql(Prisma.sql`s."card_key" = ${cardKey}`, pattern);
+  const entries = entriesSql(Prisma.sql`s."card_key" = ${cardKey}`, pattern, STOCK_CARD_VIEW);
   const filter = entryFilter(start, due, pattern);
 
   const [stats] = await client.$queryRaw<{

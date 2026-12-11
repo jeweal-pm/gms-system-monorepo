@@ -195,7 +195,7 @@ describe.runIf(canRun)("IT-SC-M master hold saga carries the Stock Card metadata
     expect((await card(own.cardKey)).map((item) => item.docType)).toEqual(["load-to-stock"]);
   });
 
-  it("IT-SC-M01 Memo Out Return and Reserve: the return carries its own date and customer; a Reserve is not on the card; Memo-Stock-only documents make no metadata call", async () => {
+  it("IT-SC-M01 Memo Out Return and Reserve: the return carries its own date and customer; a Reserve is an OUT row with its own date and customer (2026-12-11); Memo-Stock-only documents make no metadata call", async () => {
     const own = await ownStock(5, "5.000");
     const out = await svc.memoOut.create(TAG, memoOutInput([line({ ownStockId: own.id }, 5, "5")], { docDate: "2026-11-12" }));
     const outstanding = await svc.memoOutReturn.outstanding({ customerId: customer.id, currency: "THB", limit: 50 });
@@ -209,10 +209,11 @@ describe.runIf(canRun)("IT-SC-M master hold saga carries the Stock Card metadata
       ["load-to-stock", "2026-11-10", 5, null, 5],
       ["memo-out", "2026-11-12", null, 5, 0],
       ["memo-out-return", "2026-11-20", 2, null, 2],
+      ["reserve", "2026-11-21", null, 1, 1],
     ]);
     expect(items[2]).toMatchObject({ accountName: customer.name, accountId: customer.id, docNo: ret.docNo });
     expect((await holdDoc("reserve", reserve.id)).doc_date?.toISOString().slice(0, 10)).toBe("2026-11-21");
-    expect(items.some((entry) => entry.docType === "reserve")).toBe(false);
+    expect(items[3]).toMatchObject({ accountName: customer.name, accountId: customer.id, docNo: reserve.docNo, stockId: null });
   });
 
   it("UT-SC-M01 a queued op payload stored before the metadata existed is sent without docDate and party", async () => {

@@ -8,8 +8,8 @@ import { AppError, errorBody } from "../../src/platform/errors";
 import { type AppEnv, errorResponse, parse } from "../../src/platform/http";
 import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
-import { ADJUSTMENT_SOURCED_TYPES, CARD_KINDS, DOCUMENT_TYPES, HIDDEN_STOCK_ID_TYPES, MOVEMENT_KINDS, STOCK_SOURCED_TYPES, classifyKind, documentTypeLabel, stockIdVisible } from "../../src/modules/stock/card-kinds";
-import { directionOf, likePattern, readCards, readHeader, readTransactions, type CardsParams, type TransactionsParams } from "../../src/modules/stock/card";
+import { ADJUSTMENT_SOURCED_TYPES, CARD_KINDS, DOCUMENT_TYPES, HIDDEN_STOCK_ID_TYPES, MOVEMENT_KINDS, RESERVE_OUT_KINDS, STOCK_SOURCED_TYPES, classifyKind, documentTypeLabel, stockIdVisible } from "../../src/modules/stock/card-kinds";
+import { balanceSql, directionOf, entriesSql, likePattern, readCards, readHeader, readTransactions, type CardsParams, type TransactionsParams } from "../../src/modules/stock/card";
 import { ReportGuard, isQueryCanceled, runReport } from "../../src/modules/reports/stock-card/guard";
 import { cardKeyParam, cardsQuerySchema, holdMetadataSchema, transactionsQuerySchema } from "../../src/modules/reports/stock-card/schemas";
 import { registerStockCardRoutes } from "../../src/modules/reports/stock-card/routes";
@@ -24,6 +24,14 @@ describe("UT-SC-01 CARD_KINDS registry", () => {
     expect(MOVEMENT_KINDS).not.toContain("HOLD_RESERVE");
     expect(classifyKind("MEMO_OUT_RETURN_REVERSAL")).toEqual({ documentType: "memo-out-return", effect: "MOVEMENT" });
     expect(classifyKind("LOAD_ADJUST")?.documentType).toBe("load-to-stock");
+  });
+
+  it("Stock Card view (2026-12-11): RESERVE_OUT_KINDS = the movement kinds plus HOLD_RESERVE / RELEASE_RESERVE; Stock Value keeps MOVEMENT_KINDS", () => {
+    expect(RESERVE_OUT_KINDS).toEqual([...MOVEMENT_KINDS, "HOLD_RESERVE", "RELEASE_RESERVE"].sort());
+    expect(balanceSql({}).pcs.sql).toContain("reserved_pcs");
+    expect(balanceSql({ reserveOut: true }).pcs.sql).not.toContain("reserved");
+    expect(entriesSql(Prisma.sql`true`, null).sql).not.toContain("sale_line_alloc");
+    expect(entriesSql(Prisma.sql`true`, null, { reserveOut: true }).sql).toContain("sale_line_alloc");
   });
 
   it("an unknown kind is excluded (no classification) and never reaches the SQL kind array", () => {
@@ -164,7 +172,8 @@ describe("UT-SC-04 SQL builders", () => {
       expect(page.asOf).toBe((dates as { to?: string }).to ?? null);
       expect(ranged.statements).toHaveLength(1);
       expect(ranged.statements[0].sql).toContain("stock_movement");
-      expect(ranged.statements[0].values).toContainEqual([...MOVEMENT_KINDS]);
+      expect(ranged.statements[0].values).toContainEqual([...RESERVE_OUT_KINDS]);
+      expect(ranged.statements[0].sql).toContain("sale_line_alloc");
     }
   });
 
@@ -210,7 +219,7 @@ describe("UT-SC-04 SQL builders", () => {
     await readTransactions(client, `SC${"1".repeat(32)}`, txParams({ q: "MO-1" }));
     expect(statements).toHaveLength(1); // nothing to page: the second statement is skipped
     const values = statements[0].values;
-    expect(values).toContainEqual([...MOVEMENT_KINDS]);
+    expect(values).toContainEqual([...RESERVE_OUT_KINDS]);
     expect(values).toContainEqual([...HIDDEN_STOCK_ID_TYPES]);
     expect(values).toContainEqual([...STOCK_SOURCED_TYPES]);
     expect(values).toContain(likePattern("MO-1"));

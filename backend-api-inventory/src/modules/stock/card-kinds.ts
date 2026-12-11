@@ -67,6 +67,11 @@ export const DOCUMENT_TYPES: Readonly<Record<string, DocumentTypeInfo>> = {
 
 /** Ledger kinds that are card movements (the fixed array passed to SQL as a parameter, never user text). */
 export const MOVEMENT_KINDS: readonly string[] = Object.entries(CARD_KINDS).filter(([, kind]) => kind.effect === "MOVEMENT").map(([name]) => name).sort();
+/**
+ * Stock Card view (owner change 2026-12-11): the Reserve kinds also count, so a Reserve shows as OUT and the card balance is
+ * on hand only. Stock Value keeps MOVEMENT_KINDS (book stock, D4).
+ */
+export const RESERVE_OUT_KINDS: readonly string[] = [...MOVEMENT_KINDS, ...Object.entries(CARD_KINDS).filter(([, kind]) => kind.documentType === "reserve").map(([name]) => name)].sort();
 export const HIDDEN_STOCK_ID_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => !info.stockIdVisible).map(([name]) => name).sort();
 export const STOCK_SOURCED_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => info.source === "STOCK").map(([name]) => name).sort();
 export const TRANSFER_SOURCED_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => info.source === "TRANSFER").map(([name]) => name).sort();
