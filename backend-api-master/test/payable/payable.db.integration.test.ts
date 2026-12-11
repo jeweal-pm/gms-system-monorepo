@@ -21,6 +21,8 @@ const ACTOR = `pa-it-${randomUUID().slice(0, 8)}`;
 const APPROVER = `${ACTOR}-approver`;
 const actor = { id: ACTOR, name: "IT Maker" };
 const approverActor = { id: APPROVER, name: "IT Approver" };
+/** company-bank-accounts SA-CBA-07: the company account every BANK_TRANSFER here refers to (removed in afterAll). */
+const BANK_ACCOUNT = randomUUID();
 
 type PrismaClient = typeof import("../../src/database/prisma-client").prisma;
 type PayableSvc = InstanceType<typeof import("../../src/payable/payable.service").PayableService>;
@@ -170,6 +172,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
       } });
       created.profile = true;
     }
+    await prisma.companyBankAccount.create({ data: { id: BANK_ACCOUNT, position: 20, bankName: "Kasikornbank", accountDetails: "PA IT 001-1", createdBy: ACTOR, updatedBy: ACTOR } });
     if (!(await prisma.documentSetup.findUnique({ where: { transactionKey: "payable" } }))) {
       await prisma.documentSetup.create({ data: {
         transactionKey: "payable", name: "Payable", code: "PY", startFrom: 1, updatedBy: ACTOR,
@@ -190,6 +193,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
     await prisma.storedFile.deleteMany({ where: { sourceType: "payable.slip", createdBy: ACTOR } });
     await prisma.purchase.deleteMany({ where: { vendorId: { in: ids } } });
     await prisma.vendor.deleteMany({ where: { id: { in: ids } } });
+    await prisma.companyBankAccount.deleteMany({ where: { id: BANK_ACCOUNT } });
     if (created.payableSetup && (await prisma.payable.count()) === 0) await prisma.documentSetup.deleteMany({ where: { transactionKey: "payable" } });
     if (created.profile) await prisma.companyProfile.deleteMany({ where: { id: 1 } });
     if (created.currencies.length > 0) await prisma.currency.deleteMany({ where: { code: { in: created.currencies } } });
@@ -248,7 +252,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
       expect(rows.find((row) => row.purchaseId === usd.id)).toMatchObject({ currency: FOREIGN, rate: "35.123456", grandTotalDoc: "1000.00", outstandingDoc: "1000.00", grandTotal: "35123.46", outstanding: "35123.46" });
       expect(rows.find((row) => row.purchaseId === thb.id)).toMatchObject({ rate: "1.000000", outstanding: "1000.00" });
       const saved = await payable.create(ACTOR, input(vendorB, [[thb.id, "400.00"], [usd.id, "35123.46"]], [
-        { method: "BANK_TRANSFER", amount: "30000.00", bankName: "KBank", paidAt: "2026-12-01T10:00:00+07:00", slipFileId: null },
+        { method: "BANK_TRANSFER", amount: "30000.00", bankAccountId: BANK_ACCOUNT, paidAt: "2026-12-01T10:00:00+07:00", slipFileId: null },
         { method: "CASH", amount: "5523.46" },
       ]));
       expect(saved).toMatchObject({ status: "APPROVED", grandTotal: "35523.46" });
@@ -262,7 +266,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
       expect(detail.lines.map((line) => [line.paidAmount, line.paidAmountDoc, line.purchase.rate])).toEqual([["400.00", "400.00", "1.000000"], ["35123.46", "1000.00", "35.123456"]]);
       // Own holding added back: this payable may raise the THB line to the full 1,000.00.
       expect(detail.lines[0].purchase.outstandingNow).toBe("1000.00");
-      expect(detail.payments[0]).toMatchObject({ method: "BANK_TRANSFER", bankName: "KBank", paidAt: "2026-12-01T03:00:00.000Z", slip: null });
+      expect(detail.payments[0]).toMatchObject({ method: "BANK_TRANSFER", bankName: "Kasikornbank", bankAccountId: BANK_ACCOUNT, bankAccountDetails: "PA IT 001-1", paidAt: "2026-12-01T03:00:00.000Z", slip: null });
       await assertInvariants();
     } finally {
       await setApproval(prisma, "payable", true);
@@ -402,7 +406,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
         { path: "lines.2.purchaseId", code: "invalid_reference" }, { path: "lines.3.purchaseId", code: "rate_missing" },
       ],
     });
-    const slip = (fileId: string) => [{ method: "BANK_TRANSFER" as const, amount: "1.00", bankName: "KBank", paidAt: "2026-12-01T10:00:00Z", slipFileId: fileId }];
+    const slip = (fileId: string) => [{ method: "BANK_TRANSFER" as const, amount: "1.00", bankAccountId: BANK_ACCOUNT, paidAt: "2026-12-01T10:00:00Z", slipFileId: fileId }];
     expect(await failure(payable.create(ACTOR, input(vendorA, [[ok.id, "1.00"]], slip(randomUUID()))))).toMatchObject({
       code: "PAYABLE_REFERENCE_INVALID", fieldErrors: [{ path: "payments.0.slipFileId", code: "invalid_reference" }],
     });
@@ -496,7 +500,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
     expect(await failure(read(slipContext(["APPROVE"], APPROVER), fileId))).toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
 
     const pu = await approvedPurchase(vendorA, "100.00");
-    const saved = await payable.create(ACTOR, input(vendorA, [[pu.id, "5.00"]], [{ method: "BANK_TRANSFER", amount: "5.00", bankName: "SCB", paidAt: "2026-12-01T10:00:00Z", slipFileId: fileId }]));
+    const saved = await payable.create(ACTOR, input(vendorA, [[pu.id, "5.00"]], [{ method: "BANK_TRANSFER", amount: "5.00", bankAccountId: BANK_ACCOUNT, paidAt: "2026-12-01T10:00:00Z", slipFileId: fileId }]));
     expect((await read(slipContext(["VIEW"], `${ACTOR}-other`), fileId)).status).toBe(200);
     expect(await failure(read(slipContext(["APPROVE"], APPROVER), fileId))).toMatchObject({ code: "PERMISSION_DENIED" });
     await payable.submit(actor, saved.id, 1);
@@ -505,7 +509,7 @@ describe.runIf(canRun)("IT-PA payable on PostgreSQL", () => {
     expect(detail.payments[0].slip).toEqual({ fileId, contentType: "image/jpeg", sizeBytes: jpeg.length, url: `/api/v1/payable/slips/${fileId}` });
     // A second BANK_TRANSFER is refused by the method rule.
     expect(schemas.createPayableSchema.safeParse({ ...input(vendorA, [[pu.id, "5.00"]]), payments: [
-      { method: "BANK_TRANSFER", amount: "2.00", bankName: "A", paidAt: "2026-12-01T10:00:00Z" }, { method: "BANK_TRANSFER", amount: "3.00", bankName: "B", paidAt: "2026-12-01T10:00:00Z" },
+      { method: "BANK_TRANSFER", amount: "2.00", bankAccountId: BANK_ACCOUNT, paidAt: "2026-12-01T10:00:00Z" }, { method: "BANK_TRANSFER", amount: "3.00", bankAccountId: BANK_ACCOUNT, paidAt: "2026-12-01T10:00:00Z" },
     ] }).success).toBe(false);
   });
 

@@ -23,6 +23,7 @@ import type {
 import { lineBatch, loadableVendors, searchLoadableLines } from "./purchase-lines";
 import { applyConsumption, consumptionException, unpackAllocations, unpackCaps, type ConsumptionResult } from "./sale-consumption";
 import { prepareSale, searchSaleReserveLines } from "./sale-reads";
+import { activeBankAccounts, PAYMENT_ACCOUNT_SELECT, toPaymentOption } from "../company-profile/bank-accounts";
 
 const PURCHASE_PHOTO = LINE_PHOTO_DOCUMENTS.purchase;
 /** receivable SA-RC-22 / SQ-RC-07: the customer list of the Receivable page is bounded like the other customer pickers. */
@@ -177,7 +178,7 @@ export class InventoryInternalService {
    */
   receivableReference(query: ReceivableReferenceQuery) {
     return this.read("receivable_reference", async () => {
-      const [customers, company, setup] = await Promise.all([
+      const [customers, company, setup, accounts] = await Promise.all([
         prisma.customer.findMany({
           where: query.includeCustomerId ? { OR: [{ active: true }, { id: query.includeCustomerId }] } : { active: true },
           orderBy: [{ nameKey: "asc" }, { id: "asc" }],
@@ -186,19 +187,32 @@ export class InventoryInternalService {
         }),
         prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
         prisma.documentSetup.findUnique({ where: { transactionKey: "receivable" }, select: { transactionKey: true } }),
+        activeBankAccounts(prisma),
       ]);
-      return { customers, companyCurrency: company?.currencyCode ?? null, numbering: { configured: setup !== null } };
+      // company-bank-accounts SA-CBA-06: + the active company bank accounts (≤ 20, one more parallel indexed statement).
+      return { customers, companyCurrency: company?.currencyCode ?? null, numbering: { configured: setup !== null }, bankAccounts: accounts.map(toPaymentOption) };
     });
   }
 
-  /** `GET receivable/prepare`: one customer (or null) + the company currency, read before an inventory save. Two queries. */
+  /**
+   * `GET receivable/prepare`: one customer (or null) + the company currency, read before an inventory save. Two queries;
+   * company-bank-accounts SA-CBA-08: with `bankAccountId`, one more PK read → `bankAccount` (`active: false` when
+   * soft-deleted; null when not requested or not found).
+   */
   receivablePrepare(query: ReceivablePrepareQuery) {
     return this.read("receivable_prepare", async () => {
-      const [customer, company] = await Promise.all([
+      const [customer, company, account] = await Promise.all([
         prisma.customer.findUnique({ where: { id: query.customerId }, select: RECEIVABLE_CUSTOMER_SELECT }),
         prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
+        query.bankAccountId
+          ? prisma.companyBankAccount.findUnique({ where: { id: query.bankAccountId }, select: PAYMENT_ACCOUNT_SELECT })
+          : Promise.resolve(null),
       ]);
-      return { customer: customer ?? null, companyCurrency: company?.currencyCode ?? null };
+      return {
+        customer: customer ?? null,
+        companyCurrency: company?.currencyCode ?? null,
+        bankAccount: account ? { ...toPaymentOption(account), active: account.deletedAt === null } : null,
+      };
     });
   }
 

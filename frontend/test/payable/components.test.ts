@@ -21,7 +21,7 @@ import {
   visibleRows,
 } from "@/features/payable/components/outstanding-payable-dialog";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { bank, cash, outstandingRow, tableRow, usdRow, VENDOR_ID } from "./fixtures";
+import { BANK_ACCOUNTS, bank, cash, outstandingRow, tableRow, usdRow, VENDOR_ID } from "./fixtures";
 
 /** IT-PA-02…05 (FE-PA-004/005/008/009): static renders of the payable components and their view-model helpers. */
 
@@ -78,11 +78,14 @@ describe("IT-PA-04 payment methods panel", () => {
     expect(html).toMatch(/<fieldset disabled=""/);
     expect(html).not.toContain("Add method");
   });
-  it("one method follows the Grand Total; Bank text input + Date & Time + Attach Slip", () => {
-    const html = panel({ grandTotal: dec("40800") });
+  it("one method follows the Grand Total; Bank account select + Date & Time + Attach Slip", () => {
+    const html = panel({ grandTotal: dec("40800"), bankAccounts: { accounts: BANK_ACCOUNTS, status: "ready", onRetry: noop, canOpenCompanyProfile: true } });
     expect(html).toContain(">40,800.00<");
     expect(html).toContain('value="40,800.00"');
-    expect(html).toContain('placeholder="e.g. KBank"');
+    // company-bank-accounts: the free-text Bank became a select of the Company Profile accounts.
+    expect(html).not.toContain('placeholder="e.g. KBank"');
+    expect(html).toContain('name="payments.0.bankAccountId"');
+    expect(html).toContain("KBank · Acc. no. 052-1-23456-7");
     expect(html).toContain(">Bank<");
     expect(html).not.toContain("From account");
     expect(html).toContain("Date &amp; Time".replace("&amp;", "&"));
@@ -118,8 +121,8 @@ describe("IT-PA-04 payment methods panel", () => {
     expect(panel({ payments: all, grandTotal: dec("100") })).not.toContain("Add method");
   });
   it("field errors show under Bank / Date & Time", () => {
-    const html = panel({ payments: [bank({ bankName: "" })], grandTotal: dec("100"), errors: new Map([["payments.0.bankName", "Enter the bank."], ["payments.0.paidAt", "Enter the date and time."]]) });
-    expect(html).toContain("Enter the bank.");
+    const html = panel({ payments: [bank({ bankAccountId: "", bankName: "" })], grandTotal: dec("100"), errors: new Map([["payments.0.bankAccountId", "Choose a bank account."], ["payments.0.paidAt", "Enter the date and time."]]) });
+    expect(html).toContain("Choose a bank account.");
     expect(html).toContain("Enter the date and time.");
   });
   it("view mode: methods above 0 only, '{Bank} · datetime', slip chip, no helper", () => {

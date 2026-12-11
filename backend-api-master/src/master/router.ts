@@ -441,7 +441,8 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     companyProfile: t.router({
       get: permitted("company-profile", "VIEW").query(() => domainCall(() => companyProfile.get())),
       options: permitted("company-profile", "VIEW").query(() => domainCall(() => companyProfile.options())),
-      save: permitted("company-profile", "EDIT", true).input(saveCompanyProfileBodySchema).mutation(({ ctx, input }) => domainCall(() => companyProfile.save(ctx.userId, input))),
+      // company-bank-accounts api-contract §2: schema refusals carry `fieldErrors` (e.g. `bankAccounts.1.accountDetails` / `duplicate`).
+      save: permitted("company-profile", "EDIT", true).use(withFieldErrors(saveCompanyProfileBodySchema)).input(saveCompanyProfileBodySchema).mutation(({ ctx, input }) => domainCall(() => companyProfile.save(ctx.userId, input))),
       removeLogo: permitted("company-profile", "EDIT", true).input(z.object({ expectedVersion: z.number().int().min(1) }).strict())
         .mutation(({ ctx, input }) => domainCall(() => companyProfile.removeLogo(ctx.userId, input.expectedVersion))),
     }),

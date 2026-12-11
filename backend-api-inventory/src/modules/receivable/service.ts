@@ -10,7 +10,7 @@ import { recordNotification, type NotificationSignal, type NotificationType } fr
 import { formatDocNo } from "../sale/repository";
 import { counterDeltas, Dec, holdingOf, ownHolding } from "./amounts";
 import {
-  applyDeltas, checkSlips, computeLines, DOC_NO_MAX, isEditableStatus, lockHeader, lockSales, nextRunningNo, receivableErrors, referenceCode,
+  applyDeltas, bankSnapshot, bankTransferOf, checkSlips, computeLines, DOC_NO_MAX, isEditableStatus, lockHeader, lockSales, nextRunningNo, receivableErrors, referenceCode,
   rewriteDocAmounts, storedLines, writeChildren, type HeaderLock,
 } from "./repository";
 import type { ReceivableInput, ReceivableStatus } from "./schemas";
@@ -76,7 +76,7 @@ export class ReceivableService {
 
   /** POST /receivable (ADD, SA-RC-09): ON → DRAFT (counters unchanged); OFF → APPROVED auto-approved with `received_amount += doc`. */
   async create(principal: Principal, input: ReceivableInput, requestId: string): Promise<ReceivableWriteResult> {
-    const prepared = await this.deps.master.receivablePrepare(input.customerId, { requestId });
+    const prepared = await this.deps.master.receivablePrepare(input.customerId, { requestId }, bankTransferOf(input.payments)?.bankAccountId);
     const customer = customerOf(prepared, null);
     const companyCurrency = prepared.companyCurrency;
     if (!companyCurrency) throw receivableErrors.referenceInvalid([{ path: "currency", code: "invalid_reference" }]);
@@ -86,6 +86,7 @@ export class ReceivableService {
       const requireApproval = await readSettingForShare(tx, TYPE);
       const plan = saveStatus(requireApproval, null);
       await checkSlips(tx, input.payments, null, principal.userId);
+      const bank = await bankSnapshot(tx, input.payments, prepared.bankAccount, null);
       const runningNo = await nextRunningNo(tx, numbering, true);
       const docNo = formatDocNo(numbering, runningNo);
       if (docNo.length > DOC_NO_MAX) throw validationError([{ path: "docNo", code: "too_big" }]);
@@ -102,7 +103,7 @@ export class ReceivableService {
           created_at: now, created_by: principal.userId, updated_at: now, updated_by: principal.userId,
         },
       });
-      await writeChildren(tx, id, lines, input.payments);
+      await writeChildren(tx, id, lines, input.payments, bank);
       await applyDeltas(tx, counterDeltas(null, [], holdingOf(plan.status), lines), locked, "create", this.deps.logger);
       return { docNo, status: plan.status, grandTotal: money(grandTotal), lineCount: lines.length };
     });
@@ -119,13 +120,14 @@ export class ReceivableService {
   async update(principal: Principal, id: string, input: ReceivableInput, expectedVersion: number, requestId: string): Promise<ReceivableWriteResult> {
     const [current] = await this.deps.db.$queryRaw<{ customer_id: string }[]>`SELECT "customer_id" FROM "inventory"."receivable" WHERE "id" = ${id}::uuid`;
     if (!current) throw receivableErrors.notFound();
-    const prepared = await this.deps.master.receivablePrepare(input.customerId, { requestId });
+    const prepared = await this.deps.master.receivablePrepare(input.customerId, { requestId }, bankTransferOf(input.payments)?.bankAccountId);
     const saved = await this.run("update", async (tx) => {
       const requireApproval = await readSettingForShare(tx, TYPE);
       const stored = await lockHeader(tx, id, expectedVersion, (row) => (isEditableStatus(row) ? null : "status"));
       const customer = customerOf(prepared, stored.customer_id);
       const plan = saveStatus(requireApproval, stored);
       await checkSlips(tx, input.payments, id, principal.userId);
+      const bank = await bankSnapshot(tx, input.payments, prepared.bankAccount, id);
       const oldLines = await storedLines(tx, id);
       const locked = await lockSales(tx, [...oldLines.map((line) => line.saleId), ...input.lines.map((line) => line.saleId)]);
       const before = holdingOf(stored.status);
@@ -144,7 +146,7 @@ export class ReceivableService {
       });
       await tx.receivable_line.deleteMany({ where: { receivable_id: id } });
       await tx.receivable_payment.deleteMany({ where: { receivable_id: id } });
-      await writeChildren(tx, id, lines, input.payments);
+      await writeChildren(tx, id, lines, input.payments, bank);
       await applyDeltas(tx, counterDeltas(before, oldLines, holdingOf(plan.status), lines), locked, "update", this.deps.logger);
       return { status: plan.status, grandTotal: money(grandTotal), lineCount: lines.length };
     });

@@ -28,27 +28,33 @@ const lineSchema = z.object({
   remark: z.string().max(250).default(""),
 }).strict();
 
-/** One object for every method (so a field of another method is reported as `not_allowed`, not as an unknown key). */
+/**
+ * One object for every method (so a field of another method is reported as `not_allowed`, not as an unknown key).
+ * company-bank-accounts SA-CBA-07 (breaking): BANK_TRANSFER takes `bankAccountId` (a Company Profile account); the client
+ * never sends the bank label any more, so `bankName` is `not_allowed` for every method (the server writes the snapshot).
+ */
 const paymentSchema = z.object({
   method: z.enum(PAYMENT_METHODS),
   amount: money,
-  bankName: z.string().optional(),
+  bankAccountId: z.string().optional(),
+  bankName: z.unknown().optional(),
   paidAt: z.string().optional(),
   slipFileId: z.uuid().nullable().optional(),
   note: z.string().optional(),
 }).strict();
 
 const FIELDS: Record<PaymentMethod, readonly string[]> = {
-  BANK_TRANSFER: ["bankName", "paidAt", "slipFileId"],
+  BANK_TRANSFER: ["bankAccountId", "paidAt", "slipFileId"],
   CASH: [],
   CARD: ["note"],
   OTHER: ["note"],
 };
-const OPTIONAL_FIELDS = ["bankName", "paidAt", "slipFileId", "note"] as const;
+const OPTIONAL_FIELDS = ["bankAccountId", "bankName", "paidAt", "slipFileId", "note"] as const;
 const isoWithOffset = z.iso.datetime({ offset: true });
+const uuid = z.uuid();
 
 export type PayablePaymentInput =
-  | { method: "BANK_TRANSFER"; amount: string; bankName: string; paidAt: string; slipFileId: string | null }
+  | { method: "BANK_TRANSFER"; amount: string; bankAccountId: string; paidAt: string; slipFileId: string | null }
   | { method: "CASH"; amount: string }
   | { method: "CARD"; amount: string; note: string }
   | { method: "OTHER"; amount: string; note: string };
@@ -87,9 +93,9 @@ function refineDocument(value: RawInput, ctx: z.RefinementCtx) {
       if (payment[field] !== undefined && !allowed.includes(field)) custom(ctx, ["payments", index, field], "not_allowed");
     }
     if (payment.method === "BANK_TRANSFER") {
-      const bank = payment.bankName?.trim() ?? "";
-      if (bank === "") custom(ctx, ["payments", index, "bankName"], "required");
-      else if (bank.length > 100) custom(ctx, ["payments", index, "bankName"], "too_long");
+      const account = payment.bankAccountId ?? "";
+      if (account === "") custom(ctx, ["payments", index, "bankAccountId"], "required");
+      else if (!uuid.safeParse(account).success) custom(ctx, ["payments", index, "bankAccountId"], "invalid");
       if (!payment.paidAt) custom(ctx, ["payments", index, "paidAt"], "required");
       else if (!isoWithOffset.safeParse(payment.paidAt).success) custom(ctx, ["payments", index, "paidAt"], "invalid");
     }
@@ -108,7 +114,7 @@ function refineDocument(value: RawInput, ctx: z.RefinementCtx) {
 
 function shapePayment(payment: z.output<typeof paymentSchema>): PayablePaymentInput {
   switch (payment.method) {
-    case "BANK_TRANSFER": return { method: "BANK_TRANSFER", amount: payment.amount, bankName: (payment.bankName ?? "").trim(), paidAt: payment.paidAt ?? "", slipFileId: payment.slipFileId ?? null };
+    case "BANK_TRANSFER": return { method: "BANK_TRANSFER", amount: payment.amount, bankAccountId: (payment.bankAccountId ?? "").toLowerCase(), paidAt: payment.paidAt ?? "", slipFileId: payment.slipFileId ?? null };
     case "CASH": return { method: "CASH", amount: payment.amount };
     case "CARD": return { method: "CARD", amount: payment.amount, note: payment.note ?? "" };
     case "OTHER": return { method: "OTHER", amount: payment.amount, note: (payment.note ?? "").trim() };

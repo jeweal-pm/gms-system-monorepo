@@ -55,7 +55,10 @@ export async function options(db: Db, master: MasterApi, customerId: string | un
     master.receivableReference(customerId, { requestId }),
     db.$queryRaw<{ require_approval: boolean }[]>`SELECT "require_approval" FROM "inventory"."approval_setting" WHERE "type" = ${TYPE}`,
   ]);
-  return { customers: reference.customers, companyCurrency: reference.companyCurrency, requireApproval: setting[0]?.require_approval ?? true, numbering: reference.numbering };
+  // company-bank-accounts SA-CBA-06 (rev 2): the active company bank accounts from master (no local query), exactly
+  // `{ id, bankName, accountDetails }` (≤ 20 rows).
+  const bankAccounts = (reference.bankAccounts ?? []).map(({ id, bankName, accountDetails }) => ({ id, bankName, accountDetails }));
+  return { customers: reference.customers, companyCurrency: reference.companyCurrency, requireApproval: setting[0]?.require_approval ?? true, numbering: reference.numbering, bankAccounts };
 }
 
 /** `GET /receivable/next-number`: preview, nothing reserved (master resolve with markUsed false + local max + 1). */
@@ -168,8 +171,9 @@ export async function getDetail(db: Db, id: string, principal: Principal) {
         s."grand_total"::text AS "grand_total", s."received_amount"::text AS "received", s."receivable_reserved_amount"::text AS "reserved"
       FROM "inventory"."receivable_line" l JOIN "inventory"."sale" s ON s."id" = l."sale_id"
       WHERE l."receivable_id" = ${id}::uuid ORDER BY l."position"`,
-    db.$queryRaw<{ id: string; position: number; method: string; amount: string; bank_name: string | null; paid_at: Date | null; note: string; slip_file_id: string | null; content_type: string | null; size_bytes: bigint | null }[]>`
-      SELECT p."id", p."position"::int AS "position", p."method", p."amount"::text AS "amount", p."bank_name", p."paid_at", p."note", p."slip_file_id",
+    db.$queryRaw<{ id: string; position: number; method: string; amount: string; bank_name: string | null; bank_account_id: string | null; bank_account_details: string | null; paid_at: Date | null; note: string; slip_file_id: string | null; content_type: string | null; size_bytes: bigint | null }[]>`
+      SELECT p."id", p."position"::int AS "position", p."method", p."amount"::text AS "amount", p."bank_name", p."bank_account_id"::text AS "bank_account_id", p."bank_account_details",
+        p."paid_at", p."note", p."slip_file_id",
         f."content_type", f."size_bytes"
       FROM "inventory"."receivable_payment" p LEFT JOIN "inventory"."stored_file" f ON f."id" = p."slip_file_id"
       WHERE p."receivable_id" = ${id}::uuid ORDER BY p."position"`,
@@ -194,7 +198,8 @@ export async function getDetail(db: Db, id: string, principal: Principal) {
     }),
     payments: payments.map((payment) => ({
       id: payment.id, position: Number(payment.position), method: payment.method as PaymentMethod, amount: money(payment.amount),
-      bankName: payment.bank_name, paidAt: iso(payment.paid_at), note: payment.note,
+      // company-bank-accounts SA-CBA-07: id + details snapshot, null on legacy free-text rows.
+      bankName: payment.bank_name, bankAccountId: payment.bank_account_id, bankAccountDetails: payment.bank_account_details, paidAt: iso(payment.paid_at), note: payment.note,
       slip: payment.slip_file_id
         ? { fileId: payment.slip_file_id, contentType: payment.content_type as "image/jpeg" | "image/png", sizeBytes: Number(payment.size_bytes ?? 0), url: `${SLIP_ROUTE}/${payment.slip_file_id}` }
         : null,

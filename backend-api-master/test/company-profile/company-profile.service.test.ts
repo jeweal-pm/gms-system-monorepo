@@ -18,6 +18,8 @@ const db = vi.hoisted(() => ({
   failCreateWith: null as unknown,
   /** Currency master rows (currency SA-CUR-05). */
   currencies: [] as { code: string; name: string; active: boolean }[],
+  /** company-bank-accounts: `partner.company_bank_account` rows (soft delete). */
+  accounts: [] as { id: string; position: number; bankName: string; accountDetails: string; showOnInvoice: boolean; deletedAt: Date | null; deletedBy: string | null; updatedBy: string }[],
 }));
 const files = vi.hoisted(() => ({ objects: new Map<string, Buffer>(), store: vi.fn(), read: vi.fn() }));
 
@@ -29,8 +31,24 @@ vi.mock("../../src/database/prisma-client", () => {
       return row ? { active: row.active } : null;
     }),
   };
+  type Account = (typeof db.accounts)[number];
+  const companyBankAccount = {
+    findMany: vi.fn(async () => db.accounts.filter((row) => row.deletedAt === null).sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+      .map(({ id, position, bankName, accountDetails, showOnInvoice }) => ({ id, position, bankName, accountDetails, showOnInvoice }))),
+    updateMany: vi.fn(async ({ where, data }: { where: { id: { in: string[] } }; data: Partial<Account> }) => {
+      const rows = db.accounts.filter((row) => where.id.in.includes(row.id) && row.deletedAt === null);
+      rows.forEach((row) => Object.assign(row, data));
+      return { count: rows.length };
+    }),
+    update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Account> }) => Object.assign(db.accounts.find((row) => row.id === where.id)!, data)),
+    createMany: vi.fn(async ({ data }: { data: Account[] }) => {
+      db.accounts.push(...data.map((row) => ({ ...row, deletedAt: null, deletedBy: null })));
+      return { count: data.length };
+    }),
+  };
   const tx = {
     currency,
+    companyBankAccount,
     $queryRaw: vi.fn(async () => (db.row ? [{ version: db.row.version }] : [])),
     companyProfile: {
       findUnique: vi.fn(async () => db.row),
@@ -68,6 +86,7 @@ vi.mock("../../src/database/prisma-client", () => {
   return {
     prisma: {
       currency,
+      companyBankAccount,
       $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
       companyProfile: {
         findUnique: vi.fn(async ({ select }: { select?: Record<string, boolean> }) => {
@@ -139,6 +158,7 @@ beforeEach(() => {
   db.row = null;
   db.storedFiles = [];
   db.failCreateWith = null;
+  db.accounts = [];
   db.currencies = [{ code: "THB", name: "Thai Baht", active: true }, { code: "INR", name: "Indian Rupee", active: false }, { code: "USD", name: "US Dollar", active: true }];
   files.objects.clear();
   files.store.mockClear();
@@ -290,5 +310,45 @@ describe("logo before the first save", () => {
   it("UT-CP-P58 answers COMPANY_PROFILE_NOT_FOUND", async () => {
     expect(await failure(service.putLogo("user-1", 1, "image/png", png))).toMatchObject({ status: 404, code: "COMPANY_PROFILE_NOT_FOUND" });
     expect(await failure(service.removeLogo("user-1", 1))).toMatchObject({ status: 404, code: "COMPANY_PROFILE_NOT_FOUND" });
+  });
+});
+
+describe("company-bank-accounts (SA-CBA-04/05/09)", () => {
+  const account = (bankName: string, accountDetails = "", showOnInvoice = false, id: string | null = null) => ({ id, bankName, accountDetails, showOnInvoice });
+
+  it("UT-CBA-B07 options carry no bank list (rev 2); get keeps bankDetails / showBankDetailsOnInvoice and adds ordered bankAccounts", async () => {
+    const options = await service.options();
+    expect(options).not.toHaveProperty("banks");
+    await service.save("user-1", input({ bankAccounts: [account("Siam Commercial Bank", "Acc 2"), account("Kasikornbank", "Acc 1", true)] }));
+    const { profile } = await service.get();
+    expect(profile).toMatchObject({ bankDetails: "Bank: KBank\nAccount: 123-4-56789-0", showBankDetailsOnInvoice: true });
+    expect(profile!.bankAccounts).toEqual([
+      { id: expect.any(String), position: 1, bankName: "Siam Commercial Bank", accountDetails: "Acc 2", showOnInvoice: false },
+      { id: expect.any(String), position: 2, bankName: "Kasikornbank", accountDetails: "Acc 1", showOnInvoice: true },
+    ]);
+  });
+
+  it("save without bankAccounts keeps the list; [] removes all (soft delete); the version moves once per save", async () => {
+    const first = await service.save("user-1", input({ bankAccounts: [account("BBL", "A")] }));
+    expect(first.profile.version).toBe(1);
+    const kept = await service.save("user-2", input({ expectedVersion: 1 }));
+    expect(kept.profile).toMatchObject({ version: 2, bankAccounts: [{ bankName: "BBL", accountDetails: "A" }] });
+    const cleared = await service.save("user-2", input({ expectedVersion: 2, bankAccounts: [] }));
+    expect(cleared.profile).toMatchObject({ version: 3, bankAccounts: [] });
+    expect(db.accounts).toEqual([expect.objectContaining({ bankName: "BBL", deletedBy: "user-2", deletedAt: expect.any(Date) })]);
+  });
+
+  it("an unknown id is invalid_reference and nothing of the list changes", async () => {
+    await service.save("user-1", input({ bankAccounts: [account("BBL", "A")] }));
+    const result = await failure(service.save("user-1", input({ expectedVersion: 1, bankAccounts: [account("BBL", "A", false, "0190a6f1-0000-7000-8000-000000000001")] })));
+    expect(result).toMatchObject({ status: 400, code: "VALIDATION_ERROR", paths: ["bankAccounts.0.id"] });
+  });
+
+  it("logo PUT and removeLogo return the profile with bankAccounts", async () => {
+    await service.save("user-1", input({ bankAccounts: [account("UOB", "U")] }));
+    const put = await service.putLogo("user-1", 1, "image/png", png);
+    expect(put.profile.bankAccounts).toMatchObject([{ bankName: "UOB" }]);
+    const removed = await service.removeLogo("user-1", 2);
+    expect(removed.profile.bankAccounts).toMatchObject([{ bankName: "UOB" }]);
   });
 });

@@ -65,3 +65,35 @@ describe("UT-SR-04 From Stock first column", () => {
     expect(fromStockPicker).toContain("<LotCell lot={item.lot} stoneCode={item.stoneCode}");
   });
 });
+
+describe("UT-SR-05 Stock Adjustment From Stock first column", () => {
+  it("is Lot over Stone Code, like the other From Stock pickers (owner 2026-12-08)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const picker = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8").split("function StockAdjustmentStockPicker")[1]!;
+    expect(picker).toContain('<PickerTh title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />');
+    expect(picker).not.toContain('title="Stock ID · Lot"');
+    expect(picker).toContain("lot: (item) => item.attrs.lot,");
+  });
+});
+
+describe("UT-SR-06 leading Lot text (owner 2026-12-08)", () => {
+  it("a Lot that leads its cell is plain 14 / 20 / 500 text, no badge", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { LotCell } = await import("@/features/trade-document/picker-ui");
+    const html = renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement("tr", null, createElement(LotCell, { lot: "1234", stoneCode: "AKP7.0MM" })))));
+    expect(html).toContain('<span class="font-sans text-sm leading-5 font-medium text-[#1C252E]">1234</span>');
+    expect(html).not.toContain("bg-gms-warning-subtle");
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/features/purchase/components/purchase-pickers.tsx", "utf8")).toContain("<PickerLotText>{row.lot}</PickerLotText>");
+  });
+});
+
+describe("UT-SR-07 modal weight header (owner 2026-12-08)", () => {
+  it("From Stock and Stock Adjustment pickers read Weight (cts)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8");
+    expect(source.match(/<PickerTh title="Weight \(cts\)"/g)).toHaveLength(2);
+    expect(source).not.toContain('title="Weight (ct)"');
+  });
+});

@@ -1,6 +1,7 @@
 import { isValidPhoneNumber, type CountryCode } from "libphonenumber-js";
 import { z } from "zod";
 import { DEFAULT_PHONE_COUNTRY } from "@/lib/phone";
+import { ACCOUNT_DETAILS_MAX, BANK_ACCOUNTS_MAX, BANK_NAME_MAX } from "./bank-accounts";
 
 /**
  * Company Profile form (company-profile UI revision 3, SA revision 3, form-guidelines.md). Phone is
@@ -35,6 +36,40 @@ export function normalizePlainText(value: string): string {
 const plainText = (label: string, max: number) =>
   z.string().refine((value) => normalizePlainText(value).length <= max, `${label} must be ${max.toLocaleString("en-US")} characters or fewer`);
 
+export const BANK_ACCOUNT_MESSAGES = {
+  bank: "Enter the bank name",
+  bankTooLong: `Bank must be ${BANK_NAME_MAX} characters or fewer`,
+  duplicate: "This bank account is already listed.",
+  tooMany: `Keep to ${BANK_ACCOUNTS_MAX} bank accounts or fewer`,
+} as const;
+
+/**
+ * company-bank-accounts FE-CBA-002 (form-guidelines, SA api-contract §2; UI revision 2): one card of "Select Bank".
+ * `id` is the server id, or null for a card added since the last save. The bank is typed (trimmed, 1-100); details
+ * are optional.
+ */
+export const bankAccountSchema = z.object({
+  id: z.string().nullable(),
+  bankName: z.string().trim().min(1, BANK_ACCOUNT_MESSAGES.bank).max(BANK_NAME_MAX, BANK_ACCOUNT_MESSAGES.bankTooLong),
+  accountDetails: plainText("Account details", ACCOUNT_DETAILS_MAX),
+  showOnInvoice: z.boolean(),
+});
+
+/** ≤ 20 cards; the same bank with identical details twice → error on the later card's details (Q-CBA-06). */
+export const bankAccountsSchema = z
+  .array(bankAccountSchema)
+  .max(BANK_ACCOUNTS_MAX, BANK_ACCOUNT_MESSAGES.tooMany)
+  .superRefine((accounts, ctx) => {
+    const seen = new Set<string>();
+    accounts.forEach((account, index) => {
+      if (!account.bankName) return;
+      // Same rule as api-master revision 2: the bank name compares case-insensitively.
+      const key = JSON.stringify([account.bankName.toLowerCase(), normalizePlainText(account.accountDetails)]);
+      if (seen.has(key)) ctx.addIssue({ code: "custom", path: [index, "accountDetails"], message: BANK_ACCOUNT_MESSAGES.duplicate });
+      seen.add(key);
+    });
+  });
+
 export const companyProfileSchema = z.object({
   name: required("the company name", 200),
   taxId: optional("Tax ID", 50),
@@ -59,11 +94,15 @@ export const companyProfileSchema = z.object({
   city: optional("City", 100),
   postcode: required("the postcode", 20),
   currencyCode: z.string().min(1, "Choose a currency"),
-  bankDetails: plainText("Bank details", BANK_DETAILS_MAX_CHARS),
+  bankAccounts: bankAccountsSchema,
+  bankDetails: plainText("Terms and conditions", BANK_DETAILS_MAX_CHARS),
   showBankDetailsOnInvoice: z.boolean(),
 });
 
 export type CompanyProfileFormValues = z.input<typeof companyProfileSchema>;
+export type BankAccountFormValue = CompanyProfileFormValues["bankAccounts"][number];
+
+export const emptyBankAccount = (): BankAccountFormValue => ({ id: null, bankName: "", accountDetails: "", showOnInvoice: false });
 
 export const emptyCompanyProfileForm: CompanyProfileFormValues = {
   name: "",
@@ -80,6 +119,7 @@ export const emptyCompanyProfileForm: CompanyProfileFormValues = {
   city: "",
   postcode: "",
   currencyCode: "",
+  bankAccounts: [],
   bankDetails: "",
   showBankDetailsOnInvoice: false,
 };
@@ -100,6 +140,7 @@ export const COMPANY_PROFILE_FIELD_ORDER = [
   "city",
   "postcode",
   "currencyCode",
+  "bankAccounts",
   "bankDetails",
 ] as const satisfies readonly (keyof CompanyProfileFormValues)[];
 

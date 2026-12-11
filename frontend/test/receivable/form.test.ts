@@ -13,7 +13,7 @@ import {
   toReceivableInput,
   validateReceivable,
 } from "@/features/receivable/form";
-import { bank, cash, CUSTOMER_ID, formValues, savedReceivable, tableRow, usdRow, uuid } from "./fixtures";
+import { BANK_ACCOUNT_ID, bank, cash, CUSTOMER_ID, formValues, savedReceivable, tableRow, usdRow, uuid } from "./fixtures";
 
 /** UT-RC-03 (FE-RC-004/006): `toReceivableInput` / `fromReceivable`, rows, totals and messages. */
 
@@ -53,7 +53,7 @@ describe("UT-RC-03 input / output mapping", () => {
       ref: "R1",
       documentNote: "n",
       lines: [{ saleId: uuid(1), receivedAmount: "40800.00", remark: "ok" }],
-      payments: [{ method: "BANK_TRANSFER", amount: "40800.00", bankName: "KBank", paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }],
+      payments: [{ method: "BANK_TRANSFER", amount: "40800.00", bankAccountId: BANK_ACCOUNT_ID, paidAt: "2026-12-01T10:30:00+07:00", slipFileId: null }],
     });
     expect(input).not.toHaveProperty("currency");
   });
@@ -68,5 +68,6 @@ describe("UT-RC-03 input / output mapping", () => {
       ["BANK_TRANSFER", "30800.00", "KBank", `/api/inventory/v1/receivable/slips/${uuid(31)}`],
       ["CASH", "10000.00", "", undefined],
     ]);
+    expect(values.payments.map((payment) => payment.bankAccountId)).toEqual([BANK_ACCOUNT_ID, ""]);
   });
 });

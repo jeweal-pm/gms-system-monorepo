@@ -981,6 +981,9 @@ model receivable_payment {
   paid_at       DateTime?    @db.Timestamptz(3)
   note          String       @default("") @db.VarChar(200)
   slip_file_id  String?      @unique(map: "receivable_payment_slip_key", where: raw("(slip_file_id IS NOT NULL)")) @db.Uuid
+  /// company-bank-accounts SA-CBA-07: master company account id (no FK, other service; NULL on legacy rows) + details snapshot.
+  bank_account_id      String? @db.Uuid
+  bank_account_details String? @db.VarChar(1000)
   receivable    receivable   @relation(fields: [receivable_id], references: [id], onDelete: Cascade)
   stored_file   stored_file? @relation(fields: [slip_file_id], references: [id], onDelete: Restrict)
 

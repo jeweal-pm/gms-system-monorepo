@@ -12,13 +12,49 @@ export const sectionTitle = "mb-[30px] text-sm leading-5 font-medium text-[#1C25
  * but the first, with 24 px above and below it (owner design 2026-12-04). Fields stay within 860 px. At ≥ 1024 px
  * every section sits in the page grid's second column, beside the Company Logo column.
  */
-export function ProfileSection({ id, title, children }: Readonly<{ id: string; title: string; children: ReactNode }>) {
+export function ProfileSection({
+  id,
+  title,
+  titleAdornment,
+  actions,
+  description,
+  children,
+}: Readonly<{
+  id: string;
+  title: string;
+  /** company-bank-accounts CBA-04: shown right after the title (e.g. a count badge). */
+  titleAdornment?: ReactNode;
+  /** company-bank-accounts CBA-04: right side of the title row (e.g. Show all | Hide all). */
+  actions?: ReactNode;
+  /** company-bank-accounts revision 2: one line under the title (id `${id}-description`), 24 px above the fields. */
+  description?: string;
+  children: ReactNode;
+}>) {
   const titleId = `${id}-title`;
+  const compact = Boolean(titleAdornment || actions || description);
+  const heading = (
+    <h2 id={titleId} className={compact ? "text-sm leading-5 font-medium text-[#1C252E]" : sectionTitle}>
+      {title}
+    </h2>
+  );
   return (
     <section aria-labelledby={titleId} className="min-w-0 border-t border-gms-border py-6 first-of-type:border-t-0 first-of-type:pt-0 last-of-type:pb-0 lg:col-start-2">
-      <h2 id={titleId} className={sectionTitle}>
-        {title}
-      </h2>
+      {titleAdornment || actions ? (
+        <div className="flex max-w-[860px] min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="flex items-center gap-2">
+            {heading}
+            {titleAdornment}
+          </div>
+          {actions}
+        </div>
+      ) : (
+        heading
+      )}
+      {description && (
+        <p id={`${id}-description`} className="mt-1 mb-6 text-sm text-gms-text-secondary">
+          {description}
+        </p>
+      )}
       <div className="max-w-[860px] min-w-0">{children}</div>
     </section>
   );

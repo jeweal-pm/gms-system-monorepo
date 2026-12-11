@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { phoneSchema } from "../common/partner-schemas";
+import { ACCOUNT_DETAILS_MAX_CHARS, BANK_ACCOUNTS_MAX, BANK_NAME_MAX_CHARS } from "./bank-accounts";
 
 /** company-profile SA revision 3 contract (document/apps/backend/partner/company-profile/api-contract.md). */
 
@@ -42,9 +43,49 @@ export const companyProfileFields = {
   showBankDetailsOnInvoice: z.boolean(),
 };
 
+const issue = (ctx: z.RefinementCtx, path: (string | number)[], code: string) => ctx.addIssue({ code: "custom", path, message: code, params: { code } });
+
+/**
+ * company-bank-accounts SA-CBA-04 / api-contract §2, rev 2 (owner 2026-12-10): one entry of `bankAccounts`. `bankName` is
+ * free text, trimmed: "" → `bankAccounts.N.bankName` / `required`; > 100 characters → `too_long`. `accountDetails` optional.
+ */
+export const bankAccountInputSchema = z.object({
+  id: z.uuid().nullable(),
+  bankName: z.string().trim().superRefine((value, ctx) => {
+    if (value === "") issue(ctx, [], "required");
+    else if (value.length > BANK_NAME_MAX_CHARS) issue(ctx, [], "too_long");
+  }),
+  /** Optional: absent or blank → "". */
+  accountDetails: plainText(ACCOUNT_DETAILS_MAX_CHARS).default(""),
+  showOnInvoice: z.boolean(),
+}).strict();
+
+/**
+ * 0–20 entries (array order = position): > 20 → `bankAccounts` / `too_many`; the same id twice → `bankAccounts.N.id` /
+ * `duplicate`; the same bank name (case-insensitive) with identical normalized details → `bankAccounts.N.accountDetails` /
+ * `duplicate` (the later entry).
+ */
+export const bankAccountsInputSchema = z.array(bankAccountInputSchema).superRefine((entries, ctx) => {
+  if (entries.length > BANK_ACCOUNTS_MAX) return issue(ctx, [], "too_many");
+  const ids = new Set<string>();
+  const accounts = new Set<string>();
+  entries.forEach((entry, index) => {
+    if (entry.id !== null) {
+      const id = entry.id.toLowerCase();
+      if (ids.has(id)) issue(ctx, [index, "id"], "duplicate");
+      ids.add(id);
+    }
+    const key = `${entry.bankName.toLowerCase()}\u0000${entry.accountDetails}`;
+    if (accounts.has(key)) issue(ctx, [index, "accountDetails"], "duplicate");
+    accounts.add(key);
+  });
+});
+
 export const saveCompanyProfileBodySchema = z.object({
   ...companyProfileFields,
   expectedVersion: z.number().int().min(1).nullable(),
+  /** Absent → the list is unchanged; `[]` → every account removed (SA-CBA-04). */
+  bankAccounts: bankAccountsInputSchema.optional(),
 }).strict();
 
 export type SaveCompanyProfileInput = z.output<typeof saveCompanyProfileBodySchema>;

@@ -12,7 +12,7 @@ import { ExcelCapError } from "@/features/export-print/model/errors";
 import type { ExportJob } from "@/features/export-print/model/job";
 import { defaultSettings } from "@/features/export-print/model/settings";
 import { PrintReadError } from "@/features/export-print/data/reads";
-import { buildDocument, documentTarget, type DocumentSource } from "@/features/export-print/targets/documents";
+import { buildDocument, documentTarget, NO_TERMS_REASON, type DocumentSource } from "@/features/export-print/targets/documents";
 import { DAYBOOK_TARGET } from "@/features/export-print/targets/daybook";
 import { buildMemoOutstanding, memoOutstandingTarget } from "@/features/export-print/targets/memo-outstanding";
 import { flatJob, rowOptions } from "@/features/export-print/targets/reports";
@@ -20,7 +20,7 @@ import { stockCardListReport } from "@/features/export-print/targets/reports/sto
 import { PURCHASE_OUTSTANDING_SPEC } from "@/features/purchase-outstanding/api";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { item, row } from "../memo-outstanding-vendor/fixtures";
-import { composeInput } from "./compose";
+import { composeInput, CONTEXT } from "./compose";
 
 /** export-print UT-EP-12 / 13 / 15 and PG-EP (static): the dialog, preview, header wiring and the lazy-loading rule. */
 
@@ -68,12 +68,14 @@ describe("UT-EP-12 ExportPrintDialog", () => {
     expect(html).not.toContain("<span>Paper</span>");
   });
 
-  it("settings column: locked identity column, no-columns message, disabled Payment details with its reason", () => {
+  it("settings column: locked identity column, no-columns message, disabled Terms & conditions with its reason", () => {
     const job = documentJob(source) as ExportJob;
     const settings = { ...defaultSettings(job.target), columns: [] };
-    const html = renderToStaticMarkup(createElement(SettingsColumn, { job, settings, dispatch: vi.fn(), scope: null, onScope: vi.fn(), disabledInclude: { payment: "No bank details in Company Profile" } }));
+    const html = renderToStaticMarkup(createElement(SettingsColumn, { job, settings, dispatch: vi.fn(), scope: null, onScope: vi.fn(), disabledInclude: { payment: NO_TERMS_REASON } }));
     expect(html).toContain("Choose at least one column");
-    expect(html).toContain("No bank details in Company Profile");
+    expect(html).toContain(NO_TERMS_REASON);
+    expect(html).toContain("Terms &amp; conditions");
+    expect(html).not.toContain("Payment details");
     expect(html).toMatch(/<input type="checkbox" class="sr-only" disabled=""/);
   });
 
@@ -110,6 +112,16 @@ describe("UT-EP-13 preview", () => {
     const html = renderToStaticMarkup(createElement(PreviewPage, { doc, pages: 1, label: "x" }));
     expect(html).not.toContain("Grand total");
     expect(html).not.toContain("Prepared by");
+  });
+
+  it("company-bank-accounts revision 2: Company Profile terms print as one 'Terms & conditions' block, never 'Payment details'", () => {
+    const settings = defaultSettings(documentTarget("quotation"));
+    const doc = buildDocument({ ...source, note: "Deliver Friday" }, { settings, include: new Set(settings.include), places: { weightPlaces: 2, pricePlaces: 2 }, context: CONTEXT });
+    const html = renderToStaticMarkup(createElement(PreviewPage, { doc, pages: 1, label: "x" }));
+    expect(html.match(/Terms &amp; conditions/g)).toHaveLength(1);
+    expect(html).toContain(CONTEXT.company!.bankDetails);
+    expect(html).toContain("Deliver Friday");
+    expect(html).not.toContain("Payment details");
   });
 
   it("report preview: title block, cards, group row and the grand total", () => {

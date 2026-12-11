@@ -57,14 +57,15 @@ describe.runIf(canRun)("IT-RC-B17 master receivable internal reads on PostgreSQL
     vi.unstubAllEnvs();
   });
 
-  it("reference: active customers + the included inactive one, {id, code, name, active} only, company currency; ≤ 3 statements", async () => {
+  it("reference: active customers + the included inactive one, {id, code, name, active} only, company currency, bank accounts; ≤ 4 statements (company-bank-accounts +1)", async () => {
     const active = await customer(`RC M Active ${TAG}`);
     const inactive = await customer(`RC M Inactive ${TAG}`, false);
     queries.length = 0;
     counting = true;
     const plain = await internal.receivableReference({});
     counting = false;
-    expect(queries.length).toBeLessThanOrEqual(3);
+    expect(queries.length).toBeLessThanOrEqual(4);
+    expect(Array.isArray(plain.bankAccounts)).toBe(true);
     expect(plain.companyCurrency).toEqual(expect.any(String));
     expect(plain.customers.find((row) => row.id === active)).toEqual({ id: active, code: expect.any(String), name: `RC M Active ${TAG}`, active: true });
     expect(plain.customers.some((row) => row.id === inactive)).toBe(false);
@@ -99,7 +100,7 @@ describe.runIf(canRun)("IT-RC-B17 master receivable internal reads on PostgreSQL
     const found = await internal.receivablePrepare({ customerId: active });
     counting = false;
     expect(queries.length).toBeLessThanOrEqual(2);
-    expect(found).toEqual({ customer: { id: active, code: expect.any(String), name: `RC M Prep ${TAG}`, active: true }, companyCurrency: expect.any(String) });
+    expect(found).toEqual({ customer: { id: active, code: expect.any(String), name: `RC M Prep ${TAG}`, active: true }, companyCurrency: expect.any(String), bankAccount: null });
     expect((await internal.receivablePrepare({ customerId: inactive })).customer).toMatchObject({ id: inactive, active: false });
     expect((await internal.receivablePrepare({ customerId: randomUUID() })).customer).toBeNull();
   });

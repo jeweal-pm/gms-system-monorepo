@@ -23,7 +23,7 @@ import { APPROVAL_DOCUMENTS, flowStatusNote, mapFlowError } from "@/features/tra
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { InventoryApiError } from "@/lib/inventory-client";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { CUSTOMER_ID, RECEIVABLE_ID, savedReceivable } from "./fixtures";
+import { BANK_ACCOUNTS, CUSTOMER_ID, RECEIVABLE_ID, savedReceivable } from "./fixtures";
 
 /**
  * IT-RC-02…06 (FE-RC-001/004/006/007/009/010): the route pages through the app's providers with seeded inventory caches,
@@ -45,7 +45,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const OPTIONS = { customers: [{ id: CUSTOMER_ID, code: "C001", name: "Siam Jewelry", active: true }], companyCurrency: "THB", requireApproval: false, numbering: { configured: true } };
+const OPTIONS = { customers: [{ id: CUSTOMER_ID, code: "C001", name: "Siam Jewelry", active: true }], companyCurrency: "THB", requireApproval: false, numbering: { configured: true }, bankAccounts: BANK_ACCOUNTS };
 
 function withProviders(queryClient: QueryClient, children: ReactNode) {
   const authProps = { client: createAuthTrpcClient(), queryClient } as ComponentProps<typeof authTrpc.Provider>;
@@ -110,6 +110,23 @@ describe("IT-RC-02 page shell and access (FE-RC-004/006)", () => {
     expect(outstandingInputFor(CUSTOMER_ID, null)(DEFAULT_FILTERS)).toEqual({ customerId: CUSTOMER_ID, sort: "docDate", dir: "desc", limit: 50 });
     expect(outstandingInputFor(CUSTOMER_ID, RECEIVABLE_ID)(DEFAULT_FILTERS)).toMatchObject({ receivableId: RECEIVABLE_ID });
     expect(outstandingInputFor(CUSTOMER_ID, null)({ ...DEFAULT_FILTERS, from: "2026-02-01", to: "2026-01-01" })).toBeNull();
+  });
+});
+
+describe("IT-CBA-03 Receivable Bank account (company-bank-accounts FE-CBA-006)", () => {
+  it("new receivable: the Bank select lists the inventory options' bankAccounts; empty list → hint", () => {
+    const html = render(seeded(ALL), createElement(ReceivableRoutePage));
+    expect(html).toContain('name="payments.0.bankAccountId"');
+    expect(html).toContain("KBank · Acc. no. 052-1-23456-7");
+    expect(html).not.toContain('placeholder="e.g. KBank"');
+    const queryClient = seeded(ALL);
+    queryClient.setQueryData(receivableKeys.options(undefined), { ...OPTIONS, bankAccounts: [] });
+    expect(render(queryClient, createElement(ReceivableRoutePage))).toContain("Add bank accounts in Company Profile.");
+  });
+  it("a legacy saved receivable shows its stored text", () => {
+    const detail = savedReceivable();
+    detail.payments[0] = { ...detail.payments[0]!, bankAccountId: null, bankAccountDetails: null, bankName: "SCB legacy" };
+    expect(render(seededSaved(detail), createElement(EditReceivablePage, { id: RECEIVABLE_ID }))).toContain("SCB legacy · 2026-12-01 10:30");
   });
 });
 

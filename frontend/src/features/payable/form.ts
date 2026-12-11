@@ -42,7 +42,6 @@ export {
   balanceToast,
   bangkokNow,
   bankLine,
-  BANK_MAX,
   effectivePayments,
   emptyPayment,
   fileSizeText,
@@ -60,6 +59,7 @@ export {
   originalCurrencyText,
   overdueDays,
   PAYMENT_METHODS,
+  preselectBankAccount,
   rateText,
   REF_MAX,
   REMARK_MAX,
@@ -88,7 +88,6 @@ export const MESSAGES = {
   paid: "Enter the amount paid.",
   paidOver: (outstanding: string) => `Paid can't be more than the outstanding ${money(outstanding)}.`,
   bank: PAYMENT_MESSAGES.bank,
-  bankLong: PAYMENT_MESSAGES.bankLong,
   paidAt: PAYMENT_MESSAGES.paidAt,
   describe: PAYMENT_MESSAGES.describe,
   noteLong: PAYMENT_MESSAGES.noteLong,
@@ -191,10 +190,12 @@ export const splitText = (status: Exclude<SplitStatus, { kind: "none" }>, paymen
 
 export type PayableValidation = SettlementValidation;
 
-export function validatePayable(values: PayableFormValues): PayableValidation {
+/** `bankAccountIds`: the accounts offered now (company-bank-accounts); null while `payable.options` is not loaded. */
+export function validatePayable(values: PayableFormValues, bankAccountIds: ReadonlySet<string> | null = null): PayableValidation {
   return validateSettlement(
     { docDate: values.docDate, partyId: values.vendorId, lines: values.lines.map((row) => ({ outstanding: row.outstanding, amount: row.paidAmount, remark: row.remark })), payments: values.payments },
     PAYABLE_LABELS,
+    bankAccountIds,
   );
 }
 
@@ -202,7 +203,9 @@ export function validatePayable(values: PayableFormValues): PayableValidation {
 export const invalidToast = (result: PayableValidation): string => settlementInvalidToast(result);
 
 /** react-hook-form resolver schema: the same rules as `validatePayable`, the balance on `payments`. */
-export const payableSchema = z.custom<PayableFormValues>().superRefine((values, ctx) => addSettlementIssues(validatePayable(values), (issue) => ctx.addIssue(issue)));
+export const payableSchemaFor = (bankAccountIds: () => ReadonlySet<string> | null) =>
+  z.custom<PayableFormValues>().superRefine((values, ctx) => addSettlementIssues(validatePayable(values, bankAccountIds()), (issue) => ctx.addIssue(issue)));
+export const payableSchema = payableSchemaFor(() => null);
 
 // ---------- input / output mapping ----------
 

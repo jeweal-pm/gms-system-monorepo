@@ -197,9 +197,9 @@ function lowerBlocks(doc: DocumentPrint, width: number): Node[] {
   if (!lower) return [];
   const left: Node[] = [];
   if (lower.note) left.push({ text: "Note", bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.note), color: COLOR.muted, margin: [0, 0, 0, 8] });
-  if (lower.payment)
+  if (lower.terms)
     left.push({
-      table: { widths: ["*"], body: [[{ stack: [{ text: "Payment details", bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.payment), color: COLOR.muted }] }]] },
+      table: { widths: ["*"], body: [[{ stack: [{ text: "Terms & conditions", bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.terms), color: COLOR.muted }] }]] },
       layout: { ...PLACEHOLDER_LAYOUT, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 6, paddingBottom: () => 6 },
     });
   const right: Node[] = [];

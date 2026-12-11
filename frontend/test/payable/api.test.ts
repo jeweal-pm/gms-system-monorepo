@@ -21,6 +21,15 @@ const err = (domainCode: string, fieldErrors?: { path: string; code: string; par
 
 const values = formValues({ lines: [tableRow({ docNo: "PUGMS2609001" }), tableRow({ key: "r2", docNo: "PUGMS2609002" })] });
 
+describe("IT-CBA-02 bank account errors (company-bank-accounts)", () => {
+  it("removed account → field error 'Choose a bank account.', options refetch flag; VALIDATION required → same message", () => {
+    const removed = mapPayableSaveError(err("PAYABLE_REFERENCE_INVALID", [{ path: "payments.0.bankAccountId", code: "invalid_reference" }]));
+    expect(removed).toMatchObject({ fieldErrors: [{ name: "payments.0.bankAccountId", message: "Choose a bank account." }], bankAccount: true });
+    expect(removed.message).toBe("This bank account is no longer available. Choose a bank account.");
+    expect(mapPayableSaveError(err("VALIDATION_ERROR", [{ path: "payments.0.bankAccountId", code: "required" }], 400)).fieldErrors).toEqual([{ name: "payments.0.bankAccountId", message: "Choose a bank account." }]);
+  });
+});
+
 describe("UT-PA-05 save error mapping", () => {
   it("PAYABLE_EXCEEDS_OUTSTANDING: every row red with its new outstanding; outstanding cells updated", () => {
     const outcome = mapPayableSaveError(

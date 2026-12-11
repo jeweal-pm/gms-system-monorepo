@@ -70,7 +70,8 @@ export type DocumentPrint = {
   totalLabel: string | null;
   lower: {
     note: string | null;
-    payment: string | null;
+    /** Company Profile Terms & conditions (company-bank-accounts revision 2; formerly Payment details). */
+    terms: string | null;
     summary: readonly Pair[];
     grandTotal: string | null;
     words: string | null;

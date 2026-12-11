@@ -197,8 +197,53 @@ export async function storedLines(tx: Tx, receivableId: string): Promise<StoredL
   return rows.map((row) => ({ id: row.id, saleId: row.sale_id, receivedAmount: dec(row.received_amount), receivedAmountDoc: dec(row.received_amount_doc), remark: row.remark }));
 }
 
+// ---------- company bank account reference (company-bank-accounts SA-CBA-07/08, ADR-0067 D5) ----------
+
+/** The master account from `receivable/prepare` (`active: false` = soft-deleted there). */
+export type PreparedBankAccount = { id: string; bankName: string; accountDetails: string; active: boolean };
+/** The BANK_TRANSFER reference already stored on the receivable being updated. */
+export type StoredBankReference = { bankAccountId: string | null; bankName: string | null; bankAccountDetails: string | null };
+export type PaymentBankSnapshot = { bankAccountId: string; bankName: string; bankAccountDetails: string };
+
+/** The (at most one, method unique) BANK_TRANSFER payment of an input, with its index. */
+export function bankTransferOf(payments: readonly ReceivablePaymentInput[]) {
+  const index = payments.findIndex((payment) => payment.method === "BANK_TRANSFER");
+  return index < 0 ? null : { index, bankAccountId: (payments[index] as Extract<ReceivablePaymentInput, { method: "BANK_TRANSFER" }>).bankAccountId };
+}
+
+/**
+ * SA-CBA-08 (UT-CBA-B06, same rule as master `resolveBankSnapshot`): an active account → a fresh snapshot (master label);
+ * an inactive account equal to the id already stored on this receivable → the stored snapshot (kept, not refreshed);
+ * missing, or inactive and not stored → null (`invalid_reference`).
+ */
+export function resolveBankSnapshot(account: PreparedBankAccount | null, stored: StoredBankReference | null): PaymentBankSnapshot | null {
+  if (!account) return null;
+  if (account.active) return { bankAccountId: account.id, bankName: account.bankName.slice(0, 100), bankAccountDetails: account.accountDetails };
+  if (stored?.bankAccountId && stored.bankAccountId.toLowerCase() === account.id.toLowerCase() && stored.bankName !== null && stored.bankAccountDetails !== null) {
+    return { bankAccountId: account.id, bankName: stored.bankName, bankAccountDetails: stored.bankAccountDetails };
+  }
+  return null;
+}
+
+/**
+ * Inside the write transaction (after the header lock, before the payments are replaced): no query unless the prepared
+ * account is inactive on an update (then one read of the stored BANK_TRANSFER payment). Refusal →
+ * `RECEIVABLE_REFERENCE_INVALID` `payments.N.bankAccountId` / `invalid_reference`.
+ */
+export async function bankSnapshot(tx: Tx, payments: readonly ReceivablePaymentInput[], account: PreparedBankAccount | null, receivableId: string | null): Promise<PaymentBankSnapshot | null> {
+  const transfer = bankTransferOf(payments);
+  if (!transfer) return null;
+  const matching = account && account.id.toLowerCase() === transfer.bankAccountId.toLowerCase() ? account : null;
+  const stored = matching && !matching.active && receivableId
+    ? await tx.receivable_payment.findFirst({ where: { receivable_id: receivableId, method: "BANK_TRANSFER" }, select: { bank_account_id: true, bank_name: true, bank_account_details: true } })
+    : null;
+  const snapshot = resolveBankSnapshot(matching, stored ? { bankAccountId: stored.bank_account_id, bankName: stored.bank_name, bankAccountDetails: stored.bank_account_details } : null);
+  if (!snapshot) throw receivableErrors.referenceInvalid([{ path: `payments.${transfer.index}.bankAccountId`, code: "invalid_reference" }]);
+  return snapshot;
+}
+
 /** Lines (one createMany) and payments (one createMany), positions in input order. */
-export async function writeChildren(tx: Tx, receivableId: string, lines: readonly ComputedLine[], payments: readonly ReceivablePaymentInput[]) {
+export async function writeChildren(tx: Tx, receivableId: string, lines: readonly ComputedLine[], payments: readonly ReceivablePaymentInput[], bank: PaymentBankSnapshot | null) {
   await tx.receivable_line.createMany({
     data: lines.map((line, index) => ({
       id: uuidV7(), receivable_id: receivableId, position: index + 1, sale_id: line.saleId, sale_doc_no_snapshot: line.docNo.slice(0, 40), sale_currency_code: line.currency,
@@ -208,7 +253,9 @@ export async function writeChildren(tx: Tx, receivableId: string, lines: readonl
   await tx.receivable_payment.createMany({
     data: payments.map((payment, index) => ({
       id: uuidV7(), receivable_id: receivableId, position: index + 1, method: payment.method, amount: payment.amount,
-      bank_name: payment.method === "BANK_TRANSFER" ? payment.bankName : null,
+      bank_name: payment.method === "BANK_TRANSFER" ? bank!.bankName : null,
+      bank_account_id: payment.method === "BANK_TRANSFER" ? bank!.bankAccountId : null,
+      bank_account_details: payment.method === "BANK_TRANSFER" ? bank!.bankAccountDetails : null,
       paid_at: payment.method === "BANK_TRANSFER" ? new Date(payment.paidAt) : null,
       note: payment.method === "CARD" || payment.method === "OTHER" ? payment.note : "",
       slip_file_id: payment.method === "BANK_TRANSFER" ? payment.slipFileId : null,

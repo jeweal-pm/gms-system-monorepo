@@ -31,22 +31,22 @@ describe("P-1 money input: a zero amount starts empty when focused", () => {
 });
 
 describe("P-2 every field rule shows inline on Save and the toast count matches", () => {
-  // Bank empty + Bank 50 against a Grand Total of 1,000 (short).
-  const values = formValues({ lines: [tableRow({ paidAmount: "1000" })], payments: [bank({ bankName: "", amount: "50", typed: true })] });
+  // Bank account not chosen (company-bank-accounts) + Bank 50 against a Grand Total of 1,000 (short).
+  const values = formValues({ lines: [tableRow({ paidAmount: "1000" })], payments: [bank({ bankAccountId: "", amount: "50", typed: true })] });
   const resolve = (names?: string[]) =>
     zodResolver(payableSchema as never)(values as never, undefined, { fields: {}, names: names as never, shouldUseNativeValidation: false }) as Promise<{ errors: Record<string, unknown> }>;
 
   it("the toast says 2 things", () => {
     const result = validatePayable(values);
-    expect(result.issues.map((issue) => issue.name)).toEqual(["payments.0.bankName"]);
+    expect(result.issues.map((issue) => issue.name)).toEqual(["payments.0.bankAccountId"]);
     expect(result.balance?.kind).toBe("short");
     expect(invalidToast(result)).toBe("Can't save. 2 things to fix.");
   });
   for (const names of [undefined, ["docDate", "ref", "documentNote"]]) {
-    it(`"Enter the bank." reaches the Bank field next to the split error (resolver names: ${names ? "registered" : "none"})`, async () => {
+    it(`"Choose a bank account." reaches the Bank field next to the split error (resolver names: ${names ? "registered" : "none"})`, async () => {
       const { errors } = await resolve(names);
       const fieldErrors = paymentErrorMap(errors.payments);
-      expect(fieldErrors.get("payments.0.bankName")).toBe("Enter the bank.");
+      expect(fieldErrors.get("payments.0.bankAccountId")).toBe("Choose a bank account.");
       expect(errors[BALANCE_ERROR_KEY]).toMatchObject({ message: "Can't save. Payment methods are 950.00 short of the Grand Total." });
       expect(fieldErrors.size + (errors[BALANCE_ERROR_KEY] ? 1 : 0)).toBe(2);
     });

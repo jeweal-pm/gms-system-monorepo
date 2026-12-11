@@ -80,8 +80,11 @@ export type SaleConsumptionResponse = { revision: number; replayed: boolean; lin
 
 // ---------- receivable (ADR-0062 D9, api-contract "Master internal API", SA-RC-22) ----------
 export type ReceivableCustomer = { id: string; code: string; name: string; active: boolean };
-export type ReceivableReference = { customers: ReceivableCustomer[]; companyCurrency: string | null; numbering: { configured: boolean } };
-export type ReceivablePrepared = { customer: ReceivableCustomer | null; companyCurrency: string | null };
+/** company-bank-accounts SA-CBA-06, rev 2 (2026-12-10): an active company bank account for the Receivable picker (free-typed bank name). */
+export type PaymentBankAccountOption = { id: string; bankName: string; accountDetails: string };
+export type ReceivableReference = { customers: ReceivableCustomer[]; companyCurrency: string | null; numbering: { configured: boolean }; bankAccounts: PaymentBankAccountOption[] };
+/** `bankAccount` (SA-CBA-08): null when not requested or not found; `active: false` when soft-deleted in master. */
+export type ReceivablePrepared = { customer: ReceivableCustomer | null; companyCurrency: string | null; bankAccount: (PaymentBankAccountOption & { active: boolean }) | null };
 
 /** Reads wrap failures as 503 MASTER_UNAVAILABLE; the allocation PUT/GET keep the raw outcome for the saga. */
 export class MasterApi {
@@ -160,9 +163,17 @@ export class MasterApi {
     return this.read(() => this.transport.json<ReceivableReference>("GET", `/receivable/reference${suffix}`, undefined, options));
   }
 
-  /** Save / Submit: one customer snapshot (null when missing) + the company currency. */
-  receivablePrepare(customerId: string, options?: CallOptions) {
-    return this.read(() => this.transport.json<ReceivablePrepared>("GET", `/receivable/prepare?customerId=${encodeURIComponent(customerId)}`, undefined, options));
+  /**
+   * Save / Submit: one customer snapshot (null when missing) + the company currency; with `bankAccountId` (company-bank-accounts
+   * SA-CBA-08) also that company bank account (incl. a soft-deleted one, `active: false`).
+   */
+  receivablePrepare(customerId: string, options?: CallOptions, bankAccountId?: string) {
+    const account = bankAccountId ? `&bankAccountId=${encodeURIComponent(bankAccountId)}` : "";
+    return this.read(async () => {
+      const prepared = await this.transport.json<ReceivablePrepared>("GET", `/receivable/prepare?customerId=${encodeURIComponent(customerId)}${account}`, undefined, options);
+      // An older master (before SA-CBA-08) omits the field: treat as "not found".
+      return { ...prepared, bankAccount: prepared.bankAccount ?? null };
+    });
   }
 
   /** Raw outcome (MasterRefusal / MasterUnavailable propagate) — the saga decides. */
