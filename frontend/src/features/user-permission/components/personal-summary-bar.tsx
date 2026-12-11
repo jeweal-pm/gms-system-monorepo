@@ -24,7 +24,7 @@ type PersonalSummaryBarProps = {
   onExpand: () => void;
 };
 
-/** Selected location names in option order, e.g. "Primary, Bangkok HQ". */
+/** Selected location names in option order, e.g. "Safe A, Bangkok HQ" or "All locations". */
 export function locationSummary(options: readonly LocationOption[], ids: readonly string[]): string {
   const chosen = new Set(ids);
   return options.filter((option) => chosen.has(option.id)).map((option) => option.label).join(", ");

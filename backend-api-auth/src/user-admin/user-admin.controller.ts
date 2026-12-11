@@ -18,12 +18,6 @@ export class UserAdminController {
     return this.userAdmin.catalog();
   }
 
-  @Get("user-admin/location-options")
-  async locationOptions(@Req() request: Request) {
-    await this.userAdmin.requireAccess(request, "VIEW");
-    return this.userAdmin.locationOptions();
-  }
-
   @Get("user-admin/users")
   async list(@Req() request: Request) {
     await this.userAdmin.requireAccess(request, "VIEW");

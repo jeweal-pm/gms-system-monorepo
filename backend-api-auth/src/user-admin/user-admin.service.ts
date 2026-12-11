@@ -11,7 +11,7 @@ import { LicenseDomainError, LicenseService } from "../license/license.service";
 import { catalogResponse, isGrantInCatalog, MAX_GRANTS_PER_USER, parsePermissionKey, toPermissionKey, type PermissionActionValue } from "../permission/catalog";
 import { loadSessionAuthz, SUPER_ADMIN_ROLE } from "../permission/grants";
 import { canUseUserAdmin, isManageableTarget, ungrantableKeys, type UserAdminAction, type UserAdminActor } from "./delegation";
-import { isKnownLocation, LOCATION_OPTIONS } from "./location-options";
+import { locationKeysError } from "./location-options";
 import { archiveLegacyPhotoFile, isPhotoType, PHOTO_MAX_BYTES, putPhotoObject, readLegacyPhotoFile, readPhotoObject, sha256Photo, signatureMatches } from "./photo-storage";
 import { parseUserSeatLimit, USER_LIST_CAP } from "./seat-limit";
 import { userAdminException, zodFieldErrors, type FieldError } from "./user-admin.errors";
@@ -65,10 +65,6 @@ export class UserAdminService {
 
   catalog() {
     return catalogResponse();
-  }
-
-  locationOptions() {
-    return { items: LOCATION_OPTIONS };
   }
 
   async list() {
@@ -434,8 +430,9 @@ export class UserAdminService {
       this.logger.warn({ event: "user_admin.permission_unknown", actorId: actor.id, count: unknownPermissions, msg: "Unknown permission keys rejected" });
       throw userAdminException("PERMISSION_UNKNOWN", HttpStatus.BAD_REQUEST, [{ path: "permissions", code: "unknown" }]);
     }
-    if (locationKeys.some((key) => !isKnownLocation(key))) {
-      throw userAdminException("LOCATION_UNKNOWN", HttpStatus.BAD_REQUEST, [{ path: "locationKeys", code: "unknown" }]);
+    const locationError = locationKeysError(locationKeys);
+    if (locationError) {
+      throw userAdminException("LOCATION_UNKNOWN", HttpStatus.BAD_REQUEST, [{ path: "locationKeys", code: locationError }]);
     }
     return grants;
   }

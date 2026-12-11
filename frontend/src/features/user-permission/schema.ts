@@ -84,7 +84,8 @@ export function emptyUserForm(permissions: Record<string, boolean> = {}): UserFo
     password: "",
     name: "",
     phone: { country: DEFAULT_PHONE_COUNTRY, number: "" },
-    locationIds: ["primary"],
+    // ADR-0068 Q-UL-01: no default; the admin picks at least one location or "All locations".
+    locationIds: [],
     permissions,
   };
 }

@@ -1,6 +1,6 @@
 import { fromContractPhone, toContractPhone, type PhoneValue } from "@/lib/phone";
 import { isCallerLicenseCode, readDomainError } from "@/lib/trpc-error";
-import type { CatalogOutput, CreateUserInput, LocationOptionsOutput, UpdateUserInput, UserDetailOutput, UserListOutput } from "./contract";
+import type { CatalogOutput, CreateUserInput, UpdateUserInput, UserDetailOutput, UserListOutput } from "./contract";
 
 /**
  * user-permission data boundary, UI revision 2 (ADR-0020).
@@ -61,6 +61,22 @@ export type UserDetail = UserSummary & {
 
 export type LocationOption = { id: string; label: string };
 
+/** ADR-0068 D1: the single key for every location (including ones added later); never combined with ids. */
+export const ALL_LOCATIONS = "all";
+export const ALL_LOCATIONS_LABEL = "All locations";
+/** backend-api-master `locationMaster.userOptions`: the active Location Master rows. */
+export type LocationOptionsOutput = { items: readonly { id: string; name: string }[] };
+
+/**
+ * ADR-0068 D1: picking "All locations" clears the other choices; picking a location while "All locations" is chosen
+ * drops "All locations". Otherwise the selection is kept as is.
+ */
+export function normalizeLocationSelection(previous: readonly string[], next: readonly string[]): string[] {
+  const hadAll = previous.includes(ALL_LOCATIONS);
+  if (next.includes(ALL_LOCATIONS)) return hadAll && next.length > 1 ? next.filter((id) => id !== ALL_LOCATIONS) : [ALL_LOCATIONS];
+  return [...next];
+}
+
 // ---- contract -> view model (used as TanStack Query `select`) ----
 
 type CatalogContractNode = CatalogOutput["nodes"][number];
@@ -111,8 +127,9 @@ export function toUserDetail(output: UserDetailOutput): UserDetail {
   };
 }
 
+/** "All locations" first, then the Location Master rows by name (ADR-0068 D1). */
 export function toLocationOptions(output: LocationOptionsOutput): LocationOption[] {
-  return output.items.map(({ key, label }) => ({ id: key, label }));
+  return [{ id: ALL_LOCATIONS, label: ALL_LOCATIONS_LABEL }, ...output.items.map(({ id, name }) => ({ id, label: name }))];
 }
 
 /** Username rule (ADR-0020 §1): trimmed and lowercased before validation and sending. */
@@ -200,6 +217,7 @@ function fieldMessage(path: string, code: string): { field: FormField; message: 
       return { field: "phone", message: "Enter a valid phone number" };
     case "locationKeys":
       if (code === "unknown") return { field: "locationIds", message: "Select a location from the list" };
+      if (code === "all_exclusive") return { field: "locationIds", message: "All locations can't be combined with other locations" };
       if (code === "too_big") return { field: "locationIds", message: "Select at most 20 locations" };
       return { field: "locationIds", message: "Location is required" };
     default:

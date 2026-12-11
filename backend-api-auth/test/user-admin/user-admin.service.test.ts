@@ -91,7 +91,7 @@ const createBody = (permissions: string[]) => ({
   password: "pass1234",
   name: "New User",
   phone: null,
-  locationKeys: ["primary"],
+  locationKeys: ["all"],
   active: true,
   permissions,
 });
@@ -141,6 +141,19 @@ describe("create / update grants (DA-02)", () => {
     const subject = service();
     const actor = await subject.requireAccess(request, "ADD");
     await expect(subject.create(actor, createBody(["vendor:VIEW", "vendor:ADD"]))).resolves.toMatchObject({ id: TARGET_ID });
+  });
+
+  it("UT-UL-S01 ADR-0068 Location: `all` alone or 1–20 Location Master ids; the static `primary`, all + ids and none are refused", async () => {
+    signInAs(ADMIN_GRANTS);
+    const subject = service();
+    const actor = await subject.requireAccess(request, "ADD");
+    const id = "0193b6f0-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
+    const body = (locationKeys: string[]) => ({ ...createBody(["vendor:VIEW"]), locationKeys });
+    await expect(subject.create(actor, body([id, "0193b6f0-1c2d-7e3f-8a4b-5c6d7e8f9a0c"]))).resolves.toMatchObject({ id: TARGET_ID });
+    expect(await failure(subject.create(actor, body(["primary"])))).toEqual({ status: 400, code: "LOCATION_UNKNOWN" });
+    expect(await failure(subject.create(actor, body(["all", id])))).toEqual({ status: 400, code: "LOCATION_UNKNOWN" });
+    expect(await failure(subject.create(actor, body([id.toUpperCase()])))).toEqual({ status: 400, code: "LOCATION_UNKNOWN" });
+    expect(await failure(subject.create(actor, body([])))).toEqual({ status: 400, code: "VALIDATION_ERROR" });
   });
 
   it("UT-DA-S06 update rejects adding a permission the admin does not hold", async () => {

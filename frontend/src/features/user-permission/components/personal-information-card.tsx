@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
-import type { LocationOption } from "../api";
+import { normalizeLocationSelection, type LocationOption } from "../api";
 import { approveSelection, withApproveSelection, type ApproveOption } from "../permission-utils";
 import { USERNAME_MAX, type UserFormValues } from "../schema";
 import { Card } from "@/components/ui/card";
@@ -167,7 +167,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
                   options={locations.options}
                   status={locations.status}
                   value={field.value}
-                  onChange={readOnly ? noop : field.onChange}
+                  onChange={readOnly ? noop : (next: string[]) => field.onChange(normalizeLocationSelection(field.value, next))}
                   onBlur={readOnly ? noop : field.onBlur}
                   comboboxRef={field.ref}
                   error={errors.locationIds?.message}

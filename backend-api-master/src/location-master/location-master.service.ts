@@ -66,6 +66,15 @@ export async function activeLocationNames(client: Client = prisma): Promise<stri
 }
 
 /**
+ * ADR-0068 D1 (user-location-scope Phase 1): the active locations as `{ id, name }`, `name ASC`, ≤ 500, for the
+ * Location field of Setup › User and Permission. The user row stores the ids (or `all`), so a rename keeps access.
+ */
+export async function activeLocationOptions(client: Client = prisma): Promise<{ items: { id: string; name: string }[] }> {
+  const items = await client.location.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: LOCATION_OPTIONS_LIMIT });
+  return { items };
+}
+
+/**
  * SA-LM-05: the master spelling of each active name, keyed by its lower case, for the documents' manual-line check.
  * Bounded like the options.
  */
@@ -106,6 +115,11 @@ export async function checkLineLocations<L extends { location: string }>(
 @Injectable()
 export class LocationMasterService {
   private readonly logger = new Logger("LocationMaster");
+
+  /** ADR-0068 D1: active `{ id, name }` for the User and Permission Location field. */
+  userOptions() {
+    return activeLocationOptions();
+  }
 
   /** SA-LM-08: keyset on (name, id), ≤ 50 rows per page; `total` counts every location (the list label). */
   async list(query: LocationListQuery) {

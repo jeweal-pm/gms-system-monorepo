@@ -12,6 +12,5 @@ type Output<T extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnTy
 export type CatalogOutput = Output<Client["permission"]["catalog"]["query"]>;
 export type UserListOutput = Output<Client["userAdmin"]["list"]["query"]>;
 export type UserDetailOutput = Output<Client["userAdmin"]["get"]["query"]>;
-export type LocationOptionsOutput = Output<Client["userAdmin"]["locationOptions"]["query"]>;
 export type CreateUserInput = Parameters<Client["userAdmin"]["create"]["mutate"]>[0];
 export type UpdateUserInput = Parameters<Client["userAdmin"]["update"]["mutate"]>[0];
