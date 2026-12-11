@@ -42,6 +42,7 @@ import { VendorFilter, DueDateRange, StatusSelect } from "./filters";
 import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
 import { PAYABLE_HREF } from "@/features/payable/form";
 import { OsPayableTable } from "./os-payable-table";
+import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsPayableViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -225,57 +226,57 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-start gap-2.5">
-            <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
-            <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
-            <VendorFilter
-              vendors={vendorsList}
-              loading={options.isPending}
-              failed={options.isError}
-              onRetry={() => void options.refetch()}
-              selected={state.vendorIds}
-              onChange={(vendorIds) => navigate(withFilters(state, { vendorIds }))}
-            />
-            <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
-          </div>
-          <div className="flex items-center gap-3">
-            {selected.size > 0 && (
-              <span className="text-gms-body font-medium" aria-live="polite">
-                {`${selected.size} selected`}
-              </span>
-            )}
-            {canOpenPayable && (
-              <SettleNowButton
-                rows={[...selected.values()]}
-                partyKey="vendorId"
-                partyOf={(row) => row.vendorId}
-                idOf={(row) => row.purchaseId}
-                settled={(row) => row.status === "SETTLED"}
-                noRate={(row) => row.amount === null}
-                href={PAYABLE_HREF}
-                copy={{ label: "Pay now", party: "vendor", documents: "purchases", settledLabel: "Paid" }}
+      <CustomizeViewLayout panel={<OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
+        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start gap-2.5">
+              <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
+              <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
+              <VendorFilter
+                vendors={vendorsList}
+                loading={options.isPending}
+                failed={options.isError}
+                onRetry={() => void options.refetch()}
+                selected={state.vendorIds}
+                onChange={(vendorIds) => navigate(withFilters(state, { vendorIds }))}
               />
-            )}
-            <ToolIcons
-              customizeRef={customizeRef}
-              customizeOpen={customizeOpen}
-              onCustomize={() => setCustomizeOpen(true)}
-              canPrint={canPrint}
-              printDisabled={rows.length === 0}
-              printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
-              onPrint={print}
-              excel={excel}
-              refreshing={refreshing}
-              onRefresh={() => void refresh()}
-            />
+              <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
+            </div>
+            <div className="flex items-center gap-3">
+              {selected.size > 0 && (
+                <span className="text-gms-body font-medium" aria-live="polite">
+                  {`${selected.size} selected`}
+                </span>
+              )}
+              {canOpenPayable && (
+                <SettleNowButton
+                  rows={[...selected.values()]}
+                  partyKey="vendorId"
+                  partyOf={(row) => row.vendorId}
+                  idOf={(row) => row.purchaseId}
+                  settled={(row) => row.status === "SETTLED"}
+                  noRate={(row) => row.amount === null}
+                  href={PAYABLE_HREF}
+                  copy={{ label: "Pay now", party: "vendor", documents: "purchases", settledLabel: "Paid" }}
+                />
+              )}
+              <ToolIcons
+                customizeRef={customizeRef}
+                customizeOpen={customizeOpen}
+                onCustomize={() => setCustomizeOpen(true)}
+                canPrint={canPrint}
+                printDisabled={rows.length === 0}
+                printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+                onPrint={print}
+                excel={excel}
+                refreshing={refreshing}
+                onRefresh={() => void refresh()}
+              />
+            </div>
           </div>
+          {content}
         </div>
-        {content}
-      </div>
-
-      <OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+      </CustomizeViewLayout>
       {exporter.element}
     </div>
   );

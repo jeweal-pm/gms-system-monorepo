@@ -287,14 +287,14 @@ describe("toolbar pieces (FE-SC-004, FE-SC-011)", () => {
   });
 
   it("the Customize view panel lists Stone Code and Balance as locked and the four switches", () => {
-    const markup = html(createElement(StockCardViewPanel, { open: false, prefs: DEFAULT_VIEW, onChange: vi.fn(), onClose: noop, returnFocus: { current: null } }));
+    const markup = html(createElement(StockCardViewPanel, { open: true, prefs: DEFAULT_VIEW, onChange: vi.fn(), onClose: noop, returnFocus: { current: null } }));
     expect(markup).toContain("Customize view");
     expect(markup).toContain("Always shown");
     for (const label of ["Stone Code", "Balance", "Location", "Lot", "Stone detail line", "Lot vendor line"]) expect(markup).toContain(`>${label}<`);
     expect(markup.match(/aria-disabled="true"/g)).toHaveLength(2);
-    expect(markup).toContain("No hidden columns");
-    const hidden = html(createElement(StockCardViewPanel, { open: false, prefs: hideAllColumns(), onChange: noop, onClose: noop, returnFocus: { current: null } }));
-    expect(hidden).not.toContain("No hidden columns");
+    expect(markup).not.toContain("Hidden in table");
+    const hidden = html(createElement(StockCardViewPanel, { open: true, prefs: hideAllColumns(), onChange: noop, onClose: noop, returnFocus: { current: null } }));
+    expect(hidden).toContain("Hidden in table");
   });
 });
 

@@ -41,6 +41,7 @@ import {
   type VendorOption,
   type ViewPrefs,
 } from "../model";
+import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { CustomizeViewPanel } from "./customize-view-panel";
 import { Filters, SelectionBar, Toolbar } from "./filter-bar";
 import { OutstandingTable, TableSkeleton } from "./outstanding-table";
@@ -214,76 +215,76 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
         <KpiCards summary={summary.data} loading={summary.isPending} />
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
-        {selected.size > 0 ? (
-          <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} excel={excel} onClear={clearSelection} />
-        ) : (
-          <Filters
-            query={query}
-            onQuery={setQuery}
-            vendors={{ vendors: options.data?.vendors, loading: options.isPending, selected: state.vendorIds, onChange: (vendorIds) => navigate(withFilters(state, { vendorIds })) }}
-            from={state.from}
-            to={state.to}
-            onFrom={(from) => navigate(withFilters(state, { from }))}
-            onTo={(to) => navigate(withFilters(state, { to }))}
+      <CustomizeViewLayout panel={<CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
+        <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+          {selected.size > 0 ? (
+            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} excel={excel} onClear={clearSelection} />
+          ) : (
+            <Filters
+              query={query}
+              onQuery={setQuery}
+              vendors={{ vendors: options.data?.vendors, loading: options.isPending, selected: state.vendorIds, onChange: (vendorIds) => navigate(withFilters(state, { vendorIds })) }}
+              from={state.from}
+              to={state.to}
+              onFrom={(from) => navigate(withFilters(state, { from }))}
+              onTo={(to) => navigate(withFilters(state, { to }))}
+            />
+          )}
+          <Toolbar
+            mode={prefs.subtasks}
+            onMode={(subtasks) => {
+              setToggled({ mode: subtasks, ids: new Set() });
+              setPrefs({ ...prefs, subtasks });
+            }}
+            customizeRef={customizeRef}
+            customizeOpen={customizeOpen}
+            onCustomize={() => setCustomizeOpen(true)}
+            canPrint={access.print}
+            printDisabled={rows.length === 0}
+            onPrint={print}
+            excel={excel}
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
           />
-        )}
-        <Toolbar
-          mode={prefs.subtasks}
-          onMode={(subtasks) => {
-            setToggled({ mode: subtasks, ids: new Set() });
-            setPrefs({ ...prefs, subtasks });
-          }}
-          customizeRef={customizeRef}
-          customizeOpen={customizeOpen}
-          onCustomize={() => setCustomizeOpen(true)}
-          canPrint={access.print}
-          printDisabled={rows.length === 0}
-          onPrint={print}
-          excel={excel}
-          refreshing={refreshing}
-          onRefresh={() => void refresh()}
-        />
-      </div>
+        </div>
 
-      <div className="print:hidden">
-        {loadFailed ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-gms-md border border-gms-danger bg-gms-danger-subtle px-4 py-3 text-gms-body">
-            <span>{loadErrorMessage(list.error ?? summary.error)}</span>
-            <Button onClick={() => void refresh()}>Retry</Button>
-          </div>
-        ) : firstLoad ? (
-          <TableSkeleton />
-        ) : total === 0 ? (
-          <EmptyState filtered={hasFilters(state)} onClear={resetFilters} emptyText={spec.emptyText} />
-        ) : (
-          <>
-            <OutstandingTable
-              key={layoutKey}
-              entries={entries}
-              prefs={prefs}
-              sort={activeSort(state)}
-              onSort={(key) => navigate(toggleSort(state, key))}
-              isOpen={(id) => isDocOpen(id, prefs.subtasks, toggledIds)}
-              onToggleOpen={toggleOpen}
-              itemsLoading={items.isFetching}
-              itemsError={items.isError}
-              onRetryItems={() => void items.refetch()}
-              selected={selectedIds}
-              onToggleItem={toggleItem}
-            />
-            <Pager
-              page={state.page}
-              pageSize={state.pageSize}
-              total={total}
-              onPage={(page) => navigate({ ...state, page })}
-              onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })}
-            />
-          </>
-        )}
-      </div>
-
-      <CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+        <div className="print:hidden">
+          {loadFailed ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-gms-md border border-gms-danger bg-gms-danger-subtle px-4 py-3 text-gms-body">
+              <span>{loadErrorMessage(list.error ?? summary.error)}</span>
+              <Button onClick={() => void refresh()}>Retry</Button>
+            </div>
+          ) : firstLoad ? (
+            <TableSkeleton />
+          ) : total === 0 ? (
+            <EmptyState filtered={hasFilters(state)} onClear={resetFilters} emptyText={spec.emptyText} />
+          ) : (
+            <>
+              <OutstandingTable
+                key={layoutKey}
+                entries={entries}
+                prefs={prefs}
+                sort={activeSort(state)}
+                onSort={(key) => navigate(toggleSort(state, key))}
+                isOpen={(id) => isDocOpen(id, prefs.subtasks, toggledIds)}
+                onToggleOpen={toggleOpen}
+                itemsLoading={items.isFetching}
+                itemsError={items.isError}
+                onRetryItems={() => void items.refetch()}
+                selected={selectedIds}
+                onToggleItem={toggleItem}
+              />
+              <Pager
+                page={state.page}
+                pageSize={state.pageSize}
+                total={total}
+                onPage={(page) => navigate({ ...state, page })}
+                onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })}
+              />
+            </>
+          )}
+        </div>
+      </CustomizeViewLayout>
       {exporter.element}
     </div>
   );

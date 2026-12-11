@@ -80,7 +80,7 @@ export class ReceivableService {
     const customer = customerOf(prepared, null);
     const companyCurrency = prepared.companyCurrency;
     if (!companyCurrency) throw receivableErrors.referenceInvalid([{ path: "currency", code: "invalid_reference" }]);
-    const numbering = (await this.deps.master.numbering(input.docDate, true, { requestId }, TYPE)).numbering;
+    const { numbering, code } = await this.deps.master.numbering(input.docDate, true, { requestId }, TYPE);
     const id = uuidV7();
     const created = await this.run("create", async (tx) => {
       const requireApproval = await readSettingForShare(tx, TYPE);
@@ -88,7 +88,7 @@ export class ReceivableService {
       await checkSlips(tx, input.payments, null, principal.userId);
       const bank = await bankSnapshot(tx, input.payments, prepared.bankAccount, null);
       const runningNo = await nextRunningNo(tx, numbering, true);
-      const docNo = formatDocNo(numbering, runningNo);
+      const docNo = formatDocNo(numbering, runningNo, code);
       if (docNo.length > DOC_NO_MAX) throw validationError([{ path: "docNo", code: "too_big" }]);
       const locked = await lockSales(tx, input.lines.map((line) => line.saleId));
       const lines = computeLines(input.lines, locked, customer.id, companyCurrency, new Map());

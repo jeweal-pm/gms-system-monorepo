@@ -7,6 +7,7 @@ import { CrownIcon } from "@/components/ui/crown-icon";
 import { useLinePhotoTarget } from "../../options-context";
 import type { PhotoRef, QuotationFormValues } from "../../schema";
 import { IconButton } from "../ui";
+import { pageZoom } from "@/lib/viewport";
 
 /**
  * Photos of the selected row, view only (owner 2026-10-26): browse one by one and open a larger view. Adding, removing
@@ -32,10 +33,12 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
   const go = (step: number) => setView({ key: line?.key ?? "", index: (shown + step + photos.length) % photos.length });
 
   return (
-    <div className="relative w-[300px] shrink-0">
-      <div className="rounded-xl border border-[#E3E6EA] bg-white p-3">
+    // Owner 2026-12-11 (1024 × 768 design, drawn at zoom 0.8 below 1280 px): 145.07 × 138 on screen = 181.33 px wide here,
+    // padding 6.4 → 8, gap 4.27 → 5.33, radius 5.33 → 6.67, border 0.53 → 0.67 px #DCE1E2, white. ≥ 1280 px unchanged.
+    <div className="relative w-[300px] shrink-0 max-xl:w-[181.33px]">
+      <div className="rounded-xl border border-[#E3E6EA] bg-white p-3 max-xl:flex max-xl:flex-col max-xl:items-start max-xl:gap-[5.33px] max-xl:rounded-[6.67px] max-xl:border-[0.67px] max-xl:border-[#DCE1E2] max-xl:p-2">
         {photo ? (
-          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#F8F8F8]">
+          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#F8F8F8] max-xl:w-full">
             {/* Owner 2026-10-26 (Figma): the whole photo opens the larger view; a magnifier follows the pointer, drawn
                 behind the crown and the < > buttons so those stay clickable. It replaces the system pointer (owner
                 2026-10-31: no second, Windows zoom cursor on top of it), so the photo hides the cursor. */}
@@ -45,7 +48,8 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
               onClick={() => setZoomed(true)}
               onMouseMove={(event) => {
                 const box = event.currentTarget.getBoundingClientRect();
-                setLens({ x: event.clientX - box.left, y: event.clientY - box.top });
+                const zoom = pageZoom(); // 0.8 at 1024–1279 px (lib/viewport)
+                setLens({ x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom });
               }}
               onMouseLeave={() => setLens(null)}
               className="absolute inset-0 z-0 flex cursor-none items-center justify-center px-10 py-6"
@@ -69,13 +73,13 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
             </IconButton>
           </div>
         ) : (
-          <div className="flex aspect-[4/3] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">
+          <div className="flex aspect-[4/3] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480] max-xl:w-full max-xl:gap-3 max-xl:px-2">
             <span aria-hidden className="size-12 rounded-full border-2 border-dashed border-[#A9B1B9]" />
             {canAdd ? "Add up to 5 photos" : "No photos"}
           </div>
         )}
 
-        <div className="px-1 pt-3 pb-1">
+        <div className="px-1 pt-3 pb-1 max-xl:p-0">
           <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
           <p className="mt-1 text-sm break-words text-[#A9B1B9]">{line?.itemNote || "-"}</p>
         </div>

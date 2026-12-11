@@ -71,3 +71,27 @@ the new table / columns / index. Security audits waived by the owner for this ta
 | inventory `GET /receivable/options` | passthrough of master reference | 1 + 1 master call | — | unchanged |
 | inventory `POST/PUT /receivable` | prepare carries `bankAccountId`; + 1 stored-payment read only for an inactive account on update | BANK_TRANSFER save = cash save statements | — | unchanged master calls |
 | inventory `GET /receivable/{id}` | columns added to the payments statement | 3 | 3 | unchanged |
+
+## Implementation evidence: revision 2, free-text bank name (backend, 2026-12-11, BE-CBA-010)
+
+Owner-directed (2026-12-10), audits waived by the owner. Disposable PostgreSQL 18.6 (`cba2-it-pg`, `127.0.0.1:5433`,
+tmpfs, removed after the run). `auth`/`public` schema were copied schema-only from dev with a read-only dump. Every master
+and inventory migration, including `20261210090000_company_bank_account_free_text`, was applied with `prisma migrate deploy`.
+`prisma migrate diff` shows no drift for `company_bank_account`. **Not applied to dev.**
+
+| Check | File | Result |
+|---|---|---|
+| UT-CBA-B01 (bankName required / too_long / trim, details optional, case-insensitive duplicate, `bankCode` refused), B03 mappers, B04 planner, B06 snapshot | `backend-api-master/test/company-profile/bank-accounts.test.ts` | pass |
+| UT-CBA-B07 (`options` without `banks`) | `backend-api-master/test/company-profile/company-profile.service.test.ts` | pass |
+| IT-CBA-B10 tRPC field errors (`bankAccounts.N.bankName` required / too_long, `…accountDetails` duplicate) | `backend-api-master/test/master/router.test.ts` | pass |
+| IT-CBA-B09 rev 2: column shape, `name_check` validated, down script (name → code) and up script (backfill incl. OTHER first line), blank name refused, both inside a rolled-back transaction; IT-CBA-B01…B07, B11 with names | `backend-api-master/test/company-profile/company-bank-accounts.db.integration.test.ts` | 9/9 |
+| Inventory options shape `{id, bankName, accountDetails}` (drops a rev 1 `bankCode`), snapshot rule | `backend-api-inventory/test/receivable/bank-account.test.ts` | pass |
+| IT-CBA-B08 (real master, rename in master → fresh snapshot on re-save, stored snapshot kept when removed) | `backend-api-inventory/test/receivable/receivable.db.integration.test.ts` | pass |
+| Full master suite (DB opt-in on) | `vitest run` | 112 files passed, 3 skipped; 1130 tests passed, 24 skipped |
+| Full inventory suite (DB opt-in on) | `vitest run` | 33 files passed, 4 skipped; 447 tests passed, 13 skipped |
+| tsc / ESLint master + inventory | | clean |
+
+N+1 review (rev 2): statement counts are unchanged from revision 1 (IT-CBA-B11 assertions are the same and passing). The
+list save is still set-based: one soft delete, one `UPDATE … FROM (VALUES …)` that now also sets `bank_name` and clears
+`bank_code`, and one `createMany`. Options, reference and prepare each do one indexed read of 20 rows or fewer. No
+endpoint gained a query.

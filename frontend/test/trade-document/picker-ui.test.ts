@@ -127,7 +127,7 @@ describe("UT-PK-06 dialog shell", () => {
     expect(markup).toContain('role="dialog" aria-modal="true" aria-labelledby="t1"');
     expect(markup).toContain('<h2 id="t1" class="text-lg font-medium text-[#1C252E]">Memo Outstanding</h2>');
     expect(markup).toContain('aria-label="Close"');
-    expect(markup).toContain("h-[min(1000px,calc(100vh_-_48px))] w-[min(1632px,calc(100vw_-_48px))]");
+    expect(markup).toContain("h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))]");
     expect(markup).toContain("<p>body</p>");
   });
 });

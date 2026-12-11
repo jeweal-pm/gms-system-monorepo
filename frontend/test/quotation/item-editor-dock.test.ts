@@ -13,7 +13,9 @@ describe("item editor dock", () => {
     const html = renderToStaticMarkup(createElement(ItemEditorDock, null, createElement("aside", null, "editor")));
     expect(html).toContain("data-item-editor-dock");
     // The dock doesn't clip (the resize grip sits half outside the border); the editor keeps the rounded corner.
-    expect(html).toContain('class="sticky top-0 -mt-4 -mb-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"');
+    // Owner design 2026-12-11: 24 px of white card before the editor (flex gap + ml-2), no grey strip.
+    expect(html).toContain('class="sticky top-0 -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"');
+    expect(html).not.toContain("border-l-gms-page");
     expect(readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8")).toContain("flex-col overflow-hidden rounded-r-gms-md border-l");
     expect(html).toContain("<aside>editor</aside>");
   });

@@ -42,6 +42,7 @@ import { CustomerFilter, DueDateRange, StatusSelect } from "./filters";
 import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
 import { RECEIVABLE_HREF } from "@/features/receivable/form";
 import { OsReceivableTable } from "./os-receivable-table";
+import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsReceivableViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -225,57 +226,57 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-start gap-2.5">
-            <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
-            <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
-            <CustomerFilter
-              customers={customersList}
-              loading={options.isPending}
-              failed={options.isError}
-              onRetry={() => void options.refetch()}
-              selected={state.customerIds}
-              onChange={(customerIds) => navigate(withFilters(state, { customerIds }))}
-            />
-            <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
-          </div>
-          <div className="flex items-center gap-3">
-            {selected.size > 0 && (
-              <span className="text-gms-body font-medium" aria-live="polite">
-                {`${selected.size} selected`}
-              </span>
-            )}
-            {canOpenReceivable && (
-              <SettleNowButton
-                rows={[...selected.values()]}
-                partyKey="customerId"
-                partyOf={(row) => row.customerId}
-                idOf={(row) => row.saleId}
-                settled={(row) => row.status === "SETTLED"}
-                noRate={(row) => row.amount === null}
-                href={RECEIVABLE_HREF}
-                copy={{ label: "Receive now", party: "customer", documents: "sales", settledLabel: "Received" }}
+      <CustomizeViewLayout panel={<OsReceivableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
+        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start gap-2.5">
+              <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
+              <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
+              <CustomerFilter
+                customers={customersList}
+                loading={options.isPending}
+                failed={options.isError}
+                onRetry={() => void options.refetch()}
+                selected={state.customerIds}
+                onChange={(customerIds) => navigate(withFilters(state, { customerIds }))}
               />
-            )}
-            <ToolIcons
-              customizeRef={customizeRef}
-              customizeOpen={customizeOpen}
-              onCustomize={() => setCustomizeOpen(true)}
-              canPrint={canPrint}
-              printDisabled={rows.length === 0}
-              printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
-              onPrint={print}
-              excel={excel}
-              refreshing={refreshing}
-              onRefresh={() => void refresh()}
-            />
+              <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
+            </div>
+            <div className="flex items-center gap-3">
+              {selected.size > 0 && (
+                <span className="text-gms-body font-medium" aria-live="polite">
+                  {`${selected.size} selected`}
+                </span>
+              )}
+              {canOpenReceivable && (
+                <SettleNowButton
+                  rows={[...selected.values()]}
+                  partyKey="customerId"
+                  partyOf={(row) => row.customerId}
+                  idOf={(row) => row.saleId}
+                  settled={(row) => row.status === "SETTLED"}
+                  noRate={(row) => row.amount === null}
+                  href={RECEIVABLE_HREF}
+                  copy={{ label: "Receive now", party: "customer", documents: "sales", settledLabel: "Received" }}
+                />
+              )}
+              <ToolIcons
+                customizeRef={customizeRef}
+                customizeOpen={customizeOpen}
+                onCustomize={() => setCustomizeOpen(true)}
+                canPrint={canPrint}
+                printDisabled={rows.length === 0}
+                printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+                onPrint={print}
+                excel={excel}
+                refreshing={refreshing}
+                onRefresh={() => void refresh()}
+              />
+            </div>
           </div>
+          {content}
         </div>
-        {content}
-      </div>
-
-      <OsReceivableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+      </CustomizeViewLayout>
       {exporter.element}
     </div>
   );

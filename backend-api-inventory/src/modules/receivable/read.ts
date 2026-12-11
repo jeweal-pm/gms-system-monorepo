@@ -63,8 +63,8 @@ export async function options(db: Db, master: MasterApi, customerId: string | un
 
 /** `GET /receivable/next-number`: preview, nothing reserved (master resolve with markUsed false + local max + 1). */
 export async function nextNumber(db: Db, master: MasterApi, docDate: string, requestId: string) {
-  const numbering = (await master.numbering(docDate, false, { requestId }, TYPE)).numbering;
-  return { docNo: formatDocNo(numbering, await nextRunningNo(db, numbering, false)) };
+  const { numbering, code } = await master.numbering(docDate, false, { requestId }, TYPE);
+  return { docNo: formatDocNo(numbering, await nextRunningNo(db, numbering, false), code) };
 }
 
 // ---------- list ----------

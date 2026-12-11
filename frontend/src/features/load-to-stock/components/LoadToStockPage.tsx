@@ -564,7 +564,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20 max-xl:gap-[53.33px]">
                 <DocumentNote placeholder="e.g. Loaded into the safe on arrival." hint={LOAD_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>
@@ -592,7 +592,16 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                   )}
               </RailPanelSlot>
             )}
-            {!panelOpen && <RailButtons active={rail} onChange={setRail} />}
+            {/* Owner 2026-12-11 (design): the Daybook / Summary icons stay in their column while the row editor is open, between the
+            table and the editor; an icon closes the editor and opens its panel. */}
+            <RailButtons
+              active={panelOpen ? null : rail}
+              docked={panelOpen}
+              onChange={(panel) => {
+                setPanelOpen(false);
+                setRail(panel);
+              }}
+            />
             {panelOpen && selectedRow && (
               <ItemEditorDock>
                 <LoadRowPanel

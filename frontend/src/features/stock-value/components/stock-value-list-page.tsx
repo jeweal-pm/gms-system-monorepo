@@ -31,6 +31,7 @@ import {
 import type { ValueRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, rememberListSearch, type ViewPrefs } from "../view-prefs";
 import { StockValueTable } from "./stock-value-table";
+import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockValueViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -133,55 +134,55 @@ function StockValueList({ canPrint, canExcel }: { canPrint: boolean; canExcel: b
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Stock Value</h1>
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-start gap-2.5">
-            <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_TEXT} label={SEARCH_TEXT} />
-            <LocationSelect value={state.location} locations={options.data?.locations} loading={options.isPending} onChange={(location) => navigate(withFilters(state, { location }))} />
-            <DateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} label="Date range" />
-          </div>
-          <ToolIcons
-            customizeRef={customizeRef}
-            customizeOpen={customizeOpen}
-            onCustomize={() => setCustomizeOpen(true)}
-            canPrint={canPrint}
-            printDisabled={rows.length === 0}
-            printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
-            onPrint={print}
-            excel={excel}
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-          />
-        </div>
-
-        {asOf && <p className="text-gms-label text-gms-text-secondary">{asOfNote(asOf)}</p>}
-
-        {loadFailed ? (
-          <ErrorBanner message={loadErrorMessage(cards.error)} onRetry={() => void refresh()} />
-        ) : cards.isPending ? (
-          <TableSkeleton label="Loading stock value" />
-        ) : total === 0 ? (
-          hasFilters(state) ? <EmptyCard message="No stock matches these filters." onClear={resetFilters} /> : <EmptyCard message="No stock to show." />
-        ) : (
-          <>
-            <StockValueTable
-              rows={rows}
-              totals={cards.data!.totals}
-              page={state.page}
-              pageSize={state.pageSize}
-              prefs={prefs}
-              sort={activeListSort(state)}
-              onSort={(key) => navigate(toggleSort(state, activeListSort(state), key))}
-              selected={selectedKeys}
-              onToggle={toggle}
-              onOpen={(cardKey) => router.push(stockValueHref(cardKey))}
+      <CustomizeViewLayout panel={<StockValueViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
+        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start gap-2.5">
+              <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_TEXT} label={SEARCH_TEXT} />
+              <LocationSelect value={state.location} locations={options.data?.locations} loading={options.isPending} onChange={(location) => navigate(withFilters(state, { location }))} />
+              <DateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} label="Date range" />
+            </div>
+            <ToolIcons
+              customizeRef={customizeRef}
+              customizeOpen={customizeOpen}
+              onCustomize={() => setCustomizeOpen(true)}
+              canPrint={canPrint}
+              printDisabled={rows.length === 0}
+              printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+              onPrint={print}
+              excel={excel}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
             />
-            <Pager page={state.page} pageSize={state.pageSize} total={total} onPage={(page) => navigate({ ...state, page })} onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })} />
-          </>
-        )}
-      </div>
+          </div>
 
-      <StockValueViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+          {asOf && <p className="text-gms-label text-gms-text-secondary">{asOfNote(asOf)}</p>}
+
+          {loadFailed ? (
+            <ErrorBanner message={loadErrorMessage(cards.error)} onRetry={() => void refresh()} />
+          ) : cards.isPending ? (
+            <TableSkeleton label="Loading stock value" />
+          ) : total === 0 ? (
+            hasFilters(state) ? <EmptyCard message="No stock matches these filters." onClear={resetFilters} /> : <EmptyCard message="No stock to show." />
+          ) : (
+            <>
+              <StockValueTable
+                rows={rows}
+                totals={cards.data!.totals}
+                page={state.page}
+                pageSize={state.pageSize}
+                prefs={prefs}
+                sort={activeListSort(state)}
+                onSort={(key) => navigate(toggleSort(state, activeListSort(state), key))}
+                selected={selectedKeys}
+                onToggle={toggle}
+                onOpen={(cardKey) => router.push(stockValueHref(cardKey))}
+              />
+              <Pager page={state.page} pageSize={state.pageSize} total={total} onPage={(page) => navigate({ ...state, page })} onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })} />
+            </>
+          )}
+        </div>
+      </CustomizeViewLayout>
       {exporter.element}
     </div>
   );

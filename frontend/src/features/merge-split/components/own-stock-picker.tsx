@@ -27,7 +27,7 @@ import { mergeSplitLoadError, useOwnStock } from "../api";
 import type { OwnStockRow } from "../types";
 
 export const OWN_STOCK_EMPTY = "No own stock available";
-export const OWN_STOCK_SEARCH = "Search Stock ID, Stone Code, Lot, Cer No.";
+export const OWN_STOCK_SEARCH = "Search Stock ID, Stone Code, Lot, Cer No., Location";
 const SPAN = 12;
 
 export type OwnStockPickerProps = {

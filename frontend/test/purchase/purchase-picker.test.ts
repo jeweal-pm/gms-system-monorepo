@@ -124,7 +124,7 @@ describe("UT-PU-07 picker shell view (R2-MS layout and states)", () => {
     expect(html).toMatch(/role="tab" aria-selected="true" aria-label="All, 5" tabindex="0"/);
     expect(html).toMatch(/role="tab" aria-selected="false" aria-label="Sold, 2" tabindex="-1"/);
     expect(html).toMatch(/role="tab" aria-selected="false" aria-label="In stock, 3"/);
-    expect(html).toContain('placeholder="Search Lot, Stone, Stone Code, Cer No., Doc No."');
+    expect(html).toContain('placeholder="Search Lot, Stone, Stone Code, Cer No., Doc No., Location"');
     expect(html).toContain('aria-label="Received from"');
     expect(html).toContain('aria-label="Received to"');
     expect(html.match(/<thead/g)).toHaveLength(1);
@@ -238,7 +238,7 @@ describe("UT-PU-08 Memo Stock view model", () => {
   it("rows are keyed by lot and part (the same lot's Sold and In-stock rows are distinct); lot columns and search text", () => {
     expect(key(memoRow({ lotKey: lot(1), memoGroup: "SOLD" }))).not.toBe(key(memoRow({ lotKey: lot(1), memoGroup: "IN_STOCK" })));
     expect(memoProps().columns[0]).toMatchObject({ title: "Lot", sub: "Stone Code · Memo No." });
-    expect(memoProps().searchPlaceholder).toBe("Search Lot, Stone, Stone Code, Cer No., Doc No.");
+    expect(memoProps().searchPlaceholder).toBe("Search Lot, Stone, Stone Code, Cer No., Doc No., Location");
   });
 
   it("empty texts and the picker input (status, filters only when set, 50 a page)", () => {

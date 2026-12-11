@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
+import { isScreenGuarded, ScreenSizeGuard } from "@/components/ui/screen-size-guard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ToastProvider } from "@/components/ui/toast";
 import { DecimalSetupProvider } from "@/features/decimal-setup/number-format-provider";
@@ -156,7 +157,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   if (!session) {
     if (view === "retry") {
       return (
-        <div role="status" className="flex h-screen items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">
+        <div role="status" className="flex h-[var(--app-vh)] items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">
           Can&apos;t confirm your session right now. Trying again…
         </div>
       );
@@ -168,7 +169,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     // Owner 2026-11-11 ("content scrolls into empty space"): `relative` contains absolutely placed descendants such as
     // sr-only labels deep in long tables, which otherwise made the whole document taller than the screen; `overflow-clip`
     // (unlike hidden) can't be scrolled by scrollIntoView / focus either.
-    <div className="relative flex h-screen overflow-clip bg-gms-surface">
+    <div className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-gms-md bg-gms-surface px-3 py-2 text-gms-body text-gms-text shadow-gms-overlay focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
@@ -187,7 +188,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       )}
       <aside
         id={sidebarContainerId}
-        className={`h-screen shrink-0 overflow-hidden ${
+        className={`h-[var(--app-vh)] shrink-0 overflow-hidden ${
           isNarrowExpanded
             ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[85vw] shadow-gms-overlay"
             : showRail
@@ -237,6 +238,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
               <main id="main-content" tabIndex={-1} className="relative min-h-0 flex-1 overflow-clip outline-none">
                 <TabPanels>{children}</TabPanels>
               </main>
+              {/* Owner 2026-12-11: phones are not supported on any page; transaction / report pages also need ≥ 1024 px
+                  (iPad upright: rotate). */}
+              <ScreenSizeGuard mobileOnly={!isScreenGuarded(pathname)} />
             </div>
           </TabsProvider>
         </ToastProvider>
@@ -290,7 +294,7 @@ function ShellBreadcrumbs() {
 
 function AppShellSkeleton() {
   return (
-    <div className="relative flex h-screen overflow-clip bg-gms-surface" aria-busy="true" aria-label="Loading application">
+    <div className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface" aria-busy="true" aria-label="Loading application">
       <aside className="hidden w-gms-sidebar shrink-0 flex-col gap-[15px] border-r border-gms-border bg-gms-surface-muted px-[14px] py-4 lg:flex">
         <div className="h-9 w-[131px] animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
         <div className="mt-4 space-y-4 px-2.5">

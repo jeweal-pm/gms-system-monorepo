@@ -105,6 +105,14 @@ describe("UT-EP-13 preview", () => {
     expect(fitScale({ width: 595, height: 842 }, { width: 0, height: 0 })).toBe(0.6);
   });
 
+  it("owner 2026-12-11: the signature lines sit at the bottom of the preview sheet, as in the PDF", () => {
+    const settings = defaultSettings(documentTarget("quotation"));
+    const doc = buildDocument(source, { settings, include: new Set(settings.include), places: { weightPlaces: 2, pricePlaces: 2 }, context: null });
+    const html = renderToStaticMarkup(createElement(PreviewPage, { doc, pages: 1, label: "x" }));
+    expect(html).toContain("class=\"flex flex-col overflow-hidden border");
+    expect(html).toContain("data-signatures=\"true\" class=\"mt-auto flex gap-6 pt-6\"");
+  });
+
   it("INCLUDE toggles blocks: no summary / words without them", () => {
     const target = documentTarget("quotation");
     const settings = defaultSettings(target);
@@ -192,5 +200,14 @@ describe("UT-EP-15 lazy loading and PG-EP no window.print()", () => {
       expect(file.text, file.path).not.toContain("Printing isn't available yet");
     }
     expect(all.filter((file) => /print-view|print\.module\.css|PrintFrame/.test(file.path + file.text)).map((file) => file.path)).toEqual([]);
+  });
+});
+
+describe("dialog layering (owner 2026-12-11)", () => {
+  it("renders on document.body through a portal, so the sticky Daybook panel's stacking context cannot put page headers above it", () => {
+    const source = readFileSync("src/features/export-print/components/export-print-dialog.tsx", "utf8");
+    expect(source).toContain("import { createPortal } from \"react-dom\";");
+    expect(source).toContain("createPortal(content, document.body)");
+    expect(source).toContain("fixed inset-0 z-[60]");
   });
 });

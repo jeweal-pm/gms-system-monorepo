@@ -23,7 +23,11 @@ const RAIL_ITEMS = [
  * The 40 px rail column at the Item card's right edge (daybook-filters FE-DB-003). `panels` limits the buttons
  * (Payable / Receivable: Daybook only). Closing a panel from inside it returns focus to its rail button.
  */
-export function RailButtons({ active, onChange, panels }: { active: RailPanel; onChange: (panel: RailPanel) => void; panels?: readonly Exclude<RailPanel, null>[] }) {
+/**
+ * `docked` (owner design 2026-12-11): with the row editor open the icons sit right against the table in a 32 px column (no
+ * gap on the table side); the editor's border follows 24 px further on, on the same white card (ItemEditorDock).
+ */
+export function RailButtons({ active, onChange, panels, docked }: { active: RailPanel; onChange: (panel: RailPanel) => void; panels?: readonly Exclude<RailPanel, null>[]; docked?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const last = useRef<RailPanel>(active);
   useEffect(() => {
@@ -35,7 +39,7 @@ export function RailButtons({ active, onChange, panels }: { active: RailPanel; o
   }, [active]);
   const items = panels ? RAIL_ITEMS.filter((item) => panels.includes(item.id)) : RAIL_ITEMS;
   return (
-    <div ref={rootRef} className="flex w-10 shrink-0 flex-col items-center gap-2 pt-4">
+    <div ref={rootRef} className={cx("flex shrink-0 flex-col items-center gap-2 pt-4", docked ? "-ml-4 w-8" : "w-10")}>
       {items.map(({ id, label, icon: Icon }) => (
         <IconButton
           key={id}

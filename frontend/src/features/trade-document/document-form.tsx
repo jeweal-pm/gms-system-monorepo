@@ -571,9 +571,9 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20 max-xl:gap-[53.33px]">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
-                    <div className="w-full shrink-0 lg:w-[440px]">
+                    <div className="w-full shrink-0 lg:w-[440px] max-xl:w-[292px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>
@@ -586,7 +586,16 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} daybook={config.daybook} onClose={() => setRailPanel(null)} />
                   </RailPanelSlot>
                 )}
-                {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
+                {/* Owner 2026-12-11 (design): the Daybook / Summary icons stay in their column while the row editor is open, between the
+            table and the editor; an icon closes the editor and opens its panel. */}
+            <RailButtons
+              active={editorIndex === null ? railPanel : null}
+              docked={editorIndex !== null}
+              onChange={(panel) => {
+                setEditorOpen(false);
+                setRailPanel(panel);
+              }}
+            />
                 {editorIndex !== null && (
                   <ItemEditorDock>
                     <ItemEditorPanel

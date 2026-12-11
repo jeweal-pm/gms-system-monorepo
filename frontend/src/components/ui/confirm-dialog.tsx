@@ -54,7 +54,7 @@ export function ConfirmDialog({ open, title, body, cancelLabel, confirmLabel, pe
         event.preventDefault();
         if (!pending) onCancel();
       }}
-      className="gms-modal-in m-auto w-[min(640px,calc(100vw-32px))] rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/30"
+      className="gms-modal-in m-auto w-[min(640px,calc(var(--app-vw)-32px))] rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/30"
     >
       <h2 id={titleId} className="border-b border-gms-divider-dialog px-5 py-4 text-gms-heading font-bold">{title}</h2>
       <div className="border-b border-gms-divider-dialog px-5 py-4">

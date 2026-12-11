@@ -243,7 +243,7 @@ export class LoadToStockService {
   /** POST /load-to-stock (ADD): ON → DRAFT; OFF → applied through the saga (201 APPROVED with Stock IDs). */
   async create(principal: Principal, input: LoadInput, requestId: string): Promise<WriteResult> {
     const doc = await this.prepare(input, undefined, new Map(), requestId);
-    const numbering = (await this.deps.master.numbering(input.docDate, true, { requestId })).numbering;
+    const { numbering, code } = await this.deps.master.numbering(input.docDate, true, { requestId });
     const id = uuidV7();
     const allocation: AllocationRequest = { vendorId: doc.vendorId, lines: allocationLines(doc.rows), newStockIdCount: doc.rows.length };
     let op: OpRow | null = null;
@@ -252,7 +252,7 @@ export class LoadToStockService {
       const requireApproval = await readSettingForShare(tx, "load-to-stock");
       await checkPhotos(tx, doc.rows);
       const runningNo = await nextRunningNo(tx, numbering, true);
-      docNo = formatDocNo(numbering, runningNo);
+      docNo = formatDocNo(numbering, runningNo, code);
       await tx.load_to_stock.create({
         data: {
           id, numbering_id: numbering?.id ?? null, running_no: runningNo, doc_no: docNo, ...headerFields(doc),

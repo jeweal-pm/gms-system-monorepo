@@ -5,7 +5,7 @@ import { READ_TX, WRITE_TX, escapeLike, type Tx } from "../common/persistence";
 import { countByStatus, daybookKeyset, daybookOrderBy, decodeDaybookCursor, docDateWhere, encodeDaybookCursor, statusWhere, type DaybookCounts } from "../common/daybook";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
-import { DOC_NO_MAX, formatDocNo, nextPlainRunningNo, nextRunningNo, numberingInEffect } from "../document-setup/document-numbering";
+import { DOC_NO_MAX, formatDocNo, nextPlainRunningNo, nextRunningNo, numberingInEffect, plainDocNo } from "../document-setup/document-numbering";
 import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
 import { assertDeletable, assertEditable, flowFlags, isEditableStatus, REVISE_LIMIT, saveStatus, type FlowPrincipal } from "../approval-setting/approval-flow";
 import { peekApprovalSetting, readApprovalSetting } from "../approval-setting/approval-setting.service";
@@ -553,12 +553,12 @@ export class PayableService {
 // ---------------------------------------------------------------------------------------------------------------
 // Transaction helpers
 
-/** Document Setup row in effect on the doc date (prefix + separator + running no), else plain 1, 2, 3 … */
+/** Document Setup row in effect on the doc date (prefix + separator + running no), else code + 1, 2, 3 … (PY1) */
 async function issueNumber(client: Client, docDate: string, lock: boolean) {
   const numbering = await numberingInEffect(client, TYPE, toDbDate(docDate), lock);
   if (!numbering) {
     const runningNo = await nextPlainRunningNo(client, TYPE, lock);
-    return { numberingId: null, runningNo, docNo: String(runningNo) };
+    return { numberingId: null, runningNo, docNo: await plainDocNo(client, TYPE, runningNo) };
   }
   const runningNo = await nextRunningNo(client, TYPE, numbering);
   return { numberingId: numbering.id, runningNo, docNo: formatDocNo(numbering, runningNo) };

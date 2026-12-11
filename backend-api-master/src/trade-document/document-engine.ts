@@ -7,7 +7,7 @@ import { DOC_STATUSES } from "../approval/approval.schemas";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { isCurrencyAllowed } from "../currency/currency-directory";
 import { prisma } from "../database/prisma-client";
-import { DOC_NO_MAX, formatDocNo, nextPlainRunningNo, nextRunningNo, numberingInEffect, type NumberedDocument } from "../document-setup/document-numbering";
+import { DOC_NO_MAX, formatDocNo, nextPlainRunningNo, nextRunningNo, numberingInEffect, plainDocNo, type NumberedDocument } from "../document-setup/document-numbering";
 import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
 import type { DocumentTransactionKey } from "../document-setup/document-setup.transactions";
 import type { Prisma } from "../generated/prisma/client";
@@ -722,13 +722,13 @@ export class TradeDocumentEngine<Input extends TradeDocumentInput, Out extends R
     return (await this.doc(client).findUnique({ where: { id }, select: MISS_SELECT })) as MissRow;
   }
 
-  /** Document Setup row in effect on the doc date: prefix + separator + max + 1; none → plain 1, 2, 3 … */
+  /** Document Setup row in effect on the doc date: prefix + separator + max + 1; none → code + 1, 2, 3 … (e.g. MO1) */
   private async issueNumber(client: Client, docDate: string, lock: boolean) {
     const { document, transactionKey } = this.config;
     const numbering = await numberingInEffect(client, transactionKey, toDbDate(docDate), lock);
     if (!numbering) {
       const runningNo = await nextPlainRunningNo(client, document, lock);
-      return { numberingId: null, runningNo, docNo: String(runningNo) };
+      return { numberingId: null, runningNo, docNo: await plainDocNo(client, transactionKey, runningNo) };
     }
     const runningNo = await nextRunningNo(client, document, numbering);
     return { numberingId: numbering.id, runningNo, docNo: formatDocNo(numbering, runningNo) };

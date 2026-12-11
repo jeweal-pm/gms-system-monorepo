@@ -150,8 +150,8 @@ export function daybookCounts(db: Db, query: DaybookCountsQuery) {
 
 /** `GET /next-number`: preview, nothing reserved (master `resolve` with markUsed false + local max + 1). */
 export async function nextNumber(db: Db, master: MasterApi, docDate: string, requestId: string) {
-  const numbering = (await master.numbering(docDate, false, { requestId })).numbering;
-  return { docNo: formatDocNo(numbering, await nextRunningNo(db, numbering, false)) };
+  const { numbering, code } = await master.numbering(docDate, false, { requestId });
+  return { docNo: formatDocNo(numbering, await nextRunningNo(db, numbering, false), code) };
 }
 
 // ---------- Approve Center (ADR-0052 D12, master shapes) ----------

@@ -248,7 +248,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(html).toContain('aria-label="Select RU-OV from LS-0001"');
     expect(html).toContain('aria-label="Select lot L-7"');
     expect(html).toContain(">Lot<");
-    expect(html).toContain("Search Lot, Stone, Stone Code, Cer No., Doc No.");
+    expect(html).toContain("Search Lot, Stone, Stone Code, Cer No., Doc No., Location");
     expect(html).not.toMatch(/Stock ID/);
     expect(html).not.toContain("260010");
     expect(html).not.toContain("999.00");
