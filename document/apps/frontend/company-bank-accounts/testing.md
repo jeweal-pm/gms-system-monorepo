@@ -40,6 +40,18 @@ The repo has no jsdom: component cases render with `renderToStaticMarkup` and us
 - Full frontend suite: 223 files, 2,088 tests pass. `npx tsc --noEmit` clean (against the master router with `bankAccounts`). `eslint .` clean.
 - Not automated (browser behaviour): focus after Add / Remove, focus-first-error opening a card, single-account preselect effect, refetch on window focus, responsive widths: manual-tester TC-CBA-01…11.
 
+## Revision 2 (owner 2026-12-10, FE-CBA-008)
+
+- Updated or added tests:
+  - `test/company-profile/bank-accounts.test.ts`: free-text `bankName` required, trimmed and ≤ 100; details optional; trimmed duplicate; `bankName` mapping and save; `bankAccounts.N.bankName` paths and messages; an old `bankCode` is ignored; `ProfileSection` description.
+  - `bank-accounts-section.test.ts`: text input with the label above and max 445 px; no `<select>`; 24 px body gap and order; token label colour; trimmed header name; read-only and error states.
+  - `company-profile-page.integration.test.ts`: the "Terms and Conditions" title, description, placeholder, `aria-describedby` and "Show on documents".
+  - `schema.test.ts`: the message is now "Terms and conditions must be 5,000 characters or fewer".
+  - `test/settlement/bank-account-select.test.ts`: free-text labels; the receivable options schema drops an old `bankCode`.
+  - `test/export-print/{model,dialog,pdf}.test.ts`: the "Terms & conditions" option, description and disabled reason; `lower.terms`; exactly one "Terms & conditions" heading in the preview and the PDF and no "Payment details"; the note still prints.
+  - Payable and receivable fixtures drop `bankCode`.
+- Results (2026-12-11, against the BE-CBA-010 working tree): the full frontend vitest run passed 223 files and 2,093 tests. `npx tsc --noEmit` and `npx eslint src test` were clean. The security audits were waived by the owner.
+
 ## Manual / browser checks
 
 | ID | Check |

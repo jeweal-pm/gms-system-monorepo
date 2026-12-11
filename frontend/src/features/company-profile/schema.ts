@@ -63,7 +63,8 @@ export const bankAccountsSchema = z
     const seen = new Set<string>();
     accounts.forEach((account, index) => {
       if (!account.bankName) return;
-      const key = JSON.stringify([account.bankName, normalizePlainText(account.accountDetails)]);
+      // Same rule as api-master revision 2: the bank name compares case-insensitively.
+      const key = JSON.stringify([account.bankName.toLowerCase(), normalizePlainText(account.accountDetails)]);
       if (seen.has(key)) ctx.addIssue({ code: "custom", path: [index, "accountDetails"], message: BANK_ACCOUNT_MESSAGES.duplicate });
       seen.add(key);
     });

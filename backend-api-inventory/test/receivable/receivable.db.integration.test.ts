@@ -723,7 +723,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     const [acc2, acc3] = [randomUUID(), randomUUID()];
     bankIds.push(acc2, acc3);
     await prisma.companyBankAccount.createMany({ data: [
-      { id: acc2, position: 19, bankCode: "OTHER", accountDetails: "Bank of Tokyo\nRC 2", createdBy: TAG, updatedBy: TAG },
+      { id: acc2, position: 19, bankName: "Bank of Tokyo", accountDetails: "RC 2", createdBy: TAG, updatedBy: TAG },
       { id: acc3, position: 18, bankName: "Siam Commercial Bank", accountDetails: "RC 3", createdBy: TAG, updatedBy: TAG },
     ] });
     const options = await viewer.call("GET", "/receivable/options");
@@ -731,7 +731,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     const listed = options.body.bankAccounts.filter((row: any) => bankIds.includes(row.id));
     expect(listed).toEqual(expect.arrayContaining([
       { id: BANK, bankName: "Kasikornbank", accountDetails: "RC IT 001-1" },
-      { id: acc2, bankCode: "OTHER", bankName: "Bank of Tokyo", accountDetails: "Bank of Tokyo\nRC 2" },
+      { id: acc2, bankName: "Bank of Tokyo", accountDetails: "RC 2" },
     ]));
     expect(options.body.bankAccounts.every((row: any) => !("showOnInvoice" in row) && !("bankCode" in row))).toBe(true);
     expect((await outsider.call("GET", "/receivable/options")).status).toBe(403);
@@ -740,17 +740,17 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     const transfer = (bankAccountId: string, extra: Record<string, unknown> = {}) => [{ method: "BANK_TRANSFER", amount: "10.00", bankAccountId, paidAt: "2026-12-08T09:00:00Z", slipFileId: null, ...extra }];
     const saved = await create(maker, body([line(s.id, "10.00")], transfer(acc2.toUpperCase())));
     expect(saved.status).toBe(201);
-    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankName: "Bank of Tokyo", bankAccountDetails: "Bank of Tokyo\nRC 2" });
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankName: "Bank of Tokyo", bankAccountDetails: "RC 2" });
     // Edit in master: the stored document keeps its snapshot; a re-save while active refreshes it.
-    await prisma.companyBankAccount.update({ where: { id: acc2 }, data: { accountDetails: "Bank of Tokyo (Bangkok)\nRC 2" } });
-    expect((await detail(saved.body.id)).payments[0].bankAccountDetails).toBe("Bank of Tokyo\nRC 2");
+    await prisma.companyBankAccount.update({ where: { id: acc2 }, data: { bankName: "Bank of Tokyo (Bangkok)", accountDetails: "RC 2b" } });
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankName: "Bank of Tokyo", bankAccountDetails: "RC 2" });
     const put = (version: number, payments: unknown[]) => maker.call("PUT", `/receivable/${saved.body.id}`, { ...body([line(s.id, "10.00")], payments), expectedVersion: version });
     expect((await put(1, transfer(acc2))).status).toBe(200);
-    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankName: "Bank of Tokyo (Bangkok)", bankAccountDetails: "Bank of Tokyo (Bangkok)\nRC 2" });
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankName: "Bank of Tokyo (Bangkok)", bankAccountDetails: "RC 2b" });
     // Removed in master: the same stored id keeps the stored snapshot; another removed id / a create with it is refused.
     await prisma.companyBankAccount.updateMany({ where: { id: { in: [acc2, acc3] } }, data: { deletedAt: new Date(), deletedBy: TAG } });
     expect((await put(2, transfer(acc2))).status).toBe(200);
-    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankAccountDetails: "Bank of Tokyo (Bangkok)\nRC 2" });
+    expect((await detail(saved.body.id)).payments[0]).toMatchObject({ bankAccountId: acc2, bankName: "Bank of Tokyo (Bangkok)", bankAccountDetails: "RC 2b" });
     const refused = await put(3, transfer(acc3));
     expect([refused.status, refused.body.error.code, refused.body.error.details.fieldErrors]).toEqual([422, "RECEIVABLE_REFERENCE_INVALID", [{ path: "payments.0.bankAccountId", code: "invalid_reference" }]]);
     expect((await create(maker, body([line(s.id, "10.00")], transfer(acc2)))).body.error.code).toBe("RECEIVABLE_REFERENCE_INVALID");

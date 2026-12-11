@@ -110,3 +110,27 @@ Covers: this ADR, [decisions](../apps/backend/master/company-bank-accounts/decis
 [testing](../apps/backend/master/company-bank-accounts/testing.md) and the Backend items of the
 [central TODO](../task/todo/company-bank-accounts.md). No package. Checks: testing.md UT/IT-CBA.
 Keep Proposed until the owner approves this revision.
+
+## Amendment: Revision 2, owner 2026-12-10: free-text bank name
+
+- Authority: owner chat 2026-12-10 "ให้ component Bank ใช้เป็น textfield ธรรมดาแทน"; on follow-up the
+  owner chose a free-typed bank name with **no fixed list**. Owner-directed change of SA-CBA-03 /
+  Q-CBA-SA-02 / Q-CBA-SA-05; no new approval loop. Security audits waived by the owner.
+- **Supersedes SA-CBA-03** (fixed `BANK_OPTIONS` code list) and the `OTHER` rule: each account stores
+  `bank_name VARCHAR(100)` (trimmed, 1–100 characters, CHECK `btrim(bank_name) <> ''`).
+  `BANK_OPTIONS` is removed from api-master; `companyProfile.options` no longer returns `banks`.
+- Contract: `bankAccounts[]` input/output carry `bankName` instead of `bankCode`
+  (`bankAccounts.N.bankName` / `required` | `too_long`); `accountDetails` optional ("" allowed, may be
+  omitted); duplicate = same `bankName` (case-insensitive) + identical normalized details
+  → `bankAccounts.N.accountDetails` / `duplicate`. Picker options (`payable.options`, inventory
+  `GET /receivable/options`, master internal `receivable/reference` / `receivable/prepare`) are
+  `{id, bankName, accountDetails}` (no `bankCode`). Payment snapshot `bank_name` = the account's stored
+  `bank_name`. Id + snapshot rule (SA-CBA-07/08) unchanged; inventory schema unchanged.
+- Migration (additive, master only): `20261210090000_company_bank_account_free_text` adds `bank_name`
+  (backfilled from the rev 1 label / OTHER first details line), drops `company_bank_account_code_check`
+  and `company_bank_account_other_check`, makes `bank_code` **nullable and unused for one release**
+  (column comment; cleared on update, NULL on insert; a later migration drops it). Rollback
+  `prisma/rollback/20261210090000_company_bank_account_free_text.down.sql` maps names back to codes
+  (unknown name → `OTHER` with the name as first details line). The applied rev 1 migration is not edited.
+- Release: master migration + master + inventory + frontend together (`bankCode` → `bankName` is
+  breaking for the Company Profile list and the pickers). Capacity unchanged.

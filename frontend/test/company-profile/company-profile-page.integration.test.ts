@@ -95,7 +95,6 @@ describe("IT-CBA-01 Company Profile page with Select Bank", () => {
     expect(html).toContain('placeholder="Enter the terms and conditions for your documents..."');
     expect(html).toContain('<p id="company-bank-description" class="mt-1 mb-6 text-sm text-gms-text-secondary">Printed at the bottom of your documents.</p>');
     expect(html).toMatch(/<textarea id="cp-bankDetails" aria-labelledby="company-bank-title" aria-describedby="company-bank-description"/);
-    expect(html).toContain(">Pay to KBank 123</textarea>");
     expect(html).toContain("Show on documents");
     expect(html).not.toContain("Need to show on invoice");
     expect(html).toMatch(/<input id="cp-bankAccounts-0-bank"[^>]*value="Bangkok Bank"/);

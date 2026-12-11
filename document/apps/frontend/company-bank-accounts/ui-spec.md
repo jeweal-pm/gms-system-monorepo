@@ -118,6 +118,17 @@ Shared component: `frontend/src/features/settlement/components/payment-methods-p
 
 **Unchanged** (D-06, owner decision 2026-12-08). Document PDFs keep printing "Payment details" from `printContext.bankDetails` gated by "Need to show on invoice" (ADR-0066, `paymentDisabledReason`). Accounts of the Select Bank list, including their "Show on invoice" flag, are not printed anywhere in this revision; the Company Profile record print / Excel (FE-EP-011) is not changed. Any later use of the per-account flag is a new revision (Q-CBA-02).
 
+## Revision 2 (owner 2026-12-10)
+
+Owner chat, direct instruction (FE-CBA-008, BE-CBA-010). The layout follows the design images 374–376; the colours come from design-system `gms-*` tokens, not the design.
+
+- **Bank** is a plain text input (`bankName`, required, trimmed, 1–100), not a list. The label "Bank *" sits above the field, which is at most 445 px wide. Placeholder "e.g. Kasikornbank". `companyProfile.options.banks` is no longer read. Errors: "Enter the bank name" and "Bank must be 100 characters or fewer". Account details are optional, with no Other-bank rule. A duplicate is the same bank (case-insensitive) with the same details.
+- **Expanded card body**: 24 px gap between the Show on invoice row, the Bank field and Account details (full width). The Account details label uses `text-gms-label` / `text-gms-text`.
+- **Header**: the typed bank name (trimmed, truncated) plus the details summary, as before.
+- **Payable / Receivable Bank select**: options `{id, bankName, accountDetails}`, labelled `{bankName} · {summary}`. A `bankCode` from an older server is ignored.
+- **Terms and Conditions** replaces "Company Bank Details". It keeps the same fields (`bankDetails`, `showBankDetailsOnInvoice`) and adds the description "Printed at the bottom of your documents.". The placeholder is "Enter the terms and conditions for your documents..." and the checkbox reads "Show on documents". The Company Profile record print section is titled "Terms and Conditions".
+- **Export/Print**: the "Payment details" block and INCLUDE option become **"Terms & conditions"**, described as "Terms and conditions from Company Profile". They use the same text and the same gate. The disabled reason is "No terms and conditions to show in Company Profile". The INCLUDE key stays `payment` so saved settings keep applying. The "Note and terms" option behaves as before; its description now reads "Note of this {document}" so it does not repeat the terms. This supersedes D-06 for that block (above).
+
 ## Deviations from the design
 
 | ID | Design shows | Implement instead | Why |

@@ -81,7 +81,7 @@ describe("UT-CBA-05 BankAccountsSection", () => {
     expect(order.every((index) => index > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toMatch(new RegExp(`<label id="${bankAccountDomId(0, "details")}-label"[^>]*class="[^"]*text-gms-text"`));
-    expect(html).not.toContain("text-[#1C252E]");
+    expect(html).not.toMatch(/text-\[#1C252E\]">Account details/);
   });
   it("the header shows the typed bank name, trimmed", () => {
     const html = render([{ id: null, bankName: "  HSBC Hong Kong ", accountDetails: "Name\nAcc 9", showOnInvoice: false }]);

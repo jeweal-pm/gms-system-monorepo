@@ -1,4 +1,7 @@
-# API contract: company-bank-accounts (SA revision 1, pending-review)
+# API contract: company-bank-accounts (SA revision 1 approved 2026-12-08; revision 2 owner-directed 2026-12-10)
+
+> **Revision 2 (owner 2026-12-10, free-text bank name):** `bankCode` / `BANK_OPTIONS` / `options.banks` and the
+> `OTHER` rule are removed; every account carries a free-typed `bankName`. This file shows the rev 2 contract.
 
 Decisions: [decisions.md](decisions.md) · ADR: [ADR-0067](../../../../adr/0067-company-bank-accounts.md) ·
 TODO: [company-bank-accounts](../../../../task/todo/company-bank-accounts.md) (frontend items by ui-spec; backend BE-CBA-001…009)
@@ -10,33 +13,28 @@ logo REST, every other procedure.
 ## 1. Shared types
 
 ```ts
-type BankCode = string;               // /^[A-Z0-9_]{2,20}$/, member of BANK_OPTIONS (see decisions Q-CBA-SA-02)
-type BankOption = { code: BankCode; name: string };          // active codes only, list order
-
 type CompanyBankAccount = {           // Company Profile view/edit
   id: string;                         // uuid
   position: number;                   // 1..20, array order
-  bankCode: BankCode;
-  bankName: string;                   // label of bankCode ("Other bank" for OTHER)
-  accountDetails: string;             // plain text ≤ 1,000, LF line breaks, "" allowed (not for OTHER)
+  bankName: string;                   // rev 2: free-typed, trimmed, 1–100 characters (stored bank_name)
+  accountDetails: string;             // plain text ≤ 1,000, LF line breaks, "" allowed
   showOnInvoice: boolean;             // stored only; no print effect (SA-CBA-09)
 };
 
-type PaymentBankAccountOption = {     // Payable / Receivable picker
-  id: string; bankCode: BankCode;
-  bankName: string;                   // snapshot label rule: bank label, or first non-empty details line for OTHER (≤ 100)
+type PaymentBankAccountOption = {     // Payable / Receivable picker (rev 2: no bankCode)
+  id: string;
+  bankName: string;                   // the stored bank_name; also the payment snapshot bankName
   accountDetails: string;
 };
 ```
 
-`bankName` rule (used for options and payment snapshots): `BANK_OPTIONS[code].name`; for `OTHER`
-the first non-empty line of `accountDetails`, trimmed, cut to 100 characters.
+Payment snapshot `bankName` (rev 2) = the account's stored `bank_name` at save time.
 
 ## 2. Company Profile (master tRPC, existing procedures)
 
 | Procedure | Change |
 |---|---|
-| `companyProfile.options` (company-profile:VIEW) | Output adds `banks: BankOption[]`. |
+| `companyProfile.options` (company-profile:VIEW) | Unchanged from before this feature (rev 2: **no** `banks`; the rev 1 `banks` list is removed). |
 | `companyProfile.get` (company-profile:VIEW) | `profile` (when not null) adds `bankAccounts: CompanyBankAccount[]` (active, ordered by position, ≤ 20). |
 | `companyProfile.save` (company-profile:EDIT + CSRF) | Input adds optional `bankAccounts` (below). Output `profile.bankAccounts`. |
 | `companyProfile.removeLogo`, `PUT /…/company-profile/logo` | Output `profile.bankAccounts` (same mapper). |
@@ -45,8 +43,8 @@ the first non-empty line of `accountDetails`, trimmed, cut to 100 characters.
 ```ts
 type CompanyBankAccountInput = {
   id: string | null;                  // existing active account id, or null = new
-  bankCode: BankCode;                 // required; active code, or the account's stored (retired) code
-  accountDetails: string;             // plainText(1000); required non-empty when bankCode = "OTHER"
+  bankName: string;                   // required; trimmed; 1–100 characters; any text (rev 2)
+  accountDetails?: string;            // optional (absent → ""); plainText(1000)
   showOnInvoice: boolean;
 };
 // companyProfile.save input = existing fields (unchanged, incl. bankDetails/showBankDetailsOnInvoice) + expectedVersion +
@@ -56,10 +54,10 @@ bankAccounts?: CompanyBankAccountInput[];   // 0..20; order = position 1..n; abs
 Rules (server, inside the save transaction after the version check):
 
 - `.strict()` objects; > 20 entries → `bankAccounts` / `too_many`.
-- Unknown/retired code (not the stored code of that id) → `bankAccounts.N.bankCode` / `unknown`; empty → `required`.
-- Details > 1,000 after normalization → `bankAccounts.N.accountDetails` / `too_long`; `OTHER` with empty details → `required`.
+- `bankName` empty after trim (or absent) → `bankAccounts.N.bankName` / `required`; > 100 characters → `bankAccounts.N.bankName` / `too_long`. An unknown key (e.g. the rev 1 `bankCode`) → `unrecognized_keys`.
+- Details > 1,000 after normalization → `bankAccounts.N.accountDetails` / `too_long`. Details are optional for every account.
 - Same id twice → `bankAccounts.N.id` / `duplicate`; id not an active account → `bankAccounts.N.id` / `invalid_reference`.
-- Same `bankCode` and identical normalized details in two entries → `bankAccounts.N.accountDetails` / `duplicate` (second entry).
+- Same `bankName` (case-insensitive, after trim) and identical normalized details in two entries → `bankAccounts.N.accountDetails` / `duplicate` (second entry).
 - Effects: omitted active ids soft-deleted; listed ids updated (only changed rows); `id: null` inserted (uuidV7); positions 1..n; profile `version` +1 once, `updatedBy/At` set. `expectedVersion: null` (first create) may carry `bankAccounts` (all `id: null`).
 - Errors use the existing envelope (`validationException` → `VALIDATION_ERROR` 400 + `fieldErrors[]`), `CONFLICT` (stale version), `COMPANY_PROFILE_NOT_FOUND`, `PARTNER_UNAVAILABLE`.
 
@@ -77,7 +75,7 @@ Rules (server, inside the save transaction after the version check):
 
 - `bankName` sent → `payments.N.bankName` / `not_allowed`; missing id → `payments.N.bankAccountId` / `required`.
 - Server, in the write transaction: one read of `partner.company_bank_account` by id. Accepted when active, or when equal to the stored BANK_TRANSFER `bank_account_id` of this payable (update only; stored snapshot kept). Otherwise `PAYABLE_REFERENCE_INVALID` with `fieldErrors: [{path: "payments.N.bankAccountId", code: "invalid_reference"}]`.
-- Stored: `bank_account_id`, `bank_name` = bankName rule, `bank_account_details` = details at save time.
+- Stored: `bank_account_id`, `bank_name` = the account's `bank_name`, `bank_account_details` = details at save time.
 
 ## 4. Receivable (inventory Hono REST + master internal)
 

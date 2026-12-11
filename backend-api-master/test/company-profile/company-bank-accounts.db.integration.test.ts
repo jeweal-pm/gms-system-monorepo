@@ -198,66 +198,6 @@ describe.runIf(canRun)("IT-CBA company bank accounts on PostgreSQL", () => {
     expect((await tables(prisma))[0].n).toBe(1);
   });
 
-  it("IT-CBA-B09 rev 2 migration 20261210090000: bank_name + CHECK, nullable deprecated bank_code; down restores codes; up backfills names", async () => {
-    const [applied] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS "n" FROM "partner"."_prisma_migrations" WHERE "migration_name" = '20261210090000_company_bank_account_free_text' AND "finished_at" IS NOT NULL`;
-    expect(applied.n).toBe(1);
-    const shape = (client: { $queryRaw: PrismaClient["$queryRaw"] }) => client.$queryRaw<{ name: string; nullable: string; type: string; max: number | null }[]>`
-      SELECT column_name AS "name", is_nullable AS "nullable", data_type AS "type", character_maximum_length AS "max" FROM information_schema.columns
-      WHERE table_schema = 'partner' AND table_name = 'company_bank_account' AND column_name IN ('bank_code', 'bank_name') ORDER BY 1`;
-    expect(await shape(prisma)).toEqual([
-      { name: "bank_code", nullable: "YES", type: "character varying", max: 20 }, { name: "bank_name", nullable: "NO", type: "character varying", max: 100 },
-    ]);
-    const [check] = await prisma.$queryRaw<{ def: string; ok: boolean }[]>`SELECT pg_get_constraintdef(oid) AS "def", convalidated AS "ok" FROM pg_constraint WHERE conname = 'company_bank_account_name_check'`;
-    expect(check).toEqual({ def: "CHECK ((btrim((bank_name)::text) <> ''::text))", ok: true });
-
-    const statements = (name: string) => readFileSync(resolve(__dirname, `../../prisma/${name}`), "utf8")
-      .split(";").map((part) => part.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
-    const down = statements("rollback/20261210090000_company_bank_account_free_text.down.sql");
-    const up = statements("migrations/20261210090000_company_bank_account_free_text/migration.sql");
-    const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-    const rollback = new Error("rollback");
-    let afterDown: { id: string; bank_code: string; account_details: string }[] = [];
-    let afterUp: { id: string; bank_name: string; bank_code: string | null }[] = [];
-    let downShape: unknown[] = [];
-    let blankRefused = false;
-    if (!(await prisma.companyProfile.findUnique({ where: { id: 1 } }))) {
-      await profiles.save(ACTOR, parse({ ...fields(), expectedVersion: null }));
-      created.profile = true;
-    }
-    await expect(prisma.$transaction(async (tx) => {
-      // Rev 2 rows: a rev 1 label, a free-typed name with details, a free-typed name without details.
-      await tx.$executeRaw`INSERT INTO "partner"."company_bank_account" ("id", "position", "bank_name", "account_details", "created_by", "updated_by")
-        VALUES (${ids[0]}::uuid, 20, 'kasikornbank', 'K 1', ${ACTOR}, ${ACTOR}), (${ids[1]}::uuid, 20, 'ธนาคารออมสิน', 'GSB 1', ${ACTOR}, ${ACTOR}),
-               (${ids[2]}::uuid, 20, 'Bank of Tokyo', '', ${ACTOR}, ${ACTOR})`;
-      for (const sql of down) await tx.$executeRawUnsafe(sql);
-      downShape = await shape(tx);
-      afterDown = await tx.$queryRaw`SELECT "id"::text AS "id", "bank_code", "account_details" FROM "partner"."company_bank_account" WHERE "created_by" = ${ACTOR} ORDER BY "account_details"`;
-      // A rev 1 OTHER row whose name sits after a blank first line.
-      await tx.$executeRaw`INSERT INTO "partner"."company_bank_account" ("id", "position", "bank_code", "account_details", "created_by", "updated_by")
-        VALUES (${ids[3]}::uuid, 20, 'OTHER', E'  \n  HSBC HK  \nAcc 9', ${ACTOR}, ${ACTOR})`;
-      for (const sql of up) await tx.$executeRawUnsafe(sql);
-      afterUp = await tx.$queryRaw`SELECT "id"::text AS "id", "bank_name", "bank_code" FROM "partner"."company_bank_account" WHERE "created_by" = ${ACTOR} ORDER BY "bank_name"`;
-      blankRefused = await tx.$executeRawUnsafe(`SAVEPOINT s`).then(() => tx.$executeRaw`UPDATE "partner"."company_bank_account" SET "bank_name" = '  ' WHERE "id" = ${ids[0]}::uuid`)
-        .then(() => false, async () => { await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT s`); return true; });
-      throw rollback;
-    })).rejects.toBe(rollback);
-    expect(downShape).toEqual([{ name: "bank_code", nullable: "NO", type: "character varying", max: 20 }]);
-    expect(afterDown).toEqual([
-      { id: ids[2], bank_code: "OTHER", account_details: "Bank of Tokyo" },
-      { id: ids[0], bank_code: "KBANK", account_details: "K 1" },
-      { id: ids[1], bank_code: "OTHER", account_details: "ธนาคารออมสิน\nGSB 1" },
-    ]);
-    expect(afterUp).toEqual([
-      { id: ids[2], bank_name: "Bank of Tokyo", bank_code: "OTHER" },
-      { id: ids[3], bank_name: "HSBC HK", bank_code: "OTHER" },
-      { id: ids[0], bank_name: "Kasikornbank", bank_code: "KBANK" },
-      { id: ids[1], bank_name: "ธนาคารออมสิน", bank_code: "OTHER" },
-    ]);
-    expect(blankRefused).toBe(true);
-    expect(await shape(prisma)).toHaveLength(2);
-    expect(await prisma.companyBankAccount.count({ where: { id: { in: ids } } })).toBe(0);
-  });
-
   it("IT-CBA-B02 first create (expectedVersion: null) may carry accounts (all id: null)", async () => {
     if (original.exists) return; // a profile already exists in this database: the create path is covered by UT-CBA-B07
     const { profile } = await profiles.save(ACTOR, parse({ ...fields(), expectedVersion: null, bankAccounts: [acct("Kasikornbank", "Init 1"), acct("Bank of Tokyo", "Acc 77")] }));
@@ -303,6 +243,64 @@ describe.runIf(canRun)("IT-CBA company bank accounts on PostgreSQL", () => {
     const cleared = await save([]);
     expect(cleared.profile.bankAccounts).toEqual([]);
     expect(await prisma.companyBankAccount.count({ where: { id: { in: [a.id, c.id] }, deletedBy: ACTOR } })).toBe(2);
+  });
+
+  it("IT-CBA-B09 rev 2 migration 20261210090000: bank_name + CHECK, nullable deprecated bank_code; down restores codes; up backfills names", async () => {
+    const [applied] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS "n" FROM "partner"."_prisma_migrations" WHERE "migration_name" = '20261210090000_company_bank_account_free_text' AND "finished_at" IS NOT NULL`;
+    expect(applied.n).toBe(1);
+    const shape = (client: { $queryRaw: PrismaClient["$queryRaw"] }) => client.$queryRaw<{ name: string; nullable: string; type: string; max: number | null }[]>`
+      SELECT column_name AS "name", is_nullable AS "nullable", data_type AS "type", character_maximum_length AS "max" FROM information_schema.columns
+      WHERE table_schema = 'partner' AND table_name = 'company_bank_account' AND column_name IN ('bank_code', 'bank_name') ORDER BY 1`;
+    expect(await shape(prisma)).toEqual([
+      { name: "bank_code", nullable: "YES", type: "character varying", max: 20 }, { name: "bank_name", nullable: "NO", type: "character varying", max: 100 },
+    ]);
+    const [check] = await prisma.$queryRaw<{ def: string; ok: boolean }[]>`SELECT pg_get_constraintdef(oid) AS "def", convalidated AS "ok" FROM pg_constraint WHERE conname = 'company_bank_account_name_check'`;
+    expect(check).toEqual({ def: "CHECK ((btrim((bank_name)::text) <> ''::text))", ok: true });
+
+    // Statements end with ";" at a line end; the ";" inside the bank_code COMMENT literal is not a separator.
+    const statements = (name: string) => readFileSync(resolve(__dirname, `../../prisma/${name}`), "utf8").replace(/\r\n/g, "\n")
+      .split(/;[ \t]*(?:\n|$)/).map((part) => part.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
+    const down = statements("rollback/20261210090000_company_bank_account_free_text.down.sql");
+    const up = statements("migrations/20261210090000_company_bank_account_free_text/migration.sql");
+    const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const rollback = new Error("rollback");
+    let afterDown: { id: string; bank_code: string; account_details: string }[] = [];
+    let afterUp: { id: string; bank_name: string; bank_code: string | null }[] = [];
+    let downShape: unknown[] = [];
+    let blankRefused = false;
+    // Runs after IT-CBA-B01/B02, so the profile row (FK target) exists.
+    await expect(prisma.$transaction(async (tx) => {
+      // Rev 2 rows: a rev 1 label, a free-typed name with details, a free-typed name without details.
+      await tx.$executeRaw`INSERT INTO "partner"."company_bank_account" ("id", "position", "bank_name", "account_details", "created_by", "updated_by")
+        VALUES (${ids[0]}::uuid, 20, 'kasikornbank', 'K 1', ${ACTOR}, ${ACTOR}), (${ids[1]}::uuid, 20, 'ธนาคารออมสิน', 'GSB 1', ${ACTOR}, ${ACTOR}),
+               (${ids[2]}::uuid, 20, 'Bank of Tokyo', '', ${ACTOR}, ${ACTOR})`;
+      for (const sql of down) await tx.$executeRawUnsafe(sql);
+      downShape = await shape(tx);
+      afterDown = await tx.$queryRaw`SELECT "id"::text AS "id", "bank_code", "account_details" FROM "partner"."company_bank_account" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "account_details"`;
+      // A rev 1 OTHER row whose name sits after a blank first line.
+      await tx.$executeRaw`INSERT INTO "partner"."company_bank_account" ("id", "position", "bank_code", "account_details", "created_by", "updated_by")
+        VALUES (${ids[3]}::uuid, 20, 'OTHER', E'  \n  HSBC HK  \nAcc 9', ${ACTOR}, ${ACTOR})`;
+      for (const sql of up) await tx.$executeRawUnsafe(sql);
+      afterUp = await tx.$queryRaw`SELECT "id"::text AS "id", "bank_name", "bank_code" FROM "partner"."company_bank_account" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "bank_name"`;
+      blankRefused = await tx.$executeRawUnsafe(`SAVEPOINT s`).then(() => tx.$executeRaw`UPDATE "partner"."company_bank_account" SET "bank_name" = '  ' WHERE "id" = ${ids[0]}::uuid`)
+        .then(() => false, async () => { await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT s`); return true; });
+      throw rollback;
+    })).rejects.toBe(rollback);
+    expect(downShape).toEqual([{ name: "bank_code", nullable: "NO", type: "character varying", max: 20 }]);
+    expect(afterDown).toEqual([
+      { id: ids[2], bank_code: "OTHER", account_details: "Bank of Tokyo" },
+      { id: ids[0], bank_code: "KBANK", account_details: "K 1" },
+      { id: ids[1], bank_code: "OTHER", account_details: "ธนาคารออมสิน\nGSB 1" },
+    ]);
+    expect(afterUp).toEqual([
+      { id: ids[2], bank_name: "Bank of Tokyo", bank_code: "OTHER" },
+      { id: ids[3], bank_name: "HSBC HK", bank_code: "OTHER" },
+      { id: ids[0], bank_name: "Kasikornbank", bank_code: "KBANK" },
+      { id: ids[1], bank_name: "ธนาคารออมสิน", bank_code: "OTHER" },
+    ]);
+    expect(blankRefused).toBe(true);
+    expect(await shape(prisma)).toHaveLength(2);
+    expect(await prisma.companyBankAccount.count({ where: { id: { in: ids } } })).toBe(0);
   });
 
   it("IT-CBA-B03 refusals: 21 entries, unknown / deleted id, stale version (no list change), concurrent saves (one wins)", async () => {

@@ -79,8 +79,7 @@ describe("UT-EP-01 settings registry and reducer", () => {
     expect(termsDisabledReason(CONTEXT)).toBeNull();
     expect(termsDisabledReason(null)).toBe(NO_TERMS_REASON);
     expect(termsDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, showBankDetailsOnInvoice: false } })).toBe(NO_TERMS_REASON);
-    expect(termsDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, bankDetails: "  
- " } })).toBe(NO_TERMS_REASON);
+    expect(termsDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, bankDetails: "  \n " } })).toBe(NO_TERMS_REASON);
     const settings = defaultSettings(documentTarget("quotation"));
     expect(effectiveInclude(settings, { payment: "x" }).has("payment")).toBe(false);
   });
@@ -89,8 +88,7 @@ describe("UT-EP-01 settings registry and reducer", () => {
     const settings = defaultSettings(documentTarget("quotation"));
     const source = { target: "quotation" as const, docNo: "QT1", status: "APPROVED", docDate: "2026-10-01", note: "Deliver Friday", lines: [{ stone: "Ruby", pcs: 1 }] };
     const places = { weightPlaces: 2, pricePlaces: 2 };
-    const company = { ...CONTEXT.company!, bankDetails: "  Goods remain the property of the seller until paid in full.
-" };
+    const company = { ...CONTEXT.company!, bankDetails: "  Goods remain the property of the seller until paid in full.\n" };
     const doc = buildDocument(source, { settings, include: new Set(settings.include), places, context: { ...CONTEXT, company } });
     expect(doc.lower).toMatchObject({ note: "Deliver Friday", terms: "Goods remain the property of the seller until paid in full." });
     expect(doc.lower).not.toHaveProperty("payment");

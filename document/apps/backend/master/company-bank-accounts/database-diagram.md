@@ -1,4 +1,4 @@
-# Database: company-bank-accounts (SA revision 1, pending-review)
+# Database: company-bank-accounts (SA revision 1; revision 2 owner 2026-12-10: free-text bank name)
 
 Owners: `backend-api-master` → schema `partner` (migrations in `partner._prisma_migrations`);
 `backend-api-inventory` → schema `inventory`. No cross-schema FK or read. `company_profile`
@@ -20,7 +20,8 @@ erDiagram
     uuid id PK "uuidV7 (app)"
     smallint company_profile_id FK "DEFAULT 1, CHECK = 1"
     smallint position "1..20"
-    varchar20 bank_code "^[A-Z0-9_]{2,20}$"
+    varchar20 bank_code "rev 2: NULL, DEPRECATED, unused (drop next release)"
+    varchar100 bank_name "rev 2: free text, CHECK btrim <> ''"
     varchar1000 account_details "DEFAULT ''"
     boolean show_on_invoice "DEFAULT false"
     timestamp3 created_at
@@ -33,14 +34,14 @@ erDiagram
   PAYABLE_PAYMENT {
     uuid id PK
     varchar20 method
-    varchar100 bank_name "snapshot label or legacy text"
+    varchar100 bank_name "snapshot of account bank_name, or legacy text"
     uuid bank_account_id FK "NEW, NULL"
     varchar1000 bank_account_details "NEW snapshot, NULL"
   }
   RECEIVABLE_PAYMENT {
     uuid id PK
     varchar20 method
-    varchar100 bank_name "snapshot label or legacy text"
+    varchar100 bank_name "snapshot of account bank_name, or legacy text"
     uuid bank_account_id "NEW, NULL, no FK"
     varchar1000 bank_account_details "NEW snapshot, NULL"
   }
@@ -125,9 +126,27 @@ ALTER TABLE "inventory"."receivable_payment" DROP COLUMN IF EXISTS "bank_account
 -- DELETE FROM "inventory"."_prisma_migrations" WHERE migration_name = '20261208100000_receivable_bank_account';
 ```
 
+## Master migration `20261210090000_company_bank_account_free_text` (revision 2, additive)
+
+File: `backend-api-master/prisma/migrations/20261210090000_company_bank_account_free_text/migration.sql`. The applied
+rev 1 migration is not edited.
+
+1. `ADD COLUMN "bank_name" VARCHAR(100) NOT NULL DEFAULT ''`.
+2. Backfill rows with `bank_name = ''`: the rev 1 label of `bank_code` (BBL, KBANK, SCB, KTB, BAY, TTB, UOB); for
+   `OTHER` the first non-empty details line, trimmed (fallback "Other bank"); otherwise the raw code; cut to 100.
+3. `DROP CONSTRAINT company_bank_account_code_check`, `company_bank_account_other_check`;
+   `ALTER COLUMN bank_code DROP NOT NULL` + column comment (deprecated; NULL on insert, cleared on update by the app).
+4. `ADD CONSTRAINT company_bank_account_name_check CHECK (btrim(bank_name) <> '') NOT VALID` → `VALIDATE`.
+
+Rollback `backend-api-master/prisma/rollback/20261210090000_company_bank_account_free_text.down.sql` (only with the
+rev 1 code): name → code (case-insensitive rev 1 label, else `OTHER` with the name prepended as the first details line;
+empty `OTHER` details → "Other bank"), restore `bank_code NOT NULL` and both rev 1 CHECKs, drop `name_check` and
+`bank_name`, then `DELETE FROM "partner"."_prisma_migrations" WHERE migration_name = '20261210090000_company_bank_account_free_text'`
+if it is to be re-applied. Both directions are exercised in IT-CBA-B09 (inside a rolled-back transaction).
+
 ## Prisma
 
-Master: model `CompanyBankAccount` (`@@map("company_bank_account")`, `@@schema("partner")`,
+Master: model `CompanyBankAccount` (rev 2: `bankName String @default("") @db.VarChar(100)`, `bankCode String?` deprecated; `@@map("company_bank_account")`, `@@schema("partner")`,
 relation to `CompanyProfile`), `PayablePayment.bankAccountId/bankAccountDetails` + relation.
 Inventory: `ReceivablePayment.bank_account_id/bank_account_details` (scalar only). CHECKs live in SQL.
 

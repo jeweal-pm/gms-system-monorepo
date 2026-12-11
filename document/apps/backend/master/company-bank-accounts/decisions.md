@@ -66,3 +66,19 @@
 | Q-CBA-SA-05 | Is Account details required? | Optional, except required for `OTHER`. Same bank twice allowed when details differ. |
 | Q-CBA-SA-06 | Legacy free-text Bank on existing Payable/Receivable drafts: when re-saved, must the user pick an account? | Yes; viewing/printing keeps the old text. No free-text fallback for new saves (no accounts → Bank Transfer cannot be saved; UI points to Company Profile). |
 | Q-CBA-SA-07 | Same account list for the Payable and Receivable pickers? | Yes, all active accounts in both. |
+
+## Revision 2 (owner 2026-12-10): free-text bank name
+
+Owner chat 2026-12-10 "ให้ component Bank ใช้เป็น textfield ธรรมดาแทน"; follow-up answer: free-typed
+bank name, no fixed list. Owner-directed; no new approval loop. See
+[ADR-0067 amendment](../../../../adr/0067-company-bank-accounts.md#amendment-revision-2-owner-2026-12-10-free-text-bank-name).
+
+| ID | Revision 2 change |
+|---|---|
+| SA-CBA-01 (amended) | Column `bank_name VARCHAR(100) NOT NULL DEFAULT ''` + CHECK `company_bank_account_name_check` (`btrim(bank_name) <> ''`). `bank_code` nullable, deprecated, not read or written (one release), then dropped. |
+| SA-CBA-03 (**superseded**) | No bank list. `BANK_OPTIONS` removed; `companyProfile.options` has no `banks`. |
+| SA-CBA-04 (amended) | Entry `{id, bankName, accountDetails?, showOnInvoice}`; `bankName` trimmed 1–100; `accountDetails` optional; duplicate = same name (case-insensitive) + identical details. No `unknown` / `OTHER` rules. |
+| SA-CBA-06 (amended) | Picker option `{id, bankName, accountDetails}`. |
+| SA-CBA-07 (amended) | Snapshot `bank_name` = the account's stored `bank_name`. |
+| SA-CBA-10 (amended) | + master migration `20261210090000_company_bank_account_free_text` (additive, backfill, rollback script). Inventory: no migration. |
+| Q-CBA-SA-02 / Q-CBA-SA-05 | Answered by the owner 2026-12-10: free-typed name; details optional for every account. |
