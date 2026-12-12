@@ -86,7 +86,7 @@ export function PickerDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="gms-modal-in flex h-[min(1000px,calc(100vh_-_48px))] w-[min(1632px,calc(100vw_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
+        className="gms-modal-in flex h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">

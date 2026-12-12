@@ -256,7 +256,8 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
     try {
       if (target.kind === "reject") await calls.reject(target.row.id, target.version, reason);
       else await calls.requestRevision(target.row.id, target.version, reason);
-      toast.show("success", reviewText(target.kind, target.row.docNo).success);
+      // Toast Kit (owner 2026-12-11): sent back to revise = Revise (yellow ↺); rejected = Error (red ×).
+      toast.show(target.kind === "reject" ? "error" : "revise", reviewText(target.kind, target.row.docNo).success);
       setReview(null);
       if (target.fromPreview) setPreviewRow(null);
       await calls.invalidate(action);

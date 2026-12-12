@@ -30,6 +30,7 @@ import {
 import type { AgingRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
 import { AgingStockTable } from "./aging-stock-table";
+import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { AgingStockViewPanel } from "./view-panel";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -126,53 +127,53 @@ function AgingStockList({ canPrint, canExcel, canOpenLoad }: { canPrint: boolean
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Aging Stock</h1>
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-start gap-2.5">
-            <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
-            <LocationSelect value={state.location} locations={options.data?.locations} loading={options.isPending} onChange={(location) => navigate(withFilters(state, { location }))} />
-            <DateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} label="Load date" />
-          </div>
-          <ToolIcons
-            customizeRef={customizeRef}
-            customizeOpen={customizeOpen}
-            onCustomize={() => setCustomizeOpen(true)}
-            canPrint={canPrint}
-            printDisabled={rows.length === 0}
-            printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
-            onPrint={print}
-            excel={excel}
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-          />
-        </div>
-
-        {loadFailed ? (
-          <ErrorBanner message={loadErrorMessage(page.error)} onRetry={() => void refresh()} />
-        ) : page.isPending ? (
-          <TableSkeleton label="Loading aging stock" />
-        ) : total === 0 ? (
-          hasFilters(state) ? <EmptyCard message="No stock matches these filters." onClear={resetFilters} /> : <EmptyCard message="No stock to show." />
-        ) : (
-          <>
-            <AgingStockTable
-              rows={rows}
-              page={state.page}
-              pageSize={state.pageSize}
-              prefs={prefs}
-              sort={activeListSort(state)}
-              onSort={(key) => navigate(toggleSort(state, activeListSort(state), key))}
-              selected={selectedKeys}
-              onToggle={toggle}
-              onTogglePage={togglePage}
-              canOpenLoad={canOpenLoad}
+      <CustomizeViewLayout panel={<AgingStockViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
+        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start gap-2.5">
+              <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
+              <LocationSelect value={state.location} locations={options.data?.locations} loading={options.isPending} onChange={(location) => navigate(withFilters(state, { location }))} />
+              <DateRange from={state.from} to={state.to} onFrom={(from) => navigate(withFilters(state, { from }))} onTo={(to) => navigate(withFilters(state, { to }))} label="Load date" />
+            </div>
+            <ToolIcons
+              customizeRef={customizeRef}
+              customizeOpen={customizeOpen}
+              onCustomize={() => setCustomizeOpen(true)}
+              canPrint={canPrint}
+              printDisabled={rows.length === 0}
+              printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+              onPrint={print}
+              excel={excel}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
             />
-            <Pager page={state.page} pageSize={state.pageSize} total={total} onPage={(next) => navigate({ ...state, page: next })} onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })} />
-          </>
-        )}
-      </div>
+          </div>
 
-      <AgingStockViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />
+          {loadFailed ? (
+            <ErrorBanner message={loadErrorMessage(page.error)} onRetry={() => void refresh()} />
+          ) : page.isPending ? (
+            <TableSkeleton label="Loading aging stock" />
+          ) : total === 0 ? (
+            hasFilters(state) ? <EmptyCard message="No stock matches these filters." onClear={resetFilters} /> : <EmptyCard message="No stock to show." />
+          ) : (
+            <>
+              <AgingStockTable
+                rows={rows}
+                page={state.page}
+                pageSize={state.pageSize}
+                prefs={prefs}
+                sort={activeListSort(state)}
+                onSort={(key) => navigate(toggleSort(state, activeListSort(state), key))}
+                selected={selectedKeys}
+                onToggle={toggle}
+                onTogglePage={togglePage}
+                canOpenLoad={canOpenLoad}
+              />
+              <Pager page={state.page} pageSize={state.pageSize} total={total} onPage={(next) => navigate({ ...state, page: next })} onPageSize={(pageSize) => navigate({ ...state, pageSize, page: 1 })} />
+            </>
+          )}
+        </div>
+      </CustomizeViewLayout>
       {exporter.element}
     </div>
   );

@@ -299,7 +299,7 @@ export class SaleService {
     const ownLots = await resolveOwnLots(this.deps.db, ownLotKeys(input.lines), null);
     const doc = normalizeSale(input, prepared, { lineId: (index) => lineIds[index], ownLots });
     const refOk = new Set(prepared.photoRefsOk ?? []);
-    const numbering = (await this.deps.master.numbering(input.docDate, true, { requestId }, "sale")).numbering;
+    const { numbering, code } = await this.deps.master.numbering(input.docDate, true, { requestId }, "sale");
     const id = uuidV7();
     let op: SaleOpRow | null = null;
     let local = false;
@@ -308,7 +308,7 @@ export class SaleService {
       const requireApproval = await readSettingForShare(tx, "sale");
       await checkPhotos(tx, null, principal.userId, doc.lines, refOk);
       const runningNo = await nextRunningNo(tx, numbering, true);
-      docNo = formatDocNo(numbering, runningNo);
+      docNo = formatDocNo(numbering, runningNo, code);
       await tx.sale.create({
         data: {
           id, numbering_id: numbering?.id ?? null, running_no: runningNo, doc_no: docNo, ...headerFields(doc),

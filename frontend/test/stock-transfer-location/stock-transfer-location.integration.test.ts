@@ -162,7 +162,7 @@ describe("IT-STL-03 From Stock picker variant (FE-STL-003)", () => {
   it("reads the transfer stock cache (exclude in the key): on hand, Stock Price with unit, Location; excluded / picked lots left out", () => {
     const html = render(seed([stockLot(), stockLot({ stockUuid: S2, lotKey: "OS-X", attrs: { ...stockLot().attrs, stoneCode: "EXCLUDED" } })]), picker());
     expect(html).toContain("From Stock");
-    expect(html).toContain("Search Stock ID, Lot, Stone Code, Ref. No.");
+    expect(html).toContain("Search Stock ID, Lot, Stone Code, Ref. No., Location");
     expect(html).toContain("RU-RUBDEXVVS1AAA");
     expect(html).toContain("Stock price");
     expect(html).toContain("85,000.00 USD");

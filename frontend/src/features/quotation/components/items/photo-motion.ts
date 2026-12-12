@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { pageZoom } from "@/lib/viewport";
 
 /**
  * Photo grid motion (owner 2026-11-10, "PhotoGrid" sample): tiles slide to their new place when the order changes
@@ -45,12 +46,14 @@ export function usePhotoMotion(containerRef: RefObject<HTMLElement | null>, ids:
     const fresh = lastReset.current !== resetKey;
     lastReset.current = resetKey;
     const animate = !fresh && !prefersReducedMotion();
+    // Translations are CSS pixels: undo the page zoom (0.8 at 1024–1279 px, lib/viewport).
+    const zoom = pageZoom();
     const origin = container.getBoundingClientRect();
     const next = new Map<string, Box>();
     for (const element of container.querySelectorAll<HTMLElement>("[data-photo-id]")) {
       const id = element.dataset.photoId ?? "";
       const rect = element.getBoundingClientRect();
-      const box = { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height };
+      const box = { left: (rect.left - origin.left) / zoom, top: (rect.top - origin.top) / zoom, width: rect.width / zoom, height: rect.height / zoom };
       next.set(id, box);
       if (!animate || typeof element.animate !== "function") continue;
       const before = boxes.current.get(id);

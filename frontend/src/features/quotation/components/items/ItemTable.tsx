@@ -218,8 +218,13 @@ export function ItemTable({
         </table>
       </div>
       {!readOnly && !kind.pickOnly && (
-        // QA 2026-11-30 (TC-33, Figma): 32 px, #F3F3F3 with a #EDEDED border, 12 / 400.
-        <Button size="sm" className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal" onClick={addRow}>
+        // QA 2026-11-30 (TC-33, Figma): 32 px, #F3F3F3 with a #EDEDED border, 12 / 400. Owner 1024 × 768 design
+        // (zoom 0.8 below 1280 px): 17.07 high, padding 2.13 / 4.27, gap 2.13, radius 4.27, 0.53 px #EDEDED on screen.
+        <Button
+          size="sm"
+          className="mt-3 gap-1 bg-[#F3F3F3] px-2.5 text-xs font-normal max-xl:h-[21.33px] max-xl:gap-[2.67px] max-xl:rounded-[5.33px] max-xl:border-[0.67px] max-xl:border-[#EDEDED] max-xl:px-[5.33px] max-xl:py-[2.67px]"
+          onClick={addRow}
+        >
           <Plus className="size-3.5" /> Add row
         </Button>
       )}

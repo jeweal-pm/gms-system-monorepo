@@ -97,3 +97,14 @@ describe("UT-SR-07 modal weight header (owner 2026-12-08)", () => {
     expect(source).not.toContain('title="Weight (ct)"');
   });
 });
+
+describe("UT-SR-08 Lot in transaction item tables (owner 2026-12-11)", () => {
+  it("is plain 14 / 20 / 500 text like the From Stock picker, no badge", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Badge } = await import("@/features/quotation/components/ui");
+    const lot = renderToStaticMarkup(createElement(Badge, { variant: "lot", children: "1234" }));
+    expect(lot).toBe('<span class="font-sans text-sm leading-5 font-medium text-[#1C252E]">1234</span>');
+    expect(renderToStaticMarkup(createElement(Badge, { children: "GIA" }))).toContain("bg-[#EEF0F2]");
+  });
+});

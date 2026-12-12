@@ -49,7 +49,8 @@ export async function nextRunningNo(tx: { $queryRaw: Tx["$queryRaw"] }, numberin
   return max === null ? numbering.startNo : Math.max(max + 1, numbering.startNo);
 }
 
-export const formatDocNo = (numbering: { prefix: string; separator: string } | null, runningNo: number) => (numbering ? `${numbering.prefix}${numbering.separator}${runningNo}` : String(runningNo));
+/** No numbering row in effect → Document Setup code + running number, e.g. `LS1` (owner 2026-12-11). */
+export const formatDocNo = (numbering: { prefix: string; separator: string } | null, runningNo: number, code = "") => (numbering ? `${numbering.prefix}${numbering.separator}${runningNo}` : `${code}${runningNo}`);
 
 /** `APPROVED_AUTO` in an allowed list = an auto-approved APPROVED document (edit / delete while its new stock is unused). */
 export const APPROVED_AUTO = "APPROVED_AUTO";

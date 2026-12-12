@@ -476,7 +476,7 @@ describe("TC-PU-07 regression: the shared Memo Stock picker keeps its layout (Me
     expect(html.match(/bg-gms-group-orange-cell/g)).toHaveLength(2);
     expect(html).not.toContain("<span>from MR-1001");
     expect(html).toContain('aria-label="Select lot L-1"');
-    expect(html).toContain('placeholder="Search Lot, Stone, Stone Code, Cer No., Doc No."');
+    expect(html).toContain('placeholder="Search Lot, Stone, Stone Code, Cer No., Doc No., Location"');
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain("Still in stock on memo");
   });

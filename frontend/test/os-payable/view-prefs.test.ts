@@ -45,7 +45,7 @@ describe("UT-OP-09 view prefs", () => {
   });
 
   it("panel lists the locked and switchable columns", () => {
-    const markup = renderToStaticMarkup(createElement(OsPayableViewPanel, { open: false, prefs: { hidden: ["status"] }, onChange: vi.fn(), onClose: vi.fn(), returnFocus: { current: null } }));
+    const markup = renderToStaticMarkup(createElement(OsPayableViewPanel, { open: true, prefs: { hidden: ["status"] }, onChange: vi.fn(), onClose: vi.fn(), returnFocus: { current: null } }));
     expect(markup).toContain("Customize view");
     expect(markup).toContain("Due date");
     expect(markup).toContain("Line summary");

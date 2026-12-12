@@ -143,9 +143,9 @@ export class StockTransferService {
   /** POST /stock-transfer-location (ADD): approval OFF → applied (APPROVED, auto); ON → DRAFT. */
   async create(principal: Principal, input: TransferInput, requestId: string): Promise<WriteResult> {
     const id = uuidV7();
-    const [{ doc }, numbering, requireApprovalPeek] = await Promise.all([
+    const [{ doc }, { numbering, code }, requireApprovalPeek] = await Promise.all([
       this.prepare(input, new Set(), true, requestId),
-      this.deps.master.numbering(input.docDate, true, { requestId }, "stock-transfer-location").then((result) => result.numbering),
+      this.deps.master.numbering(input.docDate, true, { requestId }, "stock-transfer-location"),
       this.peekApproval(),
     ]);
     const issued = requireApprovalPeek ? null : await this.issue(id, 1, doc.lines.length, principal, requestId);
@@ -154,7 +154,7 @@ export class StockTransferService {
     await this.deps.db.$transaction(async (tx) => {
       const requireApproval = await readSettingForShare(tx, LEAF);
       const runningNo = await nextRunningNo(tx, numbering, true);
-      docNo = formatDocNo(numbering, runningNo);
+      docNo = formatDocNo(numbering, runningNo, code);
       // A switch turned OFF between the peek and this transaction leaves a DRAFT (Save again applies it).
       const applyNow = !requireApproval && issued !== null;
       await tx.stock_transfer.create({

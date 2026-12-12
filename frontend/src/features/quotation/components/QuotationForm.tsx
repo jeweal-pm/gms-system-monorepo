@@ -397,9 +397,9 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
               {/* Same column as the table, so Summary Value ends exactly where the table ends (owner 2026-10-23),
                   with or without the right rail. */}
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20 max-xl:gap-[53.33px]">
                 <DocumentNote />
-                <div className="w-full shrink-0 lg:w-[440px]">
+                <div className="w-full shrink-0 lg:w-[440px] max-xl:w-[292px]">
                   <h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>
                   <SummaryValue totals={totals} currency={values.currency ?? ""} />
                 </div>
@@ -412,7 +412,16 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
                 <RailPanelView panel={railPanel} totals={totals} currency={values.currency ?? ""} onClose={() => setRailPanel(null)} />
               </RailPanelSlot>
             )}
-            {editorIndex === null && <RailButtons active={railPanel} onChange={setRailPanel} />}
+            {/* Owner 2026-12-11 (design): the Daybook / Summary icons stay in their column while the row editor is open, between the
+            table and the editor; an icon closes the editor and opens its panel. */}
+            <RailButtons
+              active={editorIndex === null ? railPanel : null}
+              docked={editorIndex !== null}
+              onChange={(panel) => {
+                setEditorOpen(false);
+                setRailPanel(panel);
+              }}
+            />
             {editorIndex !== null && (
               <ItemEditorDock>
                 <ItemEditorPanel

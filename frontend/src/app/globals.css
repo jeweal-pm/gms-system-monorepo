@@ -50,7 +50,7 @@
   --color-gms-count-badge-text: #1c7b80;
   --color-gms-checkbox-readonly: #a9a9a9;
   /* Toast (owner design 2026-10-20): dark card; each tone is a coloured disc on a tinted halo. */
-  --color-gms-toast: #002628;
+  --color-gms-toast: #0e1114; /* Toast Kit 2026-12-11: near-black pill (was #002628) */
   --color-gms-toast-text: #fcfcfc;
   --color-gms-toast-info: #2d3438;
   --color-gms-toast-success: #01e17b;
@@ -402,3 +402,14 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 .gms-view-panel label .relative > span[aria-hidden] { position: static; font-size: 16px; line-height: 24px; color: #1C252E; }
 .gms-view-panel label :is(input, textarea)::placeholder { color: #1C252E; -webkit-text-fill-color: #1C252E; opacity: 1; }
 .gms-view-panel label svg, .gms-view-panel label > span.italic, .gms-view-panel [data-editor-row] p.pl-3 { display: none; }
+/* Toast Kit motion (owner 2026-12-11, like the Base UI toast example): slide in from the edge with a fade, slide back out.
+   Phones (bottom centre) come up from below; from sm the top-right toast drops in from above. Off for reduced motion. */
+.gms-toast { transition-property: opacity, transform; transition-duration: 500ms; transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { opacity: 0; transform: translateY(150%); }
+@media (min-width: 40rem) { .gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { transform: translateY(-150%); } }
+@media (prefers-reduced-motion: reduce) { .gms-toast { transition-property: opacity; transition-duration: 150ms; } .gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { transform: none; } }
+/* Owner 2026-12-11 (1024 × 768 design): from 1024 to 1279 px the app is the 1280 layout drawn at 0.8 — the design
+   measures 12.8 / 10.67 / 19.2 / 6.4 = 16 / 13.33 / 24 / 8 × 0.8. `--app-vh` is the window height in the page's CSS
+   pixels, so full-height boxes still reach the bottom under the zoom (lib/viewport does the same in JS). */
+:root { --app-zoom: 1; --app-vh: 100dvh; --app-vw: 100vw; }
+@media (min-width: 1024px) and (max-width: 1279.98px) { html { zoom: 0.8; } :root { --app-zoom: 0.8; --app-vh: calc(100dvh / 0.8); --app-vw: calc(100vw / 0.8); } }

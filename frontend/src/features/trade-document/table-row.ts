@@ -27,7 +27,7 @@ export function headCase(text: string): string {
  * them stays on screen. At least 20 rem; otherwise the viewport less the page chrome above and the pager below.
  * The header row stays put (sticky top-0 on the thead).
  */
-export const REPORT_TABLE_SCROLL = "max-h-[max(20rem,calc(100dvh-23rem))] overflow-auto";
+export const REPORT_TABLE_SCROLL = "max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto";
 
 export const TABLE_ROW = "gms-row border-b border-[#EEF0F2] bg-white";
 

@@ -92,6 +92,8 @@ vi.mock("../../src/database/prisma-client", () => {
       update: track("purchase.update", {}),
     },
     approvalSetting: { findUnique: vi.fn(async () => ({ requireApproval: true })) },
+    // No saved Document Setup → the default code prefixes a plain number (owner 2026-12-11).
+    documentSetup: { findUnique: vi.fn(async () => null) },
     purchaseLine: {
       createMany: vi.fn(async ({ data }: { data: Record<string, unknown>[] }) => { db.calls.push("purchaseLine.createMany"); db.lines = data; return { count: data.length }; }),
       deleteMany: track("purchaseLine.deleteMany", { count: 1 }),
@@ -185,7 +187,7 @@ describe("PurchaseService save (UT-PU-B02)", () => {
   it("create (ADR-0051): STOCK keeps the item's Stock ID, MANUAL / PO store null, the shared counter is not used; source columns, PO stone code, no stock move", async () => {
     const service = new PurchaseService();
     const result = await service.create("user-1", input([stockLine(), poLine(), manualLine()]));
-    expect(result).toMatchObject({ docNo: "1", version: 1, stockIds: ["260042", null, null], status: "DRAFT", autoApproved: false });
+    expect(result).toMatchObject({ docNo: "PU1", version: 1, stockIds: ["260042", null, null], status: "DRAFT", autoApproved: false });
     expect(db.lines.map((line) => [line.source, line.memoStockId, line.memoGroup, line.purchaseOrderLineId, line.stockId, line.stoneCodeId])).toEqual([
       ["STOCK", ITEM, "IN_STOCK", null, "260042", null],
       ["PURCHASE_ORDER", null, null, PO_LINE, null, PO_CODE],

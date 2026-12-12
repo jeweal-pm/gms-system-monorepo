@@ -1,7 +1,7 @@
 import { Prisma } from "../generated/prisma/client";
 import type { Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
-import type { DocumentTransactionKey } from "./document-setup.transactions";
+import { findTransaction, type DocumentTransactionKey } from "./document-setup.transactions";
 
 /** Longest issued document number (`quotation.doc_no` varchar(40)). */
 export const DOC_NO_MAX = 40;
@@ -75,6 +75,19 @@ export async function nextPlainRunningNo(client: Client, document: NumberedDocum
   if (lock) await client.$queryRaw(Prisma.sql`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${PLAIN_LOCK_KEY[document]}))) AS l`);
   const { _max } = await documentTable(client, document).aggregate({ where: { numberingId: null }, _max: { runningNo: true } });
   return (_max.runningNo ?? 0) + 1;
+}
+
+/**
+ * Owner 2026-12-11: a plain number (no numbering row in effect) carries the Document Setup code, e.g. `QT1`;
+ * with no saved setup the transaction's default code is used.
+ */
+export async function plainDocCode(client: Client, transactionKey: DocumentTransactionKey): Promise<string> {
+  const setup = await client.documentSetup.findUnique({ where: { transactionKey }, select: { code: true } });
+  return setup?.code ?? findTransaction(transactionKey)?.defaultCode ?? "";
+}
+
+export async function plainDocNo(client: Client, transactionKey: DocumentTransactionKey, runningNo: number): Promise<string> {
+  return `${await plainDocCode(client, transactionKey)}${runningNo}`;
 }
 
 export const nextQuotationRunningNo = (client: Client, row: NumberingRow) => nextRunningNo(client, "quotation", row);

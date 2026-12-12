@@ -107,7 +107,7 @@ export function memoLotSql(query: MemoLotQuery): Prisma.Sql {
     const pattern = `%${escapeLike(query.q)}%`;
     const scope = Prisma.join(where, " AND ");
     where.push(Prisma.sql`s.lot_key IN (SELECT s.lot_key FROM "partner"."memo_stock" s LEFT JOIN "partner"."memo_receive_line" ml ON ml.id = s.memo_receive_line_id
-      WHERE ${scope} AND (s.lot ILIKE ${pattern} OR s.stone ILIKE ${pattern} OR s.cer_no ILIKE ${pattern} OR s.received_doc_no ILIKE ${pattern} OR ml.stone_code_snapshot ILIKE ${pattern}))`);
+      WHERE ${scope} AND (s.lot ILIKE ${pattern} OR s.stone ILIKE ${pattern} OR s.cer_no ILIKE ${pattern} OR s.received_doc_no ILIKE ${pattern} OR ml.stone_code_snapshot ILIKE ${pattern} OR s.location ILIKE ${pattern}))`);
   }
   if (query.from || query.to) {
     const from = query.from ? Prisma.sql`s.received_doc_date >= ${toDbDate(query.from)}::date` : Prisma.sql`TRUE`;

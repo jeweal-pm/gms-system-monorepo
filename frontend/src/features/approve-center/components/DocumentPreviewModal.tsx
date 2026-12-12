@@ -74,7 +74,7 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
         event.preventDefault();
         if (!busy) onClose(stale);
       }}
-      className="m-auto max-h-[90vh] w-[min(1086px,calc(100vw-32px))] overflow-hidden rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/40"
+      className="m-auto max-h-[90vh] w-[min(1086px,calc(var(--app-vw)-32px))] overflow-hidden rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/40"
     >
       {row && (
         <div className="flex max-h-[90vh] flex-col">

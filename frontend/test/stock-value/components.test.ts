@@ -258,12 +258,12 @@ describe("header, back link and panel", () => {
   });
 
   it("Customize view lists the locked columns and the switchable ones, closed by default", () => {
-    const markup = html(createElement(StockValueViewPanel, { open: false, prefs: DEFAULT_VIEW, onChange: noop, onClose: noop, returnFocus: { current: null } }));
+    const markup = html(createElement(StockValueViewPanel, { open: true, prefs: DEFAULT_VIEW, onChange: noop, onClose: noop, returnFocus: { current: null } }));
     for (const label of ["Stone Code", "Pcs", "Weight", "Price", "Amount", "Profit/Loss", "Location", "Lot No.", "Unit", "Price source", "Stone detail line"]) expect(markup).toContain(label);
     expect(markup).toContain("Customize view");
-    expect(markup).toContain("No hidden columns");
-    const hidden = html(createElement(StockValueViewPanel, { open: false, prefs: hideAllColumns(), onChange: noop, onClose: noop, returnFocus: { current: null } }));
-    expect(hidden).not.toContain("No hidden columns");
+    expect(markup).not.toContain("Hidden in table");
+    const hidden = html(createElement(StockValueViewPanel, { open: true, prefs: hideAllColumns(), onChange: noop, onClose: noop, returnFocus: { current: null } }));
+    expect(hidden).toContain("Hidden in table");
   });
 
   it("the header block of the shared Stock Card pieces shows the card header", () => {

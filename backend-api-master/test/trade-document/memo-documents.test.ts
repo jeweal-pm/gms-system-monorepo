@@ -192,14 +192,14 @@ describe("numbering from Document Setup (SA-MO-04)", () => {
     await expect(memoOut.create("actor", outInput())).resolves.toMatchObject({ docNo: "MO-2609005" });
   });
 
-  it("UT-MO-B03 memo out return reads key memo-out-return; no setup row → plain 1, 2, 3 under its own advisory lock", async () => {
+  it("UT-MO-B03 memo out return reads key memo-out-return; no setup row → MOR1, MOR2 … under its own advisory lock", async () => {
     db.numbering = { id: NUMBERING, prefix: "MOR", separator: "", start_no: 1 };
     await expect(memoOutReturn.create("actor", returnInput())).resolves.toMatchObject({ docNo: "MOR1" });
     // ADR-0055: the own-stock lookup of the source lines (one read) runs before the save; the numbering read follows.
     expect(db.rawSql.find((sql) => sql.values[0] === "memo-out-return")).toBeDefined();
     db.numbering = null;
     db.rawSql = [];
-    await expect(memoOutReturn.nextNumber("2026-10-28")).resolves.toEqual({ docNo: "1" });
+    await expect(memoOutReturn.nextNumber("2026-10-28")).resolves.toEqual({ docNo: "MOR1" });
     await memoOutReturn.create("actor", returnInput());
     expect(db.rawSql.some((sql) => sql.text.includes("pg_advisory_xact_lock") && sql.values.includes("partner.memo_out_return.plain_running_no"))).toBe(true);
   });

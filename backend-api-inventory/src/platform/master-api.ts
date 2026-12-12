@@ -134,7 +134,7 @@ export class MasterApi {
 
   /** Document Setup row in effect (ADR-0052 D10); `transactionKey` from the master allow-list (sale ADR-0054 D10). */
   numbering(docDate: string, markUsed: boolean, options?: CallOptions, transactionKey: NumberingKey = "load-to-stock") {
-    return this.read(() => this.transport.json<{ numbering: Numbering | null }>("POST", "/document-numbering/resolve", { transactionKey, docDate, markUsed }, options));
+    return this.read(() => this.transport.json<{ numbering: Numbering | null; code?: string }>("POST", "/document-numbering/resolve", { transactionKey, docDate, markUsed }, options));
   }
 
   // ---------- sale SA rev 1 api-contract "Master internal API" (BE-SL-002/005) ----------

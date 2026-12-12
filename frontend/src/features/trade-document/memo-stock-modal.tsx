@@ -277,8 +277,8 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
       <PickerToolbar
         search={
           transfer
-            ? { value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code, Ref. No.", label: "Search stock", maxLength: 100 }
-            : { value: search, onChange: setSearch, placeholder: "Search Lot, Stone, Stone Code, Cer No., Doc No.", label: "Search memo stock" }
+            ? { value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code, Ref. No., Location", label: "Search stock", maxLength: 100 }
+            : { value: search, onChange: setSearch, placeholder: "Search Lot, Stone, Stone Code, Cer No., Doc No., Location", label: "Search memo stock" }
         }
         dates={{ from, to, onFrom: setFrom, onTo: setTo, fromLabel: "Received from", toLabel: "Received to" }}
       />

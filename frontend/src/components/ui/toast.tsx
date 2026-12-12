@@ -1,19 +1,32 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, Undo2, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "./button";
 
-export type ToastTone = "success" | "info" | "warning" | "error";
-/** Optional text action at the right of the card (the design's "Settings"). */
+/**
+ * Toast Kit (owner 2026-12-11, ERP prototype): two shapes — Icon + Text (success, warning, error, revise, info) and
+ * Text-only — on a near-black pill, top right (24 px below the tab bar, 24 px from the right; bottom centre on phones),
+ * ONE at a time (a new toast replaces the current one), no close button, gone by itself.
+ */
+export type ToastTone = "success" | "info" | "warning" | "error" | "revise" | "text";
+/** Optional text action after a divider (the kit's "Undo"). */
 export type ToastAction = { label: string; onClick: () => void };
-/** `durationMs`: how long it stays (default 5 s), e.g. the tab Undo toast stays 6 s (owner 2026-11-16). */
+/** `durationMs` overrides the tone's time (e.g. the tab Undo toast, owner 2026-11-16). */
 export type ToastItem = { id: number; tone: ToastTone; message: string; action?: ToastAction; durationMs?: number };
 type ToastApi = { show: (tone: ToastTone, message: string, action?: ToastAction, options?: { durationMs?: number }) => void };
 
-const MAX_TOASTS = 3;
-/** Proposal pending Q-UP-24: success/info/warning dismiss after 5 s; errors stay until closed. */
-const AUTO_DISMISS_MS = 5_000;
+/** Kit times: Success 3 s, with Undo 6 s, Warning 4 s, Error 5 s, Revise 3 s, Info 3 s, Text-only 2.5 s. */
+export const TOAST_DURATION_MS: Readonly<Record<ToastTone, number>> = { success: 3_000, warning: 4_000, error: 5_000, revise: 3_000, info: 3_000, text: 2_500 };
+/** A toast with an action (Undo) stays 6 s, and hovering it pauses the timer. */
+export const TOAST_ACTION_MS = 6_000;
+
+export const toastDuration = (toast: Pick<ToastItem, "tone" | "action" | "durationMs">) =>
+  toast.durationMs ?? (toast.action ? TOAST_ACTION_MS : TOAST_DURATION_MS[toast.tone]);
+
+/** Top right: 24 px below the 40 px tab bar and 24 px from the right; phones: bottom centre. */
+export const TOAST_PLACEMENT =
+  "pointer-events-none fixed inset-x-4 bottom-6 z-[70] flex justify-center sm:inset-x-auto sm:right-6 sm:bottom-auto sm:top-[calc(var(--spacing-gms-topbar)+24px)] sm:justify-end";
 
 const ToastContext = createContext<ToastApi | null>(null);
 
@@ -23,87 +36,130 @@ export function useToast(): ToastApi {
   return context;
 }
 
-/** C-18: stack at the top right (owner 2026-10-22, was top-center) inside a polite live region; never takes focus. */
+/** C-18 + Toast Kit: one toast at a time inside a polite live region; never takes focus. */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [toast, setToast] = useState<ToastItem | null>(null);
   const nextId = useRef(1);
 
-  const dismiss = useCallback((id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
+  const dismiss = useCallback((id: number) => setToast((current) => (current?.id === id ? null : current)), []);
   const show = useCallback((tone: ToastTone, message: string, action?: ToastAction, options?: { durationMs?: number }) => {
     const id = nextId.current++;
-    setToasts((current) => [...current, { id, tone, message, action, durationMs: options?.durationMs }].slice(-MAX_TOASTS));
+    setToast({ id, tone, message, action, durationMs: options?.durationMs });
   }, []);
   const api = useMemo(() => ({ show }), [show]);
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div
-        aria-live="polite"
-        aria-atomic="false"
-        className="pointer-events-none fixed right-4 top-[100px] z-50 flex w-[min(350px,calc(100vw-32px))] flex-col items-stretch gap-2 sm:right-6"
-      >
-        {toasts.map((toast) => <ToastCard key={toast.id} toast={toast} onDismiss={dismiss} />)}
+      <div aria-live="polite" aria-atomic="true" className={TOAST_PLACEMENT}>
+        {toast && <ToastCard key={toast.id} toast={toast} onDismiss={dismiss} />}
       </div>
     </ToastContext.Provider>
   );
 }
 
-const toastFocusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-toast-text";
+const MARK_TONE: Record<Exclude<ToastTone, "text">, string> = {
+  success: "bg-[#34C77B] text-[#0E1114]",
+  warning: "bg-[#F5B53D] text-[#0E1114]",
+  error: "bg-[#F2606C] text-[#0E1114]",
+  revise: "bg-[#F5C842] text-[#0E1114]",
+  info: "bg-[#6FA6F2] text-white",
+};
 
-/**
- * Tone mark (owner design 2026-10-20): info is a 24 px dark square with a white "i"; the others are a
- * 20 px coloured disc on a 32 px tinted halo, with the glyph cut out in the halo colour.
- */
+/** Kit icon: a 20 px filled disc with the tone's glyph (✓, !, ×, ↺, i). Text-only toasts have none. */
 export function ToastMark({ tone }: { tone: ToastTone }) {
-  if (tone === "info") {
-    return (
-      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center">
-        <span className="flex size-6 items-center justify-center rounded-gms-sm bg-gms-toast-info text-[13px] leading-none font-bold text-white">i</span>
-      </span>
-    );
-  }
-  const halo = tone === "success" ? "bg-gms-toast-success-halo text-gms-toast-success-halo" : "bg-gms-toast-alert-halo text-gms-toast-alert-halo";
-  const disc = tone === "success" ? "bg-gms-toast-success" : tone === "error" ? "bg-gms-toast-error" : "bg-gms-toast-warning";
+  if (tone === "text") return null;
   return (
-    <span aria-hidden className={cx("flex size-8 shrink-0 items-center justify-center rounded-full", halo)}>
-      <span className={cx("flex size-5 items-center justify-center rounded-full", disc)}>
-        {tone === "success" ? <Check size={13} strokeWidth={3} /> : <span className="text-[13px] leading-none font-extrabold">!</span>}
-      </span>
+    <span aria-hidden data-mark={tone} className={cx("flex size-5 shrink-0 items-center justify-center rounded-full", MARK_TONE[tone])}>
+      {tone === "success" && <Check size={12} strokeWidth={3} />}
+      {tone === "error" && <X size={12} strokeWidth={3} />}
+      {tone === "revise" && <Undo2 size={12} strokeWidth={2.75} />}
+      {tone === "warning" && <span className="text-[12px] leading-none font-extrabold">!</span>}
+      {tone === "info" && <span className="text-[12px] leading-none font-bold">i</span>}
     </span>
   );
 }
 
-export function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number) => void }) {
+/** Motion phases (data-state): starting → shown → ending; the exit lasts TOAST_EXIT_MS before the toast is removed. */
+export type ToastPhase = "starting" | "shown" | "ending";
+export const TOAST_EXIT_MS = 500;
+
+/** Errors and warnings are alerts; the rest are polite status messages. */
+const roleOf = (tone: ToastTone) => (tone === "error" || tone === "warning" ? "alert" : "status");
+
+/**
+ * The kit's pill: near-black, 8 px radius, 14 px / 20 px white text; an action sits after a thin divider in bold.
+ * Hover pauses the timer (the kit: "6 s · hover pauses"); leaving restarts it.
+ * Motion (owner 2026-12-11, like the Base UI toast example, CSS only): it slides in from the edge while fading in and
+ * slides back out on dismiss, 500 ms cubic-bezier(0.22, 1, 0.36, 1); `.gms-toast` in globals.css, off for reduced motion.
+ */
+export function ToastView({ tone, message, action, durationMs, onDismiss }: { tone: ToastTone; message: string; action?: ToastAction; durationMs: number; onDismiss: () => void }) {
+  const [paused, setPaused] = useState(false);
+  const [phase, setPhase] = useState<ToastPhase>("starting");
+  // The latest onDismiss without restarting the timer when a page re-renders with a new inline callback.
+  const dismissRef = useRef(onDismiss);
   useEffect(() => {
-    if (toast.tone === "error") return;
-    const timer = window.setTimeout(() => onDismiss(toast.id), toast.durationMs ?? AUTO_DISMISS_MS);
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+  // Enter: one frame at the starting style, then the transition runs to the shown style.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPhase((current) => (current === "starting" ? "shown" : current)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  // Exit: play the ending style, then remove.
+  useEffect(() => {
+    if (phase !== "ending") return undefined;
+    const timer = window.setTimeout(() => dismissRef.current(), TOAST_EXIT_MS);
     return () => window.clearTimeout(timer);
-  }, [onDismiss, toast.id, toast.tone, toast.durationMs]);
+  }, [phase]);
+  const close = () => setPhase("ending");
+  useEffect(() => {
+    if (paused || phase === "ending") return undefined;
+    const timer = window.setTimeout(() => setPhase("ending"), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [paused, durationMs, phase]);
 
   return (
     <div
-      role={toast.tone === "error" || toast.tone === "warning" ? "alert" : "status"}
-      data-tone={toast.tone}
-      className="pointer-events-auto flex min-h-14 items-center gap-3 rounded-gms-md bg-gms-toast py-3 pr-3 pl-4 text-gms-toast-text shadow-gms-overlay"
-    >
-      <ToastMark tone={toast.tone} />
-      <p className="min-w-0 flex-1 text-gms-body leading-5 font-semibold">{toast.message}</p>
-      {toast.action && (
-        <button
-          type="button"
-          onClick={() => {
-            toast.action?.onClick();
-            onDismiss(toast.id);
-          }}
-          className={cx("shrink-0 rounded-gms-sm px-1 text-gms-body leading-5 hover:underline", toastFocusRing)}
-        >
-          {toast.action.label}
-        </button>
+      role={roleOf(tone)}
+      data-tone={tone}
+      data-state={phase}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      className={cx(
+        "gms-toast pointer-events-auto flex max-w-[min(560px,calc(var(--app-vw)-32px))] items-center gap-2.5 rounded-gms-md bg-gms-toast py-2 text-sm leading-5 font-normal text-gms-toast-text shadow-gms-overlay",
+        tone === "text" ? "px-3" : "pr-3 pl-2.5",
       )}
-      <button type="button" aria-label="Dismiss notification" onClick={() => onDismiss(toast.id)} className={cx("shrink-0 rounded-gms-sm p-1 hover:bg-white/10", toastFocusRing)}>
-        <X size={20} strokeWidth={1.75} aria-hidden />
-      </button>
+    >
+      <ToastMark tone={tone} />
+      <p className="min-w-0">{message}</p>
+      {action && (
+        <>
+          <span aria-hidden className="h-4 w-px shrink-0 bg-white/40" />
+          <button
+            type="button"
+            onClick={() => {
+              action.onClick();
+              close();
+            }}
+            className="shrink-0 rounded-gms-sm px-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-toast-text"
+          >
+            {action.label}
+          </button>
+        </>
+      )}
     </div>
   );
+}
+
+export function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number) => void }) {
+  const close = useCallback(() => onDismiss(toast.id), [onDismiss, toast.id]);
+  return <ToastView tone={toast.tone} message={toast.message} action={toast.action} durationMs={toastDuration(toast)} onDismiss={close} />;
+}
+
+/** Tone of a message from a page that only passes text (the older `Toast`): failures read as errors, done-actions as success. */
+export function inferToastTone(message: string): ToastTone {
+  if (/\b(could ?n[o']t|cannot|can't|failed|error|invalid|required|not allowed|refused|denied|no longer|unavailable|isn't available)\b/i.test(message)) return "error";
+  if (/\b(saved|added|removed|deleted|created|updated|copied|approved|restored|sent|exported|printed)\b/i.test(message)) return "success";
+  return "text";
 }

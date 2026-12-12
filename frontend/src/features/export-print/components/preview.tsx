@@ -177,9 +177,10 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
   );
 }
 
+/** Owner 2026-12-11: pinned to the bottom of the sheet (mt-auto in the page column), as in the PDF. */
 function Signatures({ labels }: { labels: readonly string[] }) {
   return (
-    <div className="mt-6 flex gap-6">
+    <div data-signatures className="mt-auto flex gap-6 pt-6">
       {labels.map((label) => (
         <div key={label} className="flex-1">
           <div className="mt-4 border-t border-[#6B7480]" />
@@ -306,7 +307,7 @@ export function PreviewPage({ doc, pages, label }: { doc: PrintDoc; pages: numbe
           aria-hidden
           data-paper={`${doc.paper}-${doc.orientation}`}
           style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "top left", padding: 24 }}
-          className="overflow-hidden border border-[#E3E6EA] bg-white text-[8px] leading-[1.35] text-[#1C252E]"
+          className="flex flex-col overflow-hidden border border-[#E3E6EA] bg-white text-[8px] leading-[1.35] text-[#1C252E]"
         >
           {doc.kind === "document" ? <DocumentPage doc={doc} pages={pages} /> : <ReportPage doc={doc} />}
         </div>

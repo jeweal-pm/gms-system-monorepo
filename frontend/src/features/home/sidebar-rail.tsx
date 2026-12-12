@@ -7,6 +7,7 @@ import { GmsMark } from "./gms-mark";
 import { RAIL_ICON_SIZE } from "./rail-icons";
 import { isNavItemActive, isNavSectionActive, railModules, sidebarSections, visibleRailModules, visibleSections, type NavLink, type NavSection } from "./navigation";
 import { useMenuAccess } from "./use-menu-access";
+import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
 
 /** What should receive focus right after the layout switches (keeps keyboard users in place). */
 export type SidebarFocusRequest = { target: "toggle" } | { target: "section"; sectionId: string };
@@ -62,7 +63,9 @@ function useRailTooltip(label: string, menu?: React.ReactNode) {
     const tip = tipRef.current;
     const anchor = anchorRef.current;
     if (!tip || !anchor || typeof tip.showPopover !== "function") return;
-    const rect = anchor.getBoundingClientRect();
+    // Screen pixels → the page's CSS pixels (0.8 zoom at 1024–1279 px, lib/viewport).
+    const zoom = pageZoom();
+    const rect = cssRect(anchor.getBoundingClientRect(), zoom);
     const centre = rect.top + rect.height / 2;
     tip.style.left = `${rect.right + 8}px`;
     tip.style.top = `${centre}px`;
@@ -74,7 +77,7 @@ function useRailTooltip(label: string, menu?: React.ReactNode) {
     }
     if (interactive) {
       // Title row level with the button, kept inside the viewport; the arrow keeps pointing at the button.
-      const top = Math.max(8, Math.min(centre - 18, window.innerHeight - tip.offsetHeight - 8));
+      const top = Math.max(8, Math.min(centre - 18, viewportHeight(zoom) - tip.offsetHeight - 8));
       tip.style.top = `${top}px`;
       tip.style.setProperty("--rail-arrow-top", `${centre - top}px`);
     }

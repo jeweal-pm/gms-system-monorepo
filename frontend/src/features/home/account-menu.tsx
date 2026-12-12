@@ -124,7 +124,7 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
           role="menu"
           aria-label="Account"
           onKeyDown={handleMenuKeyDown}
-          className="absolute right-0 top-[41px] z-50 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface shadow-gms-overlay"
+          className="absolute right-0 top-[41px] z-50 w-56 max-w-[calc(var(--app-vw)-2rem)] overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface shadow-gms-overlay"
         >
           <div role="none" className="px-3 pb-2.5 pt-3">
             <p className="truncate text-gms-body font-semibold text-gms-text" title={user.username}>

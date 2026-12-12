@@ -46,9 +46,9 @@ export function MasterCodeDialog({ open, onClose }: Readonly<{ open: boolean; on
         // Only the dialog box itself (outside the title/card wrapper) or the ::backdrop targets the dialog.
         if (event.target === event.currentTarget) onClose(true);
       }}
-      className="m-auto max-h-none w-[min(662px,calc(100vw-32px))] max-w-none overflow-visible border-0 bg-transparent p-0 text-gms-text gms-dialog"
+      className="m-auto max-h-none w-[min(662px,calc(var(--app-vw)-32px))] max-w-none overflow-visible border-0 bg-transparent p-0 text-gms-text gms-dialog"
     >
-      <div className="@container flex max-h-[calc(100dvh-32px)] flex-col items-center gap-6">
+      <div className="@container flex max-h-[calc(var(--app-vh)-32px)] flex-col items-center gap-6">
         <h2 id={titleId} className="shrink-0 text-gms-heading font-normal text-gms-on-primary">
           Master Code
         </h2>

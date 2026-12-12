@@ -7,7 +7,7 @@ import { COUNTRY_OPTIONS } from "../common/reference-data";
 import { currencyOptions, isCurrencyAllowed } from "../currency/currency-directory";
 import { prisma } from "../database/prisma-client";
 import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
-import { DOC_NO_MAX, formatDocNo, nextPlainQuotationRunningNo, nextQuotationRunningNo, numberingInEffect } from "../document-setup/document-numbering";
+import { DOC_NO_MAX, formatDocNo, nextPlainQuotationRunningNo, nextQuotationRunningNo, numberingInEffect, plainDocNo } from "../document-setup/document-numbering";
 import { Prisma } from "../generated/prisma/client";
 import { sizePartCode } from "../stone-master/stone-code";
 import { calculateTotals, oversizeAmounts } from "./quotation.calculate";
@@ -346,13 +346,13 @@ export class QuotationService {
 
   /**
    * SA-QT-04: the Document Setup row in effect on the doc date gives prefix + separator + max + 1; with
-   * no row in effect (owner 2026-10-26) the number is plain 1, 2, 3 … and `numberingId` is null.
+   * no row in effect (owner 2026-10-26, 2026-12-11) the number is code + 1, 2, 3 … (QT1) and `numberingId` is null.
    */
   private async issueNumber(client: Tx | typeof prisma, docDate: string, lock: boolean) {
     const numbering = await numberingInEffect(client, "quotation", toDbDate(docDate), lock);
     if (!numbering) {
       const runningNo = await nextPlainQuotationRunningNo(client, lock);
-      return { numberingId: null, runningNo, docNo: String(runningNo) };
+      return { numberingId: null, runningNo, docNo: await plainDocNo(client, "quotation", runningNo) };
     }
     const runningNo = await nextQuotationRunningNo(client, numbering);
     return { numberingId: numbering.id, runningNo, docNo: formatDocNo(numbering, runningNo) };

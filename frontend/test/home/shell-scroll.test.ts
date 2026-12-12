@@ -11,8 +11,8 @@ describe("app shell scroll containment", () => {
   const host = readFileSync("src/features/home/tabs/tab-host.tsx", "utf8");
 
   it("the shell (and its loading skeleton) is relative and clipped", () => {
-    expect(shell.match(/className="relative flex h-screen overflow-clip bg-gms-surface"/g)).toHaveLength(2);
-    expect(shell).not.toContain('className="flex h-screen overflow-hidden bg-gms-surface"');
+    expect(shell.split('className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface"').length - 1).toBe(2);
+    expect(shell).not.toContain('className="flex h-[var(--app-vh)] overflow-hidden bg-gms-surface"');
     expect(shell).toContain('<main id="main-content" tabIndex={-1} className="relative min-h-0 flex-1 overflow-clip outline-none">');
   });
 
