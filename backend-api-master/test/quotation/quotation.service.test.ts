@@ -47,6 +47,8 @@ vi.mock("@gms/storage", () => ({
   buildKey: () => "quotation-photo/x.jpg",
 }));
 
+const setupCode = vi.hoisted(() => ({ value: null as string | null }));
+
 vi.mock("../../src/database/prisma-client", () => {
   const tx = {
     $queryRaw: vi.fn(async (sql: { strings: string[] } | TemplateStringsArray) => {
@@ -74,7 +76,7 @@ vi.mock("../../src/database/prisma-client", () => {
       findUnique: vi.fn(async ({ where }: { where: { code: string } }) => ({ THB: { active: true }, USD: { active: true }, EUR: { active: false } } as Record<string, { active: boolean }>)[where.code] ?? null),
       findMany: vi.fn(async () => [{ code: "EUR", name: "Euro", active: false }, { code: "THB", name: "Baht", active: true }, { code: "USD", name: "Dollar", active: true }]),
     },
-    documentSetup: { findUnique: vi.fn(async () => null) },
+    documentSetup: { findUnique: vi.fn(async () => (setupCode.value ? { code: setupCode.value } : null)) },
     approvalSetting: { findUnique: vi.fn(async () => ({ requireApproval: db.requireApproval })) },
     notificationEvent: { create: vi.fn(async ({ data }: { data: Row }) => { db.events.push(data); return data; }) },
     notificationRecipient: { createMany: vi.fn(async ({ data }: { data: Row[] }) => { db.recipients.push(...data); return { count: data.length }; }) },
@@ -163,13 +165,23 @@ describe("numbering (SA-QT-04, owner Q-QT-03)", () => {
     await expect(service.create("actor", input())).resolves.toMatchObject({ docNo: "QT-26005" });
   });
 
-  it("UT-QT-B03 no Document Setup row in effect → plain 1, 2, 3 … under an advisory lock (owner 2026-10-26)", async () => {
+  it("UT-QT-B03 no Document Setup row in effect → code + 1, 2, 3 … (QT1) under an advisory lock (owner 2026-10-26, 2026-12-11)", async () => {
     db.numbering = null;
-    await expect(service.create("actor", input())).resolves.toMatchObject({ docNo: "1" });
-    expect(db.created[0]).toMatchObject({ numberingId: null, runningNo: 1, docNo: "1" });
+    await expect(service.create("actor", input())).resolves.toMatchObject({ docNo: "QT1" });
+    expect(db.created[0]).toMatchObject({ numberingId: null, runningNo: 1, docNo: "QT1" });
     expect(db.rawSql.some((sql) => sql.includes("pg_advisory_xact_lock"))).toBe(true);
     db.maxRunning = 4;
-    await expect(service.create("actor", input())).resolves.toMatchObject({ docNo: "5" });
+    await expect(service.create("actor", input())).resolves.toMatchObject({ docNo: "QT5" });
+  });
+
+  it("a saved Document Setup code prefixes the plain number (owner 2026-12-11)", async () => {
+    db.numbering = null;
+    setupCode.value = "QUO";
+    try {
+      await expect(service.nextNumber("2026-10-26")).resolves.toEqual({ docNo: "QUO1" });
+    } finally {
+      setupCode.value = null;
+    }
   });
 
   it("UT-QT-B04 nextNumber previews without a lock; plain numbers when not configured", async () => {
@@ -179,7 +191,7 @@ describe("numbering (SA-QT-04, owner Q-QT-03)", () => {
     db.numbering = { id: NUMBERING, prefix: "Q", separator: "", start_no: 1 };
     await expect(service.nextNumber("2026-10-26")).resolves.toEqual({ docNo: "Q8" });
     db.numbering = null;
-    await expect(service.nextNumber("2026-10-26")).resolves.toEqual({ docNo: "8" });
+    await expect(service.nextNumber("2026-10-26")).resolves.toEqual({ docNo: "QT8" });
     expect(db.rawSql.some((sql) => sql.includes("pg_advisory_xact_lock"))).toBe(false);
   });
 });

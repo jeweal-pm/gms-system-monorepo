@@ -2,6 +2,7 @@
 
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { loadPrintContext, readErrorMessage, type PrintContext } from "../data/reads";
 import { dataRowCount, imageUrls, paperLabel, type PrintDoc } from "../model/doc";
@@ -327,7 +328,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
   const fixed = target.variant === "fixed";
   const summary = doc ? footerSummary(job, doc, pages) : "";
 
-  return (
+  const content = (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(28,37,46,0.35)] lg:p-8">
       <div
         ref={dialog}
@@ -336,8 +337,8 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         className={cx(
-          "flex h-full w-full flex-col overflow-hidden bg-white lg:h-[calc(100vh-88px)] lg:rounded-xl lg:shadow-xl",
-          fixed ? "lg:w-[min(900px,calc(100vw-64px))]" : "lg:w-[min(1480px,calc(100vw-64px))]",
+          "flex h-full w-full flex-col overflow-hidden bg-white lg:h-[calc(var(--app-vh)-88px)] lg:rounded-xl lg:shadow-xl",
+          fixed ? "lg:w-[min(900px,calc(var(--app-vw)-64px))]" : "lg:w-[min(1480px,calc(var(--app-vw)-64px))]",
         )}
       >
         <header className="flex h-[70px] shrink-0 items-center border-b border-[#E3E6EA] px-6">
@@ -429,4 +430,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
       </div>
     </div>
   );
+  // Owner 2026-12-11: opened from the sticky Daybook panel (its own stacking context) the page's table headers showed
+  // through; on document.body the dialog is above everything. Server render (tests) returns it in place.
+  return typeof document === "undefined" ? content : createPortal(content, document.body);
 }

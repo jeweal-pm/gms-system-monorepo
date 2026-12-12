@@ -202,7 +202,7 @@ export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize
   return (
     <div className="flex items-center gap-1">
       <SubtasksMenu mode={mode} onMode={onMode} />
-      <IconButton ref={customizeRef} label="Customize view" aria-haspopup="dialog" aria-expanded={customizeOpen} onClick={onCustomize}>
+      <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
         <Columns3 size={18} aria-hidden />
       </IconButton>
       <span className="mx-1 h-5 w-px bg-gms-border" aria-hidden />

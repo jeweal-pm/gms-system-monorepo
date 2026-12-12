@@ -227,7 +227,7 @@ export function memoStockPickerProps({ currency, counts, excluded, onCancel, onC
   return {
     title: "Add Memo Stock",
     tabs: memoStockTabs(counts),
-    searchPlaceholder: "Search Lot, Stone, Stone Code, Cer No., Doc No.",
+    searchPlaceholder: "Search Lot, Stone, Stone Code, Cer No., Doc No., Location",
     searchLabel: "Search memo stock",
     dateLabels: { from: "Received from", to: "Received to" },
     columns: MEMO_STOCK_COLUMNS,

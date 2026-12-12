@@ -104,7 +104,7 @@ export function NotificationsPanel({ id, unread, onClose }: Readonly<{ id: strin
       // Owner 2026-11-16: like the sidebar, a notification opens (or switches to) its page's tab.
       data-opens-tab
       aria-labelledby={titleId}
-      className="absolute right-0 top-10 z-50 flex h-[650px] max-h-[calc(100vh-56px)] w-[440px] flex-col overflow-hidden rounded-gms-md border border-[#E3E6EA] bg-gms-surface shadow-gms-overlay max-[471px]:fixed max-[471px]:inset-x-4 max-[471px]:top-14 max-[471px]:w-auto"
+      className="absolute right-0 top-10 z-50 flex h-[650px] max-h-[calc(var(--app-vh)-56px)] w-[440px] flex-col overflow-hidden rounded-gms-md border border-[#E3E6EA] bg-gms-surface shadow-gms-overlay max-[471px]:fixed max-[471px]:inset-x-4 max-[471px]:top-14 max-[471px]:w-auto"
     >
       <div className="flex h-14 shrink-0 items-center justify-between bg-[#FBFBFB] px-4">
         <h2 id={titleId} className="text-gms-heading font-medium text-gms-text">

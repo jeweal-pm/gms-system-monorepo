@@ -50,6 +50,31 @@ const source = (n: number, patch: Partial<DocumentSource> = {}): DocumentSource 
 const quotation = (n: number, patch: Partial<DocumentSource> = {}, settings = defaultSettings(documentTarget("quotation"))): DocumentPrint =>
   buildDocument(source(n, patch), { settings, include: new Set(settings.include), places: { weightPlaces: 2, pricePlaces: 2 }, context: CONTEXT });
 
+describe("UT-EP-07b signature lines pinned above the footer (owner 2026-12-11)", () => {
+  type Node = { absolutePosition?: { x: number; y: number }; columns?: unknown[]; margin?: number[]; unbreakable?: boolean; text?: string };
+  const flatten = (node: unknown): Node[] => {
+    if (Array.isArray(node)) return node.flatMap(flatten);
+    if (!node || typeof node !== "object") return [];
+    const self = node as Node & { stack?: unknown; content?: unknown };
+    return [self, ...flatten(self.stack), ...flatten(self.content)];
+  };
+
+  it.each([2, 40])("a %i-row quotation draws its signatures at the bottom of the last page, after a reserved spacer", async (rows) => {
+    const { SIGNATURE_HEIGHT, SIGNATURE_RESERVE } = await import("@/features/export-print/pdf/definition");
+    const doc = quotation(rows);
+    const definition = toDefinition(doc, null, { pages: 0 }) as { content: unknown; pageMargins: number[] };
+    const nodes = flatten(definition.content);
+    const pinned = nodes.filter((node) => node.absolutePosition);
+    expect(pinned).toHaveLength(1);
+    const height = doc.orientation === "landscape" ? 595.28 : 841.89;
+    expect(pinned[0]!.absolutePosition!.y).toBeCloseTo(height - definition.pageMargins[3]! - 8 - SIGNATURE_HEIGHT, 0);
+    const spacerIndex = nodes.findIndex((node) => node.margin?.[1] === SIGNATURE_RESERVE && node.unbreakable && node.text === " ");
+    expect(spacerIndex).toBeGreaterThan(-1);
+    expect(spacerIndex).toBeLessThan(nodes.indexOf(pinned[0]!));
+    expect(JSON.stringify(pinned[0])).toContain("Prepared by");
+  });
+});
+
 describe("UT-EP-07 document paging", () => {
   it("rows never split; carried / brought forward sums; lower blocks kept together", () => {
     const one = pageDocument(quotation(4));

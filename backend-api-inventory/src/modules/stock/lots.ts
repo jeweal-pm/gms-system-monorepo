@@ -157,7 +157,7 @@ export async function lotsAvailablePage(client: Client, input: LotFilters): Prom
   if (input.q) {
     // Q-LOT-10a: Lot, Stone, Stone Code, Cer No. and source doc no.; never the Stock ID.
     const pattern = `%${escapeLike(input.q)}%`;
-    having.push(Prisma.sql`bool_or(s."lot" ILIKE ${pattern} OR s."stone" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."cer_no" ILIKE ${pattern} OR s."ref_doc_no" ILIKE ${pattern})`);
+    having.push(Prisma.sql`bool_or(s."lot" ILIKE ${pattern} OR s."stone" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."cer_no" ILIKE ${pattern} OR s."ref_doc_no" ILIKE ${pattern} OR s."location" ILIKE ${pattern})`);
   }
   if (input.from || input.to) {
     const from = input.from ? Prisma.sql`s."ref_doc_date" >= ${input.from}::date` : Prisma.sql`TRUE`;
@@ -261,7 +261,7 @@ type TransferStockRow = {
 /**
  * One page of our own open stocks (ACTIVE, on hand > 0) at any location for Stock Transfer Location: one row per Stock ID (own lot
  * = one stock, ADR-0055), oldest ref date first (ref date, Stock ID), keyset ≤ 50, ONE statement on `stock_picker_idx`. `q`
- * matches Stock ID, lot, stone code or the Load number; `exclude` drops the lots already on the document. No cost or vendor.
+ * matches Stock ID, lot, stone code, the Load number or location; `exclude` drops the lots already on the document. No cost or vendor.
  */
 export async function transferStockPage(client: Client, input: TransferStockFilters) {
   const where: Prisma.Sql[] = [OPEN];
@@ -269,7 +269,7 @@ export async function transferStockPage(client: Client, input: TransferStockFilt
   if (input.exclude.length > 0) where.push(Prisma.sql`s."id" <> ALL(${[...input.exclude]}::uuid[])`);
   if (input.q) {
     const pattern = `%${escapeLike(input.q)}%`;
-    where.push(Prisma.sql`(s."stock_id" ILIKE ${pattern} OR s."lot" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."ref_doc_no" ILIKE ${pattern})`);
+    where.push(Prisma.sql`(s."stock_id" ILIKE ${pattern} OR s."lot" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."ref_doc_no" ILIKE ${pattern} OR s."location" ILIKE ${pattern})`);
   }
   if (input.cursor) {
     const after = decodeStockCursor(input.cursor);

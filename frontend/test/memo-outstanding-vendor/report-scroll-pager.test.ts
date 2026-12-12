@@ -10,7 +10,7 @@ const noop = () => undefined;
 /** Owner 2026-12-04: report tables scroll inside a fixed-height box so the pager stays on screen. */
 describe("UT-REPORT-SCROLL", () => {
   it("the box has a viewport-based max height and scrolls both ways", () => {
-    expect(REPORT_TABLE_SCROLL).toBe("max-h-[max(20rem,calc(100dvh-23rem))] overflow-auto");
+    expect(REPORT_TABLE_SCROLL).toBe("max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto");
   });
 
   it.each([

@@ -150,7 +150,7 @@ export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, 
   return (
     <div className="flex items-center gap-1">
       {onCustomize && (
-        <IconButton ref={customizeRef} label="Customize view" aria-haspopup="dialog" aria-expanded={customizeOpen} onClick={onCustomize}>
+        <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
           <Columns3 size={18} aria-hidden />
         </IconButton>
       )}

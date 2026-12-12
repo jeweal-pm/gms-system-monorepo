@@ -15,6 +15,7 @@ import { isFilledLine, MAX_LINE_PHOTOS, type QuotationFormValues } from "../../s
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { LinePhotosField } from "./LinePhotosField";
 import { AutocompleteInput, Button, cx, ViewModeProvider, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
+import { pageZoom, viewportHeight } from "@/lib/viewport";
 
 const PRICE_UNITS = [
   { value: "PER_CT", label: "per cts" },
@@ -55,8 +56,10 @@ export function ItemEditorDock({ children }: Readonly<{ children: ReactNode }>) 
       frame = 0;
       // From where the dock shows (its top, or the scroller's top once it sticks) down to the window's bottom, but never
       // past the Item card: a taller dock would push the sticky box up under the breadcrumb row at the end of the page.
-      const top = Math.max(dock.getBoundingClientRect().top, scroller?.getBoundingClientRect().top ?? 0);
-      const bottom = Math.min(window.innerHeight, card?.getBoundingClientRect().bottom ?? window.innerHeight);
+      // In the page's CSS pixels (0.8 zoom at 1024–1279 px, lib/viewport).
+      const zoom = pageZoom();
+      const top = Math.max(dock.getBoundingClientRect().top, scroller?.getBoundingClientRect().top ?? 0) / zoom;
+      const bottom = Math.min(viewportHeight(zoom), (card?.getBoundingClientRect().bottom ?? window.innerHeight) / zoom);
       const next = Math.max(DOCK_MIN_HEIGHT, Math.round(bottom - top));
       setHeight((current) => (current === next ? current : next));
     };
@@ -81,7 +84,9 @@ export function ItemEditorDock({ children }: Readonly<{ children: ReactNode }>) 
       ref={ref}
       data-item-editor-dock
       style={{ ...(height === null ? {} : { height }), ["--item-editor-width" as string]: `${width.value}px` }}
-      className="sticky top-0 -mt-4 -mb-6 -mr-6 h-[calc(100dvh-84px)] shrink-0 self-start"
+      // Owner design 2026-12-11: 24 px of the white card between the docked rail icons and the editor's border (the 16 px
+      // flex gap + ml-2); a margin, so the resize grip stays on the editor's border. No grey strip.
+      className="sticky top-0 -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"
     >
       <EditorResizeHandle width={width} />
       {children}

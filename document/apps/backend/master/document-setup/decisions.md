@@ -14,3 +14,7 @@
 | SA-DS-06 | Rules (owner text): a row applies from its date until the next row's date; document number = prefix + separator + running number, no padding (Q-DS-04/05); no automatic yearly reset (Q-DS-08). `used` is always false until transactions issue numbers; locking used rows (Q-DS-06) and issuing numbers belong to each transaction's future feature. "In use / Upcoming" is computed in the browser from today's date. |
 
 Verification: master unit tests UT-DS-B01…B08 + router GP-MT-DS; migration applied in dev with no drift for these tables; live checks through nginx (list 15 items, get null, save, stale save → CHANGED, code clash → CODE_TAKEN; test row removed afterwards).
+
+## Owner 2026-12-11: code on plain numbers
+
+With no numbering row in effect, a new document number is the Document Setup code + running number (e.g. `QT1`, `MOR1`, `LS1`), using the saved code or the transaction default code. Documents already issued keep their numbers. `POST /internal/v1/inventory/document-numbering/resolve` also returns `code` (additive) so inventory documents format the same way. Stock Adjustment still requires a numbering row; Merge/Split keeps its `MS-` default.

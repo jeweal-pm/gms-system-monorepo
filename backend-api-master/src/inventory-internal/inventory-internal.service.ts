@@ -3,7 +3,7 @@ import type { Readable } from "node:stream";
 import { partnerException } from "../common/errors";
 import { isPrismaUnavailable, WRITE_TX } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
-import { resolveExternalNumbering } from "../document-setup/document-numbering";
+import { plainDocCode, resolveExternalNumbering } from "../document-setup/document-numbering";
 import { Prisma } from "../generated/prisma/client";
 import { activeLocationNames } from "../location-master/location-master.service";
 import { stoneLineOptions } from "../quotation/quotation.service";
@@ -89,7 +89,9 @@ export class InventoryInternalService {
   async resolveNumbering(input: NumberingResolveInput) {
     return this.read("numbering", async () => {
       const row = await resolveExternalNumbering(prisma, input.transactionKey, new Date(`${input.docDate}T00:00:00Z`), input.markUsed);
-      return { numbering: row ? { id: row.id, prefix: row.prefix, separator: row.separator, startNo: row.startNo } : null };
+      // Owner 2026-12-11: `code` prefixes a plain number when no row is in effect (e.g. LS1).
+      const code = await plainDocCode(prisma, input.transactionKey);
+      return { numbering: row ? { id: row.id, prefix: row.prefix, separator: row.separator, startNo: row.startNo } : null, code };
     });
   }
 

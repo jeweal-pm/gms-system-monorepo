@@ -175,7 +175,7 @@ export async function stockPage(client: Client, input: StockQuery) {
   if (input.exclude.length > 0) where.push(Prisma.sql`s."id" <> ALL(${[...input.exclude]}::uuid[])`);
   if (input.q) {
     const pattern = `%${escapeLike(input.q)}%`;
-    where.push(Prisma.sql`(s."stock_id" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."lot" ILIKE ${pattern} OR s."cer_no" ILIKE ${pattern})`);
+    where.push(Prisma.sql`(s."stock_id" ILIKE ${pattern} OR s."stone_code" ILIKE ${pattern} OR s."lot" ILIKE ${pattern} OR s."cer_no" ILIKE ${pattern} OR s."location" ILIKE ${pattern})`);
   }
   if (input.cursor) {
     const after = decodeStockCursor(input.cursor);

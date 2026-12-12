@@ -56,7 +56,7 @@ describe("UT-AG-07 table (FE-AG-006)", () => {
     expect(markup).toContain("h-8");
     expect(markup).toContain("whitespace-nowrap");
     // Owner 2026-12-04: fixed-height box scrolling both ways (pager stays on screen).
-    expect(markup).toContain("max-h-[max(20rem,calc(100dvh-23rem))] overflow-auto");
+    expect(markup).toContain("max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto");
     expect(markup.match(/group\/row h-14/g)).toHaveLength(3);
     expect(markup).not.toContain("cursor-pointer border-b");
   });
@@ -152,7 +152,7 @@ describe("FE-AG-007 print content and FE-AG-008 panel", () => {
   });
 
   it("the panel shows the locked columns and the three switches", () => {
-    const markup = html(createElement(AgingStockViewPanel, { open: false, prefs: DEFAULT_VIEW, onChange: vi.fn(), onClose: noop, returnFocus: { current: null } }));
+    const markup = html(createElement(AgingStockViewPanel, { open: true, prefs: DEFAULT_VIEW, onChange: vi.fn(), onClose: noop, returnFocus: { current: null } }));
     for (const label of ["Stock ID", "Load date", "Stone code", "Aging", "Balance", "Load no.", "Account", "Stone detail line"]) expect(markup).toContain(`>${label}<`);
   });
 });

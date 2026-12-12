@@ -77,7 +77,7 @@ export function ReviewDialog({ target, pending, error, onCancel, onSubmit }: Pro
         event.preventDefault();
         if (!pending) onCancel();
       }}
-      className="m-auto w-[min(640px,calc(100vw-32px))] rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/30"
+      className="m-auto w-[min(640px,calc(var(--app-vw)-32px))] rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/30"
     >
       {text && target && (
         <form

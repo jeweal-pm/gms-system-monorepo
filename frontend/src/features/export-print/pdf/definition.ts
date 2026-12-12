@@ -92,11 +92,29 @@ const TABLE_LAYOUT = {
   paddingBottom: () => 4,
 };
 
+/** Height the pinned signature lines take (line + label + date). */
+export const SIGNATURE_HEIGHT = 44;
+/** Space reserved in the flow for them (the paging model's `signatures` budget), so they never sit on the content. */
+export const SIGNATURE_RESERVE = 80;
+/** Gap between the signature lines and the footer at the bottom of the page. */
+const SIGNATURE_FOOTER_GAP = 8;
+
+/**
+ * Owner 2026-12-11 (design): the signature lines sit at the bottom of the last page, just above the footer, whatever
+ * the content's length. A spacer of the reserved height goes into the flow (unbreakable: no room → a new page), then the
+ * lines are drawn at an absolute position on that page.
+ */
+function pinnedSignatures(labels: readonly string[], contentWidth: number, pageHeight: number, pageBreakBefore = false): Node[] {
+  return [
+    { text: " ", fontSize: 1, margin: [0, SIGNATURE_RESERVE, 0, 0], unbreakable: true, ...(pageBreakBefore ? { pageBreak: "before" } : {}) },
+    { ...(signatureBlock(labels, contentWidth) as Record<string, unknown>), absolutePosition: { x: MARGIN, y: pageHeight - BOTTOM - SIGNATURE_FOOTER_GAP - SIGNATURE_HEIGHT } },
+  ];
+}
+
 function signatureBlock(labels: readonly string[], contentWidth: number): Node {
   const gap = 24;
   const width = (contentWidth - gap * (labels.length - 1)) / labels.length;
   return {
-    margin: [0, 28, 0, 0],
     unbreakable: true,
     columnGap: gap,
     columns: labels.map((label, index) => ({
@@ -221,7 +239,7 @@ export function documentDefinition(doc: DocumentPrint, images: Images, counter: 
   const sums = new Map(doc.carry.map((column) => [column.key, 0]));
   const formatSums = () => new Map(doc.carry.map((column) => [column.key, column.format(sums.get(column.key) ?? 0)]));
   const content: Node[] = [];
-  const tail = [...lowerBlocks(doc, width), ...(doc.signatures ? [signatureBlock(doc.signatures, width)] : [])];
+  const tail = [...lowerBlocks(doc, width), ...(doc.signatures ? pinnedSignatures(doc.signatures, width, size.height) : [])];
 
   pages.forEach((indices, page) => {
     const blocks: Node[] = [...documentHeader(doc, images, width, page > 0)];
@@ -372,10 +390,10 @@ export function reportDefinition(doc: ReportPrint, images: Images, counter: { pa
     const body = [...header, ...rows.map((row) => bodyRow(doc, row, images))];
     if (body.length === header.length) body.push(groupCells(doc.columns.length, { text: "Nothing to print", color: COLOR.muted }));
     blocks.push({ table: { headerRows: header.length, dontBreakRows: true, widths: doc.columns.map((column) => column.width), body }, layout: TABLE_LAYOUT });
-    if (page === pages.length - 1 && doc.signatures && !signaturesOnOwnPage) blocks.push(signatureBlock(doc.signatures, width));
+    if (page === pages.length - 1 && doc.signatures && !signaturesOnOwnPage) blocks.push(...pinnedSignatures(doc.signatures, width, size.height));
     content.push(page > 0 ? { stack: blocks, pageBreak: "before" } : { stack: blocks });
   });
-  if (doc.signatures && signaturesOnOwnPage) content.push({ stack: [signatureBlock(doc.signatures, width)], pageBreak: "before" });
+  if (doc.signatures && signaturesOnOwnPage) content.push(...pinnedSignatures(doc.signatures, width, size.height, true));
   return base(doc, content, doc.footer, counter);
 }
 

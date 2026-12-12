@@ -18,6 +18,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
+import { inferToastTone, TOAST_DURATION_MS, TOAST_PLACEMENT, ToastView, type ToastTone } from "@/components/ui/toast";
 import { useController, useFormContext, useWatch, type FieldValues, type Path } from "react-hook-form";
 import { sanitizeDecimal } from "../lib/number";
 import { DUE_BEFORE_DOC_MESSAGE } from "../schema";
@@ -313,7 +315,9 @@ export function SelectMenu({
     if (!open || !portal) return undefined;
     const button = rootRef.current;
     if (!button) return undefined;
-    setPlace(menuPlace(button.getBoundingClientRect(), window.innerHeight));
+    // In the page's CSS pixels (0.8 zoom at 1024–1279 px, lib/viewport).
+    const zoom = pageZoom();
+    setPlace(menuPlace(cssRect(button.getBoundingClientRect(), zoom), viewportHeight(zoom)));
     const onScroll = (e: Event) => {
       if (!listRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -683,12 +687,16 @@ export function Checkbox({ label, className, ...props }: InputHTMLAttributes<HTM
   );
 }
 
+/**
+ * `lot` (owner 2026-12-11): no badge any more — plain IBM Plex Sans Thai 14 px / 20 px, weight 500, #1C252E, the same as
+ * the Lot in the From Stock picker (`PickerLotText`). Used by every transaction item table.
+ */
 export function Badge({ children, variant = "neutral" }: { children: ReactNode; variant?: "neutral" | "lot" }) {
+  if (variant === "lot") return <span className="font-sans text-sm leading-5 font-medium text-[#1C252E]">{children}</span>;
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-xs",
-        variant === "lot" ? "bg-[#FDF1DC] font-mono text-[#B4540A]" : "bg-[#EEF0F2] font-medium text-[#1C252E]",
+        "inline-flex items-center rounded px-1.5 py-0.5 text-xs bg-[#EEF0F2] font-medium text-[#1C252E]",
       )}
     >
       {children}
@@ -725,16 +733,15 @@ export function SidePanel({
   );
 }
 
-export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+/**
+ * Page-level toast (setToast pages) in the Toast Kit look (owner 2026-12-11): the same pill and placement as
+ * `useToast`, gone by itself after the tone's time (calls `onClose`). `tone` defaults to one read from the text.
+ */
+export function Toast({ message, onClose, tone }: { message: string; onClose: () => void; tone?: ToastTone }) {
+  const shown = tone ?? inferToastTone(message);
   return (
-    <div
-      role="status"
-      className="fixed top-16 right-6 z-50 flex items-center gap-4 rounded-lg bg-[#1C2B33] px-5 py-3 text-sm font-medium text-white shadow-lg"
-    >
-      {message}
-      <button type="button" aria-label="Dismiss" onClick={onClose}>
-        <X className="size-4" />
-      </button>
+    <div aria-live="polite" aria-atomic="true" className={TOAST_PLACEMENT}>
+      <ToastView tone={shown} message={message} durationMs={TOAST_DURATION_MS[shown]} onDismiss={onClose} />
     </div>
   );
 }
