@@ -2,12 +2,41 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cssRect, pageZoom } from "@/lib/viewport";
 
-/** Owner 2026-12-11: at 1024–1279 px the app is the 1280 layout at 0.8 (the 1024 × 768 design's sizes are 0.8×). */
-describe("UT-ZOOM-1024", () => {
-  it("globals.css zooms <html> to 0.8 between 1024 and 1279 px and keeps full-height / full-width boxes filling the window", () => {
+/**
+ * Owner 2026-12-12 (1280 × 800 and 1024 × 768 designs): the content is the 1920 layout scaled to the window width
+ * (1280 = × 2/3, 1024 = × 0.533); the sidebar shrinks half as much (owner 2026-12-12: in proportion to the window).
+ */
+const STEPS = [
+  // [min, max, content zoom, sidebar zoom relative to it, sidebar effective zoom = halfway between content and 1]
+  ["768px", "1279.98px", "0.533333", "1.4375", "0.766667"], // owner 2026-12-12: 768–1023 px uses the 1024 scale
+  ["1280px", "1439.98px", "0.666667", "1.25", "0.833333"],
+  ["1440px", "1599.98px", "0.75", "1.166667", "0.875"],
+  ["1600px", "1919.98px", "0.833333", "1.1", "0.916667"],
+] as const;
+
+describe("UT-ZOOM content scale", () => {
+  it("globals.css zooms <html> per width step, keeps full-height / full-width boxes filling the window, and un-zooms the sidebar", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     expect(css).toContain(":root { --app-zoom: 1; --app-vh: 100dvh; --app-vw: 100vw; }");
-    expect(css).toContain("@media (min-width: 1024px) and (max-width: 1279.98px) { html { zoom: 0.8; } :root { --app-zoom: 0.8; --app-vh: calc(100dvh / 0.8); --app-vw: calc(100vw / 0.8); } }");
+    for (const [min, max, zoom, unzoom, sidebar] of STEPS) {
+      expect(css).toContain(
+        `@media (min-width: ${min}) and (max-width: ${max}) { html { zoom: ${zoom}; } :root { --app-zoom: ${zoom}; --app-vh: calc(100dvh / ${zoom}); --app-vw: calc(100vw / ${zoom}); } .gms-unzoom { zoom: ${unzoom}; --app-zoom: ${sidebar}; --app-vh: calc(100dvh / ${sidebar}); --app-vw: calc(100vw / ${sidebar}); } }`,
+      );
+      expect(Number(zoom) * Number(unzoom)).toBeCloseTo(Number(sidebar), 4);
+      expect(Number(sidebar)).toBeCloseTo((Number(zoom) + 1) / 2, 4);
+    }
+  });
+
+  it("1280 is the 1920 layout × 2/3 (Summary 440 → 293, gap 80 → 53.33) and 1024 is 1280 × 0.8", () => {
+    expect(440 * Number(STEPS[1][2])).toBeCloseTo(293.33, 1);
+    expect(80 * Number(STEPS[1][2])).toBeCloseTo(53.33, 1);
+    expect(Number(STEPS[0][2]) / Number(STEPS[1][2])).toBeCloseTo(0.8, 4);
+  });
+
+  it("both sidebar containers (shell and skeleton) carry gms-unzoom; rail tooltips use their own effective zoom", () => {
+    const shell = readFileSync("src/features/home/app-shell.tsx", "utf8");
+    expect(shell.split("<aside").filter((part) => part.includes("gms-unzoom")).length).toBe(2);
+    expect(readFileSync("src/features/home/sidebar-rail.tsx", "utf8")).toContain("pageZoom(tip)");
   });
 
   it("no raw viewport units left in components (they would shrink under the zoom)", async () => {
@@ -18,8 +47,22 @@ describe("UT-ZOOM-1024", () => {
         const path = join(dir, name);
         return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) ? [path] : [];
       });
-    const raw = /\[[^\]"\s]*100d?v[hw]|["\s`]h-screen["\s`]/;
-    expect(walk("src").filter((file) => raw.test(readFileSync(file, "utf8")))).toEqual([]);
+    // Any vh / vw / dvh value (90vh, calc(100vw - …), max-w-[85vw]) and the *-screen utilities (w-screen, min-h-screen);
+    // the zoom-aware var(--app-vh) / var(--app-vw) are the allowed form.
+    const raw = /\d(\.\d+)?d?v[hw]\b|(^|[\s"'`:])(min-|max-)?[wh]-screen\b/m;
+    const offenders = walk("src").filter((file) => raw.test(readFileSync(file, "utf8").replace(/var\(--app-v[hw]\)/g, "")));
+    expect(offenders).toEqual([]);
+  });
+
+  it("no per-width max-xl: overrides are left (one zoom scales everything; overrides would be scaled twice)", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) ? [path] : [];
+      });
+    expect(walk("src").filter((file) => readFileSync(file, "utf8").includes("max-xl:"))).toEqual([]);
   });
 
   it("screen measurements become CSS pixels by dividing by the zoom", () => {
@@ -30,25 +73,28 @@ describe("UT-ZOOM-1024", () => {
   });
 });
 
-describe("UT-ZOOM-1024 photo box (owner design 1024 × 768)", () => {
-  it("below 1280 px: 181.33 px wide (145.07 on screen), padding 8, gap 5.33, radius 6.67, 0.67 px #DCE1E2 border; 300 px from 1280", () => {
+describe("UT-ZOOM design values at the 1920 base (design ÷ 2/3)", () => {
+  it("photo box: 272 wide (181.33), padding 12 (8), gap 8 (5.33), radius 10 (6.67), 1 px #DCE1E2 (0.67), vertical", () => {
     const source = readFileSync("src/features/quotation/components/items/ItemPhotoBox.tsx", "utf8");
-    expect(source).toContain('className="relative w-[300px] shrink-0 max-xl:w-[181.33px]"');
-    expect(source).toContain("max-xl:flex max-xl:flex-col max-xl:items-start max-xl:gap-[5.33px] max-xl:rounded-[6.67px] max-xl:border-[0.67px] max-xl:border-[#DCE1E2] max-xl:p-2");
+    expect(source).toContain('className="relative w-[272px] shrink-0"');
+    expect(source).toContain('className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3"');
   });
-});
 
-describe("UT-ZOOM-1024 item footer and Add row (owner design 1024 × 768)", () => {
-  it("below 1280 px: Summary 292 px (234 on screen) with a 53.33 px gap (42.67), so Document Note keeps the rest", () => {
+  it("item editor: 20 between sections (13.33)", () => {
+    const source = readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8");
+    expect(source).toContain('className="border-b border-[#EEF0F2] py-2.5 first:pt-0 last:border-b-0"');
+  });
+
+  it("footer: Summary 440 (293) with an 80 gap (53.33), 24 below Add row (16)", () => {
     for (const file of ["src/features/quotation/components/QuotationForm.tsx", "src/features/trade-document/document-form.tsx", "src/features/memo-receive/components/MemoReceiveForm.tsx", "src/features/purchase-order/components/PurchaseOrderForm.tsx"]) {
       const source = readFileSync(file, "utf8");
-      expect(source, file).toContain("lg:flex-row lg:gap-20 max-xl:gap-[53.33px]");
-      expect(source, file).toContain('"w-full shrink-0 lg:w-[440px] max-xl:w-[292px]"');
+      expect(source, file).toContain("mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20");
+      expect(source, file).toContain('"w-full shrink-0 lg:w-[440px]"');
     }
   });
 
-  it("Add row: 21.33 high (17.07 on screen), padding 2.67 / 5.33, gap 2.67, radius 5.33, 0.67 px #EDEDED on #F3F3F3", () => {
+  it("Add row: 32 high, padding 4 / 8, gap 4, radius 8, 1 px #EDEDED on #F3F3F3 (1024: 17.07 / 2.13 / 4.27 …)", () => {
     const source = readFileSync("src/features/quotation/components/items/ItemTable.tsx", "utf8");
-    expect(source).toContain("bg-[#F3F3F3] px-2.5 text-xs font-normal max-xl:h-[21.33px] max-xl:gap-[2.67px] max-xl:rounded-[5.33px] max-xl:border-[0.67px] max-xl:border-[#EDEDED] max-xl:px-[5.33px] max-xl:py-[2.67px]");
+    expect(source).toContain('className="mt-3 h-8 gap-1 rounded-lg border border-[#EDEDED] bg-[#F3F3F3] px-2 py-1 text-xs font-normal"');
   });
 });

@@ -74,10 +74,10 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
         event.preventDefault();
         if (!busy) onClose(stale);
       }}
-      className="m-auto max-h-[90vh] w-[min(1086px,calc(var(--app-vw)-32px))] overflow-hidden rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/40"
+      className="m-auto max-h-[calc(var(--app-vh)*0.9)] w-[min(1086px,calc(var(--app-vw)-32px))] overflow-hidden rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/40"
     >
       {row && (
-        <div className="flex max-h-[90vh] flex-col">
+        <div className="flex max-h-[calc(var(--app-vh)*0.9)] flex-col">
           <header className="relative border-b border-gms-border px-6 pt-6 pb-4">
             <span className="inline-flex h-6 items-center rounded-gms-sm bg-gms-warning-subtle px-2 text-gms-label font-medium text-gms-warning-text">Pending approval</span>
             <h2 id={titleId} className="mt-2 text-gms-heading font-semibold">

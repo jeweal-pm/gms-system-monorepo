@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
-import { isScreenGuarded, ScreenSizeGuard } from "@/components/ui/screen-size-guard";
+import { ScreenSizeGuard } from "@/components/ui/screen-size-guard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ToastProvider } from "@/components/ui/toast";
 import { DecimalSetupProvider } from "@/features/decimal-setup/number-format-provider";
@@ -284,9 +284,9 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
         id={sidebarContainerId}
         inert={sessionVerificationUnavailable || undefined}
         aria-hidden={sessionVerificationUnavailable || undefined}
-        className={`h-[var(--app-vh)] shrink-0 overflow-hidden ${
+        className={`gms-unzoom h-[var(--app-vh)] shrink-0 overflow-hidden ${
           isNarrowExpanded
-            ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[85vw] shadow-gms-overlay"
+            ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay"
             : showRail
               ? contextNav && !isNarrow
                 ? "w-[calc(var(--spacing-gms-rail)+var(--spacing-gms-sidebar))]"
@@ -340,7 +340,7 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
               </main>
               {/* Owner 2026-12-11: phones are not supported on any page; transaction / report pages also need ≥ 1024 px
                   (iPad upright: rotate). */}
-              <ScreenSizeGuard mobileOnly={!isScreenGuarded(pathname)} />
+              <ScreenSizeGuard />
             </div>
           </TabsProvider>
         </ToastProvider>
@@ -408,7 +408,7 @@ function ShellBreadcrumbs() {
 function AppShellSkeleton() {
   return (
     <div className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface" aria-busy="true" aria-label="Loading application">
-      <aside className="hidden w-gms-sidebar shrink-0 flex-col gap-[15px] border-r border-gms-border bg-gms-surface-muted px-[14px] py-4 lg:flex">
+      <aside className="gms-unzoom hidden w-gms-sidebar shrink-0 flex-col gap-[15px] border-r border-gms-border bg-gms-surface-muted px-[14px] py-4 lg:flex">
         <div className="h-9 w-[131px] animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
         <div className="mt-4 space-y-4 px-2.5">
           {Array.from({ length: 14 }, (_, index) => (

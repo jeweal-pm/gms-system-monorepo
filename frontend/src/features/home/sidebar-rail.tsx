@@ -63,8 +63,8 @@ function useRailTooltip(label: string, menu?: React.ReactNode) {
     const tip = tipRef.current;
     const anchor = anchorRef.current;
     if (!tip || !anchor || typeof tip.showPopover !== "function") return;
-    // Screen pixels → the page's CSS pixels (0.8 zoom at 1024–1279 px, lib/viewport).
-    const zoom = pageZoom();
+    // Screen pixels → the tooltip's CSS pixels (its effective zoom: 1 in the sidebar, lib/viewport).
+    const zoom = pageZoom(tip);
     const rect = cssRect(anchor.getBoundingClientRect(), zoom);
     const centre = rect.top + rect.height / 2;
     tip.style.left = `${rect.right + 8}px`;

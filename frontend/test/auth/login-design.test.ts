@@ -24,13 +24,15 @@ describe("UT-LOGIN-DESIGN", () => {
     expect(html).toContain("text-sm leading-5 font-normal text-gms-text-secondary\">Log in to your account</p>");
     // Owner 2026-12-04: the text fields (and the form) are 480 px wide.
     expect(html).toContain("max-w-[480px]");
-    expect(html).toContain("width:min(480px, calc(100vw - 2.5rem))");
+    expect(html).toContain("width:min(480px, calc(var(--app-vw) - 2.5rem))");
     expect(html).toContain('<header class="mb-10">');
   });
   it("Email / Password filled 56 px fields, Remember this device 14 / 400, 56 px Log in button", () => {
     const html = page();
     expect(html).toContain(">Email</label>");
     expect(html).toContain("h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4]");
+    // Design: text box 24 px high, top at 25 px (1 px border + 24 px), 6 px + border below; label 8 px from the top, 16 px in.
+    expect(html).toContain("px-4 pt-6 pb-1.5 font-sans");
     // Owner 2026-12-04: typed text IBM Plex Sans Thai (font-sans) 16 / 24, 400, no letter spacing.
     expect(html).toContain("font-sans text-base leading-6 font-normal tracking-normal");
     expect(html).toContain("focus:border-[#1C252E] focus:ring-1");

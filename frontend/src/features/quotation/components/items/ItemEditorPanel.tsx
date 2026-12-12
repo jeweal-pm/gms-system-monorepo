@@ -579,8 +579,9 @@ function pick<T, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
 
 /** One titled group of the row editor: a two-column field grid under a divider. */
 export function EditorSection({ title, children }: { title: ReactNode; children: ReactNode }) {
+  // Owner design 2026-12-12: 13.33 between sections at 1280 (× 2/3) = 20 here.
   return (
-    <div className="border-b border-[#EEF0F2] py-5 first:pt-0 last:border-b-0">
+    <div className="border-b border-[#EEF0F2] py-2.5 first:pt-0 last:border-b-0">
       <h3 className="mb-4 text-sm font-medium text-[#1C252E]">{title}</h3>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5">{children}</div>
     </div>

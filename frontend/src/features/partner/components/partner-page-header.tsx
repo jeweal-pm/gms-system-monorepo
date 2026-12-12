@@ -1,7 +1,8 @@
 "use client";
 
-import { CopyPlus, FileSpreadsheet, Pencil, Plus, Printer, RotateCw, Trash2 } from "lucide-react";
 import type { Ref } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ACTION_BUTTON_CLASS, ACTION_ROW_CLASS, ActionDivider, DuplicateIcon, EXCEL_BUTTON_CLASS, ExcelIcon, PrintIcon, RefreshIcon } from "@/components/ui/document-actions";
 import { Button, IconButton, cx } from "@/components/ui/button";
 import { lowerSingular, type PartnerEntity } from "../entity";
 
@@ -115,9 +116,10 @@ export function PartnerPageHeader({
           <h1 className="min-w-0 break-words text-gms-title font-medium text-gms-text-heading">{partnerTitle(entity, mode, recordName)}</h1>
           <span className="text-gms-body text-gms-text-secondary">{total === undefined ? `${entity.singular} List` : `${entity.singular} List ${total}`}</span>
         </div>
-        <div className="flex items-center gap-1">
-          <IconButton label={`Print saved ${noun}`} onClick={onPrint} disabled={!savedLoaded || !canPrint}>
-            <Printer size={18} aria-hidden />
+        {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
+        <div className={ACTION_ROW_CLASS}>
+          <IconButton label={`Print saved ${noun}`} onClick={onPrint} disabled={!savedLoaded || !canPrint} className={ACTION_BUTTON_CLASS}>
+            <PrintIcon />
           </IconButton>
           <IconButton
             label="Export to Excel"
@@ -125,15 +127,16 @@ export function PartnerPageHeader({
             disabled={excelBusy}
             aria-busy={excelBusy || undefined}
             unavailableReason={!onExcel ? "Excel export isn't available here" : !canExcel ? "You don't have permission to export to Excel" : undefined}
+            className={EXCEL_BUTTON_CLASS}
           >
-            <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
+            <ExcelIcon />
           </IconButton>
-          <span className="w-3" aria-hidden />
-          <IconButton label={`Duplicate ${noun}`} onClick={onDuplicate} disabled={!canAdd || !savedLoaded || submitting || deleting}>
-            <CopyPlus size={18} aria-hidden />
+          <ActionDivider />
+          <IconButton label={`Duplicate ${noun}`} onClick={onDuplicate} disabled={!canAdd || !savedLoaded || submitting || deleting} className={ACTION_BUTTON_CLASS}>
+            <DuplicateIcon />
           </IconButton>
-          <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined} disabled={submitting || deleting}>
-            <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+          <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined} disabled={submitting || deleting} className={ACTION_BUTTON_CLASS}>
+            <RefreshIcon className={cx(refreshing && "animate-spin")} />
           </IconButton>
         </div>
       </div>
