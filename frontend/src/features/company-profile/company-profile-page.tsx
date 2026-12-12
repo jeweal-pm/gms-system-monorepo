@@ -21,7 +21,8 @@ import type { PartnerEntity } from "@/features/partner/entity";
 import { useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import { useRegionData } from "@/lib/regions";
 import { readDomainError } from "@/lib/trpc-error";
-import { fieldErrorMessage, formFieldFor, logoErrorMessage, LogoUploadError, logoUrl, toFormValues, toSaveInput, uploadLogo, type CompanyProfile } from "./api";
+import { fieldDomId, fieldErrorMessage, formFieldFor, logoErrorMessage, LogoUploadError, logoUrl, toFormValues, toSaveInput, uploadLogo, type CompanyProfile } from "./api";
+import { BankAccountsSection } from "./components/bank-accounts-section";
 import { LogoUploadTile } from "./components/logo-upload-tile";
 import { ProfileSection, fieldGrid, sectionTitle } from "./components/profile-section";
 import { PlainTextField } from "./components/plain-text-field";
@@ -31,6 +32,8 @@ import { recordPairs } from "@/features/export-print/targets/setup";
 import { ADDRESS_MAX, COMPANY_PROFILE_FIELD_ORDER, companyProfileSchema, emptyCompanyProfileForm, normalizeWebsite, type CompanyProfileFormValues, type LogoChange } from "./schema";
 
 const FORM_ID = "company-profile-form";
+/** company-bank-accounts revision 2: the Terms and Conditions section description (owner design 2026-12-10). */
+export const TERMS_DESCRIPTION = "Printed at the bottom of your documents.";
 /** Existing permission catalog leaf `company-profile` (D-09); wording for the shared partner components. */
 const COMPANY: PartnerEntity = { key: "company-profile", singular: "Company Profile", plural: "Company Profiles" };
 
@@ -166,7 +169,11 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
 
   function focusFirstError(fieldErrors: FieldErrors<CompanyProfileFormValues>) {
     const first = COMPANY_PROFILE_FIELD_ORDER.find((name) => fieldErrors[name]);
-    if (first) focusField(first);
+    if (first === "bankAccounts") {
+      // company-bank-accounts: the first card with an error opens (next render), then its Bank or details takes focus.
+      const target = firstBankAccountError(fieldErrors.bankAccounts);
+      if (target) window.setTimeout(() => focusField(fieldDomId(target)), 0);
+    } else if (first) focusField(first);
   }
 
   function applyLogoChange(profile: CompanyProfile): Promise<CompanyProfile> {
@@ -199,8 +206,10 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
           setError(field, { type: "server", message: fieldErrorMessage(fieldError) });
           first ??= field;
         }
-        if (first) focusField(first);
-        else toast.show("error", "Some details are invalid. Check the form and try again.");
+        if (first) {
+          const target = fieldDomId(first);
+          window.setTimeout(() => focusField(target), 0);
+        } else toast.show("error", "Some details are invalid. Check the form and try again.");
       } else if (domainCode === "PERMISSION_DENIED") {
         toast.show("error", "You don't have permission to change the company profile.");
       } else {
@@ -232,7 +241,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
   const exporter = useSetupExport({
     id: "company-profile",
     context: "Setup › Company Profile",
-    record: () => (saved ? { title: saved.name, sections: [{ title: "", pairs: recordPairs(saved, ["logo", "bankDetails", "showBankDetailsOnInvoice"]) }, { title: "Bank details", pairs: [["Bank details", saved.bankDetails ?? ""], ["Show on invoice", saved.showBankDetailsOnInvoice ? "Yes" : "No"]] }] } : null),
+    record: () => (saved ? { title: saved.name, sections: [{ title: "", pairs: recordPairs(saved, ["logo", "bankDetails", "showBankDetailsOnInvoice"]) }, { title: "Terms and Conditions", pairs: [["Terms and conditions", saved.bankDetails ?? ""], ["Show on documents", saved.showBankDetailsOnInvoice ? "Yes" : "No"]] }] } : null),
     list: { title: "Company Profile", fetchPage: async () => ({ items: saved ? [saved] : [], nextCursor: null }) },
   });
 
@@ -383,13 +392,18 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
           </div>
         </ProfileSection>
 
-        <ProfileSection id="company-bank" title="Company Bank Details">
-          <PlainTextField id="cp-bankDetails" labelledBy="company-bank-title" placeholder="Enter bank transfer details..." error={errors.bankDetails?.message} {...fieldProps} {...register("bankDetails")} />
+        {/* company-bank-accounts D-01: "Select Bank" right after Company Currency. */}
+        <BankAccountsSection control={control} errors={errors.bankAccounts} readOnly={readOnly} />
+
+        {/* company-bank-accounts revision 2 (owner 2026-12-10): the former Company Bank Details text is the document Terms
+            and Conditions (same `bankDetails` / `showBankDetailsOnInvoice` fields); printed by Export/Print. */}
+        <ProfileSection id="company-bank" title="Terms and Conditions" description={TERMS_DESCRIPTION}>
+          <PlainTextField id="cp-bankDetails" labelledBy="company-bank-title" describedBy="company-bank-description" placeholder="Enter the terms and conditions for your documents..." error={errors.bankDetails?.message} {...fieldProps} {...register("bankDetails")} />
           <div className="mt-4">
             <Controller
               control={control}
               name="showBankDetailsOnInvoice"
-              render={({ field }) => <LabeledCheckbox id="cp-showBankDetails" label="Need to show on invoice" checked={field.value} onChange={field.onChange} readOnly={readOnly} inputRef={field.ref} />}
+              render={({ field }) => <LabeledCheckbox id="cp-showBankDetails" label="Show on documents" checked={field.value} onChange={field.onChange} readOnly={readOnly} inputRef={field.ref} />}
             />
           </div>
         </ProfileSection>
@@ -423,6 +437,18 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
       {exporter.element}
     </div>
   );
+}
+
+/** The first bank account field with an error, in card order and Bank before Account details. */
+export function firstBankAccountError(errors: FieldErrors<CompanyProfileFormValues>["bankAccounts"]): string | null {
+  if (!errors) return null;
+  const list = errors as unknown as readonly ({ bankName?: unknown; accountDetails?: unknown } | undefined)[];
+  for (let index = 0; index < (list.length ?? 0); index += 1) {
+    const entry = list[index];
+    if (entry?.bankName) return `bankAccounts.${index}.bankName`;
+    if (entry?.accountDetails) return `bankAccounts.${index}.accountDetails`;
+  }
+  return null;
 }
 
 /**

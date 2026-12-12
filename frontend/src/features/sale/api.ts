@@ -15,6 +15,7 @@ import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc
 import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
 import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
 import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
+import { duplicateLotText } from "@/features/trade-document/lot-stock";
 import { isFilledLine } from "@/features/quotation/schema";
 import { SALE_HREF, saleHref, type SaleFormValues, type SaleInput, type SaleLine, type SaleReserveLineRef } from "./form";
 import {
@@ -323,6 +324,17 @@ const lineIndexOf = (path: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
+/** lot-based-stock Revision 2: the 1-based form row of an earlier line with the same `lotKey` as the refused one, if any. */
+function earlierSaleRow(values: SaleFormValues | undefined, path: string): number | undefined {
+  const input = lineIndexOf(path);
+  if (!values || input === null) return undefined;
+  const row = formRowOf(values, input);
+  const key = values.lines[row]?.lotKey;
+  if (!key) return undefined;
+  const earlier = values.lines.slice(0, row).findIndex((line) => isFilledLine(line) && line.lotKey === key);
+  return earlier >= 0 ? earlier + 1 : undefined;
+}
+
 const amount = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "?");
 
 /** A refused Save / Send / Delete → field and row errors plus one toast ("Row n: …"); edits are always kept. */
@@ -373,6 +385,7 @@ export function mapSaleSaveError(error: unknown, values?: SaleFormValues): SaveO
       const rows = detailed.flatMap((entry) => {
         if (entry.code === "exceeds_open" || entry.code === "exceeds_pending") return [exceeds(entry)];
         if (entry.code === "invalid_reference" && lineIndexOf(entry.path) !== null) return [rowError(entry.path, "This item is no longer available. Remove the row.")];
+        if (entry.code === "duplicate_lot" && lineIndexOf(entry.path) !== null) return [rowError(entry.path, duplicateLotText(earlierSaleRow(values, entry.path)))];
         if (lineIndexOf(entry.path) !== null) return [rowError(entry.path, entry.code === "required" ? "Required" : "Check this value")];
         return [];
       });

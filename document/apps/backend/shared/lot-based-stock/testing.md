@@ -105,3 +105,29 @@ Fresh disposable `postgres:18.6-alpine` (127.0.0.1:55439), all migrations. Maste
 New / changed tests: IT-LOT-H2 (a new item reference → `400 lot_required` on Memo Out, Quotation and Memo Return; the legacy item already on the document stays editable; a lot line is accepted), IT-LOT-F1 (two drafts of one own lot: second approve refused `PENDING_SHORT`), cursor calendar-date tests (master and inventory), router / HTTP grant tests moved from the removed `memoStock.list` / `fromStock.list` / `purchase.memoStock` to `memoStock.lots` / `fromStock.lots` / `purchase.memoStockLots` (the lot service is injectable in `createMasterRouter` for those unit tests), IT-MR-06 and IT-PU-B05 rewritten as lot-picker tests. Test seam: `LOT_TEST_ACCEPT_ITEM_REFS=1` under Vitest only (master `test/setup.ts`, inventory harness) keeps the pre-lot item suites running; the lot_required test switches it off.
 
 Dev (2026-11-23): api-master and inventory restarted; `fromStock.lots` 200; `fromStock.list`, `memoStock.list`, `purchase.memoStock` → 404; Load to Stock rows still return the Stock IDs.
+
+## Revision 2 checks (proposed 2026-12-08)
+
+- UT-LOT-R2-01: own average Sale Price: weights by weight (PER_CT) / pcs (PER_PCS); zero-price rows excluded; all zero → `0.00`; Amount = rounded price × available; 2 dp half-up.
+- IT-LOT-R2-01 (both services): migration on a seeded copy: rows with a lot keep their `ML` key; empty-lot non-cer rows merge (`ML` / `OL`); cer rows stay `MS` / `OS`; different location → different key; different Sale / cost / Stock Price → same key; indexes present; `OL` guard aborts.
+- IT-LOT-R2-02: draft Reserve / Memo Out / Quotation / Sale with an `OS` line approves against the merged group (FIFO over the group, hold per stock); next save stores the `OL` key; two lines of one group → `duplicate_lot`; applied legacy lines release / settle from their allocation unchanged.
+- IT-LOT-R2-03: `fromStock.lots` and `sale/stock-lots` return one own row for the screenshot case (LS-9 at 25,000 and 30,000) with the weighted average; LOT4 at two locations stays two rows; statements per page unchanged (≤ 2 + one master call).
+- FE: picker shows the merged own / empty-lot rows ("—" lot cell), prefill uses the average, `duplicate_lot` mapped to the row.
+
+### Revision 2 evidence (BE-LOT-R2-001…004, backend 2026-12-08)
+
+Branch `fix/08-12-26-ui-bug` (base 8c78532, uncommitted working tree). Owner change applied: **Memo Stock unchanged** (no `memo_stock.lot_key` rebuild; the master migration is a guard only). Disposable PostgreSQL 18.6 container `f1-lotr2-pg` (tmpfs, `127.0.0.1:5438`, 1 GiB / 1 CPU, `fsync=off`; removed after the run); master then inventory migrations applied with `prisma migrate deploy` (explicit URLs; dev DB untouched by tests). Tests ran on the workstation's Node.
+
+| Item / case | Where | Result |
+|---|---|---|
+| BE-LOT-R2-001 group size (read-only) | dev DB `f1_system`, `BEGIN TRANSACTION READ ONLY` + the new expression over open own stock, `GROUP BY` | 18 stocks, 12 open → 11 groups, **largest group 2** (≤ 500). No production access: **re-measure on a production snapshot before release** with the same query ([database-diagram § Revision 2](database-diagram.md#revision-2-proposed-2026-12-08)). |
+| UT-LOT-R2-01 average / rounding / zero price; `duplicateLotErrors` | inventory `test/sale/own-stock.db.integration.test.ts` | passed |
+| UT-LOT-R2-02 master resolution: save re-keys `OS`→`OL`, plan FIFO over the group; `duplicate_lot` on save and approve; approve keeps the stored key; one batch id per stock | master `test/trade-document/own-stock-phase2.test.ts` | passed |
+| IT-LOT-R2-01 migration: no price in the key (Sale / Stock Price / cost differ → same key), empty-lot merge, cer no. → `OS`, location splits; `OL` guard aborts; rollback guard; down → `OS`+id, re-apply → `OL` + `stock_lot_open_idx` definition | inventory `IT-LOT-I01` (phase2) + `IT-LOT-R2-01` (sale own-stock) | passed |
+| IT-LOT-R2-02 Memo Out (master) and Sale (inventory): stored `OS` line approves FIFO over the merged group (hold / allocation per stock, stored key kept); next save stores the `OL` key + group count; two lines of one group → `duplicate_lot` at save and at approve (nothing held / sold, status unchanged) | phase2 `IT-LOT-R2-02`, sale `IT-LOT-R2-02 (Sale)` | passed |
+| IT-LOT-R2-03 picker: one merged own row (Sale Price 200 / 300 / 0 → `salePrice` 260.00, `saleAmount` 780.00), other location = other row, cer row alone | phase2 `IT-LOT-I01`, `IT-LS-P2-01` | passed |
+| N+1 | `stock/lots/available` 1 statement per page (unchanged); `stock/lots` ≤ 2 statements (1 batched PK lookup only when an `OS` key is given + 1 candidates); Sale `resolveOwnLots` 1 statement (resolution CTE); `consumeOwn` +1 batched PK lookup only with `OS` keys (≤ 8 statements for any number of lines); master save/approve unchanged (1 `stock/lots` call + 1 deduplicated `batch` call) | measured in IT-LOT-I01 (`h.measured`) |
+| Full inventory suite (DB) | `INVENTORY_TEST_DATABASE_URL=… vitest run` | 417 passed, 2 failed (IT-MS-B01, IT-STL-11: expected `OS` keys; updated to the R2 `OL` rule, then both files 29/29 passed), 13 skipped (perf opt-in) |
+| Full master suite (DB, fresh database) | `PARTNER_TEST_DATABASE_URL=… vitest run` | 1059 passed, 25 skipped, 2 failed: IT-LS-B19 and IT-LM-B03 (location option lists) fail identically with this change reverted — pre-existing, unrelated |
+
+Updated expectations (intended R2 behaviour, not weakened): IT-LS-P2-01 (own stocks of one lot are one `OL` row), IT-SO-01 (`OL` key), IT-MS-B01 and IT-STL-11 (generated keys are `OL…`).

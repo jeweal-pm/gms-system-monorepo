@@ -3,6 +3,8 @@
  * Money travels as decimal strings (≤ 2 dp); every amount is in the company currency unless its name ends in `Doc`.
  */
 
+import type { PaymentBankAccountOption } from "@/features/company-profile/bank-accounts";
+
 export type Money = string;
 export type Rate = string;
 export type PaymentMethod = "BANK_TRANSFER" | "CASH" | "CARD" | "OTHER";
@@ -10,7 +12,8 @@ export type PayableStatus = "DRAFT" | "PENDING_APPROVAL" | "REVISION_REQUESTED" 
 
 export type PayableLineInput = { purchaseId: string; paidAmount: Money; remark: string };
 export type PayablePaymentInput =
-  | { method: "BANK_TRANSFER"; amount: Money; bankName: string; paidAt: string; slipFileId: string | null }
+  // company-bank-accounts SA revision 1 (SA-CBA-07, breaking): the chosen Company Profile account; the server writes `bankName`.
+  | { method: "BANK_TRANSFER"; amount: Money; bankAccountId: string; paidAt: string; slipFileId: string | null }
   | { method: "CASH"; amount: Money }
   | { method: "CARD"; amount: Money; note: string }
   | { method: "OTHER"; amount: Money; note: string };
@@ -36,6 +39,9 @@ export type PayablePayment = {
   method: PaymentMethod;
   amount: Money;
   bankName: string | null;
+  /** company-bank-accounts: null on legacy free-text rows. */
+  bankAccountId: string | null;
+  bankAccountDetails: string | null;
   paidAt: string | null;
   note: string;
   slip: PayableSlip | null;
@@ -80,6 +86,8 @@ export type PayableOptions = {
   companyCurrency: string | null;
   requireApproval: boolean;
   numbering: { configured: boolean };
+  /** company-bank-accounts SA-CBA-06: active Company Profile accounts in order (≤ 20). */
+  bankAccounts: PaymentBankAccountOption[];
 };
 
 export type PayableListItem = {

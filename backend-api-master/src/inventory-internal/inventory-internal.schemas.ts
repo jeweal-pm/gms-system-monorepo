@@ -195,6 +195,9 @@ export type SaleConsumptionPutInput = z.output<typeof saleConsumptionPutSchema>;
 export const receivableReferenceQuerySchema = z.object({ includeCustomerId: z.uuid().optional() }).strict();
 export type ReceivableReferenceQuery = z.output<typeof receivableReferenceQuerySchema>;
 
-/** One customer snapshot + company currency, read before an inventory receivable transaction (no lock). */
-export const receivablePrepareQuerySchema = z.object({ customerId: z.uuid() }).strict();
+/**
+ * One customer snapshot + company currency, read before an inventory receivable transaction (no lock). company-bank-accounts
+ * SA-CBA-08: optional `bankAccountId` → `bankAccount` (incl. soft-deleted rows with `active: false`).
+ */
+export const receivablePrepareQuerySchema = z.object({ customerId: z.uuid(), bankAccountId: z.uuid().optional() }).strict();
 export type ReceivablePrepareQuery = z.output<typeof receivablePrepareQuerySchema>;

@@ -10,11 +10,15 @@ import type { CompanyProfile } from "../generated/prisma/client";
 import { companyLogoNotFound, companyProfileConflict, companyProfileNotFound, imageTooLarge, mapCompanyProfileError, unsupportedImage } from "./company-profile.errors";
 import { LOGO_MAX_BYTES, LOGO_TYPES, type LogoContentType, type SaveCompanyProfileInput } from "./company-profile.schemas";
 import { readLegacyLogoFile, readLogoFile, signatureMatches, storeLogoFile } from "./logo-storage";
+import { activeBankAccounts, applyBankAccountPlan, planBankAccounts, toCompanyBankAccount, type BankAccountRow } from "./bank-accounts";
 
 const PROFILE_ID = 1;
 
-/** Contract output (api-contract.md `CompanyProfile`); the logo version is the sha256 prefix. */
-function toProfile(row: CompanyProfile) {
+/**
+ * Contract output (api-contract.md `CompanyProfile`); the logo version is the sha256 prefix. company-bank-accounts SA-CBA-05:
+ * `bankAccounts` (active, `(position, id)` order) is added last; every other field is unchanged.
+ */
+function toProfile(row: CompanyProfile, accounts: readonly BankAccountRow[]) {
   return {
     name: row.name,
     taxId: row.taxId,
@@ -38,6 +42,7 @@ function toProfile(row: CompanyProfile) {
       : null,
     updatedAt: toIso(row.updatedAt),
     updatedBy: row.updatedBy,
+    bankAccounts: accounts.map(toCompanyBankAccount),
   };
 }
 
@@ -140,7 +145,10 @@ async function hideCurrentLogo(tx: Tx, current: LogoState | null, now: Date): Pr
 export class CompanyProfileService {
   private readonly logger = new Logger("CompanyProfile");
 
-  /** Same lists as `vendor.options` (SA-CP-11); currencies from the currency master (SA-CUR-05). */
+  /**
+   * Same lists as `vendor.options` (SA-CP-11); currencies from the currency master (SA-CUR-05). company-bank-accounts
+   * rev 2 (owner 2026-12-10): no `banks` list any more (the bank name is free text).
+   */
   async options() {
     try {
       return { currencies: await currencyOptions(), countries: COUNTRY_OPTIONS };
@@ -149,39 +157,55 @@ export class CompanyProfileService {
     }
   }
 
+  /** The profile row and its active bank accounts: two statements in parallel (SA-CBA-05, +1 indexed read ≤ 20 rows). */
   async get() {
     try {
-      const row = await prisma.companyProfile.findUnique({ where: { id: PROFILE_ID } });
-      return { profile: row ? toProfile(row) : null };
+      const [row, accounts] = await Promise.all([
+        prisma.companyProfile.findUnique({ where: { id: PROFILE_ID } }),
+        activeBankAccounts(prisma),
+      ]);
+      return { profile: row ? toProfile(row, accounts) : null };
     } catch (error) {
       throw mapCompanyProfileError(error, "get");
     }
   }
 
-  /** Whole replacement. `expectedVersion: null` creates the row (CONFLICT if it exists). */
+  /**
+   * Whole replacement. `expectedVersion: null` creates the row (CONFLICT if it exists). company-bank-accounts SA-CBA-04:
+   * with `bankAccounts`, the list is planned against the active rows read after the version-guarded update (which holds
+   * the profile row lock) and applied in the same transaction, so the one `version` +1 covers both; absent → unchanged.
+   */
   async save(actorId: string, input: SaveCompanyProfileInput) {
     const data = profileData(input);
     try {
-      const row = await prisma.$transaction(async (tx) => {
+      const { row, accounts } = await prisma.$transaction(async (tx) => {
         const stored = await tx.companyProfile.findUnique({ where: { id: PROFILE_ID }, select: { currencyCode: true } });
         const invalid = membershipErrors(input, await isCurrencyAllowed(tx, input.currencyCode, stored?.currencyCode));
         if (invalid.length > 0) throw validationException(invalid);
         const now = new Date();
+        let row: CompanyProfile;
         if (input.expectedVersion === null) {
-          return tx.companyProfile.create({ data: { id: PROFILE_ID, ...data, version: 1, updatedBy: actorId, updatedAt: now } });
+          row = await tx.companyProfile.create({ data: { id: PROFILE_ID, ...data, version: 1, updatedBy: actorId, updatedAt: now } });
+        } else {
+          const updated = await tx.companyProfile.updateMany({
+            where: { id: PROFILE_ID, version: input.expectedVersion },
+            data: { ...data, version: { increment: 1 }, updatedBy: actorId, updatedAt: now },
+          });
+          if (updated.count === 0) {
+            const exists = await tx.companyProfile.count({ where: { id: PROFILE_ID } });
+            throw exists === 0 ? companyProfileNotFound() : companyProfileConflict();
+          }
+          row = await tx.companyProfile.findUniqueOrThrow({ where: { id: PROFILE_ID } });
         }
-        const updated = await tx.companyProfile.updateMany({
-          where: { id: PROFILE_ID, version: input.expectedVersion },
-          data: { ...data, version: { increment: 1 }, updatedBy: actorId, updatedAt: now },
-        });
-        if (updated.count === 0) {
-          const exists = await tx.companyProfile.count({ where: { id: PROFILE_ID } });
-          throw exists === 0 ? companyProfileNotFound() : companyProfileConflict();
-        }
-        return tx.companyProfile.findUniqueOrThrow({ where: { id: PROFILE_ID } });
+        if (input.bankAccounts === undefined) return { row, accounts: await activeBankAccounts(tx) };
+        const before = input.expectedVersion === null ? [] : await activeBankAccounts(tx);
+        const plan = planBankAccounts(input.bankAccounts, before);
+        if (plan.errors.length > 0) throw validationException(plan.errors);
+        await applyBankAccountPlan(tx, plan, actorId, now);
+        return { row, accounts: await activeBankAccounts(tx) };
       }, WRITE_TX);
-      this.logger.log({ event: input.expectedVersion === null ? "company_profile.created" : "company_profile.updated", actorId, version: row.version });
-      return { profile: toProfile(row) };
+      this.logger.log({ event: input.expectedVersion === null ? "company_profile.created" : "company_profile.updated", actorId, version: row.version, bankAccountCount: accounts.length });
+      return { profile: toProfile(row, accounts) };
     } catch (error) {
       throw mapCompanyProfileError(error, "save");
     }
@@ -193,7 +217,7 @@ export class CompanyProfileService {
     if (data.length > LOGO_MAX_BYTES) throw imageTooLarge();
     if (data.length === 0 || !signatureMatches(contentType, data)) throw unsupportedImage();
     try {
-      const row = await prisma.$transaction(async (tx) => {
+      const { row, accounts } = await prisma.$transaction(async (tx) => {
         await lockForChange(tx, expectedVersion);
         const now = new Date();
         const current = await tx.companyProfile.findUnique({
@@ -228,13 +252,14 @@ export class CompanyProfileService {
             purgeAfter: null,
           },
         });
-        return tx.companyProfile.update({
+        const row = await tx.companyProfile.update({
           where: { id: PROFILE_ID },
           data: { logoContentType: contentType, logoSizeBytes: data.length, logoSha256: stored.sha256, logoStorageKey: stored.key, logoUpdatedAt: now, version: { increment: 1 }, updatedBy: actorId, updatedAt: now },
         });
+        return { row, accounts: await activeBankAccounts(tx) };
       }, WRITE_TX);
       this.logger.log({ event: "company_profile.logo_replaced", actorId, sizeBytes: data.length, contentType, version: row.version });
-      return { profile: toProfile(row) };
+      return { profile: toProfile(row, accounts) };
     } catch (error) {
       throw mapCompanyProfileError(error, "putLogo");
     }
@@ -268,7 +293,7 @@ export class CompanyProfileService {
 
   async removeLogo(actorId: string, expectedVersion: number) {
     try {
-      const row = await prisma.$transaction(async (tx) => {
+      const { row, accounts } = await prisma.$transaction(async (tx) => {
         await lockForChange(tx, expectedVersion);
         const now = new Date();
         const current = await tx.companyProfile.findUnique({
@@ -276,13 +301,14 @@ export class CompanyProfileService {
           select: { logoContentType: true, logoSizeBytes: true, logoSha256: true, logoStorageKey: true, logoUpdatedAt: true },
         });
         await hideCurrentLogo(tx, current, now);
-        return tx.companyProfile.update({
+        const row = await tx.companyProfile.update({
           where: { id: PROFILE_ID },
           data: { logoContentType: null, logoSizeBytes: null, logoSha256: null, logoStorageKey: null, logoUpdatedAt: null, version: { increment: 1 }, updatedBy: actorId, updatedAt: now },
         });
+        return { row, accounts: await activeBankAccounts(tx) };
       }, WRITE_TX);
       this.logger.log({ event: "company_profile.logo_removed", actorId, version: row.version });
-      return { profile: toProfile(row) };
+      return { profile: toProfile(row, accounts) };
     } catch (error) {
       throw mapCompanyProfileError(error, "removeLogo");
     }

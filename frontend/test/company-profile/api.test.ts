@@ -33,6 +33,7 @@ const profile: CompanyProfile = {
   currencyCode: "THB",
   bankDetails: bank,
   showBankDetailsOnInvoice: true,
+  bankAccounts: [],
   version: 4,
   logo: { version: "0123456789abcdef", contentType: "image/png", sizeBytes: 2048 },
   updatedAt: "2026-10-16T04:00:00.000Z",
@@ -44,6 +45,12 @@ afterEach(() => {
 });
 
 describe("toFormValues", () => {
+  it("an api-master on the previous build (no bankAccounts in the profile) reads as no accounts, not a crash", () => {
+    const older: Partial<typeof profile> = { ...profile };
+    delete older.bankAccounts;
+    expect(toFormValues(older as typeof profile).bankAccounts).toEqual([]);
+  });
+
   it("UT-CP-F20 maps a saved profile to form values with a national phone number", () => {
     expect(toFormValues(profile)).toEqual({
       name: "Test Co., Ltd.",
@@ -60,6 +67,7 @@ describe("toFormValues", () => {
       city: "Bangkok",
       postcode: "10110",
       currencyCode: "THB",
+      bankAccounts: [],
       bankDetails: bank,
       showBankDetailsOnInvoice: true,
     });

@@ -106,4 +106,15 @@ describe("IT-PA-B10 payable permissions", () => {
     expect((shape as { data: { fieldErrors: unknown } }).data.fieldErrors).toEqual([{ path: "payments", code: "short", params: { difference: "10.00" } }]);
     expect(payable.create).not.toHaveBeenCalled();
   });
+
+  it("company-bank-accounts SA-CBA-07: BANK_TRANSFER carries bankAccountId; bankName is refused with field errors", async () => {
+    const A = "55555555-aaaa-4555-8555-555555555555";
+    const transfer = (fields: Record<string, unknown>) => ({ ...input, payments: [{ method: "BANK_TRANSFER", amount: "100.00", paidAt: "2026-12-01T10:00:00Z", slipFileId: null, ...fields }] }) as never;
+    await caller(["ADD"]).create(transfer({ bankAccountId: A }));
+    expect(payable.create).toHaveBeenCalledWith("user-1", expect.objectContaining({ payments: [{ method: "BANK_TRANSFER", amount: "100.00", bankAccountId: A, paidAt: "2026-12-01T10:00:00Z", slipFileId: null }] }));
+    const error = await caller(["ADD"]).create(transfer({ bankName: "KBank" })).catch((caught: unknown) => caught);
+    const shape = router._def._config.errorFormatter({ shape: { data: {} } as never, error: error as never, type: "mutation", path: "payable.create", input: undefined, ctx: undefined });
+    expect((shape as { data: { fieldErrors: unknown } }).data.fieldErrors).toEqual([{ path: "payments.0.bankName", code: "not_allowed" }, { path: "payments.0.bankAccountId", code: "required" }]);
+    expect(payable.create).toHaveBeenCalledTimes(1);
+  });
 });

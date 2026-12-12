@@ -80,6 +80,10 @@ describe("UT-SL-02 picked rows: reserve line and memo stock mapping, price prefi
     expect(lotToSaleLine({ ...own, salePrice: "0.00" }, { currency: "THB", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
     expect(lotToSaleLine(stockItem(), { currency: "THB", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
     expect(saleLineSource(line)).toBe("OWN_STOCK");
+    // Revision 2 (FE-LOT-R2-001): a merged own lot (OL…, several Loads) prefills from its average Sale Price (÷ Selling Rate abroad).
+    const merged = stockItem({ source: "OWN_STOCK", lotKey: "OL" + ID, merged: true, refCount: 3, salePrice: "1066.67", ref: { type: "LOAD", id: ID, docNo: "LS-001", docDate: "2026-11-01" } });
+    expect(lotToSaleLine(merged, { currency: "THB", exchangeRate: "", companyCurrency: "THB" })).toMatchObject({ lotKey: "OL" + ID, saleSource: "OWN_STOCK", unitPrice: "1066.67" });
+    expect(lotToSaleLine(merged, { currency: "USD", exchangeRate: "35", companyCurrency: "THB" }).unitPrice).toBe("30.48");
     expect(saleStockNote(line)).toBe("Available 3 pcs / 2.100 ct");
     const input = toSaleInput({ ...emptySale(), customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, currency: "THB", lines: [{ ...line, unitPrice: "900" }] });
     expect(input.lines[0]).toMatchObject({ source: "OWN_STOCK", lotKey: "OS" + ID, unitPrice: "900" });

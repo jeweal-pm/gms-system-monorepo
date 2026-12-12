@@ -1,9 +1,16 @@
+import type { PaymentBankAccountOption } from "@/features/company-profile/bank-accounts";
 import type { Payable, PayableOutstandingRow } from "@/features/payable/types";
 import { emptyPayable, emptyPayment, type PayableFormValues, type PayableRow, type PaymentRow } from "@/features/payable/form";
 
 /** Typed fixtures from the SA rev 2 contract (payable testing.md). */
 
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** company-bank-accounts: the Company Profile account a Bank method chooses (options `bankAccounts`). */
+export const BANK_ACCOUNT_ID = uuid(700);
+export const BANK_ACCOUNTS: PaymentBankAccountOption[] = [
+  { id: BANK_ACCOUNT_ID, bankName: "KBank", accountDetails: "Silom Gems Co., Ltd.\nAcc. no. 052-1-23456-7" },
+  { id: uuid(701), bankName: "Bangkok Bank", accountDetails: "Silom Gems Co., Ltd.\nAcc. no. 141-3-08765-4 · Silom Branch" },
+];
 export const VENDOR_ID = uuid(900);
 export const PAYABLE_ID = uuid(800);
 
@@ -44,7 +51,7 @@ export function tableRow(patch: Partial<PayableRow> = {}): PayableRow {
   };
 }
 
-export const bank = (patch: Partial<PaymentRow> = {}): PaymentRow => ({ ...emptyPayment("BANK_TRANSFER", new Date("2026-12-01T03:30:00Z")), bankName: "KBank", ...patch });
+export const bank = (patch: Partial<PaymentRow> = {}): PaymentRow => ({ ...emptyPayment("BANK_TRANSFER", new Date("2026-12-01T03:30:00Z")), bankAccountId: BANK_ACCOUNT_ID, bankName: "KBank", ...patch });
 export const cash = (patch: Partial<PaymentRow> = {}): PaymentRow => ({ ...emptyPayment("CASH"), ...patch });
 
 export function formValues(patch: Partial<PayableFormValues> = {}): PayableFormValues {
@@ -86,8 +93,8 @@ export function savedPayable(patch: Partial<Payable> = {}): Payable {
       },
     ],
     payments: [
-      { id: uuid(21), position: 0, method: "BANK_TRANSFER", amount: "30800.00", bankName: "KBank", paidAt: "2026-12-01T03:30:00.000Z", note: "", slip: { fileId: uuid(31), contentType: "image/jpeg", sizeBytes: 451_584, url: `/api/v1/payable/slips/${uuid(31)}` } },
-      { id: uuid(22), position: 1, method: "CASH", amount: "10000.00", bankName: null, paidAt: null, note: "", slip: null },
+      { id: uuid(21), position: 0, method: "BANK_TRANSFER", amount: "30800.00", bankName: "KBank", bankAccountId: BANK_ACCOUNT_ID, bankAccountDetails: BANK_ACCOUNTS[0]!.accountDetails, paidAt: "2026-12-01T03:30:00.000Z", note: "", slip: { fileId: uuid(31), contentType: "image/jpeg", sizeBytes: 451_584, url: `/api/v1/payable/slips/${uuid(31)}` } },
+      { id: uuid(22), position: 1, method: "CASH", amount: "10000.00", bankName: null, bankAccountId: null, bankAccountDetails: null, paidAt: null, note: "", slip: null },
     ],
     submittedAt: null,
     submittedByName: null,

@@ -10,7 +10,6 @@ import {
   addMethod,
   applySplitAction,
   bankLine,
-  BANK_MAX,
   effectivePayments,
   fillMethod,
   METHOD_LABELS,
@@ -18,6 +17,7 @@ import {
   methodsLocked,
   money,
   NOTE_MAX,
+  preselectBankAccount,
   removeMethod,
   splitStatus,
   splitText,
@@ -27,11 +27,15 @@ import {
   type PaymentRow,
   type SettlementLabels,
 } from "../form";
+import { BankAccountSelect, type BankAccountChoices } from "./bank-account-select";
 import { MoneyInput } from "./money-input";
 import { SlipAttachment } from "./slip-attachment";
 
 /** INV-20261204-001 P-8: the Bank Date box keeps a fixed width for "dd/mm/yyyy" + the calendar button. */
 export const PAID_DATE_WRAPPER = "w-[150px] shrink-0";
+
+/** No accounts loaded yet (pages that do not pass `bankAccounts`). */
+const NO_CHOICES: BankAccountChoices = { accounts: [], status: "loading", onRetry: () => undefined, canOpenCompanyProfile: false };
 
 const inputClass =
   "h-10 w-full rounded-gms-md border border-gms-border bg-gms-surface px-3 text-sm text-gms-text outline-none placeholder:text-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 disabled:cursor-not-allowed disabled:bg-gms-field-disabled aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:bg-[#FDECEC]";
@@ -54,15 +58,18 @@ export function PaymentMethodsPanel({
   labels,
   uploadSlip,
   slipUrl,
+  bankAccounts = NO_CHOICES,
 }: {
   labels: Pick<SettlementLabels, "idPrefix" | "amount" | "lockedNotice">;
+  /** company-bank-accounts CBA-05: the Company Profile accounts offered by the Bank select. */
+  bankAccounts?: BankAccountChoices;
   payments: readonly PaymentRow[];
   grandTotal: Dec;
   currency: string;
   readOnly: boolean;
   /** A Save failed on the balance: the split status turns red. */
   failed: boolean;
-  /** Field name (`payments.N.bankName` …) → message. */
+  /** Field name (`payments.N.bankAccountId` …) → message. */
   errors: ReadonlyMap<string, string>;
   onChange: (payments: PaymentRow[]) => void;
   onToast: (message: string) => void;
@@ -124,11 +131,24 @@ export function PaymentMethodsPanel({
             uploadSlip={uploadSlip}
             slipUrl={slipUrl}
             first={index === 0}
+            bankAccounts={bankAccounts}
           />
         ))}
       </fieldset>
 
-      {!readOnly && !locked && <AddMethod unused={unusedMethods(payments)} onAdd={(method) => onChange(addMethod(payments, method, grandTotal))} />}
+      {!readOnly && !locked && (
+        <AddMethod
+          unused={unusedMethods(payments)}
+          onAdd={(method) =>
+            onChange(
+              preselectBankAccount(
+                addMethod(payments, method, grandTotal),
+                bankAccounts.accounts.map((account) => account.id),
+              ),
+            )
+          }
+        />
+      )}
       {!readOnly && <p className="text-xs text-gms-text-secondary">{methodsHelper([...payments])}</p>}
     </section>
   );
@@ -241,7 +261,9 @@ function MethodBlock({
   uploadSlip,
   slipUrl,
   first,
+  bankAccounts,
 }: {
+  bankAccounts: BankAccountChoices;
   payment: PaymentRow;
   index: number;
   readOnly: boolean;
@@ -310,20 +332,17 @@ function MethodBlock({
       </div>
       {payment.method === "BANK_TRANSFER" && (
         <div className="mt-3 flex flex-col gap-3">
-          <label className="block text-xs font-medium text-[#1C252E]">
-            Bank<span className="text-gms-danger"> *</span>
-            <input
-              name={name("bankName")}
-              value={payment.bankName}
-              maxLength={BANK_MAX}
-              placeholder="e.g. KBank"
-              aria-invalid={Boolean(error("bankName")) || undefined}
-              aria-describedby={error("bankName") ? id("bank-error") : undefined}
-              onChange={(event) => onField({ bankName: event.target.value })}
-              className={cx(inputClass, "mt-1 font-normal")}
-            />
-            <FieldError id={id("bank-error")} message={error("bankName")} />
-          </label>
+          <BankAccountSelect
+            id={id("bankAccount")}
+            name={name("bankAccountId")}
+            value={payment.bankAccountId}
+            legacyText={payment.bankName}
+            choices={bankAccounts}
+            error={error("bankAccountId")}
+            disabled={locked}
+            inputClass={inputClass}
+            onChange={(bankAccountId) => onField({ bankAccountId })}
+          />
           <div className="text-xs font-medium text-[#1C252E]">
             <span>
               Date &amp; Time<span className="text-gms-danger"> *</span>

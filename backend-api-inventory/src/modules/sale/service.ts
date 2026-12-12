@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { uuidV7 } from "@gms/storage";
-import { AppError, type FieldError } from "../../platform/errors";
+import { AppError, validationError, type FieldError } from "../../platform/errors";
 import { Decimal, WRITE_TX, type Db, type Tx } from "../../platform/db";
 import type { Logger } from "../../platform/logger";
 import type { MasterApi, SaleConsumptionRequest, SaleConsumptionResponse } from "../../platform/master-api";
@@ -11,7 +11,7 @@ import type { NotificationHub } from "../../platform/notification/hub";
 import { recordNotification, type NotificationSignal } from "../../platform/notification/store";
 import { SyncDriver, SyncHold, LEASE_MS, type BaseOp, type DriveOutcome, type MasterPort, type OpKind } from "../../platform/sync/saga";
 import { consumptionLines, normalizeSale, prepareRequest, type NormalizedSale } from "./prepare";
-import { consumeOwn, releaseOwn, resolveOwnLots, settleReserveOwn, writeSaleCardHeader, type OwnConsumeLine } from "./own-stock";
+import { consumeOwn, duplicateLotErrors, releaseOwn, resolveOwnLots, settleReserveOwn, writeSaleCardHeader, type OwnConsumeLine } from "./own-stock";
 import { readHeader, readLines, isEditable, type HeaderRow } from "./read";
 import { APPROVED_AUTO, checkPhotos, explainMiss, formatDocNo, headerFields, insertParts, nextRunningNo, replaceParts, writeSaleAllocations } from "./repository";
 import type { SaleInput } from "./schemas";
@@ -212,6 +212,8 @@ export class SaleService {
     const own = await this.storedOwnLines(tx, saleId);
     if (own.length === 0) return;
     const lots = await resolveOwnLots(tx, own.map((line) => line.lotKey), saleId);
+    const duplicates = duplicateLotErrors(own.map((line) => ({ index: line.index, currentLotKey: lots.get(line.lotKey)?.lotKey })));
+    if (duplicates.length > 0) throw validationError(duplicates);
     const fieldErrors: FieldError[] = own.flatMap((line) => {
       const lot = lots.get(line.lotKey);
       if (!lot) return [{ path: `lines.${line.index}.reference`, code: "unavailable" }];

@@ -148,10 +148,10 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
                 <p className="whitespace-pre-line text-[#6B7480]">{doc.lower.note}</p>
               </>
             )}
-            {doc.lower.payment && (
+            {doc.lower.terms && (
               <div className="mt-2 rounded border border-[#E3E6EA] p-1.5">
-                <p className="font-semibold">Payment details</p>
-                <p className="whitespace-pre-line text-[#6B7480]">{doc.lower.payment}</p>
+                <p className="font-semibold">Terms &amp; conditions</p>
+                <p className="whitespace-pre-line text-[#6B7480]">{doc.lower.terms}</p>
               </div>
             )}
           </div>

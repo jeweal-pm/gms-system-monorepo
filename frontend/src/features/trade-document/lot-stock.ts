@@ -46,7 +46,15 @@ export const lotTooLargeText = (lot: string | undefined) =>
  * A lot row the server refused at `lines.N.reference` (VALIDATION_ERROR / 422 STOCK_LOT_UNAVAILABLE), as "Row N: …".
  * Codes: unavailable, lot_required, duplicate, invalid, not_mergeable, vendor_mismatch, currency_mismatch.
  */
-export function lotReferenceText(row: number, code: string, noun: string): string {
+/**
+ * lot-based-stock Revision 2 (SA-LOT-R2-08): `duplicate_lot` — two lines resolve to one merged lot. `earlierRow` (1-based)
+ * names the other line when the form can tell it (same `lotKey`); a legacy key cannot be matched, so the text stays general.
+ */
+export const duplicateLotText = (earlierRow?: number) =>
+  `This lot is already on ${earlierRow ? `line ${earlierRow}` : "another line"}. Merge the two lines into one.`;
+
+export function lotReferenceText(row: number, code: string, noun: string, earlierRow?: number): string {
+  if (code === "duplicate_lot") return `Row ${row}: ${duplicateLotText(earlierRow)}`;
   if (code === "unavailable") return lotUnavailableText(row);
   if (code === "lot_required") return `Row ${row}: Pick this item again from the list`;
   if (code === "duplicate") return `Row ${row}: This lot is already on the ${noun}.`;

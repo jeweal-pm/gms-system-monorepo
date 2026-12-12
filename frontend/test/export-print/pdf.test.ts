@@ -63,6 +63,13 @@ describe("UT-EP-07 document paging", () => {
     expect(definition).toContain("Brought forward from page 1");
     expect(definition).toContain("No. QT2610001");
   });
+
+  it("company-bank-accounts revision 2: the PDF prints Company Profile terms under 'Terms & conditions' (no Payment details)", () => {
+    const definition = JSON.stringify(toDefinition(quotation(2), null, { pages: 0 }));
+    expect(definition.match(/Terms & conditions/g)).toHaveLength(1);
+    expect(definition).not.toContain("Payment details");
+    expect(definition).toContain("Prices valid 30 days");
+  });
 });
 
 const report = (groups: number, stones: number, signatures = false): ReportPrint => {

@@ -13,7 +13,8 @@ import { toFixed } from "@/features/quotation/lib/decimal";
 import { OutstandingDocumentsDialog } from "@/features/settlement/components/outstanding-documents-dialog";
 import { PaymentMethodsPanel } from "@/features/settlement/components/payment-methods-panel";
 import { SettlementTable } from "@/features/settlement/components/settlement-table";
-import { DEFAULT_FILTERS, emptyPayment, invalidToast, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
+import { DEFAULT_FILTERS, emptyPayment, invalidToast, preselectBankAccount, outstandingQuery, REF_MAX, SETTLEMENT_MAX_LINES, SETTLEMENT_NOTE_MAX, type OutstandingFilters, type PaymentRow } from "@/features/settlement/form";
+import { useBankAccountChoices } from "@/features/settlement/bank-account-choices";
 import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 
@@ -67,7 +68,7 @@ import {
   RECEIVABLE_HREF,
   RECEIVABLE_LABELS,
   receivableHref,
-  receivableSchema,
+  receivableSchemaFor,
   receivedToast,
   saleDocumentHref,
   toReceivableInput,
@@ -156,8 +157,11 @@ export function ReceivableForm({
   const focusPicker = () => pickerButton.current?.querySelector("button")?.focus();
   const { confirm, dialog } = useConfirm();
 
-  const form = useForm<ReceivableFormValues>({ resolver: zodResolver(receivableSchema as never) as unknown as Resolver<ReceivableFormValues>, defaultValues: initial ?? emptyReceivable() });
-  const { control, reset, resetField, getValues, setValue, handleSubmit, formState, setError, clearErrors } = form;
+  const options = useReceivableOptions(saved?.customerId);
+  // company-bank-accounts FE-CBA-004: the Bank choices; Save requires an offered account.
+  const bankChoices = useBankAccountChoices(options);
+  const form = useForm<ReceivableFormValues>({ resolver: zodResolver(receivableSchemaFor(bankChoices.currentIds) as never) as unknown as Resolver<ReceivableFormValues>, defaultValues: initial ?? emptyReceivable() });
+  const { control, reset, resetField, getValues, getFieldState, setValue, handleSubmit, formState, setError, clearErrors } = form;
   const values = useWatch({ control }) as ReceivableFormValues;
   const lines = useMemo(() => values.lines ?? [], [values.lines]);
   const payments = useMemo(() => values.payments ?? [], [values.payments]);
@@ -165,7 +169,6 @@ export function ReceivableForm({
 
   const isDeleted = Boolean(initialDeleted && saved?.id);
   const readOnly = mode === "view" || isDeleted;
-  const options = useReceivableOptions(saved?.customerId);
   const next = useReceivableNextNumber(values.docDate ?? "", !saved?.docNo);
   const writes = useReceivableWrites();
   const companyCurrency = values.currency || options.data?.companyCurrency || "";
@@ -221,6 +224,15 @@ export function ReceivableForm({
     if (!saved && currency && getValues("currency") === "") resetField("currency", { defaultValue: currency });
   }, [saved, options.data?.companyCurrency, getValues, resetField]);
   useEffect(() => clearNotice(initial?.id), [initial?.id]);
+  // Q-CBA-09: a new document's untouched Bank method takes the only company account (not a user change: no dirty).
+  const bankAccountIds = bankChoices.choices.accounts.map((account) => account.id).join(" ");
+  useEffect(() => {
+    if (saved || !bankAccountIds || getFieldState("payments").isDirty) return;
+    const current = getValues("payments");
+    const next = preselectBankAccount(current, bankAccountIds.split(" "));
+    if (next.some((payment, index) => payment.bankAccountId !== current[index]?.bankAccountId)) resetField("payments", { defaultValue: next });
+  }, [saved, bankAccountIds, getFieldState, getValues, resetField]);
+  const freshPayments = () => preselectBankAccount([emptyPayment("BANK_TRANSFER")], bankChoices.choices.accounts.map((account) => account.id));
 
   const setLines = (next: ReceivableRow[]) => setValue("lines", next, { shouldDirty: true, shouldValidate: formState.isSubmitted });
   const setPayments = (next: PaymentRow[]) => {
@@ -239,6 +251,7 @@ export function ReceivableForm({
     }
     for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
     if (outcome.balance) setBalanceFailed(true);
+    if (outcome.bankAccount) void options.refetch();
     if (outcome.deleted) refuse(outcome.message);
     else setToast(outcome.message);
     focusField(outcome.fieldErrors[0]?.name);
@@ -278,7 +291,7 @@ export function ReceivableForm({
       }
     },
     () => {
-      const result = validateReceivable(getValues());
+      const result = validateReceivable(getValues(), bankChoices.ids);
       setBalanceFailed(Boolean(result.balance));
       setToast(invalidToast(result));
       focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
@@ -309,7 +322,7 @@ export function ReceivableForm({
     setValue("customerId", customerId, { shouldDirty: true, shouldValidate: formState.isSubmitted });
     if (getValues("lines").length > 0) {
       setValue("lines", [], { shouldDirty: true });
-      setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+      setValue("payments", freshPayments(), { shouldDirty: true });
     }
   };
 
@@ -335,7 +348,7 @@ export function ReceivableForm({
       if (getValues("lines").length > 0 && !(await confirm(customerChangeConfirm))) return;
       if (partyId !== getValues("customerId")) {
         setValue("customerId", partyId, { shouldDirty: true });
-        setValue("payments", [emptyPayment("BANK_TRANSFER")], { shouldDirty: true });
+        setValue("payments", freshPayments(), { shouldDirty: true });
       }
       const added = rows.slice(0, SETTLEMENT_MAX_LINES).map(outstandingToRow);
       setLines(added);
@@ -454,6 +467,7 @@ export function ReceivableForm({
               errors={paymentErrors}
               onChange={setPayments}
               onToast={setToast}
+              bankAccounts={bankChoices.choices}
               uploadSlip={uploadReceivableSlip}
               slipUrl={receivableSlipUrl}
             />

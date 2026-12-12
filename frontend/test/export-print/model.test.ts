@@ -18,7 +18,7 @@ import {
 } from "@/features/export-print/model/settings";
 import { breakThai, ZWSP } from "@/features/export-print/model/thai";
 import { code128Svg, code128Values, code128Widths, CODE128_PATTERNS, QUIET_MODULES } from "@/features/export-print/pdf/barcode";
-import { buildDocument, documentTarget, DOCUMENT_TYPES, paymentDisabledReason, type DocumentTargetId } from "@/features/export-print/targets/documents";
+import { buildDocument, documentTarget, DOCUMENT_TYPES, NO_TERMS_REASON, termsDisabledReason, type DocumentTargetId } from "@/features/export-print/targets/documents";
 import { memoOutstandingTarget } from "@/features/export-print/targets/memo-outstanding";
 import { PURCHASE_OUTSTANDING_SPEC } from "@/features/purchase-outstanding/api";
 import { CONTEXT } from "./compose";
@@ -55,7 +55,7 @@ describe("UT-EP-01 settings registry and reducer", () => {
     expect(state.orientation).toBe("landscape");
   });
 
-  it("families offer only their columns; T3 has no summary; Payment details only on customer documents and Receivable", () => {
+  it("families offer only their columns; T3 has no summary; Terms & conditions only on customer documents and Receivable", () => {
     const keys = (id: DocumentTargetId) => documentTarget(id).columns.map((column) => column.key);
     expect(keys("load-to-stock")).toContain("location");
     expect(keys("stock-transfer-location")).toEqual(expect.arrayContaining(["from", "to"]));
@@ -66,15 +66,36 @@ describe("UT-EP-01 settings registry and reducer", () => {
     expect(payment("quotation")).toBe(true);
     expect(payment("receivable")).toBe(true);
     expect(payment("purchase")).toBe(false);
+    // company-bank-accounts revision 2: the option is Terms & conditions (key kept for saved settings).
+    const include = documentTarget("quotation").include;
+    expect(include.find((option) => option.key === "payment")).toMatchObject({ label: "Terms & conditions", description: "Terms and conditions from Company Profile" });
+    expect(include.find((option) => option.key === "note")).toMatchObject({ label: "Note and terms", description: "Note of this quotation" });
+    expect(include.map((option) => option.label)).not.toContain("Payment details");
     expect(Object.keys(DOCUMENT_TYPES)).toHaveLength(15);
   });
 
-  it("Payment details is disabled without bank details or the show-on-invoice flag", () => {
-    expect(paymentDisabledReason(CONTEXT)).toBeNull();
-    expect(paymentDisabledReason(null)).toBe("No bank details in Company Profile");
-    expect(paymentDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, showBankDetailsOnInvoice: false } })).toBe("No bank details in Company Profile");
+  it("Terms & conditions is disabled without Company Profile terms or the show-on-documents flag", () => {
+    expect(NO_TERMS_REASON).toBe("No terms and conditions to show in Company Profile");
+    expect(termsDisabledReason(CONTEXT)).toBeNull();
+    expect(termsDisabledReason(null)).toBe(NO_TERMS_REASON);
+    expect(termsDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, showBankDetailsOnInvoice: false } })).toBe(NO_TERMS_REASON);
+    expect(termsDisabledReason({ ...CONTEXT, company: { ...CONTEXT.company!, bankDetails: "  \n " } })).toBe(NO_TERMS_REASON);
     const settings = defaultSettings(documentTarget("quotation"));
     expect(effectiveInclude(settings, { payment: "x" }).has("payment")).toBe(false);
+  });
+
+  it("composes the Company Profile terms as lower.terms next to the document note (no Payment details)", () => {
+    const settings = defaultSettings(documentTarget("quotation"));
+    const source = { target: "quotation" as const, docNo: "QT1", status: "APPROVED", docDate: "2026-10-01", note: "Deliver Friday", lines: [{ stone: "Ruby", pcs: 1 }] };
+    const places = { weightPlaces: 2, pricePlaces: 2 };
+    const company = { ...CONTEXT.company!, bankDetails: "  Goods remain the property of the seller until paid in full.\n" };
+    const doc = buildDocument(source, { settings, include: new Set(settings.include), places, context: { ...CONTEXT, company } });
+    expect(doc.lower).toMatchObject({ note: "Deliver Friday", terms: "Goods remain the property of the seller until paid in full." });
+    expect(doc.lower).not.toHaveProperty("payment");
+    const off = buildDocument(source, { settings, include: new Set(["note"]), places, context: { ...CONTEXT, company } });
+    expect(off.lower?.terms).toBeNull();
+    const hidden = buildDocument(source, { settings, include: new Set(settings.include), places, context: { ...CONTEXT, company: { ...company, showBankDetailsOnInvoice: false } } });
+    expect(hidden.lower?.terms).toBeNull();
   });
 });
 

@@ -10,7 +10,7 @@ import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc
 import { daybookCountsSchema, useInventoryDaybookCounts } from "@/features/trade-document/daybook/queries";
 import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } from "@/features/trade-document/daybook/model";
 import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
-import { money } from "@/features/settlement/form";
+import { BANK_ACCOUNT_REMOVED, money, PAYMENT_MESSAGES } from "@/features/settlement/form";
 import type { ReceivableFormValues } from "./form";
 import {
   listPageSchema,
@@ -190,6 +190,8 @@ export type ReceivableSaveOutcome = {
   deleted?: boolean;
   /** The payments do not match the Grand Total (server balance check). */
   balance?: "short" | "over";
+  /** The chosen bank account is no longer available: refetch the options (company-bank-accounts). */
+  bankAccount?: boolean;
 };
 
 const rowIndex = (path: string) => Number(path.split(".")[1] ?? -1);
@@ -219,6 +221,9 @@ export function mapReceivableSaveError(error: unknown, values?: Pick<ReceivableF
         const errors = rows.map((entry) => ({ name: `lines.${rowIndex(entry.path)}.receivedAmount`, message: `${docNoAt(values, rowIndex(entry.path))} can no longer be received.` }));
         return { fieldErrors: errors, message: errors[0]!.message };
       }
+      const bankAccount = fieldErrors.find((entry) => /^payments\.\d+\.bankAccountId$/.test(entry.path));
+      // company-bank-accounts: the chosen account was removed meanwhile; the page refetches the options.
+      if (bankAccount) return { fieldErrors: [{ name: bankAccount.path, message: PAYMENT_MESSAGES.bank }], message: BANK_ACCOUNT_REMOVED, bankAccount: true };
       if (fieldErrors.some((entry) => entry.path === "customerId")) return { fieldErrors: [{ name: "customerId", message: "Choose again" }], message: "This customer can no longer be used." };
       return { fieldErrors: [], message: "Something on this receivable is no longer available." };
     }
@@ -232,7 +237,8 @@ export function mapReceivableSaveError(error: unknown, values?: Pick<ReceivableF
       const errors = fieldErrors.flatMap((entry) => {
         if (/^lines\.\d+\.receivedAmount$/.test(entry.path)) return [{ name: entry.path, message: entry.code === "too_small" ? "Amount too small for the sale currency" : "Enter the amount received." }];
         if (/^payments\.\d+\.method$/.test(entry.path)) return [{ name: entry.path, message: "Each method can be used once." }];
-        if (/^payments\.\d+\.bankName$/.test(entry.path)) return [{ name: entry.path, message: "Enter the bank." }];
+        // company-bank-accounts: `bankAccountId` replaces the free-text bank.
+        if (/^payments\.\d+\.bankAccountId$/.test(entry.path)) return [{ name: entry.path, message: PAYMENT_MESSAGES.bank }];
         if (/^payments\.\d+\.paidAt$/.test(entry.path)) return [{ name: entry.path, message: "Enter the date and time." }];
         if (/^payments\.\d+\.note$/.test(entry.path)) return [{ name: entry.path, message: "Describe the payment." }];
         if (["docDate", "customerId", "ref", "documentNote"].includes(entry.path)) return [{ name: entry.path, message: "Check this field" }];

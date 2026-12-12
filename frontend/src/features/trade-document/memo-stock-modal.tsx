@@ -61,7 +61,7 @@ export function RefCell({ item }: { item: StockRefSource }) {
  *   currency, with Pending Pcs / Weight under the orange PENDING group, the price after the line discount (Q-MR-13)
  *   and amount.
  * - Quotation / Sale / Memo Out "Add From Stock" (look: designs 135 / 137 / 138): Memo Stock and our stock without
- *   prices; Pcs and Weight (ct) are plain columns.
+ *   prices; Pcs and Weight (cts) are plain columns.
  * - Stock Adjustment: our positive own stock at the selected Main Location, with current on-hand counts and unit price.
  * Every row is a lot (lot-based-stock): Memo Return reads `memoStock.lots`, From Stock `fromStock.lots`; one row per lot,
  * key `lotKey`, Lot chip over Stone Code and the note, no Stock ID anywhere. Location, Ref. Search + Start → Due (memo receive Doc
@@ -137,8 +137,11 @@ type MemoStockModalProps = {
     }
 );
 
-/** The picker key of a transfer lot (its `lotKey`, else its stock UUID). */
-export const transferLotKey = (lot: Pick<TransferStockLot, "lotKey" | "stockUuid">) => lot.lotKey || lot.stockUuid;
+/**
+ * The picker key of a transfer lot: its stock UUID. lot-based-stock Revision 2 (FE-LOT-R2-001): several stocks can share
+ * one `lotKey` (own lot key without price), so the lot key no longer identifies a row.
+ */
+export const transferLotKey = (lot: Pick<TransferStockLot, "stockUuid">) => lot.stockUuid;
 
 /** A transfer lot in the picker's row shape: on hand as Pcs / Weight, the Stock Price as the unit price. */
 export function transferPickerRow(lot: TransferStockLot): FromStockItem {
@@ -230,7 +233,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   // FE-LS-P2-03: our stock down → Memo Stock rows stay listed and pickable under a notice (also instead of the empty text).
   const ownDown = fromStock && ownStockUnavailable(pages as { ownStock: "OK" | "UNAVAILABLE" }[]);
   const allChecked = items.length > 0 && items.every((item) => checked.has(keyOf(item)));
-  // From Stock (Quotation, Reserve, Memo Out, Sale) adds Sale Price + Amount after Weight (ct).
+  // From Stock (Quotation, Reserve, Memo Out, Sale) adds Sale Price + Amount after Weight (cts).
   const columns = showPrice ? 12 : fromStock ? 12 : transfer ? 11 : 10;
   const pending = pickerGroupTone.orange;
   const toggle = (id: string) =>
@@ -304,7 +307,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
             ) : (
               <>
                 <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
-                <PickerTh title="Weight (ct)" right className="w-[110px]" sort={sortProps("weight")} />
+                <PickerTh title="Weight (cts)" right className="w-[110px]" sort={sortProps("weight")} />
                 {fromStock && <PickerTh title="Sale Price" sub="Unit" right upper sort={sortProps("salePrice")} />}
                 {fromStock && <PickerTh title="Amount" right sort={sortProps("saleAmount")} />}
                 {transfer && <PickerTh title="Stock Price" sub="Unit" right upper sort={sortProps("stockPrice")} />}
@@ -411,7 +414,7 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
   const allChecked = items.length > 0 && items.every((item) => checked.has(item.stockUuid));
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   const { rows: shown, sortProps } = usePickerSort(items, {
-    lot: (item) => item.stockId || item.attrs.lot,
+    lot: (item) => item.attrs.lot,
     ref: (item) => item.refDocNo,
     stone: (item) => item.attrs.stone,
     color: (item) => [item.attrs.color, item.attrs.clarity].filter(Boolean).join(" · "),
@@ -434,13 +437,14 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
           <tr className="h-14">
             <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={items.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.stockUuid)))} /></th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
-            <PickerTh title="Stock ID · Lot" sort={sortProps("lot")} />
+            {/* Owner 2026-12-08: the first column is Lot over Stone Code, as in the other From Stock pickers. */}
+            <PickerTh title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />
             <PickerTh title="Reference" sub="Doc Date" plainSub sort={sortProps("ref")} />
             <PickerTh title="Stone" sub="Shape · Size" upper sort={sortProps("stone")} />
             <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
             <PickerTh title="Location" upper sort={sortProps("location")} />
             <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
-            <PickerTh title="Weight (ct)" right className="w-[110px]" sort={sortProps("weight")} />
+            <PickerTh title="Weight (cts)" right className="w-[110px]" sort={sortProps("weight")} />
             <PickerTh title="Price" sub="Unit" right upper sort={sortProps("price")} />
           </tr>
         </thead>

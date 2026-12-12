@@ -18,6 +18,7 @@ import { counterDeltas, Dec, holdingOf, lineRate, ownHolding, settleLine, toComp
 import { payableErrors, payableExceedsOutstanding } from "./payable.errors";
 import type { OutstandingSort, PayableDaybookCountsInput, PayableInput, PayableListInput, PayableOutstandingInput, PayablePaymentInput, PayableStatus, PaymentMethod } from "./payable.schemas";
 import { loadMasterPrintDetail, MASTER_PRINT_SPECS, type PrintDetailResult } from "../common/print-detail";
+import { activeBankAccounts, PAYMENT_ACCOUNT_SELECT, resolveBankSnapshot, toPaymentOption, type PaymentBankSnapshot } from "../company-profile/bank-accounts";
 
 /**
  * payable SA rev 2 / ADR-0061 (owner 2026-12-01): a payment of approved Purchases in the company currency, split over
@@ -70,10 +71,13 @@ export class PayableService {
   // -------------------------------------------------------------------------------------------------------------
   // Reads
 
-  /** `payable.options` (SA-PA-15): active vendors (≤ 1,000, plus `vendorId` even when inactive), company currency, setting peek, numbering. */
+  /**
+   * `payable.options` (SA-PA-15): active vendors (≤ 1,000, plus `vendorId` even when inactive), company currency, setting
+   * peek, numbering; company-bank-accounts SA-CBA-06: the active company bank accounts (≤ 20, one more parallel statement).
+   */
   async options(vendorId?: string) {
     try {
-      const [vendors, company, requireApproval, setup] = await Promise.all([
+      const [vendors, company, requireApproval, setup, accounts] = await Promise.all([
         prisma.vendor.findMany({
           where: vendorId ? { OR: [{ active: true }, { id: vendorId }] } : { active: true },
           orderBy: [{ nameKey: "asc" }, { id: "asc" }],
@@ -83,9 +87,10 @@ export class PayableService {
         prisma.companyProfile.findUnique({ where: { id: COMPANY_PROFILE_ID }, select: { currencyCode: true } }),
         peekApprovalSetting(prisma, TYPE),
         prisma.documentSetup.findUnique({ where: { transactionKey: TYPE }, select: { transactionKey: true } }),
+        activeBankAccounts(prisma),
       ]);
       // Contract: a string. "" only when no Company Profile exists yet (create then refuses with `currency`).
-      return { vendors, companyCurrency: company?.currencyCode ?? "", requireApproval, numbering: { configured: setup !== null } };
+      return { vendors, companyCurrency: company?.currencyCode ?? "", requireApproval, numbering: { configured: setup !== null }, bankAccounts: accounts.map(toPaymentOption) };
     } catch (error) {
       throw payableErrors.map(error, "options");
     }
@@ -195,10 +200,11 @@ export class PayableService {
           FROM "partner"."payable_line" l JOIN "partner"."purchase" p ON p."id" = l."purchase_id"
           WHERE l."payable_id" = ${id}::uuid ORDER BY l."position"`,
         prisma.$queryRaw<{
-          id: string; position: number; method: string; amount: string; bankName: string | null; paidAt: Date | null; note: string;
-          slipFileId: string | null; contentType: string | null; sizeBytes: bigint | null;
+          id: string; position: number; method: string; amount: string; bankName: string | null; bankAccountId: string | null; bankAccountDetails: string | null;
+          paidAt: Date | null; note: string; slipFileId: string | null; contentType: string | null; sizeBytes: bigint | null;
         }[]>`
           SELECT pp."id", pp."position"::int AS "position", pp."method", pp."amount"::text AS "amount", pp."bank_name" AS "bankName",
+            pp."bank_account_id"::text AS "bankAccountId", pp."bank_account_details" AS "bankAccountDetails",
             pp."paid_at" AS "paidAt", pp."note", pp."slip_file_id"::text AS "slipFileId", f."content_type" AS "contentType", f."size_bytes" AS "sizeBytes"
           FROM "partner"."payable_payment" pp LEFT JOIN "partner"."stored_files" f ON f."id" = pp."slip_file_id"
           WHERE pp."payable_id" = ${id}::uuid ORDER BY pp."position"`,
@@ -244,6 +250,9 @@ export class PayableService {
           method: payment.method as PaymentMethod,
           amount: money(dec(payment.amount)),
           bankName: payment.bankName,
+          // company-bank-accounts SA-CBA-07: null on legacy free-text rows (bankName then holds the old text).
+          bankAccountId: payment.bankAccountId,
+          bankAccountDetails: payment.bankAccountDetails,
           paidAt: payment.paidAt ? payment.paidAt.toISOString() : null,
           note: payment.note,
           slip: payment.slipFileId
@@ -326,6 +335,7 @@ export class PayableService {
         const company = await tx.companyProfile.findUnique({ where: { id: COMPANY_PROFILE_ID }, select: { currencyCode: true } });
         if (!company) throw payableErrors.referenceInvalid([{ path: "currency", code: "invalid_reference" }]);
         await checkSlips(tx, input.payments, null);
+        const bank = await bankSnapshot(tx, input.payments, null);
         const { numberingId, runningNo, docNo } = await issueNumber(tx, input.docDate, true);
         if (docNo.length > DOC_NO_MAX) throw validationException([{ path: "docNo", code: "too_big" }]);
         const locked = await lockPurchases(tx, input.lines.map((line) => line.purchaseId));
@@ -341,7 +351,7 @@ export class PayableService {
             createdAt: now, createdBy: actorId, updatedAt: now, updatedBy: actorId,
           },
         });
-        await writeChildren(tx, id, lines, input.payments);
+        await writeChildren(tx, id, lines, input.payments, bank);
         await applyDeltas(tx, counterDeltas(null, [], holdingOf(plan.status), lines), locked, "create");
         return { id, docNo, version: 1, status: plan.status as PayableStatus, grandTotal: money(grandTotal), lineCount: lines.length };
       }, WRITE_TX);
@@ -367,6 +377,7 @@ export class PayableService {
         const plan = saveStatus(requireApproval, stored);
         const vendor = await checkVendor(tx, input.vendorId, stored.vendorId);
         await checkSlips(tx, input.payments, id);
+        const bank = await bankSnapshot(tx, input.payments, id);
         const oldLines = await storedLines(tx, id);
         const locked = await lockPurchases(tx, [...oldLines.map((line) => line.purchaseId), ...input.lines.map((line) => line.purchaseId)]);
         const before = holdingOf(stored.status);
@@ -384,7 +395,7 @@ export class PayableService {
         });
         await tx.payableLine.deleteMany({ where: { payableId: id } });
         await tx.payablePayment.deleteMany({ where: { payableId: id } });
-        await writeChildren(tx, id, lines, input.payments);
+        await writeChildren(tx, id, lines, input.payments, bank);
         await applyDeltas(tx, counterDeltas(before, oldLines, holdingOf(plan.status), lines), locked, "update");
         return { status: plan.status as PayableStatus, grandTotal: money(grandTotal), lineCount: lines.length };
       }, WRITE_TX);
@@ -662,8 +673,27 @@ export function computeLines(
   return lines;
 }
 
+/**
+ * company-bank-accounts SA-CBA-07/08: the bank snapshot of the (at most one, method unique) BANK_TRANSFER payment, read in
+ * the write transaction: one PK read of the account (incl. soft-deleted); only when it is deleted and this is an update,
+ * one more read of the stored BANK_TRANSFER payment (before the payments are replaced). Missing, or deleted and not the
+ * stored id → `PAYABLE_REFERENCE_INVALID` `payments.N.bankAccountId` / `invalid_reference`. No BANK_TRANSFER → no query.
+ */
+async function bankSnapshot(tx: Tx, payments: readonly PayablePaymentInput[], payableId: string | null): Promise<PaymentBankSnapshot | null> {
+  const index = payments.findIndex((payment) => payment.method === "BANK_TRANSFER");
+  if (index < 0) return null;
+  const payment = payments[index] as Extract<PayablePaymentInput, { method: "BANK_TRANSFER" }>;
+  const account = await tx.companyBankAccount.findUnique({ where: { id: payment.bankAccountId }, select: PAYMENT_ACCOUNT_SELECT });
+  const stored = account?.deletedAt && payableId
+    ? await tx.payablePayment.findFirst({ where: { payableId, method: "BANK_TRANSFER" }, select: { bankAccountId: true, bankName: true, bankAccountDetails: true } })
+    : null;
+  const snapshot = resolveBankSnapshot(account, stored);
+  if (!snapshot) throw payableErrors.referenceInvalid([{ path: `payments.${index}.bankAccountId`, code: "invalid_reference" }]);
+  return snapshot;
+}
+
 /** Lines (one createMany) and payments (one createMany), positions in input order. */
-async function writeChildren(tx: Tx, payableId: string, lines: readonly ComputedLine[], payments: readonly PayablePaymentInput[]) {
+async function writeChildren(tx: Tx, payableId: string, lines: readonly ComputedLine[], payments: readonly PayablePaymentInput[], bank: PaymentBankSnapshot | null) {
   await tx.payableLine.createMany({
     data: lines.map((line, index) => ({
       id: uuidV7(), payableId, position: index + 1, purchaseId: line.purchaseId, purchaseDocNoSnapshot: line.docNo, purchaseCurrencyCode: line.currency,
@@ -673,7 +703,9 @@ async function writeChildren(tx: Tx, payableId: string, lines: readonly Computed
   await tx.payablePayment.createMany({
     data: payments.map((payment, index) => ({
       id: uuidV7(), payableId, position: index + 1, method: payment.method, amount: payment.amount,
-      bankName: payment.method === "BANK_TRANSFER" ? payment.bankName : null,
+      bankName: payment.method === "BANK_TRANSFER" ? bank!.bankName : null,
+      bankAccountId: payment.method === "BANK_TRANSFER" ? bank!.bankAccountId : null,
+      bankAccountDetails: payment.method === "BANK_TRANSFER" ? bank!.bankAccountDetails : null,
       paidAt: payment.method === "BANK_TRANSFER" ? new Date(payment.paidAt) : null,
       note: payment.method === "CARD" || payment.method === "OTHER" ? payment.note : "",
       slipFileId: payment.method === "BANK_TRANSFER" ? payment.slipFileId : null,

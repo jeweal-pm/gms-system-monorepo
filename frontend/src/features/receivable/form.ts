@@ -126,14 +126,18 @@ export function tableTotals(rows: readonly Pick<ReceivableRow, "outstanding" | "
 }
 export const grandTotalOf = (rows: readonly Pick<ReceivableRow, "receivedAmount">[]): Dec => amountsTotal(rows.map((row) => row.receivedAmount));
 
-export function validateReceivable(values: ReceivableFormValues): SettlementValidation {
+/** `bankAccountIds`: the accounts offered now (company-bank-accounts); null while the options are not loaded. */
+export function validateReceivable(values: ReceivableFormValues, bankAccountIds: ReadonlySet<string> | null = null): SettlementValidation {
   return validateSettlement(
     { docDate: values.docDate, partyId: values.customerId, lines: values.lines.map((row) => ({ outstanding: row.outstanding, amount: row.receivedAmount, remark: row.remark })), payments: values.payments },
     RECEIVABLE_LABELS,
+    bankAccountIds,
   );
 }
 
-export const receivableSchema = z.custom<ReceivableFormValues>().superRefine((values, ctx) => addSettlementIssues(validateReceivable(values), (issue) => ctx.addIssue(issue)));
+export const receivableSchemaFor = (bankAccountIds: () => ReadonlySet<string> | null) =>
+  z.custom<ReceivableFormValues>().superRefine((values, ctx) => addSettlementIssues(validateReceivable(values, bankAccountIds()), (issue) => ctx.addIssue(issue)));
+export const receivableSchema = receivableSchemaFor(() => null);
 
 /** Form → `ReceivableInput` (no currency: the server stores the company currency). */
 export function toReceivableInput(values: ReceivableFormValues): ReceivableInput {

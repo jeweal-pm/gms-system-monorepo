@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useDocumentAccess } from "@/features/trade-document/document-api";
 import type { HeaderExport } from "@/features/quotation/components/header/QuotationHeader";
 import type { ExportJob } from "../model/job";
-import { buildDocument, documentTarget, DOCUMENT_TYPES, paymentDisabledReason, type DocumentSource, type DocumentTargetId } from "../targets/documents";
+import { buildDocument, documentTarget, DOCUMENT_TYPES, termsDisabledReason, type DocumentSource, type DocumentTargetId } from "../targets/documents";
 import { useExportPrint } from "./use-export-print";
 
 /**
@@ -23,7 +23,7 @@ export function documentJob(source: DocumentSource): ExportJob<DocumentSource> {
     target,
     heading: `Export / Print · ${DOCUMENT_TYPES[source.target].title} ${source.docNo}`,
     includeDisabled: (context) => {
-      const reason = target.include.some((option) => option.key === "payment") ? paymentDisabledReason(context) : null;
+      const reason = target.include.some((option) => option.key === "payment") ? termsDisabledReason(context) : null;
       const disabled: Record<string, string> = {};
       if (reason) disabled.payment = reason;
       return disabled;

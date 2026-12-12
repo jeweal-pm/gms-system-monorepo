@@ -77,7 +77,7 @@ export function settingsReducer(target: TargetDef, state: ExportSettings, action
 export const columnCounter = (target: TargetDef, settings: ExportSettings) => `${settings.columns.length} of ${target.columns.length}`;
 
 /**
- * INCLUDE options that apply now: `disabled` options (e.g. Payment details without bank details) are unticked and
+ * INCLUDE options that apply now: `disabled` options (e.g. Terms & conditions without Company Profile terms) are unticked and
  * left out of the effective set, whatever was remembered.
  */
 export function effectiveInclude(settings: ExportSettings, disabled: Readonly<Record<string, string>> = {}): Set<string> {

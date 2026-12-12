@@ -175,8 +175,40 @@ model CompanyProfile {
   version                  Int       @default(1)
   updatedBy                String    @map("updated_by") @db.VarChar(64)
   updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamp(3)
+  /// company-bank-accounts SA rev 1 / ADR-0067: the Select Bank list (guarded by `version`).
+  bankAccounts             CompanyBankAccount[]
 
   @@map("company_profile")
+  @@schema("partner")
+}
+
+/// company-bank-accounts SA rev 1 / ADR-0067 (SA-CBA-01/02), rev 2 (owner 2026-12-10): ordered company bank accounts,
+/// soft-deleted only. ≤ 20 active rows are enforced by the service under the `company_profile` row lock; CHECKs live in the
+/// migration SQL (`company_bank_account_name_check`: btrim(bank_name) <> '').
+model CompanyBankAccount {
+  id               String           @id @db.Uuid
+  companyProfileId Int              @default(1) @map("company_profile_id") @db.SmallInt
+  position         Int              @db.SmallInt
+  /// DEPRECATED (rev 2): the rev 1 fixed bank code, never read or written by the application (NULL on new rows, cleared on
+  /// update). Kept nullable for one release for rollback, then dropped.
+  bankCode         String?          @map("bank_code") @db.VarChar(20)
+  /// rev 2: free-typed bank name, trimmed, 1–100 characters; the payment snapshot `bankName` is copied from it.
+  bankName         String           @default("") @map("bank_name") @db.VarChar(100)
+  /// Plain text ≤ 1,000 (LF line breaks), "" allowed; rendered as text, never HTML, never logged.
+  accountDetails   String           @default("") @map("account_details") @db.VarChar(1000)
+  /// Stored only; no print effect in SA rev 1 (SA-CBA-09).
+  showOnInvoice    Boolean          @default(false) @map("show_on_invoice")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamp(3)
+  createdBy        String           @map("created_by") @db.VarChar(64)
+  updatedAt        DateTime         @default(now()) @map("updated_at") @db.Timestamp(3)
+  updatedBy        String           @map("updated_by") @db.VarChar(64)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamp(3)
+  deletedBy        String?          @map("deleted_by") @db.VarChar(64)
+  companyProfile   CompanyProfile   @relation(fields: [companyProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "company_bank_account_profile_fkey")
+  payablePayments  PayablePayment[]
+
+  @@index([companyProfileId, position, id], where: raw("(deleted_at IS NULL)"), map: "company_bank_account_active_idx")
+  @@map("company_bank_account")
   @@schema("partner")
 }
 
@@ -2349,8 +2381,12 @@ model PayablePayment {
   paidAt     DateTime?   @map("paid_at") @db.Timestamptz(3)
   note       String      @default("") @db.VarChar(200)
   slipFileId String?     @map("slip_file_id") @db.Uuid
+  /// company-bank-accounts SA-CBA-07: the chosen company account (NULL on legacy free-text rows) + its details snapshot.
+  bankAccountId      String?             @map("bank_account_id") @db.Uuid
+  bankAccountDetails String?             @map("bank_account_details") @db.VarChar(1000)
   payable    Payable     @relation(fields: [payableId], references: [id], onDelete: Cascade)
   slipFile   StoredFile? @relation(fields: [slipFileId], references: [id], onDelete: Restrict)
+  bankAccount        CompanyBankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "payable_payment_bank_account_id_fkey")
 
   @@unique([payableId, method], map: "payable_payment_method_key")
   @@unique([payableId, position], map: "payable_payment_position_key")

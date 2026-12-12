@@ -2,6 +2,7 @@
 
 - Feature ID / revision: `company-profile` / **3** (owner redesign, 2026-10-17). Revision 2 (approved 2026-10-16) stays below; the **Revision 3** section overrides it where they differ.
 - Status: **revision 3 approved** (layout items implemented; data-coupled items wait for SA revision 3). Evidence in the [central TODO](../../../task/todo/company-profile.md)
+- Follow-up: [company-bank-accounts UI rev 1](../company-bank-accounts/ui-spec.md) (2026-12-08, pending-review) adds the "Select Bank" section after Company Currency.
 
 ## Revision 3 (2026-10-17) — overrides the sections below
 

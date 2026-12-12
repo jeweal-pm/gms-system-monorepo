@@ -21,7 +21,7 @@ import { inDateRange, MemoStockModal, transferLotKey, transferPickerRow } from "
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { InventoryApiError } from "@/lib/inventory-client";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { controlled, ID, S1, S2, stockLot, transferOut } from "./fixtures";
+import { controlled, ID, S1, S2, S3, stockLot, transferOut } from "./fixtures";
 
 /**
  * IT-STL-01…05 (FE-STL-001…005): the route page and grid through the app's provider stack (seeded caches under the
@@ -172,9 +172,21 @@ describe("IT-STL-03 From Stock picker variant (FE-STL-003)", () => {
     expect(render(seed([stockLot()]), picker(new Set([transferLotKey(stockLot())])))).toContain("No stock with on hand to move.");
   });
 
+  it("FE-LOT-R2-001: stocks sharing one lotKey (Revision 2 merged own lot) are told apart by stock UUID; picking one keeps the other listed", () => {
+    const first = stockLot({ stockUuid: S1, lotKey: "OL-SHARED", attrs: { ...stockLot().attrs, stoneCode: "FIRST-CODE" } });
+    const second = stockLot({ stockUuid: S3, lotKey: "OL-SHARED", attrs: { ...stockLot().attrs, stoneCode: "SECOND-CODE" } });
+    expect(transferLotKey(first)).not.toBe(transferLotKey(second));
+    const both = render(seed([first, second]), picker());
+    expect(both).toContain("FIRST-CODE");
+    expect(both).toContain("SECOND-CODE");
+    const onePicked = render(seed([first, second]), picker(new Set([transferLotKey(first)])));
+    expect(onePicked).not.toContain("FIRST-CODE");
+    expect(onePicked).toContain("SECOND-CODE");
+  });
+
   it("row mapping and the Ref. date filter", () => {
-    expect(transferPickerRow(stockLot())).toMatchObject({ lotKey: "OS-260014", location: "BKK-01", pendingPcs: 1, pendingWeightCt: "0.620", unitPrice: "85000.00", currency: "USD", ref: { docNo: "LSGMS2609001" } });
-    expect(transferLotKey({ lotKey: "", stockUuid: S1 })).toBe(S1);
+    expect(transferPickerRow(stockLot())).toMatchObject({ lotKey: stockLot().stockUuid, location: "BKK-01", pendingPcs: 1, pendingWeightCt: "0.620", unitPrice: "85000.00", currency: "USD", ref: { docNo: "LSGMS2609001" } });
+    expect(transferLotKey({ stockUuid: S1 })).toBe(S1);
     expect([inDateRange("2026-09-01", "", ""), inDateRange("2026-09-01", "2026-09-02", ""), inDateRange("2026-09-01", "", "2026-09-01")]).toEqual([true, false, true]);
   });
 

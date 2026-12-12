@@ -31,8 +31,11 @@ export function stockRowMessage(
     if (!match) continue;
     const index = Number(match[1]);
     const row = `Row ${index + 1}`;
-    if (match[2] === "reference") return lotReferenceText(index + 1, entry.code, noun);
     const lot = lines?.[index];
+    if (match[2] === "reference") {
+      const earlier = lot?.lotKey ? (lines ?? []).slice(0, index).findIndex((line) => line.lotKey === lot.lotKey) : -1;
+      return lotReferenceText(index + 1, entry.code, noun, earlier >= 0 ? earlier + 1 : undefined);
+    }
     if (lot?.lotKey && entry.code.startsWith("exceeds_") && entry.params?.availablePcs !== undefined) {
       return lotShortText(index + 1, { pcs: entry.params.availablePcs, weightCt: entry.params.availableWeightCt ?? "0" }, lot.lot ?? undefined);
     }

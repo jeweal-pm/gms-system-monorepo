@@ -474,7 +474,7 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
           showPrice={false}
           emptyText={FROM_STOCK_EMPTY}
           exclude={picked}
-          pickedIds={new Set(rows.map((row) => transferLotKey({ lotKey: row.lotKey, stockUuid: row.stockUuid })))}
+          pickedIds={new Set(rows.map((row) => transferLotKey(row)))}
           onCancel={closePicker}
           onConfirm={(lots) => {
             const result = addPicked(lots);

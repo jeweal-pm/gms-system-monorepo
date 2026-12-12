@@ -13,7 +13,8 @@ import {
 } from "@/features/receivable/api";
 import { SlipUploadError } from "@/features/settlement/slip";
 import { InventoryApiError } from "@/lib/inventory-client";
-import { formValues, RECEIVABLE_ID, savedReceivable, tableRow, uuid } from "./fixtures";
+import { toReceivableInput } from "@/features/receivable/form";
+import { BANK_ACCOUNT_ID, BANK_ACCOUNTS, formValues, RECEIVABLE_ID, savedReceivable, tableRow, uuid } from "./fixtures";
 
 /** UT-RC-02 (FE-RC-003/008): REST paths, query keys, input mapping and error mapping against a controlled fetch. */
 
@@ -33,6 +34,32 @@ function client(answer: (url: string) => { status?: number; body: unknown }) {
 const WRITE = { id: RECEIVABLE_ID, version: 4, status: "APPROVED", grandTotal: "40800.00" };
 const fieldError = (code: string, fieldErrors: unknown[], status = 409) => new InventoryApiError(status, code, code, "r1", { fieldErrors });
 
+describe("IT-CBA-03 bank account errors (company-bank-accounts)", () => {
+  it("removed account → field error + refetch flag; VALIDATION required → 'Choose a bank account.'", () => {
+    const removed = mapReceivableSaveError(fieldError("RECEIVABLE_REFERENCE_INVALID", [{ path: "payments.0.bankAccountId", code: "invalid_reference" }]));
+    expect(removed).toMatchObject({ fieldErrors: [{ name: "payments.0.bankAccountId", message: "Choose a bank account." }], bankAccount: true });
+    expect(mapReceivableSaveError(fieldError("VALIDATION_ERROR", [{ path: "payments.0.bankAccountId", code: "required" }], 400)).fieldErrors).toEqual([{ name: "payments.0.bankAccountId", message: "Choose a bank account." }]);
+  });
+});
+
+describe("IT-CBA-03 receivable bank accounts (company-bank-accounts FE-CBA-006)", () => {
+  it("options carry bankAccounts; get keeps bankAccountId / details (null on legacy rows); create sends bankAccountId", async () => {
+    const legacy = savedReceivable();
+    const { calls, sent } = client((url) => {
+      if (url.includes("/options")) return { body: { customers: [], companyCurrency: "THB", requireApproval: false, numbering: { configured: true }, bankAccounts: BANK_ACCOUNTS } };
+      if (url.endsWith(RECEIVABLE_ID)) return { body: { ...legacy, payments: legacy.payments.map((payment) => Object.fromEntries(Object.entries(payment).filter(([field]) => !field.startsWith("bankAccount")))) } };
+      return { status: 200, body: WRITE };
+    });
+    expect((await calls.options()).bankAccounts).toEqual(BANK_ACCOUNTS);
+    const detail = await calls.get(RECEIVABLE_ID);
+    expect(detail.payments.map((payment) => [payment.bankName, payment.bankAccountId, payment.bankAccountDetails])).toEqual([["KBank", null, null], [null, null, null]]);
+    const input = toReceivableInput(formValues());
+    await calls.create(input);
+    expect(sent.at(-1)!.body).toMatchObject({ payments: [{ method: "BANK_TRANSFER", bankAccountId: BANK_ACCOUNT_ID }] });
+    expect(JSON.stringify(sent.at(-1)!.body)).not.toContain("bankName");
+  });
+});
+
 describe("UT-RC-02 routes", () => {
   it("reads: options, next-number, outstanding (contract query), list, get", async () => {
     const { calls, sent } = client((url) => {
@@ -42,7 +69,10 @@ describe("UT-RC-02 routes", () => {
       if (url.endsWith(RECEIVABLE_ID)) return { body: savedReceivable() };
       return { body: { items: [], nextCursor: null, total: 0 } };
     });
-    expect((await calls.options("c")).companyCurrency).toBe("THB");
+    const options = await calls.options("c");
+    expect(options.companyCurrency).toBe("THB");
+    // company-bank-accounts: an older server without `bankAccounts` reads as no accounts.
+    expect(options.bankAccounts).toEqual([]);
     expect((await calls.nextNumber("2026-12-02")).docNo).toBe("REGMS2609001");
     await calls.outstanding({ customerId: "c", q: "SL", sort: "docDate", dir: "desc", receivableId: RECEIVABLE_ID, limit: 50 }, "cur");
     await calls.list();

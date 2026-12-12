@@ -261,7 +261,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     const html = render(seed([{ items: [priced, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
     expect(html).toContain("Sale price");
     expect(html).toContain("Amount");
-    expect(html.indexOf("Weight (ct)")).toBeLessThan(html.indexOf("Sale price"));
+    expect(html.indexOf("Weight (cts)")).toBeLessThan(html.indexOf("Sale price"));
     expect(html).toContain("1,250.50 THB");
     expect(html).toContain("2,501.00");
     expect(html).toContain("<td class=\"px-3 py-2 align-top text-right tabular-nums\">—");
@@ -271,6 +271,16 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(memoHtml).toContain("900.00 USD");
     expect(memoHtml).toContain("2,700.00");
     expect(html).not.toMatch(/Stock ID/);
+  });
+
+  it("FE-LOT-R2-001: a merged own lot (OL…, several Loads) is one row with its average Sale Price and amount; picked by its lotKey", () => {
+    const merged = { ...ownItem, lotKey: "OL-MERGED", merged: true, refCount: 3, salePrice: "1066.67", saleAmount: "3200.01", saleCurrency: "THB" } as FromStockItem;
+    const html = render(seed([{ items: [merged], nextCursor: null, ownStock: "OK" }]), picker());
+    expect(html).toContain("RU-OV");
+    expect(html).toContain("1,066.67 THB");
+    expect(html).toContain("3,200.01");
+    expect(pickKey(merged)).toBe("OL-MERGED");
+    expect(render(seed([{ items: [merged], nextCursor: null, ownStock: "OK" }]), picker(new Set(["OL-MERGED"])))).not.toContain("RU-OV");
   });
 
   it("Sale (ADR-0058): our stock rows come first with their real Location, then Memo Stock lots; the notice shows when our stock is down", () => {

@@ -12,7 +12,7 @@ import { todayIso } from "@/features/quotation/lib/format";
 import { flowActions, flowStatusNote, savedMessage } from "@/features/trade-document/flow-status";
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { formValues, PAYABLE_ID, savedPayable, VENDOR_ID } from "./fixtures";
+import { BANK_ACCOUNT_ID, BANK_ACCOUNTS, formValues, PAYABLE_ID, savedPayable, VENDOR_ID } from "./fixtures";
 
 /**
  * IT-PA-01 / IT-PA-06 / IT-PA-07 (FE-PA-001/003/006/007): the route pages through the app's providers with seeded caches
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 const key = (proc: string, input: unknown) => [["payable", proc], { input, type: "query" }];
-const OPTIONS = { vendors: [{ id: VENDOR_ID, code: "V001", name: "Aom Gems" }], companyCurrency: "THB", requireApproval: false, numbering: { configured: true } };
+const OPTIONS = { vendors: [{ id: VENDOR_ID, code: "V001", name: "Aom Gems" }], companyCurrency: "THB", requireApproval: false, numbering: { configured: true }, bankAccounts: BANK_ACCOUNTS };
 
 function withProviders(queryClient: QueryClient, children: ReactNode) {
   const authProps = { client: createAuthTrpcClient(), queryClient } as ComponentProps<typeof authTrpc.Provider>;
@@ -177,6 +177,42 @@ describe("IT-PA-06 saved payable and document flow (ADR-0050)", () => {
       data: { pages: [{ items: [{ id: "a", docNo: "PA1", docDate: "2026-12-01", vendorName: "Aom", currency: "THB", grandTotal: "1.00", lineCount: 1, status: "REVISION_REQUESTED", reviewAction: "REVISE", reviewNote: "Fix", updatedAt: "2026-12-01T00:00:00Z", deletedAt: null }], nextCursor: null, total: 1 }] },
     } as never);
     expect(list.data?.pages[0]!.items[0]!.review).toMatchObject({ action: "REVISE", note: "Fix" });
+  });
+});
+
+describe("IT-CBA-02 Payable Bank account (company-bank-accounts FE-CBA-005)", () => {
+  it("new payable: the Bank select lists payable.options.bankAccounts in order; the Company Profile link needs company-profile:VIEW", () => {
+    const html = render(seeded(ALL), createElement(PayableRoutePage));
+    expect(html).toContain('name="payments.0.bankAccountId"');
+    expect(html.indexOf("KBank · Acc. no. 052-1-23456-7")).toBeLessThan(html.indexOf("Bangkok Bank · Acc. no. 141-3-08765-4 · Silom Branch"));
+    expect(html).not.toContain('placeholder="e.g. KBank"');
+    const queryClient = seeded(ALL);
+    queryClient.setQueryData(key("options", {}), { ...OPTIONS, bankAccounts: [] });
+    const empty = render(queryClient, createElement(PayableRoutePage));
+    expect(empty).toContain(">No bank accounts</option>");
+    expect(empty).toContain("Add bank accounts in Company Profile.");
+    expect(empty).not.toContain('href="/setup/company-profile"');
+    const withProfile = seeded([...ALL, "company-profile:VIEW"]);
+    withProfile.setQueryData(key("options", {}), { ...OPTIONS, bankAccounts: [] });
+    expect(render(withProfile, createElement(PayableRoutePage))).toContain('href="/setup/company-profile" target="_blank"');
+  });
+  it("a saved payable still shows its stored snapshot text in view mode", () => {
+    const detail = savedPayable();
+    detail.payments[0] = { ...detail.payments[0]!, bankAccountId: null, bankAccountDetails: null, bankName: "KBank legacy" };
+    expect(render(seededSaved(detail), createElement(EditPayablePage, { id: PAYABLE_ID }))).toContain("KBank legacy · 2026-12-01 10:30");
+  });
+  it("save sends bankAccountId, never the bank text", async () => {
+    respond = () => ({ body: { result: { data: { id: PAYABLE_ID, docNo: "PAGMS2609001", version: 1, status: "APPROVED", grandTotal: "40800.00" } } } });
+    const captured: { writes?: ReturnType<typeof usePayableWrites> } = {};
+    function Probe() {
+      captured.writes = usePayableWrites();
+      return null;
+    }
+    renderToStaticMarkup(withProviders(seeded(ALL), createElement(Probe)));
+    await captured.writes!.create(toPayableInput(formValues()));
+    const payment = (calls[0]!.input as { payments: Record<string, unknown>[] }).payments[0]!;
+    expect(payment).toMatchObject({ method: "BANK_TRANSFER", bankAccountId: BANK_ACCOUNT_ID });
+    expect(payment).not.toHaveProperty("bankName");
   });
 });
 

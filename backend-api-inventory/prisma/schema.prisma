@@ -287,8 +287,8 @@ model stock {
   /// ADR-0052 D16: the load's doc date / number (picker key of the one From Stock list).
   ref_doc_date         DateTime           @db.Date
   ref_doc_no           String             @db.VarChar(40)
-  /// lot-based-stock ADR-0055 D2: STORED GENERATED group key; owner change 2026-11-21 (Q4): OS+id for every stock (own stock
-  /// is not merged this round). Written by PostgreSQL only.
+  /// lot-based-stock ADR-0055 D2 / Revision 2 (20261208090000): STORED GENERATED group key 'OL'+md5(every detail except price,
+  /// empty lot included); OS+id only for a stock with a cer no. Written by PostgreSQL only.
   lot_key              String?            @db.VarChar(40)
   /// stock-card ADR-0056 D3: STORED GENERATED identity of a Stock Card (stone code or attributes, location, lot; trimmed, case-insensitive). Written by PostgreSQL only.
   card_key             String?            @db.VarChar(34)
@@ -981,6 +981,9 @@ model receivable_payment {
   paid_at       DateTime?    @db.Timestamptz(3)
   note          String       @default("") @db.VarChar(200)
   slip_file_id  String?      @unique(map: "receivable_payment_slip_key", where: raw("(slip_file_id IS NOT NULL)")) @db.Uuid
+  /// company-bank-accounts SA-CBA-07: master company account id (no FK, other service; NULL on legacy rows) + details snapshot.
+  bank_account_id      String? @db.Uuid
+  bank_account_details String? @db.VarChar(1000)
   receivable    receivable   @relation(fields: [receivable_id], references: [id], onDelete: Cascade)
   stored_file   stored_file? @relation(fields: [slip_file_id], references: [id], onDelete: Restrict)
 
