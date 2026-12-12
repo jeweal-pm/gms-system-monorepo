@@ -27,7 +27,7 @@ import { lotToStockLine, pickedStockIds } from "@/features/trade-document/custom
 import { invalidSaveMessage, lineErrorMessages } from "@/features/trade-document/document-form";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
-import { emptyLine, emptyQuotation, newKey } from "../lib/defaults";
+import { emptyLine, emptyQuotation, newKey, keepsRowOnRemove } from "../lib/defaults";
 import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
@@ -250,6 +250,11 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   };
 
   const removeRow = (index: number) => {
+    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
+    if (keepsRowOnRemove(index)) {
+      lineArray.update(index, emptyLine());
+      return;
+    }
     const remaining = lines.length - 1;
     lineArray.remove(index);
     if (selectedIndex === null) return;
@@ -397,9 +402,9 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
               {/* Same column as the table, so Summary Value ends exactly where the table ends (owner 2026-10-23),
                   with or without the right rail. */}
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20 max-xl:gap-[53.33px]">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                 <DocumentNote />
-                <div className="w-full shrink-0 lg:w-[440px] max-xl:w-[292px]">
+                <div className="w-full shrink-0 lg:w-[440px]">
                   <h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>
                   <SummaryValue totals={totals} currency={values.currency ?? ""} />
                 </div>

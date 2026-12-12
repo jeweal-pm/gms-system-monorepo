@@ -3,6 +3,9 @@ import { todayIso } from "./format";
 
 export const DEFAULT_EMPTY_ROWS = 5;
 
+/** Rows 1-5 stay in the table when removed (only their data is cleared); row 6+ is deleted. */
+export const keepsRowOnRemove = (index: number) => index < DEFAULT_EMPTY_ROWS;
+
 let keySeq = 0;
 export const newKey = (): string => `line-${Date.now().toString(36)}-${(keySeq++).toString(36)}`;
 

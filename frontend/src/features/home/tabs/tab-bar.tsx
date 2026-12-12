@@ -241,7 +241,7 @@ function TabCountMenu({
           onKeyDown={handleMenuKeyDown}
           className="absolute right-0 top-10 z-50 w-[280px] overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface py-1 shadow-gms-overlay"
         >
-          <ul className="max-h-[60vh] overflow-y-auto">
+          <ul className="max-h-[calc(var(--app-vh)*0.6)] overflow-y-auto">
             {tabs.map((tab) => (
               <li key={tab.id} className={`flex items-center gap-2 px-2 ${tab.id === activeId ? "bg-[#FFFFFF]" : "hover:bg-gms-surface-sunken"}`}>
                 <button

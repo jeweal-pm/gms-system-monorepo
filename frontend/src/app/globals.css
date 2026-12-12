@@ -8,6 +8,10 @@
  * Font: IBM Plex Sans Thai for the whole site (owner, 2026-10-14; answers Q-UP-27).
  */
 @theme {
+  /* Owner 2026-12-12: 768–1023 px (upright iPad, narrow window) is drawn at the 1024 scale (zoom below), so it also
+     gets the 1024 layout: `lg` starts at 768 px (= `md`). Phones (< 768 px) get the "not available" notice. */
+  --breakpoint-lg: 48rem;
+
   --font-sans: var(--font-ibm-plex-sans-thai), "IBM Plex Sans Thai", Arial, Helvetica, sans-serif;
 
   /* Type scale (owner 2026-10-16, whole system): page title 24, heading 16, body 14, label 12. */
@@ -408,8 +412,15 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 .gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { opacity: 0; transform: translateY(150%); }
 @media (min-width: 40rem) { .gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { transform: translateY(-150%); } }
 @media (prefers-reduced-motion: reduce) { .gms-toast { transition-property: opacity; transition-duration: 150ms; } .gms-toast[data-state="starting"], .gms-toast[data-state="ending"] { transform: none; } }
-/* Owner 2026-12-11 (1024 × 768 design): from 1024 to 1279 px the app is the 1280 layout drawn at 0.8 — the design
-   measures 12.8 / 10.67 / 19.2 / 6.4 = 16 / 13.33 / 24 / 8 × 0.8. `--app-vh` is the window height in the page's CSS
-   pixels, so full-height boxes still reach the bottom under the zoom (lib/viewport does the same in JS). */
+/* Owner 2026-12-12 (1280 × 800 and 1024 × 768 designs): the content is the 1920 layout scaled to the window width —
+   1280 = × 2/3 (row 56 → 37.33, Summary 440 → 293, gap 80 → 53.33), 1024 = × 0.533 (1280 × 0.8). Wider windows step
+   up to 1 at 1920. The sidebar (`.gms-unzoom`) shrinks half as much
+   (owner 2026-12-12: in proportion to the window, still larger than the content): 1024 0.767, 1280 0.833, 1440 0.875, 1600 0.917.
+   `--app-vh` / `--app-vw` are the window in the zoomed CSS pixels, so full-height boxes still reach the bottom
+   (lib/viewport does the same in JS). Owner 2026-12-12: 768–1023 px (upright iPad, narrow window) uses the 1024 scale;
+   phones (< 768 px) are not zoomed (they get the "not available" notice). */
 :root { --app-zoom: 1; --app-vh: 100dvh; --app-vw: 100vw; }
-@media (min-width: 1024px) and (max-width: 1279.98px) { html { zoom: 0.8; } :root { --app-zoom: 0.8; --app-vh: calc(100dvh / 0.8); --app-vw: calc(100vw / 0.8); } }
+@media (min-width: 768px) and (max-width: 1279.98px) { html { zoom: 0.533333; } :root { --app-zoom: 0.533333; --app-vh: calc(100dvh / 0.533333); --app-vw: calc(100vw / 0.533333); } .gms-unzoom { zoom: 1.4375; --app-zoom: 0.766667; --app-vh: calc(100dvh / 0.766667); --app-vw: calc(100vw / 0.766667); } }
+@media (min-width: 1280px) and (max-width: 1439.98px) { html { zoom: 0.666667; } :root { --app-zoom: 0.666667; --app-vh: calc(100dvh / 0.666667); --app-vw: calc(100vw / 0.666667); } .gms-unzoom { zoom: 1.25; --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } }
+@media (min-width: 1440px) and (max-width: 1599.98px) { html { zoom: 0.75; } :root { --app-zoom: 0.75; --app-vh: calc(100dvh / 0.75); --app-vw: calc(100vw / 0.75); } .gms-unzoom { zoom: 1.166667; --app-zoom: 0.875; --app-vh: calc(100dvh / 0.875); --app-vw: calc(100vw / 0.875); } }
+@media (min-width: 1600px) and (max-width: 1919.98px) { html { zoom: 0.833333; } :root { --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } .gms-unzoom { zoom: 1.1; --app-zoom: 0.916667; --app-vh: calc(100dvh / 0.916667); --app-vw: calc(100vw / 0.916667); } }

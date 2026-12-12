@@ -1,9 +1,9 @@
 export function AuthLayout({ children, title, subtitle, loginStyle = false }: Readonly<{ children: React.ReactNode; title: string; subtitle?: string; loginStyle?: boolean }>) {
   return (
-    <main className={`flex min-h-screen flex-col items-center px-5 ${loginStyle ? "w-screen" : ""}`}>
+    <main className={`flex min-h-[var(--app-vh)] flex-col items-center px-5 ${loginStyle ? "w-[var(--app-vw)]" : ""}`}>
       <section
-        className={`w-full ${loginStyle ? "my-auto min-w-0 max-w-[480px]" : "mt-[11vh] max-w-[360px]"}`}
-        style={loginStyle ? { width: "min(480px, calc(100vw - 2.5rem))" } : undefined}
+        className={`w-full ${loginStyle ? "my-auto min-w-0 max-w-[480px]" : "mt-[calc(var(--app-vh)*0.11)] max-w-[360px]"}`}
+        style={loginStyle ? { width: "min(480px, calc(var(--app-vw) - 2.5rem))" } : undefined}
       >
         {loginStyle ? (
           // Owner design 2026-12-04: "Welcome back" 28 / 700, "Log in to your account" 14 / 400, 40 px to the form.

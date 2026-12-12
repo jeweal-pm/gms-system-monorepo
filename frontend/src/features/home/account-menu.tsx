@@ -134,8 +134,8 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
           </div>
           <div role="separator" className="border-t border-gms-border" />
           <div role="none" className="py-1">
-            <Link href="/settings/profile" role="menuitem" tabIndex={-1} onNavigate={() => setIsOpen(false)} className={linkItemClass}>
-              Settings
+            <Link href="/setup" role="menuitem" tabIndex={-1} onNavigate={() => setIsOpen(false)} className={linkItemClass}>
+              Setup
             </Link>
             {isSuperAdmin && (
               <Link href="/setup/user-permission" role="menuitem" tabIndex={-1} onNavigate={() => setIsOpen(false)} className={linkItemClass}>

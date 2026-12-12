@@ -66,8 +66,11 @@ export function resetSidebarPreference() {
   for (const listener of listeners) listener();
 }
 
-/** Below Tailwind's `lg` (1024 px) the sidebar is the icon rail by default (owner 2026-11-12). */
-export const NARROW_SCREEN_QUERY = "(max-width: 1023.98px)";
+/**
+ * Below Tailwind's `lg` the sidebar is the icon rail by default (owner 2026-11-12). Owner 2026-12-12: `lg` starts at
+ * 768 px (768–1023 px uses the 1024 scale and layout, globals.css), so only phones count as narrow.
+ */
+export const NARROW_SCREEN_QUERY = "(max-width: 767.98px)";
 
 function subscribeToNarrow(onChange: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
