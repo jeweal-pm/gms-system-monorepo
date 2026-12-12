@@ -135,7 +135,7 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
   if (view === "ready") return children(sessionQuery);
   if (view === "retry") {
     return (
-      <main role="alert" className="flex min-h-screen items-center justify-center bg-gms-surface p-6 text-center">
+      <main role="alert" className="flex min-h-[var(--app-vh)] items-center justify-center bg-gms-surface p-6 text-center">
         <div className="max-w-md space-y-4">
           <h1 className="text-gms-heading font-semibold text-gms-text">We couldn’t check your secure session.</h1>
           <p className="text-gms-body text-gms-text-secondary">Your GMS pages are paused until the session can be checked.</p>
@@ -146,7 +146,7 @@ export function DomainSessionGate({ children }: Readonly<{ children: (sessionQue
   }
   if (view === "restricted" || view === "signed-out") return null;
   return (
-    <main role="status" className="flex min-h-screen items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">
+    <main role="status" className="flex min-h-[var(--app-vh)] items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">
       Checking your secure session…
     </main>
   );
