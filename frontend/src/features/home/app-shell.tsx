@@ -245,7 +245,7 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
   // A signed-in shell is never swapped for the skeleton again (that would drop every open tab).
   if (!session) {
     if (isSigningOut) {
-      return <div role="status" className="flex h-screen items-center justify-center bg-gms-surface text-gms-body text-gms-text-secondary">Signing out…</div>;
+      return <div role="status" className="flex h-[var(--app-vh)] items-center justify-center bg-gms-surface text-gms-body text-gms-text-secondary">Signing out…</div>;
     }
     if (view === "retry") {
       return (
