@@ -82,10 +82,11 @@ describe("UT-NAV-RAIL-03 narrow screens", () => {
 
   it("below lg the rail shows by default; expanding overlays the full sidebar for this page and leaves the wide-screen preference alone", async () => {
     const { NARROW_SCREEN_QUERY } = await import("@/features/home/use-sidebar-collapsed");
-    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 1023.98px)");
+    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 767.98px)"); // lg = 768 px (owner 2026-12-12)
+    expect(readFileSync("src/app/globals.css", "utf8")).toContain("--breakpoint-lg: 48rem;");
     expect(shell).toContain("const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;");
     expect(shell).toMatch(/if \(isNarrow\) \{\s*setNarrowExpandedFor\(collapsed \? null : pathname\);\s*return;\s*\}/);
-    expect(shell).toContain('"fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[85vw] shadow-gms-overlay"');
+    expect(shell).toContain('"fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay"');
     expect(shell).toContain('<div aria-hidden data-sidebar-backdrop className="fixed inset-0 z-30 bg-black/30" onClick={() => setNarrowExpandedFor(null)} />');
     expect(shell).toContain("onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}");
   });

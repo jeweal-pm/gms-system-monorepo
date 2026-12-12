@@ -113,12 +113,12 @@ export function SlipPreview({ slip, onClose }: { slip: Pick<SlipRef, "name" | "u
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Slip ${slip.name}`} className="relative max-h-[90vh] max-w-[90vw] rounded-gms-lg bg-white p-4" onClick={(event) => event.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={`Slip ${slip.name}`} className="relative max-h-[calc(var(--app-vh)*0.9)] max-w-[calc(var(--app-vw)*0.9)] rounded-gms-lg bg-white p-4" onClick={(event) => event.stopPropagation()}>
         <button ref={closeRef} type="button" aria-label="Close" onClick={onClose} className="absolute top-2 right-2 rounded bg-white/80 p-1">
           <X aria-hidden className="size-5" />
         </button>
         {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin slip route */}
-        <img src={slip.url} alt={`Slip ${slip.name}`} className="max-h-[80vh] max-w-[85vw] object-contain" />
+        <img src={slip.url} alt={`Slip ${slip.name}`} className="max-h-[calc(var(--app-vh)*0.8)] max-w-[calc(var(--app-vw)*0.85)] object-contain" />
       </div>
     </div>
   );

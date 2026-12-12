@@ -16,7 +16,7 @@ import { credentialsSchema, type CredentialsValues } from "./schemas";
  * Typed text: IBM Plex Sans Thai 16 px / 24 px, 400, letter-spacing 0 (owner 2026-12-04).
  */
 const fieldClass =
-  "h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4] px-4 pt-5 font-sans text-base leading-6 font-normal tracking-normal text-[#1C252E] outline-none transition hover:border-[#1C252E] focus:border-[#1C252E] focus:ring-1 focus:ring-[#1C252E] aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:hover:border-[#DF1016] aria-[invalid=true]:focus:ring-[#DF1016]";
+  "h-14 w-full rounded-lg border border-[#EDEDED] bg-[#F3F3F4] px-4 pt-6 pb-1.5 font-sans text-base leading-6 font-normal tracking-normal text-[#1C252E] outline-none transition hover:border-[#1C252E] focus:border-[#1C252E] focus:ring-1 focus:ring-[#1C252E] aria-[invalid=true]:border-[#DF1016] aria-[invalid=true]:hover:border-[#DF1016] aria-[invalid=true]:focus:ring-[#DF1016]";
 const labelClass = "pointer-events-none absolute top-2 left-4 text-xs leading-4 font-medium text-[#1C252E]";
 const errorClass = "mt-2 text-sm leading-5 font-normal text-[#DF1016]";
 export const WRONG_CREDENTIALS = "That email and password combination is incorrect.";

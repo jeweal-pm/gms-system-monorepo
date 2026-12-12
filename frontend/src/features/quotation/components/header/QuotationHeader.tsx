@@ -1,7 +1,8 @@
 "use client";
 
-import { Copy, FileSpreadsheet, Loader2, Pencil, Plus, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { ACTION_BUTTON_CLASS, ACTION_ROW_CLASS, ActionDivider, DuplicateIcon, EXCEL_BUTTON_CLASS, ExcelIcon, PrintIcon, RefreshIcon } from "@/components/ui/document-actions";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import type { ReactNode } from "react";
 import type { QuotationStatus } from "../../schema";
@@ -144,14 +145,16 @@ export function QuotationHeader({
       </div>
 
       <div className="flex flex-col items-end gap-3">
-        <div className="flex items-center gap-1">
-          <ExportButton label="Print" action={exportActions?.print} icon={<Printer className="size-4" />} />
-          <ExportButton label="Export Excel" action={exportActions?.excel} icon={<FileSpreadsheet className="size-4" />} className="text-[#1D6F42]" />
-          <IconButton label="Duplicate" disabled={isPreview || !canCreate || !canDuplicate} onClick={actions.onDuplicate}>
-            <Copy className="size-4" />
+        {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
+        <div className={ACTION_ROW_CLASS}>
+          <ExportButton label="Print" action={exportActions?.print} icon={<PrintIcon />} className={ACTION_BUTTON_CLASS} />
+          <ExportButton label="Export Excel" action={exportActions?.excel} icon={<ExcelIcon />} className={EXCEL_BUTTON_CLASS} />
+          <ActionDivider />
+          <IconButton label="Duplicate" disabled={isPreview || !canCreate || !canDuplicate} onClick={actions.onDuplicate} className={ACTION_BUTTON_CLASS}>
+            <DuplicateIcon />
           </IconButton>
-          <IconButton label="Refresh" disabled={isPreview || saving} onClick={actions.onRefresh}>
-            <RefreshCw className="size-4" />
+          <IconButton label="Refresh" disabled={isPreview || saving} onClick={actions.onRefresh} className={ACTION_BUTTON_CLASS}>
+            <RefreshIcon />
           </IconButton>
         </div>
         <div className="flex flex-wrap items-center gap-2">

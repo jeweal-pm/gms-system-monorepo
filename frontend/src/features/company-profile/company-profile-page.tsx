@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FileSpreadsheet, Pencil, Printer, RotateCw, Save } from "lucide-react";
+import { Pencil, Save } from "lucide-react";
+import { ACTION_BUTTON_CLASS, ACTION_ROW_CLASS, ActionDivider, EXCEL_BUTTON_CLASS, ExcelIcon, PrintIcon, RefreshIcon } from "@/components/ui/document-actions";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { Button, IconButton, cx } from "@/components/ui/button";
@@ -479,9 +480,10 @@ function CompanyProfileHeader({
     <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 bg-gms-page px-4 pt-5 pb-4 sm:-mx-6 sm:px-6">
       <h1 className="text-gms-title font-medium text-gms-text-heading">Company Profile</h1>
       <div className="flex flex-col items-end gap-3">
-        <div className="flex items-center gap-1">
-          <IconButton label="Print company profile" onClick={exporter.print} disabled={!exporter.canPrint || !exporter.saved}>
-            <Printer size={18} aria-hidden />
+        {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
+        <div className={ACTION_ROW_CLASS}>
+          <IconButton label="Print company profile" onClick={exporter.print} disabled={!exporter.canPrint || !exporter.saved} className={ACTION_BUTTON_CLASS}>
+            <PrintIcon />
           </IconButton>
           <IconButton
             label="Export to Excel"
@@ -489,12 +491,13 @@ function CompanyProfileHeader({
             disabled={!exporter.saved || exporter.excelBusy}
             aria-busy={exporter.excelBusy || undefined}
             unavailableReason={exporter.canExcel ? undefined : "You don't have permission to export to Excel"}
+            className={EXCEL_BUTTON_CLASS}
           >
-            <FileSpreadsheet size={18} className="text-gms-excel" aria-hidden />
+            <ExcelIcon />
           </IconButton>
-          <span className="w-3" aria-hidden />
-          <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined} disabled={submitting || refreshing}>
-            <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+          <ActionDivider />
+          <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined} disabled={submitting || refreshing} className={ACTION_BUTTON_CLASS}>
+            <RefreshIcon className={cx(refreshing && "animate-spin")} />
           </IconButton>
         </div>
         <div className="flex flex-wrap justify-end gap-2">

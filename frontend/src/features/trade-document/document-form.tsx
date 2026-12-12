@@ -18,7 +18,7 @@ import { RailPanelSlot } from "./daybook/rail-layout";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
 import { Button, IconButton, Toast } from "@/features/quotation/components/ui";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { emptyLine, newKey } from "@/features/quotation/lib/defaults";
+import { emptyLine, newKey, keepsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { DocumentKindContext, QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { LineOptionsContext, LinePhotoContext, type LineOptions } from "@/features/quotation/options-context";
 import { isFilledLine, type QuotationFormValues, type QuotationLine, type QuotationStatus } from "@/features/quotation/schema";
@@ -428,6 +428,11 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   };
 
   const removeRow = (index: number) => {
+    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
+    if (keepsRowOnRemove(index)) {
+      lineArray.update(index, emptyLine() as never);
+      return;
+    }
     const remaining = lines.length - 1;
     lineArray.remove(index);
     if (selectedIndex === null) return;
@@ -571,9 +576,9 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20 max-xl:gap-[53.33px]">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
-                    <div className="w-full shrink-0 lg:w-[440px] max-xl:w-[292px]">
+                    <div className="w-full shrink-0 lg:w-[440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>
