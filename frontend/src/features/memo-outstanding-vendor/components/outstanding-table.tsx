@@ -53,7 +53,8 @@ type TableProps = {
 const frozen = ["sticky", "sticky", "sticky", "sticky border-r border-[#E9EDED]"];
 const sticky = frozen.map((c) => `${c} z-[1]`);
 /** Frozen header cells sit above the frozen body cells and the scrolling header cells. */
-const stickyTh = frozen.map((c) => `${c} z-[3]`);
+// Header lines are drawn by globals.css (`.gms-head` shadows) so they stay with the sticky header (owner 2026-12-14).
+const stickyTh = frozen.map((c, index) => cx(c.replace(" border-r border-[#E9EDED]", ""), "z-[3]", index === frozen.length - 1 && "gms-th-end"));
 /** Header cells (design 2026-10-31): 14 px semibold labels, grey 12 px sub-labels; each cell sets its own alignment. */
 const headCell = "overflow-hidden px-3 py-3 text-gms-body font-semibold text-gms-text";
 /**
@@ -200,7 +201,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
           {columns.map((column) => <col key={column.key} style={{ width: widths[column.key] }} />)}
         </colgroup>
         <thead className={cx("gms-head sticky top-0 z-[4]", headBg)}>
-          <tr className="border-b border-[#E9EDED]">
+          <tr>
             <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], headBg)}><span className="sr-only">Expand</span></th>
             <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, headBg, "text-left")}>
               <SortButton label="Doc Number" sub="Doc Date" sortKey="docNo" sort={sort} onSort={onSort} />
@@ -215,21 +216,21 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
               {handle("vendor", `${spec.party} Name`)}
             </th>
             {buckets.map((bucket) => (
-              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx("relative", headCell, "border-l border-[#E9EDED] text-center")}>
+              <th key={bucket} colSpan={2} scope="colgroup" aria-sort={ariaSort(sort, BUCKET_SORT[bucket])} className={cx("relative", headCell, headBg, "gms-th-start text-center")}>
                 <SortButton label={bucketLabel(spec, bucket)} sortKey={BUCKET_SORT[bucket]} sort={sort} onSort={onSort} />
               </th>
             ))}
             {showPrice && (
-              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, "border-l border-[#E9EDED] text-right")}>
+              <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, headBg, "gms-th-start text-right")}>
                 <SortButton label="PRICE" sub="UNIT" sortKey="openValue" sort={sort} onSort={onSort} align="right" />
                 {handle("price", "Price")}
               </th>
             )}
           </tr>
-          <tr className="border-b border-[#E9EDED]">
+          <tr>
             {buckets.map((bucket) => (
               <Fragment key={bucket}>
-                <th scope="col" className={cx("relative border-l border-[#E9EDED] px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
+                <th scope="col" className={cx("relative gms-th-start px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
                   Pcs
                   {handle(`${bucket}.pcs`, `${bucketLabel(spec, bucket)} Pcs`)}
                 </th>

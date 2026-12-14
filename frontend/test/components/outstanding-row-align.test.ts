@@ -56,3 +56,20 @@ describe("report dropdowns (Status, Location)", () => {
     expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain('<ReportSelect aria-label="Location"');
   });
 });
+
+describe("outstanding sticky header (owner 2026-12-14)", () => {
+  it("header cells are painted and their divider lines are shadows, so they stay with the sticky header when rows scroll", () => {
+    const src = readFileSync("src/features/memo-outstanding-vendor/components/outstanding-table.tsx", "utf8");
+    const head = src.slice(src.indexOf("<thead"), src.indexOf("</thead>"));
+    expect(head).toContain('className={cx("relative", headCell, headBg, "gms-th-start text-center")}');
+    expect(head).toContain('className={cx("relative", headCell, headBg, "gms-th-start text-right")}');
+    expect(head).toContain('className={cx("relative gms-th-start px-3 py-2');
+    expect(head).not.toContain("border-l");
+    expect(head).not.toContain("border-b");
+    expect(src).toContain('"z-[3]", index === frozen.length - 1 && "gms-th-end"');
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain(".gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }");
+    expect(css).toContain(".gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }");
+    expect(css).toContain("--gms-th-drop: 0 4px 6px -4px rgb(28 37 46 / 0.14);");
+  });
+});

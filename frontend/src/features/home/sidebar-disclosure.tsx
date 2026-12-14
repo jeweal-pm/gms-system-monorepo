@@ -57,7 +57,8 @@ export function SidebarDisclosure({
         className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
         inert={!open}
       >
-        <ul id={listId} className="mt-px flex min-h-0 flex-col overflow-hidden">
+        {/* Owner 2026-12-14: 4 px between sub items and above the first. */}
+        <ul id={listId} className="flex min-h-0 flex-col gap-1 overflow-hidden pt-1">
           {item.children.map((child) => (
             <li key={child.id}>
               <SidebarSubLink item={child} pathname={pathname} onNavigate={onNavigate} />

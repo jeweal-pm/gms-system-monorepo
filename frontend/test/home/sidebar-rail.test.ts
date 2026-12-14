@@ -103,6 +103,7 @@ describe("UT-NAV-RAIL-03 narrow screens", () => {
     const disclosure = readFileSync("src/features/home/sidebar-disclosure.tsx", "utf8");
     expect(disclosure).toContain('open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"');
     expect(disclosure).toContain("inert={!open}");
+    expect(disclosure).toContain('className="flex min-h-0 flex-col gap-1 overflow-hidden pt-1"'); // 4 px between sub items
     expect(disclosure).toContain('open ? "rotate-90" : ""');
   });
 

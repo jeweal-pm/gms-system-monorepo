@@ -6,7 +6,7 @@ import type { Breadcrumb } from "@/features/home/navigation";
 import { MemoOutstandingVendorPage } from "@/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
-const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Memo" }, { label: "From Vendor" }];
+const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Memo" }, { label: "Vendor" }];
 
 /** memo-outstanding-vendor UI rev 1: Home › Memo › From Vendor (the design's "Vender" is a typo, Q-MOV-01). */
 export default function MemoOutstandingVendorRoute() {

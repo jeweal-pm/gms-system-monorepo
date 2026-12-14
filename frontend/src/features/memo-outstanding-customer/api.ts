@@ -31,7 +31,7 @@ export const memoOutHref = (id: string) => `/memo/memo-out/${encodeURIComponent(
 export const CUSTOMER_SPEC: ReportSpec = {
   key: MENU_KEY,
   menuKey: MENU_KEY,
-  title: "From Customer",
+  title: "Customer",
   party: "Customer",
   partyParam: "customer",
   docHref: memoOutHref,

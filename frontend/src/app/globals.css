@@ -480,3 +480,15 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
   animation: gms-bone-sweep 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) { .gms-bone { animation: none; background-image: none; } }
+
+/* Owner 2026-12-14: collapsed borders do not travel with sticky cells, so a sticky report header draws its lines as
+   inset shadows: `gms-th-start` / `gms-th-end` dividers, the line under a group heading, and the header's bottom edge
+   with a soft shadow so a row half-scrolled under it reads as passing beneath. */
+.gms-head th {
+  box-shadow: var(--gms-th-start, 0 0 #0000), var(--gms-th-end, 0 0 #0000), var(--gms-th-bottom, 0 0 #0000), var(--gms-th-drop, 0 0 #0000);
+}
+.gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }
+.gms-head th.gms-th-end { --gms-th-end: inset -1px 0 0 #E9EDED; }
+.gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }
+.gms-head > tr:last-child > th,
+.gms-head th[rowspan="2"] { --gms-th-bottom: inset 0 -1px 0 #E9EDED; --gms-th-drop: 0 4px 6px -4px rgb(28 37 46 / 0.14); }

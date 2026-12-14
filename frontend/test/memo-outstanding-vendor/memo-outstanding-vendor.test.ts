@@ -68,12 +68,13 @@ describe("UT-MOV-F1 due label", () => {
 });
 
 describe("UT-MOV-F1 KPI cards and number formats", () => {
-  it("shows the four cards with the company currency on Grand total", () => {
+  it("shows the four cards; Grand total has no currency in its label (owner 2026-12-14)", () => {
     const markup = html(KpiCards, { summary: { documents: 5, overdue: 3, dueIn7Days: 1, grandTotal: "1467048.75", companyCurrency: "THB" }, loading: false });
     expect(markup).toContain("Documents");
     expect(markup).toContain("Overdue");
     expect(markup).toContain("Due in 7 days");
-    expect(markup).toContain("Grand total (THB)");
+    expect(markup).toContain("Grand total");
+    expect(markup).not.toContain("(THB)");
     expect(markup).toContain("1,467,048.75");
     expect(markup).toMatch(/text-gms-danger[^>]*>3</);
   });
