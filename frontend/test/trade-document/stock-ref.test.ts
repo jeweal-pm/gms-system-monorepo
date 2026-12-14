@@ -37,7 +37,7 @@ describe("UT-SR-02 RefCell", () => {
 
   it("a Load no. renders the same way with a small Load hint; no source shows a dash", () => {
     expect(cell({ ref: { type: "LOAD", docNo: "LD-0001", docDate: "2026-11-04" } })).toContain('LD-0001<span class="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>');
-    expect(cell({})).toContain("<td class=\"px-3 py-2 align-top\">—</td>");
+    expect(cell({})).toContain("<td class=\"px-3 py-2 align-middle\">—</td>");
   });
 });
 

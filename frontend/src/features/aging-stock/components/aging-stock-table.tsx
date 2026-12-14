@@ -39,7 +39,7 @@ type TableProps = {
 };
 
 const balanceTone = pickerGroupTone.purple;
-const numCell = "px-3 py-2 text-right align-top tabular-nums whitespace-nowrap";
+const numCell = "px-3 py-2 text-right align-middle tabular-nums whitespace-nowrap";
 /** Row states (A1): white, hover #F6FAFA, ticked #E5F3F2. No row click target in rev 1 (Q-AG-09), so no pointer cursor. */
 const rowClass = (checked: boolean) => cx("group/row h-14 border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
 

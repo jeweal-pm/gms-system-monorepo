@@ -80,9 +80,9 @@ describe("UT-NAV-RAIL-03 narrow screens", () => {
     expect(shell).not.toContain("hidden h-screen shrink-0 overflow-hidden lg:block");
   });
 
-  it("below lg the rail shows by default; expanding overlays the full sidebar for this page and leaves the wide-screen preference alone", async () => {
+  it("below 1280 px (iPad) the rail shows by default; expanding overlays the full sidebar for this page and leaves the wide-screen preference alone", async () => {
     const { NARROW_SCREEN_QUERY } = await import("@/features/home/use-sidebar-collapsed");
-    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 767.98px)"); // lg = 768 px (owner 2026-12-12)
+    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 1279.98px)"); // iPad sizes start collapsed (owner 2026-12-14)
     expect(readFileSync("src/app/globals.css", "utf8")).toContain("--breakpoint-lg: 48rem;");
     expect(shell).toContain("const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;");
     expect(shell).toMatch(/if \(isNarrow\) \{\s*setNarrowExpandedFor\(collapsed \? null : pathname\);\s*return;\s*\}/);

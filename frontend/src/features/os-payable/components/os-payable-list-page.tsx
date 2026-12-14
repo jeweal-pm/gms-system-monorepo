@@ -229,7 +229,7 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
       <CustomizeViewLayout panel={<OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex flex-wrap items-start gap-2.5">
+            <div className="flex flex-wrap items-start gap-2">
               <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
               <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
               <VendorFilter

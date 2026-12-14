@@ -282,7 +282,7 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
     // ADR-0020 §4: copy the details and permissions into a new draft; Username and Password are cleared.
     const copied = formFromDetail(source, catalog.data);
     startDraft({ ...copied, permissions: grantableOnly(copied.permissions, access.grantable), username: "", password: "", active: true });
-    toast.show("success", `Duplicated from ${source.name}. Enter a username and password, then save.`);
+    toast.show("success", `Duplicated from ${source.name}. Enter an email and password, then save.`);
   }
 
   // export-print FE-EP-011: Print = the saved user as a record; Excel = the user list.

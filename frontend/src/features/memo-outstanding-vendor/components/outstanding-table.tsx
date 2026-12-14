@@ -121,36 +121,41 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
   const stockLot = [item.stockId, item.lot].filter(Boolean).join(" · ");
   return (
     <tr className={ROW} {...rowState({ checked })}>
-      <td style={left[0]} className={cx(sticky[0], "bg-inherit px-2 py-2.5 align-top")}>
-        <span className="relative inline-flex h-5 w-5 items-center justify-center" title="Show selected rows only.">
-          <input
-            type="checkbox"
-            aria-label={`Select ${item.stockId || item.stone || "item"}`}
-            checked={checked}
-            onChange={onToggle}
-            className={cx("h-5 w-5 cursor-pointer appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
-          />
-        </span>
-      </td>
-      <th scope="row" colSpan={3} style={left[1]} className={cx(sticky[1], "overflow-hidden bg-inherit py-2.5 pr-3 pl-1 text-left align-top font-normal break-words")}>
-        {isShown(prefs, "stone") && <p className="text-gms-body font-semibold">{item.stone || "-"}</p>}
-        <p className="text-gms-label text-gms-text-secondary">
-          {[spec.shapeSize, spec.grading].filter(Boolean).join(" · ")}
-          {spec.cert && <span className="ml-1.5 font-medium text-gms-text">{spec.cert}</span>}
-        </p>
-        {(isShown(prefs, "stockLot") || isShown(prefs, "location")) && (
-          <p className="text-gms-label text-gms-text-secondary">
-            {isShown(prefs, "stockLot") && stockLot}
-            {isShown(prefs, "stockLot") && isShown(prefs, "location") && stockLot && " · "}
-            {isShown(prefs, "location") && `Location ${item.location}`}
-          </p>
-        )}
-        {isShown(prefs, "remark") && item.itemNote.trim() && (
-          <p className="mt-0.5 flex items-center gap-1 text-gms-label text-gms-text-secondary">
-            <MessageSquare size={12} aria-hidden />
-            {item.itemNote}
-          </p>
-        )}
+      {/* Owner 2026-12-14: an item sits under its document — the expand column stays empty and the checkbox starts under the
+          Doc Number, so sub rows read as indented (Figma Purchase Outstanding). */}
+      <td style={left[0]} className={cx(sticky[0], "bg-inherit px-2 py-2.5")} />
+      <th scope="row" colSpan={3} style={left[1]} className={cx(sticky[1], "overflow-hidden bg-inherit py-2.5 pr-3 pl-1 text-left align-middle font-normal break-words")}>
+        <div className="flex items-center gap-3">
+          <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" data-item-check>
+            <input
+              type="checkbox"
+              aria-label={`Select ${item.stockId || item.stone || "item"}`}
+              checked={checked}
+              onChange={onToggle}
+              className={cx("h-5 w-5 cursor-pointer appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
+            />
+          </span>
+          <div className="min-w-0">
+            {isShown(prefs, "stone") && <p className="text-gms-body font-semibold">{item.stone || "-"}</p>}
+            <p className="text-gms-label text-gms-text-secondary">
+              {[spec.shapeSize, spec.grading].filter(Boolean).join(" · ")}
+              {spec.cert && <span className="ml-1.5 font-medium text-gms-text">{spec.cert}</span>}
+            </p>
+            {(isShown(prefs, "stockLot") || isShown(prefs, "location")) && (
+              <p className="text-gms-label text-gms-text-secondary">
+                {isShown(prefs, "stockLot") && stockLot}
+                {isShown(prefs, "stockLot") && isShown(prefs, "location") && stockLot && " · "}
+                {isShown(prefs, "location") && `Location ${item.location}`}
+              </p>
+            )}
+            {isShown(prefs, "remark") && item.itemNote.trim() && (
+              <p className="mt-0.5 flex items-center gap-1 text-gms-label text-gms-text-secondary">
+                <MessageSquare size={12} aria-hidden />
+                {item.itemNote}
+              </p>
+            )}
+          </div>
+        </div>
       </th>
       <BucketCells value={item} buckets={buckets} />
       {showPrice && (

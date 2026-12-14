@@ -67,10 +67,12 @@ export function resetSidebarPreference() {
 }
 
 /**
- * Below Tailwind's `lg` the sidebar is the icon rail by default (owner 2026-11-12). Owner 2026-12-12: `lg` starts at
- * 768 px (768–1023 px uses the 1024 scale and layout, globals.css), so only phones count as narrow.
+ * Narrow screens show the icon rail by default (owner 2026-11-12); expanding overlays the full sidebar for that page.
+ * Owner 2026-12-14: iPad sizes (both orientations, < 1280 px) count as narrow, so the sidebar starts collapsed there.
+ * (Before: below `lg`.) Owner 2026-12-12: `lg` starts at
+ * 768 px; that only affects layout classes, not the sidebar.
  */
-export const NARROW_SCREEN_QUERY = "(max-width: 767.98px)";
+export const NARROW_SCREEN_QUERY = "(max-width: 1279.98px)";
 
 function subscribeToNarrow(onChange: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
@@ -81,7 +83,7 @@ function subscribeToNarrow(onChange: () => void) {
 const readNarrow = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(NARROW_SCREEN_QUERY).matches;
 const wideOnServer = () => false;
 
-/** True on screens narrower than `lg`; the server and hydration render assume a wide screen. */
+/** True below 1280 px (phones and iPads); the server and hydration render assume a wide screen. */
 export function useIsNarrowScreen(): boolean {
   return useSyncExternalStore(subscribeToNarrow, readNarrow, wideOnServer);
 }

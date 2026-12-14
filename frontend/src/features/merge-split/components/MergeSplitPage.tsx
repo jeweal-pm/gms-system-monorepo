@@ -524,7 +524,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote placeholder="e.g. Split for two showroom trays." hint={MS_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

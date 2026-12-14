@@ -58,7 +58,7 @@ export function PersonalSummaryBar({ form, readOnly, superAdmin, isSelf, locatio
         </span>
         <div className="min-w-0">
           <p className="truncate text-gms-heading font-medium text-gms-text">{name?.trim() || "New user"}</p>
-          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() ? `@${username.trim()}` : "No username yet"}</p>
+          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() || "No email yet"}</p>
         </div>
       </div>
 

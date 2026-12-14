@@ -402,9 +402,9 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
               {/* Same column as the table, so Summary Value ends exactly where the table ends (owner 2026-10-23),
                   with or without the right rail. */}
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote />
-                <div className="w-full shrink-0 lg:w-[440px]">
+                <div className="ml-auto min-w-0 flex-[0_1_440px]">
                   <h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>
                   <SummaryValue totals={totals} currency={values.currency ?? ""} />
                 </div>

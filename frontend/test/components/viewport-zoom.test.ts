@@ -8,7 +8,7 @@ import { cssRect, pageZoom } from "@/lib/viewport";
  */
 const STEPS = [
   // [min, max, content zoom, sidebar zoom relative to it, sidebar effective zoom = halfway between content and 1]
-  ["768px", "1279.98px", "0.533333", "1.4375", "0.766667"], // owner 2026-12-12: 768–1023 px uses the 1024 scale
+  ["768px", "1279.98px", "0.875", "1.071429", "0.9375"], // owner 2026-12-14: iPad (both orientations) ~12–13 px text
   ["1280px", "1439.98px", "0.666667", "1.25", "0.833333"],
   ["1440px", "1599.98px", "0.75", "1.166667", "0.875"],
   ["1600px", "1919.98px", "0.833333", "1.1", "0.916667"],
@@ -27,10 +27,11 @@ describe("UT-ZOOM content scale", () => {
     }
   });
 
-  it("1280 is the 1920 layout × 2/3 (Summary 440 → 293, gap 80 → 53.33) and 1024 is 1280 × 0.8", () => {
+  it("1280 is the 1920 layout × 2/3 (Summary 440 → 293, gap 80 → 53.33); iPad body text 14 px shows at ~12 px", () => {
     expect(440 * Number(STEPS[1][2])).toBeCloseTo(293.33, 1);
     expect(80 * Number(STEPS[1][2])).toBeCloseTo(53.33, 1);
-    expect(Number(STEPS[0][2]) / Number(STEPS[1][2])).toBeCloseTo(0.8, 4);
+    expect(14 * Number(STEPS[0][2])).toBeCloseTo(12.25, 2);
+    expect(16 * Number(STEPS[0][2])).toBeGreaterThanOrEqual(14);
   });
 
   it("both sidebar containers (shell and skeleton) carry gms-unzoom; rail tooltips use their own effective zoom", () => {
@@ -85,12 +86,14 @@ describe("UT-ZOOM design values at the 1920 base (design ÷ 2/3)", () => {
     expect(source).toContain('className="border-b border-[#EEF0F2] py-2.5 first:pt-0 last:border-b-0"');
   });
 
-  it("footer: Summary 440 (293) with an 80 gap (53.33), 24 below Add row (16)", () => {
+  it("footer: Summary 440 (293) with an 80 gap (53.33), 24 below Add row (16); wraps under the note when narrow", () => {
     for (const file of ["src/features/quotation/components/QuotationForm.tsx", "src/features/trade-document/document-form.tsx", "src/features/memo-receive/components/MemoReceiveForm.tsx", "src/features/purchase-order/components/PurchaseOrderForm.tsx"]) {
       const source = readFileSync(file, "utf8");
-      expect(source, file).toContain("mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20");
-      expect(source, file).toContain('"w-full shrink-0 lg:w-[440px]"');
+      // Owner 2026-12-14: side by side only when the note keeps 280 px; otherwise Summary drops below (right-aligned).
+      expect(source, file).toContain("mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6");
+      expect(source, file).toContain('"ml-auto min-w-0 flex-[0_1_440px]"');
     }
+    expect(readFileSync("src/features/quotation/components/note/DocumentNote.tsx", "utf8")).toContain('"min-w-0 flex-[1_1_280px]"');
   });
 
   it("Add row: 32 high, padding 4 / 8, gap 4, radius 8, 1 px #EDEDED on #F3F3F3 (1024: 17.07 / 2.13 / 4.27 …)", () => {

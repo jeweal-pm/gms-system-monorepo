@@ -154,6 +154,9 @@
 body { margin: 0; background: var(--color-gms-page); color: var(--gms-ink); font-family: var(--font-sans); font-size: var(--text-gms-body); line-height: var(--text-gms-body--line-height); }
 /* QA 2026-11-30 (TC-50): in the base layer, so a button's or field's own font-size / font-weight classes apply. */
 @layer base { button, input, select, textarea { font: inherit; } }
+/* Owner 2026-12-14: a locked field never shows a blinking caret or takes a text selection, even with caret browsing (F7)
+   or a tap on a touch screen; read-only fields that still focus (e.g. a date opener) hide the caret too. */
+@layer base { :is(input, textarea):disabled { caret-color: transparent; user-select: none; -webkit-user-select: none; } :is(input, textarea)[readonly] { caret-color: transparent; } }
 
 /*
  * Owner 2026-12-04: one checkbox look for the whole project (native <input type="checkbox">).
@@ -418,9 +421,42 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
    (owner 2026-12-12: in proportion to the window, still larger than the content): 1024 0.767, 1280 0.833, 1440 0.875, 1600 0.917.
    `--app-vh` / `--app-vw` are the window in the zoomed CSS pixels, so full-height boxes still reach the bottom
    (lib/viewport does the same in JS). Owner 2026-12-12: 768–1023 px (upright iPad, narrow window) uses the 1024 scale;
-   phones (< 768 px) are not zoomed (they get the "not available" notice). */
+   phones (< 768 px) are not zoomed (they get the "not available" notice). Owner 2026-12-14: iPad (768–1279 px, both
+   orientations) is drawn at 0.875 instead, so text is ~12–13 px and icons ~14–16 px like a shadcn admin at that size.
+   Sidebar there 0.9375. */
 :root { --app-zoom: 1; --app-vh: 100dvh; --app-vw: 100vw; }
-@media (min-width: 768px) and (max-width: 1279.98px) { html { zoom: 0.533333; } :root { --app-zoom: 0.533333; --app-vh: calc(100dvh / 0.533333); --app-vw: calc(100vw / 0.533333); } .gms-unzoom { zoom: 1.4375; --app-zoom: 0.766667; --app-vh: calc(100dvh / 0.766667); --app-vw: calc(100vw / 0.766667); } }
+@media (min-width: 768px) and (max-width: 1279.98px) { html { zoom: 0.875; } :root { --app-zoom: 0.875; --app-vh: calc(100dvh / 0.875); --app-vw: calc(100vw / 0.875); } .gms-unzoom { zoom: 1.071429; --app-zoom: 0.9375; --app-vh: calc(100dvh / 0.9375); --app-vw: calc(100vw / 0.9375); } }
 @media (min-width: 1280px) and (max-width: 1439.98px) { html { zoom: 0.666667; } :root { --app-zoom: 0.666667; --app-vh: calc(100dvh / 0.666667); --app-vw: calc(100vw / 0.666667); } .gms-unzoom { zoom: 1.25; --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } }
 @media (min-width: 1440px) and (max-width: 1599.98px) { html { zoom: 0.75; } :root { --app-zoom: 0.75; --app-vh: calc(100dvh / 0.75); --app-vw: calc(100vw / 0.75); } .gms-unzoom { zoom: 1.166667; --app-zoom: 0.875; --app-vh: calc(100dvh / 0.875); --app-vw: calc(100vw / 0.875); } }
 @media (min-width: 1600px) and (max-width: 1919.98px) { html { zoom: 0.833333; } :root { --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } .gms-unzoom { zoom: 1.1; --app-zoom: 0.916667; --app-vh: calc(100dvh / 0.916667); --app-vw: calc(100vw / 0.916667); } }
+
+/* Owner 2026-12-14: native dropdown lists look like the Vendor / Customer popover — white card, #EDEDED border, grey
+   (#F3F3F3) hover instead of the OS blue, chosen option teal — wherever the browser supports customizable selects
+   (Chromium); elsewhere the OS list stays. Unlayered on purpose so it beats a field's `appearance-none`; a select that
+   draws its own chevron (`appearance-none`) hides the built-in picker icon. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) { appearance: base-select; }
+  /* base-select renders the field as a flex box with align-items: normal, pinning the label to the top of tall fields. */
+  select { align-items: center; }
+  select.appearance-none::picker-icon { display: none; }
+  select::picker-icon { color: var(--color-gms-text); transition: rotate 150ms; }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    margin-block: 4px;
+    padding-block: 8px;
+    border: 1px solid var(--color-gms-border);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+  select option { padding: 6px 12px; font-size: 14px; line-height: 20px; color: var(--color-gms-text); background: transparent; }
+  select option:hover,
+  select option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }
+  select option:checked { font-weight: 500; color: var(--color-gms-primary); }
+  select option::checkmark { display: none; }
+}
+
+/* Owner 2026-12-14: the toast stack moves smoothly between collapsed (peeking) and fanned out. */
+.gms-toast-slot { transform-origin: top right; transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms; }
+@media (prefers-reduced-motion: reduce) { .gms-toast-slot { transition: opacity 150ms; } }

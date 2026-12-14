@@ -36,7 +36,7 @@ export function VendorFilter({ vendors, loading, selected, onChange }: VendorFil
         title={`Select a ${party.toLowerCase()} to filter the results.`}
         onClick={() => setOpen((current) => !current)}
         // Owner Figma 2026-12-03: people icon; with a selection the button is tinted and reads "Vendor 2" (no chevron).
-        className={cx("inline-flex h-9 items-center gap-2 rounded-gms-md border px-3 text-gms-body", selected.length ? "border-transparent bg-[#E3F0F0] font-medium text-gms-primary" : open ? "border-[#1C252E] bg-gms-surface text-gms-text" : "border-gms-border bg-gms-surface text-gms-text", focusRing)}
+        className={cx("inline-flex h-9 items-center gap-2 rounded-gms-md border px-2 text-gms-body", selected.length ? "border-transparent bg-[#E3F0F0] font-medium text-gms-primary" : open ? "border-[#1C252E] bg-gms-surface text-gms-text" : "border-gms-border bg-gms-surface text-gms-text", focusRing)}
       >
         <PartyIcon />
         {selected.length ? `${party} ${selected.length}` : party}
@@ -101,7 +101,7 @@ export function Filters({ query, onQuery, vendors, from, to, onFrom, onTo }: Fil
   const searchLabel = `Search Doc No. / ${useReportSpec().party}`;
   const problem = dateRangeProblem(from, to);
   return (
-    <div className="flex flex-wrap items-start gap-2.5">
+    <div className="flex flex-wrap items-start gap-2">
       <label className="relative block w-full sm:w-[260px]">
         <span className="sr-only">{searchLabel}</span>
         <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gms-text-secondary" aria-hidden />
@@ -236,14 +236,14 @@ type SelectionBarProps = {
   count: number;
   selectedOnly: boolean;
   onSelectedOnly: (value: boolean) => void;
-  canPrint: boolean;
-  onPrint: () => void;
-  excel?: ExcelAction;
   onClear: () => void;
 };
 
-/** Replaces the filter bar while items are selected (D 04 / D 07). */
-export function SelectionBar({ count, selectedOnly, onSelectedOnly, canPrint, onPrint, excel, onClear }: SelectionBarProps) {
+/**
+ * Replaces the filter bar while items are selected (D 04 / D 07). Owner 2026-12-14: no Print / Excel here — the toolbar on the
+ * right already prints / exports the selection — so only the count, the selected-only switch and Clear remain.
+ */
+export function SelectionBar({ count, selectedOnly, onSelectedOnly, onClear }: SelectionBarProps) {
   return (
     <div className="flex min-h-9 flex-wrap items-center gap-3" role="region" aria-label="Selected items">
       <span className="text-gms-body font-medium" aria-live="polite">{`${count} selected`}</span>
@@ -260,7 +260,6 @@ export function SelectionBar({ count, selectedOnly, onSelectedOnly, canPrint, on
         </span>
         Show selected rows only
       </button>
-      <PrintExcel canPrint={canPrint} printDisabled={false} onPrint={onPrint} printLabel="Print selected items" excel={excel} />
       <button type="button" onClick={onClear} className={cx("inline-flex h-9 items-center gap-1.5 rounded-gms-md px-2 text-gms-body hover:bg-gms-surface-sunken", focusRing)}>
         <X size={16} aria-hidden />
         Clear

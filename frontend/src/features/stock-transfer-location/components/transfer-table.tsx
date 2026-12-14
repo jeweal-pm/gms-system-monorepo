@@ -68,7 +68,7 @@ export function TransferTable(props: TransferTableProps) {
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all rows" className="size-4 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label="Select all rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
@@ -113,7 +113,7 @@ export function TransferTable(props: TransferTableProps) {
             return (
               <tr key={`empty-${number}`} className={TABLE_ROW} data-empty-row="">
                 <td className="px-3 py-4">
-                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-4 accent-[#0E5E63]" disabled checked={false} readOnly />
+                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
                 </td>
                 <td className="px-1 py-3.5">
                   <span aria-hidden className="text-[#E74C50]"><CircleMinus className="size-5" /></span>
@@ -168,7 +168,7 @@ function RowView({
     <>
       <tr className={TABLE_ROW} {...rowState({ checked, error: Boolean(error) })} aria-selected={checked} data-row-key={row.key}>
         <td className="px-3 py-4">
-          <input type="checkbox" aria-label={`Select row ${number}`} className="size-4 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
+          <input type="checkbox" aria-label={`Select row ${number}`} className="size-5 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
         </td>
         <td className="px-1 py-3.5">
           <button type="button" aria-label={`Remove row ${number}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">

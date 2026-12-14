@@ -51,8 +51,9 @@ export const OS_RECEIVABLE_HEADINGS = {
 } as const;
 const H = OS_RECEIVABLE_HEADINGS;
 
-const cell = "px-3 py-2.5 align-top";
-const numCell = "px-3 py-2.5 text-right align-top tabular-nums whitespace-nowrap";
+// Owner 2026-12-14: every cell is centred vertically in its row, so one- and two-line cells share the same top / bottom space.
+const cell = "px-3 py-2.5 align-middle";
+const numCell = "px-3 py-2.5 text-right align-middle tabular-nums whitespace-nowrap";
 /** Parent rows as Memo Outstanding document rows: `border-t`, an open row tinted `bg-gms-primary-subtle` (owner 2026-12-03). */
 const rowClass = (checked: boolean, open: boolean) =>
   cx("group/row h-14 cursor-pointer border-t border-gms-border", checked ? "bg-gms-row-active" : open ? "bg-gms-primary-subtle" : "bg-gms-surface hover:bg-gms-row-hover");
@@ -126,7 +127,7 @@ export function OsReceivableTable(props: TableProps) {
             return (
               <Fragment key={row.saleId}>
                 <tr data-state={checked ? "selected" : undefined} className={rowClass(checked, open)} onClick={onRowClick}>
-                  <td className="w-10 px-1.5 py-2.5 align-top">
+                  <td className="w-10 px-1.5 py-2.5 align-middle">
                     <button
                       type="button"
                       aria-expanded={open}
@@ -139,11 +140,11 @@ export function OsReceivableTable(props: TableProps) {
                       {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
                     </button>
                   </td>
-                  <td className="w-12 px-3 py-[18px] align-top leading-none">
+                  <td className="w-12 px-3 py-2.5 align-middle leading-none">
                     <input type="checkbox" aria-label={`Select ${row.docNo}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                   </td>
-                  <td className="py-2.5 pr-3 align-top text-right text-gms-text-muted">{rowNumber(page, pageSize, index)}</td>
-                  <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                  <td className="py-2.5 pr-3 align-middle text-right text-gms-text-muted">{rowNumber(page, pageSize, index)}</td>
+                  <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
                     {canOpenSale ? (
                       <Link href={saleHref(row.saleId)} className={cx("block truncate font-semibold text-gms-primary hover:underline", focusRing)}>
                         {row.docNo}

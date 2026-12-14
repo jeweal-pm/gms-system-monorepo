@@ -28,10 +28,10 @@ describe("PersonalSummaryBar", () => {
     expect(locationSummary(options, [])).toBe("");
   });
 
-  it("UT-UP-STICKY-03 shows name, @username, Active, locations, the counter and Personal info", () => {
+  it("UT-UP-STICKY-03 shows name, email, Active, locations, the counter and Personal info", () => {
     function Harness() {
       const form = useForm<UserFormValues>({
-        defaultValues: { ...emptyUserForm(), name: "Nattaya S.", username: "nattaya.s", locationIds: ["a", "b"] },
+        defaultValues: { ...emptyUserForm(), name: "Nattaya S.", username: "nattaya.s@demo.com", locationIds: ["a", "b"] },
       });
       return createElement(PersonalSummaryBar, {
         form,
@@ -50,7 +50,7 @@ describe("PersonalSummaryBar", () => {
     expect(html).toContain("rounded-none");
     expect(html).toContain("shadow-[0px_4px_14px_0px_#18202A1A]");
     expect(html).toContain("Nattaya S.");
-    expect(html).toContain("@nattaya.s");
+    expect(html).toContain(">nattaya.s@demo.com<");
     expect(html).toContain('id="user-active-summary"');
     expect(html).toContain("Primary, Bangkok HQ");
     expect(html).toContain("<strong");

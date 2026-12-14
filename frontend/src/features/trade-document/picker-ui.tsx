@@ -18,10 +18,10 @@ import { headCase } from "./table-row";
 // ---- classes ----
 
 /** Cell padding: 8 px top / bottom, so a 2-line cell is 56 px and a 3-line cell about 77 px (design 136 §4). */
-export const pickerCell = "px-3 py-2 align-top";
+export const pickerCell = "px-3 py-2 align-middle";
 export const pickerSub = "mt-1 text-xs leading-4 text-gms-text-secondary";
-export const pickerCheckCell = "w-14 px-4 py-[18px] align-top leading-none";
-export const pickerIndexCell = "w-8 py-2 align-top text-gms-text-muted";
+export const pickerCheckCell = "w-14 px-4 py-2 align-middle leading-none";
+export const pickerIndexCell = "w-8 py-2 align-middle text-gms-text-muted";
 export const pickerCheckbox = "size-5 accent-gms-primary-strong";
 
 /** Row states (design 136 §1): white, hover #F6FAFA, ticked #E5F3F2. */

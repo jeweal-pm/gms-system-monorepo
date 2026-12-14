@@ -31,8 +31,8 @@ type Props = {
 
 /** Memo Outstanding child-row tokens (outstanding-table.tsx `ItemRow` / item status rows). */
 export const childRow = "border-t border-gms-border bg-gms-surface-muted";
-const childCell = "px-3 py-2.5 align-top";
-const childNum = "px-3 py-2.5 text-right align-top tabular-nums whitespace-nowrap";
+const childCell = "px-3 py-2.5 align-middle";
+const childNum = "px-3 py-2.5 text-right align-middle tabular-nums whitespace-nowrap";
 const caption = "block text-gms-label text-gms-text-secondary";
 /** One muted line under the parent (loading / empty / error / truncated), indented like Memo Outstanding. */
 const noteCell = "px-12 py-2.5 text-gms-label text-gms-text-secondary whitespace-normal";

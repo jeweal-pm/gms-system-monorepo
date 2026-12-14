@@ -100,7 +100,7 @@ describe("UT-PU-11 item buttons and empty-row text (R2-01a, R2-02)", () => {
   it("the Purchase Order picker without a vendor renders the blocked toast instead of the dialog", () => {
     const html = renderToStaticMarkup(createElement(() => PURCHASE_CONFIG.secondaryPicker!.render!({ values: { ...emptyPurchase(), currency: "THB" }, onClose: () => undefined, onAdd: () => undefined }) as never));
     expect(html).toContain("Choose a vendor first");
-    expect(html).toContain('role="status"');
+    expect(html).toContain('role="alert" data-tone="warning"'); // owner 2026-12-14: a field prompt is a Warning toast
     expect(html).not.toContain('role="dialog"');
   });
 });

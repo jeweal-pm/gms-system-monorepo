@@ -218,7 +218,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
       <CustomizeViewLayout panel={<CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
           {selected.size > 0 ? (
-            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} excel={excel} onClear={clearSelection} />
+            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} onClear={clearSelection} />
           ) : (
             <Filters
               query={query}

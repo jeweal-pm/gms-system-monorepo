@@ -263,19 +263,15 @@ describe("UT-MOV-F2 Customize view", () => {
 });
 
 describe("UT-MOV-F2 selection, Print and Excel", () => {
-  it("selection bar: n selected, Show selected rows only, Print only with PRINT, Excel only with EXCEL, Clear", () => {
-    const withPrint = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, canPrint: true, onPrint: noop, excel: { onExcel: noop }, onClear: noop });
-    expect(withPrint).toContain("2 selected");
-    expect(withPrint).toContain("Show selected rows only");
-    expect(withPrint).toContain('aria-checked="false"');
-    expect(withPrint).toContain("Print selected items");
-    expect(withPrint).toMatch(/aria-label="Export to Excel"/);
-    expect(withPrint).not.toContain("isn&#x27;t available yet");
-    expect(withPrint).toContain("Clear");
-    const noPrint = html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, canPrint: false, onPrint: noop, onClear: noop });
-    expect(noPrint).not.toContain("Print selected items");
-    expect(noPrint).toContain('aria-checked="true"');
-    expect(noPrint).not.toContain("Export to Excel");
+  it("selection bar: n selected, Show selected rows only and Clear only — Print / Excel stay on the toolbar (owner 2026-12-14)", () => {
+    const bar = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, onClear: noop });
+    expect(bar).toContain("2 selected");
+    expect(bar).toContain("Show selected rows only");
+    expect(bar).toContain('aria-checked="false"');
+    expect(bar).toContain("Clear");
+    expect(bar).not.toContain("Print");
+    expect(bar).not.toContain("Excel");
+    expect(html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, onClear: noop })).toContain('aria-checked="true"');
   });
 
   it("toolbar hides Print without PRINT and Excel without EXCEL (export-print S-08)", () => {

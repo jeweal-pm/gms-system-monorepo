@@ -4,6 +4,7 @@ import { Columns3, RotateCw, Search } from "lucide-react";
 import { type ReactNode, type RefObject } from "react";
 import { Button, cx, focusRing, IconButton } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
+import { ReportSelect } from "@/components/ui/report-select";
 import { SortIcon } from "@/components/ui/sort-icon";
 import { pickerGroupTone, type PickerGroupTone } from "@/features/trade-document/picker-ui";
 import { PrintExcel, type ExcelAction } from "@/features/memo-outstanding-vendor/components/filter-bar";
@@ -98,19 +99,14 @@ export function LocationSelect({ value, locations, loading, onChange }: { value:
   const names = locations ?? [];
   const options = value && !names.includes(value) ? [value, ...names] : names;
   return (
-    <select
-      aria-label="Location"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={cx("h-9 max-w-[200px] rounded-gms-md border border-gms-border bg-white px-3 text-sm", value ? "text-gms-primary" : "text-gms-text", focusRing)}
-    >
+    <ReportSelect aria-label="Location" value={value} onChange={(event) => onChange(event.target.value)} active={Boolean(value)}>
       <option value="">{loading ? "Loading…" : "All locations"}</option>
       {options.map((name) => (
         <option key={name} value={name}>
           {name}
         </option>
       ))}
-    </select>
+    </ReportSelect>
   );
 }
 

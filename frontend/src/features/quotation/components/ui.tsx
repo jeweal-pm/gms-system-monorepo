@@ -19,7 +19,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
-import { inferToastTone, TOAST_DURATION_MS, TOAST_PLACEMENT, ToastView, type ToastTone } from "@/components/ui/toast";
 import { useController, useFormContext, useWatch, type FieldValues, type Path } from "react-hook-form";
 import { sanitizeDecimal } from "../lib/number";
 import { DUE_BEFORE_DOC_MESSAGE } from "../schema";
@@ -733,15 +732,5 @@ export function SidePanel({
   );
 }
 
-/**
- * Page-level toast (setToast pages) in the Toast Kit look (owner 2026-12-11): the same pill and placement as
- * `useToast`, gone by itself after the tone's time (calls `onClose`). `tone` defaults to one read from the text.
- */
-export function Toast({ message, onClose, tone }: { message: string; onClose: () => void; tone?: ToastTone }) {
-  const shown = tone ?? inferToastTone(message);
-  return (
-    <div aria-live="polite" aria-atomic="true" className={TOAST_PLACEMENT}>
-      <ToastView tone={shown} message={message} durationMs={TOAST_DURATION_MS[shown]} onDismiss={onClose} />
-    </div>
-  );
-}
+/** Page-level toast (setToast pages): the shared Toast Kit toast, shown in the shell's stack (components/ui/toast). */
+export { Toast } from "@/components/ui/toast";
