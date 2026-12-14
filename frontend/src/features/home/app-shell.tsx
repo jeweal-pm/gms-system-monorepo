@@ -14,6 +14,7 @@ import { Sidebar } from "./sidebar";
 import { SidebarContextPanel } from "./sidebar-context-panel";
 import { SidebarRail, type SidebarFocusRequest } from "./sidebar-rail";
 import { TabBar } from "./tabs/tab-bar";
+import { tabGroup } from "./tabs/tab-state";
 import { forgetTabsOnSignOut, TabPanels, TabsProvider, useTabs } from "./tabs/tab-host";
 import { Topbar, topbarIconButton } from "./topbar";
 import { resetSidebarPreference, useIsNarrowScreen, useSidebarCollapsed } from "./use-sidebar-collapsed";
@@ -283,10 +284,13 @@ function ShellTabBar() {
 /** Source 01: the active page's breadcrumbs sit in their own row under the tab bar. */
 function ShellBreadcrumbs() {
   const breadcrumbs = useTabs()?.breadcrumbs ?? [];
+  // Approve design source 01 (owner 2026-12-14): a grouped section draws its own breadcrumbs beside its panel from lg up,
+  // so its panel runs from the tab bar down and the trail lines up with the page title.
+  const ownTrail = tabGroup(usePathname() ?? "/") !== undefined;
   return (
     // Owner 2026-11-13: the breadcrumb row sits on the page colour (#F9F9F9), not white.
     // Owner design 2026-11-30: the breadcrumb bar is 36px, padding 8 / 24.
-    <div className="flex h-9 shrink-0 items-center bg-gms-page px-4 py-2 md:px-6">
+    <div className={`flex h-9 shrink-0 items-center bg-gms-page px-4 py-2 md:px-6${ownTrail ? " lg:hidden" : ""}`}>
       {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
     </div>
   );

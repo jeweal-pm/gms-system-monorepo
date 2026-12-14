@@ -5,9 +5,11 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
+import { Breadcrumbs } from "@/features/home/breadcrumbs";
+import type { Breadcrumb } from "@/features/home/navigation";
 import { useTabReplace } from "@/features/home/tabs/tab-host";
 import { useApprovalCounts, usePendingList, useReviewCalls, useVisibleMenus } from "../api";
-import { approveMenuFor, approveMenuHref, searchPlaceholder, type AvailableMenu } from "../menus";
+import { approveBreadcrumbs, approveMenuFor, approveMenuHref, searchPlaceholder, type AvailableMenu } from "../menus";
 import {
   actionFailure,
   APPROVAL_OFF_TITLE,
@@ -66,7 +68,7 @@ export function ApproveLanding() {
   }, [replace, target]);
   if (settled && !target) {
     return (
-      <PageFrame panel={null} title="Approve">
+      <PageFrame panel={null} trail={LANDING_TRAIL} title="Approve">
         <Card>
           <ApprovalEmptyState title="Nothing to approve" text="You don't have permission to approve any documents." />
         </Card>
@@ -74,20 +76,40 @@ export function ApproveLanding() {
     );
   }
   return (
-    <p role="status" className="p-6 text-gms-body text-gms-text-secondary">
-      Opening Approve…
-    </p>
+    <>
+      <ApproveTrail items={LANDING_TRAIL} />
+      <p role="status" className="p-6 text-gms-body text-gms-text-secondary">
+        Opening Approve…
+      </p>
+    </>
   );
 }
 
-function PageFrame({ panel, beforeTitle, title, children }: { panel: ReactNode; beforeTitle?: ReactNode; title: string; children: ReactNode }) {
+const LANDING_TRAIL: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Approve" }];
+
+/**
+ * Design source 01 (owner 2026-12-14): from lg up the breadcrumbs sit in the content column beside the Approve panel,
+ * 36 px high and 24 px in — level with the page title. The shell hides its own row there; below lg the shell row stays.
+ */
+function ApproveTrail({ items }: { items: Breadcrumb[] }) {
+  return (
+    <div data-approve-trail className="hidden h-9 shrink-0 items-center px-6 py-2 lg:flex">
+      <Breadcrumbs items={items} />
+    </div>
+  );
+}
+
+function PageFrame({ panel, trail, beforeTitle, title, children }: { panel: ReactNode; trail: Breadcrumb[]; beforeTitle?: ReactNode; title: string; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0">
       {panel}
-      <div className="flex min-w-0 flex-1 flex-col bg-gms-page px-4 py-6 lg:pl-6">
-        {beforeTitle}
-        <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{title}</h1>
-        {children}
+      <div className="flex min-w-0 flex-1 flex-col bg-gms-page">
+        <ApproveTrail items={trail} />
+        <div className="flex min-h-0 flex-1 flex-col px-4 py-6 lg:pl-6">
+          {beforeTitle}
+          <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{title}</h1>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -122,7 +144,7 @@ export function ApproveMenuPage({ slug }: { slug: string }) {
   }
 
   return (
-    <PageFrame panel={<ApprovePanel {...panelProps} />} beforeTitle={<ApproveMenuSelect {...panelProps} />} title={menu?.label ?? "Menu not found"}>
+    <PageFrame panel={<ApprovePanel {...panelProps} />} trail={approveBreadcrumbs(slug)} beforeTitle={<ApproveMenuSelect {...panelProps} />} title={menu?.label ?? "Menu not found"}>
       <Card>{body}</Card>
     </PageFrame>
   );
