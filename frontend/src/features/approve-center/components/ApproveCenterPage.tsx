@@ -5,11 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { Breadcrumbs } from "@/features/home/breadcrumbs";
-import type { Breadcrumb } from "@/features/home/navigation";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 import { useTabReplace } from "@/features/home/tabs/tab-host";
 import { useApprovalCounts, usePendingList, useReviewCalls, useVisibleMenus } from "../api";
-import { approveBreadcrumbs, approveMenuFor, approveMenuHref, searchPlaceholder, type AvailableMenu } from "../menus";
+import { approveMenuFor, approveMenuHref, searchPlaceholder, type ApproveMenu, type AvailableMenu } from "../menus";
 import {
   actionFailure,
   APPROVAL_OFF_TITLE,
@@ -50,8 +49,8 @@ import {
   selectionScope,
   type SortState,
 } from "../model";
-import { ApprovalEmptyState, ApprovalTable, ProvisionalTable, SkeletonRows, type RowError } from "./ApprovalTable";
-import { ApproveMenuSelect, ApprovePanel } from "./ApprovePanel";
+import { ApprovalEmptyState, ApprovalTable, HeadedEmpty, ProvisionalTable, SkeletonRows, type RowError } from "./ApprovalTable";
+import { ApproveMenuSelect } from "./ApprovePanel";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 import { ReviewDialog } from "./ReviewDialog";
 import type { PreviewDetail } from "../preview";
@@ -68,7 +67,7 @@ export function ApproveLanding() {
   }, [replace, target]);
   if (settled && !target) {
     return (
-      <PageFrame panel={null} trail={LANDING_TRAIL} title="Approve">
+      <PageFrame title="Approve">
         <Card>
           <ApprovalEmptyState title="Nothing to approve" text="You don't have permission to approve any documents." />
         </Card>
@@ -76,41 +75,39 @@ export function ApproveLanding() {
     );
   }
   return (
-    <>
-      <ApproveTrail items={LANDING_TRAIL} />
-      <p role="status" className="p-6 text-gms-body text-gms-text-secondary">
-        Opening Approve…
-      </p>
-    </>
+    <ReportListSkeleton label="Opening Approve…" />
   );
 }
 
-const LANDING_TRAIL: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Approve" }];
-
-/**
- * Design source 01 (owner 2026-12-14): from lg up the breadcrumbs sit in the content column beside the Approve panel,
- * 36 px high and 24 px in — level with the page title. The shell hides its own row there; below lg the shell row stays.
- */
-function ApproveTrail({ items }: { items: Breadcrumb[] }) {
+/** The Approve panel itself is drawn by the App Shell (ShellApprovePanel), full height beside the sidebar (sources 01/02). */
+function PageFrame({ beforeTitle, title, children }: { beforeTitle?: ReactNode; title: string; children: ReactNode }) {
   return (
-    <div data-approve-trail className="hidden h-9 shrink-0 items-center px-6 py-2 lg:flex">
-      <Breadcrumbs items={items} />
+    <div className="flex h-full min-h-0 min-w-0 flex-col bg-gms-page px-4 py-6 lg:pl-6">
+      {beforeTitle}
+      <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{title}</h1>
+      {children}
     </div>
   );
 }
 
-function PageFrame({ panel, trail, beforeTitle, title, children }: { panel: ReactNode; trail: Breadcrumb[]; beforeTitle?: ReactNode; title: string; children: ReactNode }) {
+/**
+ * Owner 2026-12-14: a menu that is off, not available or not yours still shows the search box so every menu looks the
+ * same; it is disabled because there is nothing to search.
+ */
+function IdleSearch({ menu }: { menu: ApproveMenu }) {
   return (
-    <div className="flex h-full min-h-0">
-      {panel}
-      <div className="flex min-w-0 flex-1 flex-col bg-gms-page">
-        <ApproveTrail items={trail} />
-        <div className="flex min-h-0 flex-1 flex-col px-4 py-6 lg:pl-6">
-          {beforeTitle}
-          <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{title}</h1>
-          {children}
-        </div>
-      </div>
+    <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
+      <label className="relative block w-full sm:w-[360px]">
+        <span className="sr-only">Search {menu.label} approvals</span>
+        <Search aria-hidden size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gms-text-placeholder" />
+        <input
+          type="search"
+          disabled
+          data-idle-search
+          placeholder={searchPlaceholder(menu)}
+          className="h-9 w-full cursor-not-allowed rounded-gms-md border border-gms-border bg-gms-surface pr-9 pl-10 text-gms-body text-gms-text placeholder:text-gms-text-placeholder"
+        />
+      </label>
     </div>
   );
 }
@@ -133,18 +130,26 @@ export function ApproveMenuPage({ slug }: { slug: string }) {
   } else if (isPending) {
     body = <SkeletonRows />;
   } else if (!menuAccess(mine, menu).approve) {
-    body = <ApprovalEmptyState title="No access" text={noApproveMessage(menu)} />;
+    body = (
+      <HeadedEmpty toolbar={<IdleSearch menu={menu} />}>
+        <ApprovalEmptyState title="No access" text={noApproveMessage(menu)} />
+      </HeadedEmpty>
+    );
   } else if (menu.availability === "not-available") {
-    body = <ProvisionalTable menu={menu} title={NOT_AVAILABLE_TITLE} text={notAvailableText(menu)} />;
+    body = <ProvisionalTable menu={menu} toolbar={<IdleSearch menu={menu} />} title={NOT_AVAILABLE_TITLE} text={notAvailableText(menu)} />;
   } else if (countOf(menu)?.off) {
     // FE-AS-009: the type's approval setting is OFF (approval.summary types[].requireApproval).
-    body = <ApprovalEmptyState title={APPROVAL_OFF_TITLE} text={approvalOffDetail(menu)} />;
+    body = (
+      <HeadedEmpty toolbar={<IdleSearch menu={menu} />}>
+        <ApprovalEmptyState title={APPROVAL_OFF_TITLE} text={approvalOffDetail(menu)} />
+      </HeadedEmpty>
+    );
   } else {
     body = <PendingApprovals key={menu.slug} menu={menu} count={countOf(menu)} />;
   }
 
   return (
-    <PageFrame panel={<ApprovePanel {...panelProps} />} trail={approveBreadcrumbs(slug)} beforeTitle={<ApproveMenuSelect {...panelProps} />} title={menu?.label ?? "Menu not found"}>
+    <PageFrame beforeTitle={<ApproveMenuSelect {...panelProps} />} title={menu?.label ?? "Menu not found"}>
       <Card>{body}</Card>
     </PageFrame>
   );
@@ -362,27 +367,37 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
   if (list.isPending) {
     content = <SkeletonRows />;
   } else if (loadError?.off) {
-    content = <ApprovalEmptyState title={APPROVAL_OFF_TITLE} text={approvalOffDetail(menu)} />;
+    content = (
+      <HeadedEmpty>
+        <ApprovalEmptyState title={APPROVAL_OFF_TITLE} text={approvalOffDetail(menu)} />
+      </HeadedEmpty>
+    );
   } else if (loadError && rows.length === 0) {
     content = (
-      <div role="alert" className="flex flex-col items-center gap-3 px-4 py-16 text-center text-gms-body text-gms-text">
-        {loadError.message}
-        {loadError.retry && <Button onClick={() => void list.refetch()}>Retry</Button>}
-      </div>
+      <HeadedEmpty>
+        <div role="alert" className="flex flex-col items-center gap-3 px-4 py-16 text-center text-gms-body text-gms-text">
+          {loadError.message}
+          {loadError.retry && <Button onClick={() => void list.refetch()}>Retry</Button>}
+        </div>
+      </HeadedEmpty>
     );
   } else if (rows.length === 0) {
-    content = q ? (
-      <ApprovalEmptyState
-        title={EMPTY_SEARCH_TITLE}
-        text={emptySearchText(menu)}
-        action={
-          <Button className="mt-2" onClick={() => setText("")}>
-            Clear search
-          </Button>
-        }
-      />
-    ) : (
-      <ApprovalEmptyState title={EMPTY_TITLE} text={EMPTY_TEXT} />
+    content = (
+      <HeadedEmpty>
+        {q ? (
+          <ApprovalEmptyState
+            title={EMPTY_SEARCH_TITLE}
+            text={emptySearchText(menu)}
+            action={
+              <Button className="mt-2" onClick={() => setText("")}>
+                Clear search
+              </Button>
+            }
+          />
+        ) : (
+          <ApprovalEmptyState title={EMPTY_TITLE} text={EMPTY_TEXT} />
+        )}
+      </HeadedEmpty>
     );
   } else {
     content = (

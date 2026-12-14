@@ -44,6 +44,7 @@ import { RECEIVABLE_HREF } from "@/features/receivable/form";
 import { OsReceivableTable } from "./os-receivable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsReceivableViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -58,7 +59,7 @@ const serverToday = () => "";
 /** `/account/account-outstanding/receivable`: needs outstanding-receivable VIEW (the server checks every call). */
 export function OsReceivableListPage() {
   const access = useOsReceivableAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <OsReceivableList canPrint={access.print} canExcel={access.excel} canOpenSale={access.saleView} canOpenReceivable={access.receivableView} />;
 }

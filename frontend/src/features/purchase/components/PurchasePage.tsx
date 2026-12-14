@@ -47,6 +47,7 @@ import {
 import { MergeDialog } from "./merge-dialog";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
 import { locationOptions } from "@/features/location-master/location-options";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { PURCHASE_HREF };
 
@@ -262,7 +263,7 @@ export const PURCHASE_DENIED = "You don't have permission to view purchases.";
 /** `/purchase-order/purchase` — a new purchase. */
 export function PurchasePage() {
   const access = useDocumentAccess("purchase");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PURCHASE_DENIED}</p>;
   return <DocumentForm config={PURCHASE_CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -271,7 +272,7 @@ export function PurchasePage() {
 export function EditPurchasePage({ id }: { id: string }) {
   const access = useDocumentAccess("purchase");
   const detail = usePurchaseDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PURCHASE_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? purchaseLoadError(detail.error) : "Purchase not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={PURCHASE_CONFIG} initial={fromPurchase(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

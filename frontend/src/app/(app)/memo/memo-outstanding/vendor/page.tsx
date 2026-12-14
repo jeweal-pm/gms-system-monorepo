@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { TabPage } from "@/features/home/tabs/tab-host";
 import type { Breadcrumb } from "@/features/home/navigation";
 import { MemoOutstandingVendorPage } from "@/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Memo" }, { label: "From Vendor" }];
 
@@ -12,7 +13,7 @@ export default function MemoOutstandingVendorRoute() {
   return (
     <TabPage breadcrumbs={breadcrumbs}>
       {/* Filters live in the URL search params, read on the client. */}
-      <Suspense fallback={<p className="p-10 text-gms-body text-gms-text-secondary">Loading…</p>}>
+      <Suspense fallback={<ReportListSkeleton />}>
         <MemoOutstandingVendorPage />
       </Suspense>
     </TabPage>

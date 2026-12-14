@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId } from "react";
 import { cx, focusRing } from "@/components/ui/button";
-import { approveMenuHref, type ApproveMenu, type ApproveMenuSlug } from "../menus";
+import { useApprovalCounts, useVisibleMenus } from "../api";
+import { APPROVE_HREF, approveMenuFor, approveMenuHref, type ApproveMenu, type ApproveMenuSlug } from "../menus";
 import { menuBadge, type CountState, type MenuBadge } from "../model";
 
 /** C-AP-03: count circle 20 × 20 (#E2F0F0 / #1C7B80), "off" pill, or nothing. */
@@ -98,4 +99,15 @@ export function ApproveMenuSelect({ menus, active, countOf }: PanelProps) {
       </select>
     </div>
   );
+}
+
+/**
+ * Sources 01/02 (owner 2026-12-14): the App Shell draws the panel full height beside the sidebar, so the tab bar and
+ * breadcrumbs sit to its right. Counts and menus come from the same cached queries as the page.
+ */
+export function ShellApprovePanel({ pathname }: { pathname: string }) {
+  const { menus, mine } = useVisibleMenus();
+  const { countOf } = useApprovalCounts(mine);
+  const menu = approveMenuFor(pathname.slice(APPROVE_HREF.length + 1).split("/")[0] ?? "");
+  return <ApprovePanel menus={menus} active={menu && menus.includes(menu) ? menu.slug : null} countOf={countOf} />;
 }

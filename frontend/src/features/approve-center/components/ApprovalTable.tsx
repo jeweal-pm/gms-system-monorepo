@@ -39,7 +39,11 @@ const COLUMNS: { key: string; label: string; sort?: SortKey; className: string; 
 
 const th = "h-[55px] border-b-2 border-gms-border bg-gms-page px-3 text-left text-gms-body font-semibold whitespace-nowrap text-gms-text";
 
-export function TableHead({ sort, onSort, selectAll }: { sort?: SortState; onSort?: (key: SortKey) => void; selectAll?: ReactNode }) {
+/**
+ * `idle` (an empty menu, design source 01): the header still shows the select box and sort arrows, but greyed and
+ * inert — there is nothing to select or sort.
+ */
+export function TableHead({ sort, onSort, selectAll, idle }: { sort?: SortState; onSort?: (key: SortKey) => void; selectAll?: ReactNode; idle?: boolean }) {
   return (
     <thead className="sticky top-0 z-10">
       <tr>
@@ -53,7 +57,16 @@ export function TableHead({ sort, onSort, selectAll }: { sort?: SortState; onSor
               className={cx(th, column.className, column.align === "right" && "text-right")}
             >
               {column.key === "select" ? (
-                selectAll
+                idle ? (
+                  <span aria-hidden data-idle-check className="block size-[22px] rounded-gms-sm border border-gms-border bg-gms-surface" />
+                ) : (
+                  selectAll
+                )
+              ) : idle && column.sort ? (
+                <span className={cx("inline-flex items-center gap-1.5", column.align === "right" && "flex-row-reverse")}>
+                  {column.label}
+                  <SortIcon />
+                </span>
               ) : sortable && column.sort ? (
                 <button
                   type="button"
@@ -292,16 +305,28 @@ export function ApprovalEmptyState({ title, text, action }: { title: string; tex
   );
 }
 
-/** Not-available inventory menus (FE-AP-008): provisional header + "Not available yet"; no API call. */
-export function ProvisionalTable({ menu, title, text }: { menu: ApproveMenu; title: string; text: string }) {
+/** Design source 01 (owner 2026-12-14): an empty menu keeps the table header above its message. */
+export function HeadedEmpty({ toolbar, children }: { toolbar?: ReactNode; children: ReactNode }) {
   return (
-    <div aria-label={`${menu.label} approvals`}>
+    <div data-headed-empty>
+      {toolbar}
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0">
-          <TableHead />
+          <TableHead idle />
         </table>
       </div>
-      <ApprovalEmptyState title={title} text={text} />
+      {children}
+    </div>
+  );
+}
+
+/** Not-available inventory menus (FE-AP-008): provisional header + "Not available yet"; no API call. */
+export function ProvisionalTable({ menu, toolbar, title, text }: { menu: ApproveMenu; toolbar?: ReactNode; title: string; text: string }) {
+  return (
+    <div aria-label={`${menu.label} approvals`}>
+      <HeadedEmpty toolbar={toolbar}>
+        <ApprovalEmptyState title={title} text={text} />
+      </HeadedEmpty>
     </div>
   );
 }

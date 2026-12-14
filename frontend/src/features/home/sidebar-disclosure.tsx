@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { isNavItemActive, type NavDisclosure, type NavLink } from "./navigation";
 
@@ -29,7 +29,7 @@ function SidebarSubLink({ item, pathname, onNavigate }: Readonly<{ item: NavLink
 
 /**
  * Disclosure parent (D-05, APG disclosure navigation): a button with `aria-expanded`/`aria-controls`
- * and a › / ⌄ chevron; children are `hidden` while closed, so Tab skips them. No active style on
+ * and a › / ⌄ chevron; children are `inert` while closed, so Tab skips them. No active style on
  * the parent (Q-NAV-03); the active child carries `aria-current="page"`.
  */
 export function SidebarDisclosure({
@@ -41,7 +41,6 @@ export function SidebarDisclosure({
   onNavigate,
 }: Readonly<{ item: NavDisclosure; listId: string; open: boolean; onToggle: () => void; pathname: string; onNavigate?: () => void }>) {
   const Icon = item.icon;
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <>
       {/* The chevron sits 3 px from the right edge (S3: ≈10 px) and the label may run up to it, so the
@@ -49,15 +48,23 @@ export function SidebarDisclosure({
       <button type="button" aria-expanded={open} aria-controls={listId} onClick={onToggle} className={`${sidebarRow} relative pr-[21px]`}>
         <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />
         <span className="gms-nav-label min-w-0 flex-1 truncate">{item.label}</span>
-        <Chevron aria-hidden size={20} strokeWidth={1.5} className="absolute top-1/2 right-[3px] -translate-y-1/2" />
+        {/* Owner 2026-12-14: the chevron turns › → ⌄ and the list slides open / closed (200 ms, none with reduced motion). */}
+        <ChevronRight aria-hidden size={20} strokeWidth={1.5} className={`absolute top-1/2 right-[3px] -translate-y-1/2 transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
       </button>
-      <ul id={listId} hidden={!open} className="mt-px flex flex-col">
-        {item.children.map((child) => (
-          <li key={child.id}>
-            <SidebarSubLink item={child} pathname={pathname} onNavigate={onNavigate} />
-          </li>
-        ))}
-      </ul>
+      {/* Closed children are `inert` (Tab skips them, hidden from assistive tech) while the 0fr row animates the height. */}
+      <div
+        data-disclosure-panel
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        inert={!open}
+      >
+        <ul id={listId} className="mt-px flex min-h-0 flex-col overflow-hidden">
+          {item.children.map((child) => (
+            <li key={child.id}>
+              <SidebarSubLink item={child} pathname={pathname} onNavigate={onNavigate} />
+            </li>
+          ))}
+        </ul>
+      </div>
     </>
   );
 }

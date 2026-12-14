@@ -80,15 +80,30 @@ describe("UT-NAV-RAIL-03 narrow screens", () => {
     expect(shell).not.toContain("hidden h-screen shrink-0 overflow-hidden lg:block");
   });
 
-  it("below 1280 px (iPad) the rail shows by default; expanding overlays the full sidebar for this page and leaves the wide-screen preference alone", async () => {
+  it("up to 1024 px (iPad mini) the rail shows by default; expanding overlays the full sidebar for this page and leaves the wide-screen preference alone", async () => {
     const { NARROW_SCREEN_QUERY } = await import("@/features/home/use-sidebar-collapsed");
-    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 1279.98px)"); // iPad sizes start collapsed (owner 2026-12-14)
+    expect(NARROW_SCREEN_QUERY).toBe("(max-width: 1024px)"); // only iPad mini sizes start collapsed (owner 2026-12-14)
     expect(readFileSync("src/app/globals.css", "utf8")).toContain("--breakpoint-lg: 48rem;");
     expect(shell).toContain("const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;");
-    expect(shell).toMatch(/if \(isNarrow\) \{\s*setNarrowExpandedFor\(collapsed \? null : pathname\);\s*return;\s*\}/);
-    expect(shell).toContain('"fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay"');
-    expect(shell).toContain('<div aria-hidden data-sidebar-backdrop className="fixed inset-0 z-30 bg-black/30" onClick={() => setNarrowExpandedFor(null)} />');
+    expect(shell).toMatch(/if \(isNarrow\) \{\s*if \(collapsed\) closeNarrowDrawer\(\);\s*else setNarrowExpandedFor\(pathname\);\s*return;\s*\}/);
+    expect(shell).toContain("fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay ");
+    expect(shell).toContain("data-sidebar-backdrop className={`fixed inset-0 z-30 bg-black/30 ");
+    expect(shell).toContain("onClick={closeNarrowDrawer}");
     expect(shell).toContain("onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}");
+  });
+
+  it("owner 2026-12-14: the sidebar grows / shrinks in width (shadcn admin reference); disclosures slide open / closed", () => {
+    expect(shell).toContain('drawerClosing ? "gms-drawer-out" : "gms-drawer-in"');
+    expect(shell).toContain("export const DRAWER_OUT_MS = 200;");
+    expect(shell).toContain('"transition-[width] duration-200 ease-linear motion-reduce:transition-none"');
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain("@keyframes gms-drawer-in { from { width: var(--spacing-gms-rail); } }");
+    expect(css).toContain(".gms-drawer-out { animation: gms-drawer-out 200ms linear forwards; }");
+    expect(css).toContain(".gms-drawer-in, .gms-drawer-out, .gms-scrim-out { animation: none; }");
+    const disclosure = readFileSync("src/features/home/sidebar-disclosure.tsx", "utf8");
+    expect(disclosure).toContain('open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"');
+    expect(disclosure).toContain("inert={!open}");
+    expect(disclosure).toContain('open ? "rotate-90" : ""');
   });
 
   it("the hook assumes a wide screen on the server (hydration matches)", async () => {

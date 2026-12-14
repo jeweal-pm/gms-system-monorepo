@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import { createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { createElement, type ComponentProps, type ReactElement, type ReactNode, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ApproveRoutePage from "@/app/(app)/approve/page";
 import { ToastProvider } from "@/components/ui/toast";
 import { documentClients, detailQueryKey as previewKey, pendingQueryKey, summaryQueryKey, useReviewCalls } from "@/features/approve-center/api";
 import { ApproveMenuPage } from "@/features/approve-center/components/ApproveCenterPage";
+import { ShellApprovePanel } from "@/features/approve-center/components/ApprovePanel";
 import { DocumentPreviewModal } from "@/features/approve-center/components/DocumentPreviewModal";
 import { ReviewDialog } from "@/features/approve-center/components/ReviewDialog";
 import { approveMenuFor, type AvailableMenu } from "@/features/approve-center/menus";
@@ -94,6 +95,8 @@ function seeded(permissions: string[], data = summary()) {
 }
 
 const decoded = (html: string) => html.replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
+/** The App Shell draws the Approve panel beside the page (owner 2026-12-14); render both as the shell does. */
+const menuPage = (slug: string) => createElement(Fragment, null, createElement(ShellApprovePanel, { pathname: `/approve/${slug}` }), createElement(ApproveMenuPage, { slug }));
 const render = (queryClient: QueryClient, element: ReactElement) => decoded(renderToStaticMarkup(withProviders(queryClient, element)));
 const panelOf = (html: string) => /<nav aria-labelledby="[^"]*" class="hidden h-full w-gms-sidebar[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
 const badgeIn = (panel: string, label: string) => new RegExp(`>${label.replace(/[()/]/g, "\\$&")}</span>(<span[^>]*>(?:<span[^>]*>[^<]*</span>)?([^<]+))?`).exec(panel)?.[2] ?? null;
@@ -112,7 +115,7 @@ function probe(queryClient: QueryClient, menu: AvailableMenu = reserve) {
 
 describe("IT-AP-01 visibility through permission.mine", () => {
   it("shows every item in the sidebar order to a user with all grants", () => {
-    const html = render(seeded(ALL_GRANTS), createElement(ApproveMenuPage, { slug: "reserve" }));
+    const html = render(seeded(ALL_GRANTS), menuPage("reserve"));
     const panel = panelOf(html);
     const labels = [...panel.matchAll(/<span class="min-w-0 flex-1 truncate">([^<]+)<\/span>/g)].map((match) => match[1]);
     expect(labels).toEqual(["Quotation", "Reserve", "Memo Receive", "Memo Return", "Memo Out", "Memo Out Return", "Purchase Order (PO)", "Purchase", "Load to Stock", "Merge/Split Stock", "Transfer Location", "Sale", "Stock Adjustment"]);
@@ -121,16 +124,16 @@ describe("IT-AP-01 visibility through permission.mine", () => {
 
   it("shows only the items with APPROVE; other menus explain the missing grant; the sidebar hides Approve without any", () => {
     const queryClient = seeded(["reserve:VIEW", "reserve:APPROVE"]);
-    const panel = panelOf(render(queryClient, createElement(ApproveMenuPage, { slug: "reserve" })));
+    const panel = panelOf(render(queryClient, menuPage("reserve")));
     expect(panel).toContain(">Reserve<");
     expect(panel).not.toContain(">Purchase<");
-    expect(render(queryClient, createElement(ApproveMenuPage, { slug: "purchase" }))).toContain("You don't have permission to approve Purchase documents.");
+    expect(render(queryClient, menuPage("purchase"))).toContain("You don't have permission to approve Purchase documents.");
     expect(render(seeded(["reserve:VIEW"]), createElement(Sidebar, { pathname: "/" }))).not.toContain('href="/approve"');
     expect(render(queryClient, createElement(Sidebar, { pathname: "/approve/reserve" }))).toMatch(/aria-current="page"[^>]*href="\/approve"/);
   });
 
   it("APPROVE without VIEW still lists the pending documents (approval-setup authorization.md, G11)", () => {
-    const html = render(seeded(["reserve:APPROVE"]), createElement(ApproveMenuPage, { slug: "reserve" }));
+    const html = render(seeded(["reserve:APPROVE"]), menuPage("reserve"));
     expect(html).toContain("RS2611002");
     expect(html).not.toContain("permission to view");
   });
@@ -147,7 +150,7 @@ describe("IT-AP-02 counts from approval.summary: panel badges and the sidebar to
 
   it("Reserve 2, Purchase 1, Quotation off, no badge at 0; Load to Stock off from inventory; sidebar 3", () => {
     const queryClient = seeded(ALL_GRANTS);
-    const panel = panelOf(render(queryClient, createElement(ApproveMenuPage, { slug: "reserve" })));
+    const panel = panelOf(render(queryClient, menuPage("reserve")));
     expect(badgeIn(panel, "Reserve")).toBe("2");
     expect(badgeIn(panel, "Purchase")).toBe("1");
     expect(badgeIn(panel, "Quotation")).toBe("off");
@@ -159,7 +162,7 @@ describe("IT-AP-02 counts from approval.summary: panel badges and the sidebar to
 
   it("FE-AS-009: any type turned off shows 'off'; Quotation turned on gets a count", () => {
     const queryClient = seeded(ALL_GRANTS, summary({ quotation: 4, reserve: 0 }, ["memo-out"]));
-    const panel = panelOf(render(queryClient, createElement(ApproveMenuPage, { slug: "reserve" })));
+    const panel = panelOf(render(queryClient, menuPage("reserve")));
     expect(badgeIn(panel, "Quotation")).toBe("4");
     expect(badgeIn(panel, "Memo Out")).toBe("off");
     expect(badgeIn(panel, "Reserve")).toBeNull();
@@ -173,7 +176,7 @@ describe("IT-AP-02 counts from approval.summary: panel badges and the sidebar to
 
 describe("IT-AP-03 pending table from approval.pending", () => {
   it("lists the rows in server order with the enriched cells and 'Showing n of N' from the summary", () => {
-    const html = render(seeded(ALL_GRANTS), createElement(ApproveMenuPage, { slug: "reserve" }));
+    const html = render(seeded(ALL_GRANTS), menuPage("reserve"));
     expect(html).toMatch(/<h1[^>]*>Reserve<\/h1>/);
     expect(html).toContain('placeholder="Search no., customer, stone, Lot"');
     expect(html.indexOf("RS2611002")).toBeLessThan(html.indexOf("RS2611003"));
@@ -212,7 +215,7 @@ describe("IT-AP-03 pending table from approval.pending", () => {
   });
 
   it("a type whose approval is off shows the off state without a list request; Quotation ON lists like the others", () => {
-    const off = render(seeded(ALL_GRANTS), createElement(ApproveMenuPage, { slug: "quotation" }));
+    const off = render(seeded(ALL_GRANTS), menuPage("quotation"));
     expect(off).toContain("Approval is off for Quotation. Its documents are approved when they are saved.");
     expect(off).not.toContain("data-approve-index");
     const queryClient = seeded(ALL_GRANTS, summary({ quotation: 1 }, []));
@@ -220,11 +223,11 @@ describe("IT-AP-03 pending table from approval.pending", () => {
       pages: [page([listItem({ type: "quotation", id: RS2, docNo: "QT2611001" })])],
       pageParams: [null],
     });
-    const on = render(queryClient, createElement(ApproveMenuPage, { slug: "quotation" }));
+    const on = render(queryClient, menuPage("quotation"));
     expect(on).toContain("QT2611001");
     expect(on).toContain("Valid until 05/11/26");
-    expect(render(queryClient, createElement(ApproveMenuPage, { slug: "merge-split" }))).not.toContain("Merge/Split Stock approvals will appear here once its page is built.");
-    expect(render(queryClient, createElement(ApproveMenuPage, { slug: "no-such-menu" }))).toMatch(/<h1[^>]*>Menu not found<\/h1>/);
+    expect(render(queryClient, menuPage("merge-split"))).not.toContain("Merge/Split Stock approvals will appear here once its page is built.");
+    expect(render(queryClient, menuPage("no-such-menu"))).toMatch(/<h1[^>]*>Menu not found<\/h1>/);
     expect(calls).toEqual([]);
   });
 

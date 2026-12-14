@@ -5,6 +5,7 @@ import { TabPage } from "@/features/home/tabs/tab-host";
 import type { Breadcrumb } from "@/features/home/navigation";
 import { StockCardDetailPage } from "@/features/stock-card/components/stock-card-detail-page";
 import { STOCK_CARD_HREF } from "@/features/stock-card/model";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Stock Movement" }, { label: "Stock Card", href: STOCK_CARD_HREF }];
 
@@ -14,7 +15,7 @@ export default function StockCardDetailRoute({ params }: Readonly<{ params: Prom
   return (
     <TabPage breadcrumbs={breadcrumbs}>
       {/* Filters live in the URL search params, read on the client. */}
-      <Suspense fallback={<p className="p-10 text-gms-body text-gms-text-secondary">Loading…</p>}>
+      <Suspense fallback={<ReportListSkeleton />}>
         <StockCardDetailPage cardKey={cardKey} />
       </Suspense>
     </TabPage>

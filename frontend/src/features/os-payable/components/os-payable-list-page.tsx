@@ -44,6 +44,7 @@ import { PAYABLE_HREF } from "@/features/payable/form";
 import { OsPayableTable } from "./os-payable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsPayableViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -58,7 +59,7 @@ const serverToday = () => "";
 /** `/account/account-outstanding/payable`: needs outstanding-payable VIEW (the server checks every call). */
 export function OsPayableListPage() {
   const access = useOsPayableAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <OsPayableList canPrint={access.print} canExcel={access.excel} canOpenPurchase={access.purchaseView} canOpenPayable={access.payableView} />;
 }

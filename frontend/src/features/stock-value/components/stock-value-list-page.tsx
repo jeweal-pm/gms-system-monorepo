@@ -33,6 +33,7 @@ import { createViewStore, DEFAULT_VIEW, rememberListSearch, type ViewPrefs } fro
 import { StockValueTable } from "./stock-value-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockValueViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 const SEARCH_TEXT = "Search stone code, lot or vendor";
@@ -45,7 +46,7 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/stock-movement/stock-value`: needs stock-value VIEW (the server checks every call). */
 export function StockValueListPage() {
   const access = useStockValueAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <StockValueList canPrint={access.print} canExcel={access.excel} />;
 }

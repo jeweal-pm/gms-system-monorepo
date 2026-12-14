@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { TabPage } from "@/features/home/tabs/tab-host";
 import type { Breadcrumb } from "@/features/home/navigation";
 import { AgingStockListPage } from "@/features/aging-stock/components/aging-stock-list-page";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Report" }, { label: "Aging Stock" }];
 
@@ -12,7 +13,7 @@ export default function AgingStockRoute() {
   return (
     <TabPage breadcrumbs={breadcrumbs}>
       {/* Filters live in the URL search params, read on the client. */}
-      <Suspense fallback={<p className="p-10 text-gms-body text-gms-text-secondary">Loading…</p>}>
+      <Suspense fallback={<ReportListSkeleton />}>
         <AgingStockListPage />
       </Suspense>
     </TabPage>

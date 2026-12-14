@@ -68,11 +68,12 @@ export function resetSidebarPreference() {
 
 /**
  * Narrow screens show the icon rail by default (owner 2026-11-12); expanding overlays the full sidebar for that page.
- * Owner 2026-12-14: iPad sizes (both orientations, < 1280 px) count as narrow, so the sidebar starts collapsed there.
+ * Owner 2026-12-14 (revised): only iPad mini sizes (up to 1024 px, both orientations) count as narrow, so the sidebar
+ * starts collapsed there; larger iPads start with the full sidebar.
  * (Before: below `lg`.) Owner 2026-12-12: `lg` starts at
  * 768 px; that only affects layout classes, not the sidebar.
  */
-export const NARROW_SCREEN_QUERY = "(max-width: 1279.98px)";
+export const NARROW_SCREEN_QUERY = "(max-width: 1024px)";
 
 function subscribeToNarrow(onChange: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
