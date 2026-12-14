@@ -98,7 +98,6 @@ export function createAuthTrpcRouter(dependencies: AuthTrpcDependencies) {
       update: licensed.input(updateInput).mutation(async ({ ctx, input }) => { const { id, ...body } = input; const actor = await requireUserAdmin(userAdmin, ctx.req, "EDIT"); return userAdmin.update(actor, id, body); }),
       delete: licensed.input(userIdInput).mutation(async ({ ctx, input }) => { const actor = await requireUserAdmin(userAdmin, ctx.req, "DELETE"); return userAdmin.delete(actor, input.id); }),
       removePhoto: licensed.input(userIdInput).mutation(async ({ ctx, input }) => { const actor = await requireUserAdmin(userAdmin, ctx.req, "EDIT"); return userAdmin.removePhoto(actor, input.id); }),
-      locationOptions: licensed.input(empty).query(async ({ ctx }) => { await requireUserAdmin(userAdmin, ctx.req, "VIEW"); return userAdmin.locationOptions(); }),
     }),
   });
 }

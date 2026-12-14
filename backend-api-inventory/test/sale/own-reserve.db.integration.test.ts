@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canRun, masterFixtures, startHarness, type Harness } from "../support/harness";
-import { cleanupLoads, seedLoad } from "../stock-card/support";
+import { cleanupLoads, GRANT, seedLoad } from "../stock-card/support";
 
 /**
  * Sale From Reserve over OWN stock (ADR-0058 phase B, IT-SO-B*): the Reserve line holds Load to Stock stock (inventory
@@ -16,6 +16,7 @@ const money = { discount: { type: "NONE" as const, value: "0" }, tax: { enabled:
 let h: Harness;
 let fx: Awaited<ReturnType<typeof masterFixtures>>;
 let maker: Awaited<ReturnType<Harness["user"]>>;
+let viewer: Awaited<ReturnType<Harness["user"]>>;
 let prisma: any;
 const customer = { id: randomUUID(), shipping: randomUUID(), invoice: randomUUID() };
 const vendorId = randomUUID();
@@ -28,7 +29,7 @@ async function setting(on: boolean) {
 }
 /** An approved own-stock Reserve of `reserved` out of a fresh stock: master reserve + line + allocation, inventory hold + reserved bucket. */
 async function ownReserve(total: { pcs: number; weightCt: string }, reserved: { pcs: number; weightCt: string }) {
-  const stock = await seedLoad(h, { pcs: total.pcs, weightCt: total.weightCt, vendorId, lot: `SR-${TAG.slice(-4)}`, stoneCode: `SR-${TAG}` });
+  const stock = await seedLoad(h, { pcs: total.pcs, weightCt: total.weightCt, vendorId, lot: `SR-${TAG.slice(-4)}`, stoneCode: `SR-${TAG}-${loadIds.length}` });
   loadIds.push(stock.loadId);
   const key = (await h.ownerDb.stock.findUniqueOrThrow({ where: { id: stock.id } })).lot_key!;
   const reserveId = randomUUID();
@@ -52,7 +53,12 @@ async function ownReserve(total: { pcs: number; weightCt: string }, reserved: { 
   await db.stock.update({ where: { id: stock.id }, data: {
     on_hand_pcs: total.pcs - reserved.pcs, on_hand_weight_ct: (Number(total.weightCt) - Number(reserved.weightCt)).toFixed(3), reserved_pcs: reserved.pcs, reserved_weight_ct: reserved.weightCt,
   } });
-  await db.stock_hold_document.create({ data: { document_type: "reserve", document_id: reserveId, applied_revision: 1, request_hash: "a".repeat(64), document_no: docNo } });
+  await db.stock_hold_document.create({ data: { document_type: "reserve", document_id: reserveId, applied_revision: 1, request_hash: "a".repeat(64), document_no: docNo, doc_date: new Date("2026-11-10T00:00:00Z") } });
+  // the ledger row the hold API writes (on-hand -> reserved), so the Stock Card sees the Reserve
+  await db.stock_movement.create({ data: {
+    id: randomUUID(), stock_uuid: stock.id, kind: "HOLD_RESERVE", document_type: "reserve", document_id: reserveId, revision: 1,
+    pcs_delta: -reserved.pcs, weight_delta: (-Number(reserved.weightCt)).toFixed(3), cost_delta_base: "0", created_by: "it",
+  } });
   await db.stock_hold.create({ data: { id: randomUUID(), document_type: "reserve", document_id: reserveId, stock_uuid: stock.id, kind: "RESERVED", pcs: reserved.pcs, weight_ct: reserved.weightCt, revision: 1, document_no: docNo } });
   return { stock, reserveId, lineId, docNo };
 }
@@ -84,6 +90,7 @@ describe.runIf(canRun)("IT-SO-B sale From Reserve over own stock", () => {
       addresses: { create: [{ ...address, id: customer.shipping, type: "SHIPPING" }, { ...address, id: customer.invoice, type: "INVOICE" }] },
     } });
     maker = await h.user(MAKER, { name: "Reserve Maker" });
+    viewer = await h.user(GRANT, { name: "Stock Card Viewer" });
   }, 90_000);
 
   afterAll(async () => {
@@ -133,6 +140,43 @@ describe.runIf(canRun)("IT-SO-B sale From Reserve over own stock", () => {
     expect(await holdOf(r.reserveId, r.stock.id)).toBe(3);
     const net = (await h.ownerDb.stock_movement.aggregate({ where: { stock_uuid: r.stock.id, document_type: "sale" }, _sum: { pcs_delta: true } }))._sum.pcs_delta;
     expect(net).toBe(0);
+  });
+
+  it("IT-SO-B03 Stock Card (2026-12-11): a Reserve is OUT; a partly sold Reserve shows Reserve + Sale rows, a fully sold one only the Sale row; deleting the Sale restores the Reserve row", async () => {
+    await setting(false);
+    const r = await ownReserve({ pcs: 5, weightCt: "2.500" }, { pcs: 3, weightCt: "1.500" });
+    const key = (await h.ownerDb.stock.findUniqueOrThrow({ where: { id: r.stock.id } })).card_key!;
+    const rows = async () => {
+      const response = await viewer.call("GET", `/stock-card/cards/${key}/transactions?pageSize=50`);
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      return response.body as { items: any[]; totals: any };
+    };
+    const shape = (page: { items: any[] }) => page.items.map((row) => [row.docType, row.inPcs, row.outPcs, row.outWeightCt, row.balancePcs]);
+    const balance = async () => (await viewer.call("GET", `/stock-card/cards/${key}`)).body.currentBalancePcs;
+
+    let page = await rows();
+    expect(shape(page)).toEqual([["load-to-stock", 5, null, null, 5], ["reserve", null, 3, "1.500", 2]]);
+    expect(page.items[1].docNo).toBe(r.docNo);
+    expect(await balance()).toBe(2);
+
+    const saved = await maker.call("POST", "/sale", body([rLine(r.lineId, 2, "1.000")]));
+    if (saved.body.id) saleIds.push(saved.body.id);
+    expect(saved.status).toBe(201);
+    page = await rows();
+    expect(shape(page)).toEqual([["load-to-stock", 5, null, null, 5], ["reserve", null, 1, "0.500", 4], ["sale", null, 2, "1.000", 2]]);
+    expect(page.totals).toMatchObject({ inPcs: 5, outPcs: 3, balancePcs: 2 });
+    expect(await balance()).toBe(2);
+
+    const detail = (await maker.call("GET", `/sale/${saved.body.id}`)).body;
+    expect((await maker.call("PUT", `/sale/${saved.body.id}`, { ...body([rLine(r.lineId, 3, "1.500", { id: detail.lines[0].id })]), expectedVersion: detail.version })).status).toBe(200);
+    page = await rows();
+    expect(shape(page)).toEqual([["load-to-stock", 5, null, null, 5], ["sale", null, 3, "1.500", 2]]);
+    expect(await balance()).toBe(2);
+
+    const second = (await maker.call("GET", `/sale/${saved.body.id}`)).body;
+    expect((await maker.call("POST", `/sale/${saved.body.id}/delete`, { expectedVersion: second.version })).status).toBe(200);
+    expect(shape(await rows())).toEqual([["load-to-stock", 5, null, null, 5], ["reserve", null, 3, "1.500", 2]]);
+    expect(await balance()).toBe(2);
   });
 
   it("IT-SO-B02 selling more than the Reserve line's open quantity is refused (exceeds_open) and nothing moves", async () => {

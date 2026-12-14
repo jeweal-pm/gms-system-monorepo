@@ -509,6 +509,9 @@ export function createMasterRouter({ lotStock = new LotStockService(), payable =
     // documents read active names through their own `options` (SA-LM-04), not here.
     locationMaster: t.router({
       list: permitted("location-master", "VIEW").input(locationListInput).query(({ input }) => domainCall(() => locationMaster.list(toListQuery(input)))),
+      // ADR-0068 D1/D3 (owner 2026-12-11): active `{ id, name }` for the User and Permission Location field; gated by
+      // `user-and-permission:VIEW` (the page's own grant), so user admins need no `location-master` grant.
+      userOptions: permitted("user-and-permission", "VIEW").query(() => domainCall(() => locationMaster.userOptions())),
       get: permitted("location-master", "VIEW").input(idInput).query(({ input }) => domainCall(() => locationMaster.get(input.id))),
       create: permitted("location-master", "ADD", true).input(createLocationBodySchema).mutation(({ ctx, input }) => domainCall(() => locationMaster.create(ctx.userId, input))),
       update: permitted("location-master", "EDIT", true).input(updateLocationBodySchema.extend({ id: z.uuid() })).mutation(({ ctx, input }) => {

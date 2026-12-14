@@ -4,6 +4,7 @@ import { skipToken } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { retryTransient } from "@/lib/trpc-error";
 import { authTrpc } from "@/lib/auth-trpc";
+import { masterTrpc } from "@/lib/master-trpc";
 import {
   toLocationOptions,
   toPermissionCatalog,
@@ -42,7 +43,8 @@ export function useRemovePhoto() {
 }
 
 export function useLocationOptions() {
-  return authTrpc.userAdmin.locationOptions.useQuery(undefined, { select: toLocationOptions, staleTime: 5 * 60_000, retry: retryTransient });
+  // ADR-0068 D1/D3: the Location Master rows come from backend-api-master (gated by user-and-permission:VIEW).
+  return masterTrpc.locationMaster.userOptions.useQuery(undefined, { select: toLocationOptions, staleTime: 5 * 60_000, retry: retryTransient });
 }
 
 /**

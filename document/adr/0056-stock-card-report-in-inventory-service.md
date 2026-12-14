@@ -121,3 +121,25 @@ SA questions SQ-SC-01…14 with recommended defaults are in [decisions](../apps/
 - **D12:** the remark "add a monthly closing-balance table in the later Closing Stock module" is withdrawn as a Closing Stock commitment (that module no longer exists). A closing-balance table remains only a possible Stock Card / Stock Value scale-out that would need its own ADR if `RANGE` measurements require it.
 - **D8 / D12 (concurrency):** the shared `ReportGuard` also serves Aging Stock, so at most 2 report queries are in flight per process across Stock Card, Stock Value and Aging Stock. Stock Card keeps its codes.
 - **Schema:** `stock` gains `aging_start_date` / `aging_start_kind` and `stock_aging_idx` (migration `20261201100000_aging_stock`); `card_key` and the ledger are untouched. DB fixtures that insert `stock` directly set the new columns.
+
+## Amendment (2026-12-11, owner direct instruction): Reserve is OUT on the Stock Card
+
+The owner changed D4 for the **Stock Card only**:
+
+- A Reserve counts as **OUT**. The card balance is therefore **on hand** (not `on_hand + reserved`): list, header, running balance and totals.
+- When a Sale takes stock From Reserve, the sold part moves off the Reserve row and appears on the Sale row (OUT).
+  - Reserve fully sold: only the Sale row remains (the Reserve row nets to zero and drops out).
+  - Reserve partly sold: two rows. Reserve OUT = the still-reserved remainder; Sale OUT = the sold part.
+  - Deleting or editing the Sale restores the Reserve row, because the link is the live `sale_line_alloc` of Reserve-source Sale lines.
+- Implementation in `card.ts` (`STOCK_CARD_VIEW`):
+  - `RESERVE_OUT_KINDS` adds `HOLD_RESERVE` / `RELEASE_RESERVE`.
+  - One `UNION ALL` branch credits each live Reserve-source allocation back to its Reserve. It uses the existing index `sale_line_alloc_own_stock_idx`.
+  - The statement budget is unchanged.
+- Rows are re-stated in place, so history is not frozen. Between a Reserve date and a later Sale date, the running balance shows the Reserve's remainder only.
+- **Stock Value is unchanged.** It keeps book stock (D4), because reserved stones are still owned.
+- Tests:
+  - UT-SC-01 (new case);
+  - IT-SC-L2 (rewritten);
+  - IT-SC-L4 (invariant is now on hand);
+  - IT-SC-M01;
+  - IT-SO-B03 (partly sold / fully sold / Sale deleted).

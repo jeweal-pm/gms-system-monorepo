@@ -40,7 +40,7 @@ const documentSetup = { list: vi.fn(), get: vi.fn(), save: vi.fn() };
 const decimalSetup = { get: vi.fn(), save: vi.fn() };
 const approvalSetting = { list: vi.fn(), update: vi.fn(), readForSave: vi.fn() };
 const currency = { list: vi.fn(), get: vi.fn(), options: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
-const locationMaster = { list: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })), get: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
+const locationMaster = { list: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })), userOptions: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
 const quotation = {
   list: vi.fn(), get: vi.fn(), nextNumber: vi.fn(), options: vi.fn(), create: vi.fn(), update: vi.fn(),
   submit: vi.fn(), approve: vi.fn(), reject: vi.fn(), requestRevision: vi.fn(), cancel: vi.fn(), delete: vi.fn(), restore: vi.fn(),
@@ -1136,5 +1136,15 @@ describe("locationMaster router", () => {
     expect(locationMaster.delete).toHaveBeenCalledWith("user-1", id, at);
     await expect(as(["EDIT"]).delete({ id, expectedUpdatedAt: at })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(as(["DELETE"]).delete({ id } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("ADR-0068: userOptions needs user-and-permission:VIEW (not a location-master grant); Super Admin passes", async () => {
+    locationMaster.userOptions.mockReset().mockResolvedValue({ items: [{ id, name: "Safe A" }] });
+    const caller = (grants: string[], overrides: Partial<MasterContext> = {}) => router.createCaller(context(grants, overrides)).locationMaster;
+    await expect(caller(["user-and-permission:VIEW"]).userOptions()).resolves.toEqual({ items: [{ id, name: "Safe A" }] });
+    await expect(caller(["location-master:VIEW"]).userOptions()).rejects.toMatchObject({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
+    await expect(caller(["user-and-permission:EDIT"]).userOptions()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller([], { principal: { userId: "admin-1", sessionId: "s-1", isSuperAdmin: true, grants: [] } }).userOptions()).resolves.toMatchObject({ items: [{ name: "Safe A" }] });
+    expect(locationMaster.userOptions).toHaveBeenCalledTimes(2);
   });
 });
