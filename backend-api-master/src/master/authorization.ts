@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
-export type MasterMenu = "customer" | "vendor" | "company-profile" | "stone-master" | "location-master" | "document-setup" | "decimal-setup" | "approval-setup" | "currency" | "quotation" | "memo-out" | "memo-out-return" | "memo-receive" | "memo-return" | "memo-outstanding-vendor" | "memo-outstanding-customer" | "reserve" | "purchase-order" | "purchase" | "purchase-outstanding" | "sale" | "payable" | "outstanding-payable";
+export type MasterMenu = "customer" | "vendor" | "company-profile" | "stone-master" | "location-master" | "document-setup" | "decimal-setup" | "approval-setup" | "currency" | "quotation" | "memo-out" | "memo-out-return" | "memo-receive" | "memo-return" | "memo-outstanding-vendor" | "memo-outstanding-customer" | "reserve" | "purchase-order" | "purchase" | "purchase-outstanding" | "sale" | "payable" | "outstanding-payable" | "user-and-permission";
 /** export-print SA rev 1 (BE-EP-001): PRINT / EXCEL are checked on the new print / export reads only. */
 export type MasterAction = "VIEW" | "ADD" | "EDIT" | "DELETE" | "CANCEL" | "APPROVE" | "PRICE" | "PRINT" | "EXCEL";
 

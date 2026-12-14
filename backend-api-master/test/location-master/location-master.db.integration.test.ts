@@ -116,4 +116,15 @@ describe.runIf(canRun)("location master on PostgreSQL", () => {
     expect(names).toContain(`${TAG} Zeta`);
     expect(names).not.toContain(`${TAG} Alpha off`);
   });
+
+  it("IT-LM-B04 ADR-0068: the user Location options are active { id, name }, sorted; a rename keeps the id", async () => {
+    const created = await service.create(ACTOR, { name: `${TAG} User Opt`, active: true }) as { id: string; updatedAt: string };
+    const mine = async () => (await service.userOptions()).items.filter((item) => item.name.startsWith(TAG));
+    const first = await mine();
+    expect(first.map((item) => item.name)).toEqual([...first.map((item) => item.name)].sort());
+    expect(first).toContainEqual({ id: created.id, name: `${TAG} User Opt` });
+    expect(first.some((item) => item.name === `${TAG} Alpha off`)).toBe(false);
+    await service.update(ACTOR, created.id, { name: `${TAG} User Opt 2`, active: true, expectedUpdatedAt: created.updatedAt });
+    expect(await mine()).toContainEqual({ id: created.id, name: `${TAG} User Opt 2` });
+  });
 });
