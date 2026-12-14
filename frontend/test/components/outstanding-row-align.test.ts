@@ -45,7 +45,7 @@ describe("report row cells", () => {
 
 describe("report dropdowns (Status, Location)", () => {
   it("36 px, padding 8, own 16 px chevron 8 from the right, no browser arrow; tinted when applied", () => {
-    const html = renderToStaticMarkup(createElement(ReportSelect, { "aria-label": "Status", value: "a", onChange: () => {}, active: true, children: createElement("option", { value: "a" }, "A") }));
+    const html = renderToStaticMarkup(createElement(ReportSelect, { "aria-label": "Status", value: "a", onChange: () => {}, active: true }, createElement("option", { value: "a" }, "A")));
     expect(html).toContain("h-9 max-w-[220px] cursor-pointer appearance-none");
     expect(html).toContain("pr-8 pl-2 text-sm");
     expect(html).toContain("text-gms-primary");

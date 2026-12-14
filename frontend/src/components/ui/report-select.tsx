@@ -6,7 +6,7 @@ import { cx, focusRing } from "./button";
  * Report toolbar dropdown (owner 2026-12-14): a native select styled like the Vendor / Customer button — 36 px, padding 8,
  * 14 px text, our 16 px chevron 8 from the right edge instead of the browser arrow; tinted text when a filter is applied.
  */
-export function ReportSelect({ active, className, children, ...props }: Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> & { active?: boolean; children: ReactNode }) {
+export function ReportSelect({ active, className, children, ...props }: Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> & { active?: boolean; children?: ReactNode }) {
   return (
     <span className="relative inline-flex shrink-0">
       <select
