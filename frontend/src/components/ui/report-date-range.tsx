@@ -109,7 +109,9 @@ function Half({
         value={text}
         // Hugs its text (placeholder or date), like the Figma box.
         style={{ width: `${Math.max(shown.length, 1) * 0.56}em` }}
-        className="h-7 min-w-0 bg-transparent text-gms-body text-gms-text outline-none placeholder:text-gms-text"
+        // Owner 2026-12-14: an empty half acts like a button (pointer, no blinking caret before "Start" / "Due"); typing a
+        // date still works and brings the caret back.
+        className={`h-7 min-w-0 bg-transparent text-gms-body text-gms-text outline-none placeholder:text-gms-text ${text ? "cursor-text" : "cursor-pointer caret-transparent"}`}
         onClick={() => onOpen(side)}
         onFocus={() => onOpen(side)}
         onChange={(event) => {

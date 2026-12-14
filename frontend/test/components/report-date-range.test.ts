@@ -74,3 +74,11 @@ describe("report date range (Figma 2026-12-14)", () => {
     expect(readFileSync("src/features/memo-outstanding-vendor/components/filter-bar.tsx", "utf8")).toContain('"inline-flex h-9 items-center gap-2 rounded-gms-md border px-2 text-gms-body"');
   });
 });
+
+describe("date range halves (owner 2026-12-14)", () => {
+  it("an empty half shows no blinking caret and a pointer; a typed date gets the caret back", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/ui/report-date-range.tsx", "utf8");
+    expect(src).toContain('${text ? "cursor-text" : "cursor-pointer caret-transparent"}');
+  });
+});
