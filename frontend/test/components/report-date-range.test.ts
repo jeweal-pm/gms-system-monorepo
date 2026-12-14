@@ -82,3 +82,14 @@ describe("date range halves (owner 2026-12-14)", () => {
     expect(src).toContain('${text ? "cursor-text" : "cursor-pointer caret-transparent"}');
   });
 });
+
+describe("date range half width (owner 2026-12-14)", () => {
+  it("each half is sized by an invisible copy of its text, not a per-character estimate", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/ui/report-date-range.tsx", "utf8");
+    expect(src).toContain('data-date-sizer className="inline-grid shrink-0"');
+    expect(src).toContain("invisible col-start-1 row-start-1 pr-px text-gms-body whitespace-pre");
+    expect(src).toContain("col-start-1 row-start-1 h-7 w-full min-w-0");
+    expect(src).not.toContain("* 0.56}em");
+  });
+});

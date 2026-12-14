@@ -29,6 +29,7 @@ import { ResizeHandle, stickyOffsets, useColumnWidths, type TableColumn } from "
 import { useReportSpec } from "./report-context";
 import { DueLabel } from "./parts";
 import { COLUMN_TONE, REPORT_TABLE_SCROLL, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 
 export type TableEntry = { row: VendorListRow; items: readonly VendorItem[] | undefined };
 
@@ -190,6 +191,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
   const columns = tableColumns(buckets, showPrice);
   const columnCount = columns.length;
   const { boxRef, widths, resize, reset } = useColumnWidths(columns);
+  useHeadBand(boxRef);
   const left: CSSProperties[] = stickyOffsets(columns, widths, 4).map((offset) => ({ left: offset }));
   const tableWidth = columns.reduce((sum, column) => sum + widths[column.key], 0);
   const handle = (key: string, label: string) => <ResizeHandle label={label} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;

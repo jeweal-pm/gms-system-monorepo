@@ -2,10 +2,11 @@
 
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type MouseEvent } from "react";
+import { Fragment, type MouseEvent, useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
 import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, purchaseHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsPayableRow, OsPayableSummary, PurchaseHistory } from "../types";
@@ -85,9 +86,11 @@ export function OsPayableTable(props: TableProps) {
   const companyCurrency = summary?.companyCurrency ?? null;
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.purchaseId));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.purchaseId));
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
-      <table aria-label="O/S Payable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
+    <div ref={band} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
+      <table key={JSON.stringify(prefs)} aria-label="O/S Payable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-10">
@@ -106,14 +109,14 @@ export function OsPayableTable(props: TableProps) {
               />
             </PlainTh>
             <PlainTh className="w-10 text-right">#</PlainTh>
-            <SortTh label={H.document} sortKey="docNo" sort={sort} onSort={onSort} />
-            {showDate && <SortTh label={H.date} sortKey="docDate" sort={sort} onSort={onSort} />}
-            <SortTh label={H.vendor} sortKey="vendor" sort={sort} onSort={onSort} className="w-full" />
-            <SortTh label={H.dueDate} sortKey="dueDate" sort={sort} onSort={onSort} />
-            <SortTh label={H.amount} sortKey="amount" sort={sort} onSort={onSort} align="right" />
-            {showPaid && <SortTh label={H.paid} sortKey="paid" sort={sort} onSort={onSort} align="right" />}
-            <SortTh label={H.balance} sortKey="balance" sort={sort} onSort={onSort} align="right" />
-            {showStatus && <SortTh label={H.status} sort={sort} onSort={onSort} />}
+            <SortTh resizable label={H.document} sortKey="docNo" sort={sort} onSort={onSort} />
+            {showDate && <SortTh resizable label={H.date} sortKey="docDate" sort={sort} onSort={onSort} />}
+            <SortTh resizable label={H.vendor} sortKey="vendor" sort={sort} onSort={onSort} className="w-full" />
+            <SortTh resizable label={H.dueDate} sortKey="dueDate" sort={sort} onSort={onSort} />
+            <SortTh resizable label={H.amount} sortKey="amount" sort={sort} onSort={onSort} align="right" />
+            {showPaid && <SortTh resizable label={H.paid} sortKey="paid" sort={sort} onSort={onSort} align="right" />}
+            <SortTh resizable label={H.balance} sortKey="balance" sort={sort} onSort={onSort} align="right" />
+            {showStatus && <SortTh resizable label={H.status} sort={sort} onSort={onSort} />}
           </tr>
         </thead>
         <tbody>
@@ -212,8 +215,9 @@ function TotalRow({ summary, prefs, money }: { summary: OsPayableSummary; prefs:
   const caption = excludedCaption(excludedNoRate);
   const pending = pendingCaption(totals.pending, money);
   return (
-    <tfoot>
-      <tr className="h-10 border-t border-gms-border bg-gms-surface-sunken font-semibold">
+    // Owner 2026-12-14: the Total stays at the bottom of the scroll box while rows scroll.
+    <tfoot className="gms-foot sticky bottom-0 z-[2]">
+      <tr className="h-10 bg-gms-surface-sunken font-semibold">
         <td colSpan={3} />
         <th scope="row" className={cx(cell, "text-left")}>
           Total
