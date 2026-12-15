@@ -155,7 +155,7 @@ describe("UT-LS-B06 ported auth", () => {
     expect(canApprove(viewer, "load-to-stock")).toBe(true);
     expect(canApprove({ ...viewer, grants: new Set(["load-to-stock:APPROVE"]) }, "load-to-stock")).toBe(false);
     expect(hasGrant({ isSuperAdmin: true, grants: new Set() }, "load-to-stock", "DELETE")).toBe(true);
-    expect(() => requireGrant({ ...viewer, userId: "u", sessionId: "s", displayName: null, accessExpiresAt: null } as Principal, "load-to-stock", "ADD", "EDIT")).toThrow(AppError);
+    expect(() => requireGrant({ ...viewer, userId: "u", sessionId: "s", displayName: null, accessExpiresAt: null, locationKeys: ["all"] } as Principal, "load-to-stock", "ADD", "EDIT")).toThrow(AppError);
   });
 
   it("JWKS: ≤ 2 Ed25519 public keys only; unknown kid refreshes at most once per second; fetch failure → 503", async () => {
@@ -183,10 +183,13 @@ describe("UT-LS-B06 ported auth", () => {
     const key = { ...(await exportJWK(publicKey)), kid: "k1", alg: "EdDSA", use: "sig" };
     const jwks = new JwksCache(new URL("https://auth.test/jwks"), (async () => new Response(JSON.stringify({ keys: [key] }))) as typeof fetch);
     const sign = (issuer = "https://auth.test") => new SignJWT({ sid: "s1" }).setProtectedHeader({ alg: "EdDSA", kid: "k1" }).setSubject("u1").setIssuer(issuer).setAudience("gms-domain-api").setExpirationTime("5m").sign(privateKey);
-    const row = { session_id: "s1", user_id: "u1", session_expires_at: new Date(Date.now() + 60_000), account_active: true, account_role: "user", permissions: ["load-to-stock:VIEW"], user_name: "  Mint  " };
+    const row = { session_id: "s1", user_id: "u1", session_expires_at: new Date(Date.now() + 60_000), account_active: true, account_role: "user", permissions: ["load-to-stock:VIEW"], user_name: "  Mint  ", location_keys: ["01234567-89ab-cdef-0123-456789abcdef"] };
     const deps = (patch: Partial<AuthDeps> = {}): AuthDeps => ({ issuer: "https://auth.test", jwks, readAuthorization: async () => row, checkLicense: async () => "ELIGIBLE", ...patch });
     const principal = await authenticate(`gms_access=${await sign()}`, deps());
-    expect(principal).toMatchObject({ userId: "u1", sessionId: "s1", isSuperAdmin: false, displayName: "Mint" });
+    expect(principal).toMatchObject({ userId: "u1", sessionId: "s1", isSuperAdmin: false, displayName: "Mint", locationKeys: ["01234567-89ab-cdef-0123-456789abcdef"] });
+    // ADR-0068: a missing or malformed location set fails closed (503), like the grants
+    await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, location_keys: undefined }) }))).rejects.toMatchObject({ status: 503 });
+    await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, location_keys: ["Bad Key"] }) }))).rejects.toMatchObject({ status: 503 });
     await expect(authenticate(undefined, deps())).rejects.toMatchObject({ status: 401 });
     await expect(authenticate(`gms_access=${await sign("https://other")}`, deps())).rejects.toMatchObject({ status: 401 });
     await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, account_active: false }) }))).rejects.toMatchObject({ status: 401 });

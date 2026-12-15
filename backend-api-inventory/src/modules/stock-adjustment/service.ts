@@ -8,6 +8,7 @@ import type { MasterApi } from "../../platform/master-api";
 import type { Principal } from "../../platform/auth/principal";
 import { adjustStocks, reverseAdjust, type AdjustmentHeader, type AdjustmentStockLine } from "../stock/adjust";
 import type { AdjustmentInput } from "./schemas";
+import { assertStocksInScope, resolveLocationScope } from "../stock/location-scope";
 
 export type StockAdjustmentServiceDeps = { db: Db; master: MasterApi; hub: NotificationHub; approvers(leaf: string): Promise<string[]> };
 type Header = { id: string; doc_no: string; doc_date: string; location: string; ref: string; note: string; status: string; auto_approved: boolean; version: number; revision_count: number; deleted_at: Date | null };
@@ -80,6 +81,8 @@ export class StockAdjustmentService {
 
   async create(principal: Principal, input: AdjustmentInput, requestId: string): Promise<Result> {
     const location = await activeLocation(this.deps.master, input.location, requestId);
+    // ADR-0068 Phase 2: the stocks adjusted must sit in one of the caller's locations.
+    await assertStocksInScope(this.deps.db, await resolveLocationScope(principal, this.deps.master, requestId), input.lines.map((line) => line.stockUuid));
     const numbering = (await this.deps.master.numbering(input.docDate, true, { requestId }, "stock-adjustment")).numbering;
     if (!numbering) throw new AppError(422, "NUMBERING_NOT_CONFIGURED");
     const id = uuidV7();
@@ -110,6 +113,9 @@ export class StockAdjustmentService {
     const current = await this.requireHeader(this.deps.db, id);
     if (current.deleted_at) statusError(current.status);
     if (!(current.status === "DRAFT" || current.status === "REVISION_REQUESTED" || (current.status === "APPROVED" && current.auto_approved))) statusError(current.status);
+    // ADR-0068 Phase 2: a stock added to the document must sit in one of the caller's locations; lines already saved stay.
+    const storedStocks = await this.deps.db.stock_adjustment_line.findMany({ where: { adjustment_id: id }, select: { stock_uuid: true } });
+    await assertStocksInScope(this.deps.db, await resolveLocationScope(principal, this.deps.master, requestId), input.lines.map((line) => line.stockUuid), new Set(storedStocks.map((row) => row.stock_uuid)));
     let result!: Result;
     await this.deps.db.$transaction(async (tx) => {
       const locked = await tx.$executeRaw`UPDATE "inventory"."stock_adjustment" SET "version" = "version" + 1, "updated_at" = now() WHERE "id" = ${id}::uuid AND "version" = ${expectedVersion}::int AND "deleted_at" IS NULL AND ("status" IN ('DRAFT','REVISION_REQUESTED') OR ("status" = 'APPROVED' AND "auto_approved"))`;

@@ -22,6 +22,7 @@ import {
   ownStockPageSchema,
   type MsStatus,
 } from "./types";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 export * from "./form";
 
@@ -221,6 +222,9 @@ const textOf = (value: unknown) => (typeof value === "string" || typeof value ==
 
 /** A refused Save / Send / Delete / Restore → field errors and one toast ("Row n: …" for row problems); edits are kept. */
 export function mapMergeSplitError(error: unknown, values?: Pick<MsFormValues, "sources" | "rows" | "mode">): MsSaveOutcome {
+  // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+  const forbidden = readLocationForbidden(error);
+  if (forbidden) return { fieldErrors: [], message: forbidden.message.replace(/\bRow (\d+)/g, "Source $1") };
   const { domainCode, fieldErrors } = readDomainError(error);
   const details = isInventoryApiError(error) ? error.details : null;
   const rowOfSource = (match: { sourceId?: unknown; stockId?: unknown }) => {

@@ -180,7 +180,7 @@ function routeApp(grants: string[], options: { db?: Partial<Db>; currency?: () =
   app.use("*", requestContext(logger));
   app.onError((error, c) => errorResponse(c, error, logger));
   app.use("*", async (c, next) => {
-    c.set("principal", { userId: "u", sessionId: "s", isSuperAdmin: false, grants: new Set(grants), displayName: null, accessExpiresAt: null } satisfies Principal);
+    c.set("principal", { userId: "u", sessionId: "s", isSuperAdmin: false, grants: new Set(grants), displayName: null, accessExpiresAt: null, locationKeys: ["all"] } satisfies Principal);
     await next();
   });
   registerOsReceivableRoutes(app, { db, master: { companyCurrency }, guard: options.guard ?? new ReportGuard() });

@@ -24,6 +24,7 @@ import type { ReserveService } from "../../src/trade-document/reserve.service";
 import type { PurchaseOrderService } from "../../src/purchase-order/purchase-order.service";
 import type { PurchaseService } from "../../src/purchase/purchase.service";
 import { customerBody, withVersion } from "../partner-shared/fixtures";
+import { locationScope } from "../../src/trade-document/location-scope";
 
 vi.mock("../../src/database/prisma-client", async () => (await import("../partner-shared/prisma-fake")).prismaModule);
 
@@ -622,6 +623,15 @@ describe("staged master domain tRPC boundary", () => {
     // GP-MT-QT2 (quotation SA rev 2, SA-QT-19): Quotation From Stock reads the lots with quotation:VIEW.
     await router.createCaller(context(["quotation:VIEW"])).fromStock.lots({ q: "ruby", from: "2026-01-01", to: "2026-10-29", limit: 10 });
     expect(lotStock.fromStockLots).toHaveBeenLastCalledWith(expect.objectContaining({ q: "ruby", limit: 10 }));
+    // ADR-0068 Phase 2: the procedure runs inside the caller's location scope (Super Admin / `all` = unrestricted).
+    const reader = { location: { findMany: vi.fn(async () => [{ name: "Safe A" }]) } };
+    let seen: unknown = "unset";
+    lotStock.fromStockLots.mockImplementation(async () => { seen = await locationScope(reader as never); return { items: [], nextCursor: null, ownStock: "OK" }; });
+    const scopedCtx = context(["quotation:VIEW"]);
+    await router.createCaller({ ...scopedCtx, principal: { ...scopedCtx.principal!, locationKeys: ["11111111-1111-4111-8111-111111111111"] } }).fromStock.lots({ limit: 10 });
+    expect([...(seen as Set<string>)]).toEqual(["safe a"]);
+    await router.createCaller({ ...scopedCtx, principal: { ...scopedCtx.principal!, locationKeys: ["all"] } }).fromStock.lots({ limit: 10 });
+    expect(seen).toBeNull();
     await expect(router.createCaller(context(["quotation:VIEW"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(router.createCaller(context(["memo-out-return:VIEW"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(router.createCaller(context(["memo-return:ADD"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });

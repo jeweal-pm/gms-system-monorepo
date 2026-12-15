@@ -12,6 +12,7 @@ import { LEAF } from "./repository";
 import type { MergeSplitService } from "./service";
 import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, mergeSplitInputSchema, mergeSplitUpdateSchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, versionSchema } from "./schemas";
 import { printDetailQuerySchema } from "../../platform/print-detail";
+import { resolveLocationScope } from "../stock/location-scope";
 
 /**
  * `/api/inventory/v1/merge-split*` (merge-split api-contract "Public endpoints", authorization.md): every route checks its live grant
@@ -66,7 +67,7 @@ export function registerMergeSplitRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
   }));
   api.get("/merge-split/stock", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
-    return c.json(await stockPage(db, stockQuery(c)));
+    return c.json(await stockPage(db, stockQuery(c), await resolveLocationScope(c.get("principal"), master, c.get("requestId"))));
   }));
   api.get("/merge-split/stock/:stockUuid/photos", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");

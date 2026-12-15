@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { z } from "zod";
 import { escapeLike } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
+import { inScope, locationScope } from "./location-scope";
 import { toDbDate } from "../document-setup/document-setup.service";
 import { Prisma } from "../generated/prisma/client";
 import { inventoryClient } from "../inventory-client/inventory-client";
@@ -266,8 +267,11 @@ export class LotStockService {
         const memo = await readMemo(at.section === "memo" ? at.after : undefined, input.limit);
         return { items: memo.items, nextCursor: memo.nextCursor ? `m:${memo.nextCursor}` : null, ownStock: "OK" as const };
       }
-      const own = await inventoryClient()
-        .lotsAvailable({ q: input.q || undefined, from: input.from, to: input.to, location: ownOnly ? input.location : undefined, cursor: at.cursor, limit: input.limit + 1 }, { requestId })
+      // ADR-0068 Phase 2: our stock is limited to the caller's locations (Memo Stock is not scoped); no location → no own rows.
+      const scope = await locationScope();
+      const ownBlocked = scope !== null && (scope.size === 0 || (ownOnly && !inScope(scope, input.location)));
+      const own = ownBlocked ? [] : await inventoryClient()
+        .lotsAvailable({ q: input.q || undefined, from: input.from, to: input.to, location: ownOnly ? input.location : undefined, ...(scope ? { locations: [...scope] } : {}), cursor: at.cursor, limit: input.limit + 1 }, { requestId })
         .catch((error: unknown) => {
           this.logger.warn({ event: "master.from_stock_lots_inventory_unavailable", reason: error instanceof Error ? error.message.slice(0, 40) : "unknown" });
           return null;

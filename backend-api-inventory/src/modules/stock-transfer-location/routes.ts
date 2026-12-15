@@ -10,6 +10,7 @@ import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber } from
 import type { StockTransferService } from "./service";
 import { daybookCountsQuerySchema, EXCLUDE_MAX, listQuerySchema, nextNumberSchema, rejectSchema, reviseSchema, stockQuerySchema, transferInputSchema, transferUpdateSchema, versionSchema } from "./schemas";
 import { printDetailQuerySchema } from "../../platform/print-detail";
+import { resolveLocationScope } from "../stock/location-scope";
 
 /**
  * `/api/inventory/v1/stock-transfer-location*` (api-contract "Public endpoints", ADR-0060 D1): every route checks its live grant on
@@ -71,7 +72,7 @@ export function registerStockTransferRoutes(api: Hono<AppEnv>, deps: { db: Db; m
   }));
   api.get("/stock-transfer-location/stock", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
-    return c.json(await transferStockPage(db, stockQuery(c)));
+    return c.json(await transferStockPage(db, stockQuery(c), await resolveLocationScope(c.get("principal"), master, c.get("requestId"))));
   }));
 
   // ---------- documents ----------

@@ -20,7 +20,8 @@ export type PurchaseLineRef = StoneAttrs & {
   itemNote: string;
 };
 export type BatchLine = PurchaseLineRef & { status: "OPEN" | "CLOSED" | "UNAVAILABLE"; vendorId: string };
-export type Reference = { companyCurrency: string | null; stone: unknown; locations: string[] };
+/** `locationOptions` (ADR-0068 Phase 2): the active Location Master rows; absent from an older master. */
+export type Reference = { companyCurrency: string | null; stone: unknown; locations: string[]; locationOptions?: { id: string; name: string }[] };
 export type AllocationLine = { purchaseLineId: string; pcs: number; weightCt: string };
 export type AllocationRequest = { vendorId: string; lines: AllocationLine[]; newStockIdCount: number };
 export type AllocationResponse = { revision: number; stockIds: string[]; lines: { purchaseLineId: string; remainingPcs: number; remainingWeightCt: string }[]; replayed: boolean };
@@ -102,6 +103,12 @@ export class MasterApi {
       this.referenceCache = { value, expiresAt: this.now() + 60_000 };
       return value;
     });
+  }
+
+  /** ADR-0068 Phase 2: the active Location Master rows from the 60 s reference copy (one master call at most); master down → 503. */
+  async locationOptions(options?: CallOptions): Promise<{ id: string; name: string }[]> {
+    const value = this.referenceCache && this.referenceCache.expiresAt > this.now() ? this.referenceCache.value : await this.reference(options);
+    return value.locationOptions ?? [];
   }
 
   /** Company currency for a Save: a 60 s in-process copy (one value) keeps a Save at 3 master calls (NP-LS-04). */

@@ -14,6 +14,7 @@ import {
   type NormalizedDoc, type NormalizedResult, type NormalizedSource,
 } from "./repository";
 import type { MergeSplitInput } from "./schemas";
+import { assertStocksInScope, resolveLocationScope } from "../stock/location-scope";
 
 /**
  * Merge/Split writes (merge-split ADR D4/D7/D8/D11/D13, SA-MS-04…13; ADR-0050 flow). Inventory owns the document and the stock, so
@@ -152,6 +153,12 @@ export class MergeSplitService {
     if (refusal) throw refusal;
   }
 
+  /** ADR-0068 Phase 2: a source stock added to the document must sit in one of the caller's locations. */
+  private async checkScope(principal: Principal, sources: readonly NormalizedSource[], stored: ReadonlySet<string>, requestId: string) {
+    const scope = await resolveLocationScope(principal, this.deps.master, requestId);
+    await assertStocksInScope(this.deps.db, scope, sources.map((source) => source.stockUuid), stored);
+  }
+
   private issue(id: string, applySeq: number, count: number, principal: Principal, requestId: string) {
     return this.deps.master.issueStockIds(MERGE_SPLIT_DOCUMENT_TYPE, id, applySeq, count, { requestId, actorId: principal.userId });
   }
@@ -170,6 +177,7 @@ export class MergeSplitService {
       this.deps.master.numbering(input.docDate, true, { requestId }, LEAF).then((result) => numberingOrDefault(result.numbering)),
       this.peekApproval(),
     ]);
+    await this.checkScope(principal, doc.sources, new Set(), requestId);
     const issued = requireApprovalPeek ? null : await this.issue(id, 1, doc.results.length, principal, requestId);
     let docNo = "";
     let status = "DRAFT";
@@ -207,6 +215,8 @@ export class MergeSplitService {
     const existing = new Set((await this.deps.db.merge_split_result.findMany({ where: { merge_split_id: id }, select: { id: true } })).map((row) => row.id));
     // An applied document gets its own sources back first (inside the transaction), so the on-hand check waits for the lock.
     const doc = await this.prepare(input, id, existing, !applied, requestId);
+    const storedSources = await this.deps.db.merge_split_source.findMany({ where: { merge_split_id: id }, select: { stock_uuid: true } });
+    await this.checkScope(principal, doc.sources, new Set(storedSources.map((row) => row.stock_uuid)), requestId);
     const willApply = applied || (current.status === "DRAFT" && !current.deleted_at && !(await this.peekApproval()));
     const applySeq = current.apply_seq + 1;
     const issued = willApply ? await this.issue(id, applySeq, doc.results.length, principal, requestId) : null;
