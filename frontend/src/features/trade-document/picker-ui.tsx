@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, MessageSquare, Search, X } from "lucide-react";
+import { MessageSquare, Search, X } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { SortIcon } from "@/components/ui/sort-icon";
-import { DateInput } from "@/components/ui/date-input";
+import { ReportDateRange } from "@/components/ui/report-date-range";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
 import { headCase } from "./table-row";
 
@@ -128,11 +128,10 @@ export function PickerToolbar({
           className="w-full bg-transparent outline-none placeholder:text-gms-text-subtle"
         />
       </label>
-      {dates && <div className="flex h-9 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm text-[#1C252E]">
-        <DateInput aria-label={dates.fromLabel} placeholder="Start" value={dates.from} onChange={dates.onFrom} className="w-[110px] bg-transparent outline-none" />
-        <ArrowRight aria-hidden className="size-4 text-gms-text-muted" />
-        <DateInput aria-label={dates.toLabel} placeholder="Due" value={dates.to} onChange={dates.onTo} className="w-[110px] bg-transparent outline-none" />
-      </div>}
+      {dates && (
+        // Owner 2026-12-15: the same Start → Due box and calendar as the reports.
+        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="bg-white" />
+      )}
     </div>
   );
 }

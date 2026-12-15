@@ -12,7 +12,7 @@ const card = (toast: Partial<ToastItem>) =>
 describe("Toast Kit", () => {
   it("UT-TOAST-01 near-black pill, 14 / 20 white regular text, no close button", () => {
     const html = card({ message: "Added 3 items from PU · 3 load rows created" });
-    expect(html).toContain("rounded-gms-md bg-gms-toast py-2 text-sm leading-5 font-normal text-gms-toast-text");
+    expect(html).toContain("min-h-12 rounded-gms-md bg-gms-toast py-3 text-sm leading-5 font-normal text-gms-toast-text");
     expect(html).toContain("Added 3 items from PU · 3 load rows created");
     expect(html).not.toContain("Dismiss");
     expect(readFileSync("src/app/globals.css", "utf8")).toContain("--color-gms-toast: #0e1114;");
@@ -112,5 +112,14 @@ describe("UT-TOAST-08 stack (owner 2026-12-14)", () => {
     const source = readFileSync("src/components/ui/toast.tsx", "utf8");
     expect(source).toContain("api.show(shown, message);\n    closeRef.current();");
     expect(source).toContain("if (sent.current === key) return;");
+  });
+
+  it("is 48 px on one line and 64 px on two (owner 2026-12-15)", async () => {
+    const { TOAST_MIN_HEIGHT } = await import("@/components/ui/toast");
+    expect(TOAST_MIN_HEIGHT).toBe(48);
+    const html = card({});
+    // min-h-12 = 48 px; py-3 + two 20 px lines = 64 px.
+    expect(html).toContain("min-h-12");
+    expect(html).toContain("py-3 text-sm leading-5");
   });
 });

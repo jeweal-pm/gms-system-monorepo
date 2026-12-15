@@ -35,7 +35,7 @@ describe("UT-RPT-FIGMA table colours (owner table guide 2026-12-03)", () => {
     expect(src).toContain('const ROW = TABLE_ROW.replace("border-[#EEF0F2]", "border-[#E9EDED]");');
     expect(src).not.toMatch(/border-gms-border(?! bg-gms-surface)/);
     expect(src).toContain("const subHeadBg = COLUMN_TONE.neutral.sub;");
-    expect(src).toContain("<tr className={ROW} {...rowState({ active: open })}>");
+    expect(src).toContain("<tr className={ROW} {...rowState({ active: open })} data-group-head=\"\" data-group-open={open ? \"\" : undefined}>");
     expect(src).toContain("<tr className={ROW} {...rowState({ checked })}>");
     expect(readFileSync("src/app/globals.css", "utf8")).toContain(".gms-row > th { background-image:");
   });

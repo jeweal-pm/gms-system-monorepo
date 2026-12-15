@@ -33,7 +33,7 @@ import { Button, Toast } from "@/features/quotation/components/ui";
 import { DocumentKindContext } from "@/features/quotation/document-kind";
 import { locationOptions } from "@/features/location-master/location-options";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { emptyLine, newKey, keepsRowOnRemove } from "@/features/quotation/lib/defaults";
+import { emptyLine, newKey, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { LinePhotoContext, type LinePhotoTarget } from "@/features/quotation/options-context";
 import { isFilledLine } from "@/features/quotation/schema";
 import { invalidSaveMessage, lineErrorMessages, type LineErrors } from "@/features/trade-document/document-form";
@@ -284,13 +284,12 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
   };
 
   const removeRow = (index: number) => {
-    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
-    if (keepsRowOnRemove(index)) {
-      lineArray.update(index, emptyLine());
-      return;
-    }
-    const remaining = lines.length - 1;
+    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
+    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+    const refill = refillsRowOnRemove(lines.length);
+    const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
+    if (refill) lineArray.append(emptyLine());
     if (selectedIndex === null) return;
     if (remaining <= 0) {
       setSelectedIndex(null);

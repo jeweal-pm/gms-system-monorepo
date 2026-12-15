@@ -35,13 +35,13 @@ describe("dropdown lists (owner 2026-12-14)", () => {
   it("native lists use the grey hover of the Vendor popover instead of the OS blue", () => {
     const css = read("src/app/globals.css");
     expect(css).toContain("@supports (appearance: base-select) {");
-    expect(css).toContain("::picker(select) { appearance: base-select; }");
-    expect(css).toContain("select option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }");
-    expect(css).toContain("select.appearance-none::picker-icon { display: none; }");
+    expect(css).toContain("select:not([data-native-picker])::picker(select) { appearance: base-select; }");
+    expect(css).toContain("select:not([data-native-picker]) option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }");
+    expect(css).toContain("select:not([data-native-picker]).appearance-none::picker-icon { display: none; }");
   });
 
   it("vertically centres the selected label in customizable selects", () => {
-    expect(read("src/app/globals.css")).toContain("select { align-items: center; }");
+    expect(read("src/app/globals.css")).toContain("select:not([data-native-picker]) { align-items: center; }");
   });
 });
 

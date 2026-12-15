@@ -28,7 +28,8 @@ import {
 import { ResizeHandle, stickyOffsets, useColumnWidths, type TableColumn } from "./column-resize";
 import { useReportSpec } from "./report-context";
 import { DueLabel } from "./parts";
-import { COLUMN_TONE, REPORT_TABLE_SCROLL, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
+import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 
 export type TableEntry = { row: VendorListRow; items: readonly VendorItem[] | undefined };
@@ -192,11 +193,13 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
   const columnCount = columns.length;
   const { boxRef, widths, resize, reset } = useColumnWidths(columns);
   useHeadBand(boxRef);
+  useStickyGroups(boxRef);
   const left: CSSProperties[] = stickyOffsets(columns, widths, 4).map((offset) => ({ left: offset }));
   const tableWidth = columns.reduce((sum, column) => sum + widths[column.key], 0);
   const handle = (key: string, label: string) => <ResizeHandle label={label} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;
   return (
-    <div ref={boxRef} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-[#E9EDED] bg-gms-surface")}>
+    <div className={cx(REPORT_TABLE_FRAME, "border-[#E9EDED]")}>
+    <div ref={boxRef} className={REPORT_TABLE_SCROLL}>
       <table className="table-fixed border-collapse text-gms-body" style={{ width: tableWidth }}>
         <caption className="sr-only">{spec.tableCaption}</caption>
         <colgroup>
@@ -249,7 +252,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
             const open = isOpen(row.memoReceiveId);
             return (
               <Fragment key={row.memoReceiveId}>
-                <tr className={ROW} {...rowState({ active: open })}>
+                <tr className={ROW} {...rowState({ active: open })} data-group-head="" data-group-open={open ? "" : undefined}>
                   <td style={left[0]} className={cx(sticky[0], "bg-inherit px-1.5 py-2.5")}>
                     <button
                       type="button"
@@ -308,6 +311,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

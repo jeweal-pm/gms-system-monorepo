@@ -18,7 +18,7 @@ import { RailPanelSlot } from "./daybook/rail-layout";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
 import { Button, IconButton, Toast } from "@/features/quotation/components/ui";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { emptyLine, newKey, keepsRowOnRemove } from "@/features/quotation/lib/defaults";
+import { emptyLine, newKey, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { DocumentKindContext, QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { LineOptionsContext, LinePhotoContext, type LineOptions } from "@/features/quotation/options-context";
 import { isFilledLine, type QuotationFormValues, type QuotationLine, type QuotationStatus } from "@/features/quotation/schema";
@@ -428,13 +428,12 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   };
 
   const removeRow = (index: number) => {
-    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
-    if (keepsRowOnRemove(index)) {
-      lineArray.update(index, emptyLine() as never);
-      return;
-    }
-    const remaining = lines.length - 1;
+    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
+    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+    const refill = refillsRowOnRemove(lines.length);
+    const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
+    if (refill) lineArray.append(emptyLine() as never);
     if (selectedIndex === null) return;
     if (remaining <= 0) {
       setSelectedIndex(null);

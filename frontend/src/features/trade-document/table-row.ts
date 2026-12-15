@@ -28,6 +28,12 @@ export function headCase(text: string): string {
  * The header row stays put (sticky top-0 on the thead).
  */
 export const REPORT_TABLE_SCROLL = "gms-head-band max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto";
+/**
+ * Owner 2026-12-15: the bordered, rounded frame around REPORT_TABLE_SCROLL. It clips the scroll box's vertical
+ * scrollbar gutter (useHeadBand pulls the box out by the gutter width), so tinted rows reach the right edge with no
+ * white strip; the box still scrolls by wheel, touch and keyboard, and the horizontal bar stays.
+ */
+export const REPORT_TABLE_FRAME = "overflow-hidden rounded-gms-md border bg-gms-surface";
 
 export const TABLE_ROW = "gms-row border-b border-[#EEF0F2] bg-white";
 

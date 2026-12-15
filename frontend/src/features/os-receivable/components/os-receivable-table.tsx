@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Fragment, type MouseEvent, useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
+import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
 import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, saleHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsReceivableRow, OsReceivableSummary, SaleHistory } from "../types";
@@ -88,8 +89,10 @@ export function OsReceivableTable(props: TableProps) {
   const someTicked = !allTicked && rows.some((row) => selected.has(row.saleId));
   const band = useRef<HTMLDivElement>(null);
   useHeadBand(band);
+  useStickyGroups(band);
   return (
-    <div ref={band} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table key={JSON.stringify(prefs)} aria-label="O/S Receivable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">
@@ -129,7 +132,7 @@ export function OsReceivableTable(props: TableProps) {
             };
             return (
               <Fragment key={row.saleId}>
-                <tr data-state={checked ? "selected" : undefined} className={rowClass(checked, open)} onClick={onRowClick}>
+                <tr data-state={checked ? "selected" : undefined} data-group-head="" data-group-open={open ? "" : undefined} className={rowClass(checked, open)} onClick={onRowClick}>
                   <td className="w-10 px-1.5 py-2.5 align-middle">
                     <button
                       type="button"
@@ -205,6 +208,7 @@ export function OsReceivableTable(props: TableProps) {
         </tbody>
         {summary && <TotalRow summary={summary} prefs={prefs} money={money} />}
       </table>
+    </div>
     </div>
   );
 }

@@ -27,7 +27,7 @@ import { lotToStockLine, pickedStockIds } from "@/features/trade-document/custom
 import { invalidSaveMessage, lineErrorMessages } from "@/features/trade-document/document-form";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
-import { emptyLine, emptyQuotation, newKey, keepsRowOnRemove } from "../lib/defaults";
+import { emptyLine, emptyQuotation, newKey, refillsRowOnRemove } from "../lib/defaults";
 import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
@@ -250,13 +250,12 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   };
 
   const removeRow = (index: number) => {
-    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
-    if (keepsRowOnRemove(index)) {
-      lineArray.update(index, emptyLine());
-      return;
-    }
-    const remaining = lines.length - 1;
+    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
+    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+    const refill = refillsRowOnRemove(lines.length);
+    const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
+    if (refill) lineArray.append(emptyLine());
     if (selectedIndex === null) return;
     if (remaining <= 0) {
       setSelectedIndex(null);
