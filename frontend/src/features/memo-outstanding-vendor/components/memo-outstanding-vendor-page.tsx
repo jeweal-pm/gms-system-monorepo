@@ -48,6 +48,7 @@ import { OutstandingTable, TableSkeleton } from "./outstanding-table";
 import { KpiCards, Pager } from "./parts";
 import { ReportSpecContext } from "./report-context";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -210,8 +211,9 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
   const total = list.data?.total ?? 0;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{spec.title}</h1>
+      <div className={REPORT_CARD}>
       <div className="print:hidden">
         <KpiCards summary={summary.data} loading={summary.isPending} />
       </div>
@@ -286,6 +288,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
           )}
         </div>
       </CustomizeViewLayout>
+      </div>
       {exporter.element}
     </div>
   );

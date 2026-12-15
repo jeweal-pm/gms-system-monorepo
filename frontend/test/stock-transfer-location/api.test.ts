@@ -150,3 +150,12 @@ describe("UT-STL-02d barcode scan", () => {
     expect(await lookupScan("  ", [], reply([]).calls)).toEqual({ kind: "none" });
   });
 });
+
+// Owner 2026-12-15: the New location list must not vanish under the next row's sticky cells.
+describe("New location dropdown", () => {
+  it("opens on document.body (portal)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const table = readFileSync("src/features/stock-transfer-location/components/transfer-table.tsx", "utf8");
+    expect(table).toMatch(/<SelectMenu\s+compact\s+portal\s+value=\{row\.toLocation\}/);
+  });
+});

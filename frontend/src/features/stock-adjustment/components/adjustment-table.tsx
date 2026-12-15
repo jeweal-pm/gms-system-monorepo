@@ -109,11 +109,11 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
                 <td className="px-2 py-4 text-[#6B7480]">{number}</td>
                 <td colSpan={COLUMNS - 3} className="p-0">
                   {editable ? (
-                    <button type="button" onClick={onPick} className="block h-14 w-full px-3 text-left text-sm text-[#95A0A9]">
+                    <button type="button" onClick={onPick} className="block h-10 w-full px-3 text-left text-sm text-[#95A0A9]">
                       {EMPTY_ROW_TEXT}
                     </button>
                   ) : (
-                    <span className="block h-14" />
+                    <span className="block h-10" />
                   )}
                 </td>
               </tr>

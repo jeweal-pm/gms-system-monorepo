@@ -42,6 +42,7 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 
 /**
  * One quotation document (ADR-0025 layout, data from SA quotation rev 1). A saved quotation is remounted
@@ -349,8 +350,8 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
           <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex items-center gap-4">
-                <h2 className="text-base font-medium text-[#20252B]">Item</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                 {/* quotation rev 2 (ADR-0038) / Revision 3: Memo Stock and our stock in one list; it only copies the item's details. */}
                 <span title="Pick stones from stock (Memo Stock and our stock)">

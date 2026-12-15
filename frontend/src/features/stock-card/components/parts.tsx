@@ -7,7 +7,7 @@ import { ReportDateRange } from "@/components/ui/report-date-range";
 import { ReportSelect } from "@/components/ui/report-select";
 import { SortIcon } from "@/components/ui/sort-icon";
 import { pickerGroupTone, type PickerGroupTone } from "@/features/trade-document/picker-ui";
-import { PrintExcel, type ExcelAction } from "@/features/memo-outstanding-vendor/components/filter-bar";
+import { PrintExcel, ToolGroups, type ExcelAction } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { rangeProblem, SEARCH_MAX, type SortDir } from "../model";
 import { ColumnResizer } from "@/components/ui/column-resizer";
 
@@ -146,22 +146,28 @@ type ToolIconsProps = {
   onRefresh?: () => void;
 };
 
-/** Right-side icons: columns, print (PRINT grant), Excel (EXCEL grant), refresh. */
+/** Right-side icons, grouped with dividers (owner 2026-12-15): columns | print (PRINT grant) + Excel (EXCEL grant) | refresh. */
 export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, printLabel, onPrint, excel, refreshing, onRefresh }: ToolIconsProps) {
   return (
-    <div className="flex items-center gap-1">
-      {onCustomize && (
-        <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
-          <Columns3 size={18} aria-hidden />
-        </IconButton>
-      )}
-      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel={printLabel} excel={excel} />
-      {onRefresh && (
-        <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
-          <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
-        </IconButton>
-      )}
-    </div>
+    <ToolGroups
+      groups={[
+        onCustomize && (
+          <IconButton key="customize" ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
+            <Columns3 size={18} aria-hidden />
+          </IconButton>
+        ),
+        (canPrint || excel) && (
+          <div key="output" className="flex items-center gap-1">
+            <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel={printLabel} excel={excel} />
+          </div>
+        ),
+        onRefresh && (
+          <IconButton key="refresh" label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
+            <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+          </IconButton>
+        ),
+      ]}
+    />
   );
 }
 

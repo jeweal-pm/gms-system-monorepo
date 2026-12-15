@@ -60,6 +60,7 @@ import { MAX_PURCHASE_ORDER_LINES, purchaseOrderSchema, type PurchaseOrderFormVa
 import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 
 export const PURCHASE_ORDER_HREF = "/purchase/purchase-order";
 const APPROVAL_TYPE = "purchase-order";
@@ -363,8 +364,8 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
 
               <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
-                  <div className="mb-4 flex flex-wrap items-center gap-3">
-                    <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+                  <div className={ITEM_SECTION_HEAD}>
+                    <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                     <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     {checkedKeys.size > 0 && !readOnly && (
                       <Button size="sm" variant="danger-outline" onClick={removeChecked}>

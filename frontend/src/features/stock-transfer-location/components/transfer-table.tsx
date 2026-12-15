@@ -132,9 +132,9 @@ export function TransferTable(props: TransferTableProps) {
                 <td className="px-2 py-4 text-[#6B7480]">{number}</td>
                 <td colSpan={6} className="p-0">
                   {readOnly ? (
-                    <span className="block h-14" />
+                    <span className="block h-10" />
                   ) : (
-                    <button type="button" onClick={onPickEmpty} className="block h-14 w-full px-3 text-left text-sm text-[#95A0A9]">
+                    <button type="button" onClick={onPickEmpty} className="block h-10 w-full px-3 text-left text-sm text-[#95A0A9]">
                       {EMPTY_ROW_TEXT}
                     </button>
                   )}
@@ -200,8 +200,11 @@ function RowView({
           <div className="mt-1 text-xs text-[#6B7480]">{unitText(row.priceUnit)}</div>
         </td>
         <td className={cx("bg-inherit px-6 py-3", LOCK.location)}>
+          {/* Owner 2026-12-15: the list opens on document.body (portal). Inside the sticky (z-1) column every row is its own
+              stacking layer, so the next row painted over the list and it seemed to vanish. */}
           <SelectMenu
             compact
+            portal
             value={row.toLocation}
             placeholder="Select Location"
             options={newLocationOptions(locations, row.fromLocation, row.toLocation)}

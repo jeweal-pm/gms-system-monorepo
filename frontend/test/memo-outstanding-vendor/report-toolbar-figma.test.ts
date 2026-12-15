@@ -21,9 +21,10 @@ describe("UT-RPT-FIGMA report toolbar", () => {
     expect(due).toContain('placeholder="Due to"');
     expect(due).not.toContain('placeholder="Start"');
   });
-  it("Excel uses the green sheet mark", () => {
+  it("Excel uses the one website Excel mark (owner 2026-12-15: the page-header PNG, not a separate vector)", () => {
     const markup = renderToStaticMarkup(createElement(PrintExcel, { canPrint: true, printDisabled: false, onPrint: () => {}, printLabel: "Print", excel: { onExcel: () => {} } }));
-    expect(markup).toContain('fill="#107C41"');
+    expect(markup).toContain('src="/icons/excel.png"');
+    expect(markup).not.toContain("#107C41");
   });
 });
 

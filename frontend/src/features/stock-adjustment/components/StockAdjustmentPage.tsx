@@ -26,6 +26,7 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -231,8 +232,8 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
 
       <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex flex-wrap items-center gap-4">
-            <h2 className="text-lg font-medium text-[#1C252E]">Stock Adjustment</h2>
+          <div className={ITEM_SECTION_HEAD}>
+            <h2 className={ITEM_SECTION_TITLE}>Stock Adjustment</h2>
             <span className="-ml-2 text-xs text-[#6B7480]">{rowCount} row{rowCount === 1 ? "" : "s"}</span>
             <span ref={fromStockRef}><Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>From Stock</Button></span>
             <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}><ScanIcon /></IconButton>

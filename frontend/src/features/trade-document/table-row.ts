@@ -73,3 +73,17 @@ export function useStickyEnd(tableRef: RefObject<HTMLTableElement | null>) {
     return () => observer.disconnect();
   }, [tableRef]);
 }
+
+/**
+ * Owner 2026-12-15: every item section heading ("Item 5 rows" + its tools) is the same: an 18 px title and a 36 px tall
+ * row whether or not it has a From Stock / PU button, so switching between pages never moves the table.
+ */
+export const ITEM_SECTION_HEAD = "mb-4 flex min-h-9 flex-wrap items-center gap-4";
+export const ITEM_SECTION_TITLE = "text-lg font-medium text-[#1C252E]";
+
+/**
+ * Owner design 2026-12-15 (report layout): the title sits on the grey page; the body (KPI cards, filters, toolbar, table,
+ * pager) is one white card with 24 px padding and rounded corners. Every report page uses these two.
+ */
+export const REPORT_PAGE = "min-h-full space-y-4 bg-gms-page p-4 sm:p-6";
+export const REPORT_CARD = "space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6";

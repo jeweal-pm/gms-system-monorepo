@@ -62,6 +62,7 @@ import { MemoReceiveInfoForm } from "./MemoReceiveInfoForm";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 
 export const MEMO_RECEIVE_HREF = "/memo/memo-receive";
 const APPROVAL_TYPE = "memo-receive";
@@ -361,8 +362,8 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
 
               <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
-                  <div className="mb-4 flex flex-wrap items-center gap-3">
-                    <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+                  <div className={ITEM_SECTION_HEAD}>
+                    <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                     <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
                       <ScanIcon />
