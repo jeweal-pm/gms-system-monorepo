@@ -346,7 +346,7 @@ describe.runIf(canRun)("IT-PU purchase on PostgreSQL", () => {
     expect(saved.docNo).toBe(preview.docNo);
     expect(saved.stockIds).toEqual([null, item.stockId, null]);
     const plain = await purchase.create(ACTOR, purchaseInput(vendorA, [manualLine()], { docDate: "2025-06-01", dueDate: "2025-06-30" }));
-    expect(plain.docNo).toMatch(/^\d+$/);
+    expect(plain.docNo).toMatch(/^PU\d+$/);
 
     const detail = await purchase.get(saved.id);
     const [manualId, stockLineId, poLineId] = detail.lines.map((line) => line.id);
