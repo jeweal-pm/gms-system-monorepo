@@ -10,9 +10,11 @@ import type { masterTrpc } from "@/lib/master-trpc";
 import { readDomainError } from "@/lib/trpc-error";
 import { mapDocumentSaveError } from "./document-api";
 import type { FromStockItem } from "./from-stock-api";
+import { lotPriceIn, type DocumentCurrency, type RateBook } from "./document-currency";
 import { lotPendingShortText, lotTooLargeMessage, sentLotLines } from "./lot-stock";
 import { INVENTORY_UNAVAILABLE_TEXT, isStockBusyCode, onlyLeftText, STOCK_BUSY_TEXT, stockRowMessage } from "./stock-row-errors";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 /**
  * Customer documents whose rows may come From Stock (memo-out rev 2, reserve rev 1). They share the form values, rules
@@ -84,15 +86,17 @@ export function lotPhotos(item: Pick<FromStockItem, "source" | "lotKey"> & { pho
 }
 
 /**
- * The lot's price as the row's starting Sale Price (editable): the lot read's `salePrice` when it is in the DOCUMENT's currency (no
- * conversion here); otherwise empty, as before. Memo Stock lots carry the memo's price, own stock its Sale Price (company currency).
+ * The lot's price as the row's starting Sale Price (editable). Memo Stock lots carry the memo's price in its currency, own stock
+ * its Sale Price in the company currency. INV-20261214-002: in another document currency it is converted (lot currency rate ÷
+ * the document's rate); with only a currency code (no rates) a price in another currency stays empty, as before.
  */
-export function lotUnitPrice(item: { salePrice?: string | null; saleCurrency?: string | null }, currency?: string): string {
-  if (!currency || !item.salePrice || item.saleCurrency !== currency || dec(item.salePrice) <= dec(0)) return "";
-  return toFixed(dec(item.salePrice), 2);
+export function lotUnitPrice(item: { salePrice?: string | null; saleCurrency?: string | null }, document?: string | DocumentCurrency, book?: RateBook): string {
+  if (!document || !item.salePrice || dec(item.salePrice) <= dec(0)) return "";
+  if (typeof document === "string") return item.saleCurrency === document ? toFixed(dec(item.salePrice), 2) : "";
+  return lotPriceIn(item, document, book);
 }
 
-export function lotToStockLine(item: FromStockItem, photoUrl?: (id: string) => string, currency?: string): CustomerStockLine {
+export function lotToStockLine(item: FromStockItem, photoUrl?: (id: string) => string, currency?: string | DocumentCurrency, book?: RateBook): CustomerStockLine {
   return {
     key: newKey(),
     source: "STOCK",
@@ -114,7 +118,7 @@ export function lotToStockLine(item: FromStockItem, photoUrl?: (id: string) => s
     pcs: String(item.pendingPcs),
     weightCt: toFixed(dec(item.pendingWeightCt), 3),
     priceUnit: item.priceUnit === "PER_PCS" ? "PER_PCS" : "PER_CT",
-    unitPrice: lotUnitPrice(item as typeof item & { salePrice?: string | null; saleCurrency?: string | null }, currency),
+    unitPrice: lotUnitPrice(item as typeof item & { salePrice?: string | null; saleCurrency?: string | null }, currency, book),
     discountType: "PERCENT",
     discountValue: "",
     stonePartOrder: [],
@@ -197,6 +201,9 @@ export const stockRowCount = (lines: readonly unknown[]) =>
  */
 export function customerStockSaveError(code: string, noun: string) {
   return (error: unknown, values?: { lines: readonly QuotationLine[] }) => {
+    // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+    const forbidden = readLocationForbidden(error);
+    if (forbidden) return { fieldErrors: [], message: forbidden.message };
     const { domainCode, fieldErrors, details } = readDomainError(error);
     const lines = sentLotLines(values);
     if (domainCode === `${code}_PENDING_SHORT`) {

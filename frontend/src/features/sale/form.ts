@@ -6,6 +6,8 @@ import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type 
 import { lotPhotos } from "@/features/trade-document/customer-stock";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
+import { lotPriceIn, type RateBook } from "@/features/trade-document/document-currency";
+import type { ConfirmRequest } from "@/features/quotation/components/use-confirm";
 
 /**
  * Sale (SL) form model: UI rev 1 + SA rev 1 / ADR-0054 (owner "อนุมัติทั้งสอง" 2026-11-18). Every row is picked
@@ -172,7 +174,7 @@ export function reserveLineToSaleLine(row: SaleReserveLineRef): SaleLine {
 }
 
 /** What the Sale Price prefill needs from the header (ADR-0058 D7). */
-export type SalePriceContext = { currency: string; exchangeRate: string; companyCurrency?: string };
+export type SalePriceContext = { currency: string; exchangeRate: string; companyCurrency?: string; book?: RateBook };
 
 /**
  * An own-stock lot's Sale Price (company currency per price unit) as the document's unit price: as is in the company currency,
@@ -180,8 +182,9 @@ export type SalePriceContext = { currency: string; exchangeRate: string; company
  */
 export function ownSalePrice(item: Pick<FromStockItem, "source"> & { salePrice?: string | null }, context: SalePriceContext): string {
   if (!item.salePrice || dec(item.salePrice) <= dec(0)) return "";
-  // A Memo Stock lot carries the memo's price in the memo's currency: used as is when it is the document currency, else left empty.
-  if (item.source !== "OWN_STOCK") return (item as { saleCurrency?: string | null }).saleCurrency === context.currency ? toFixed(dec(item.salePrice), 2) : "";
+  // A Memo Stock lot carries the memo's price in the memo's currency: as is in that currency, else converted at the rates
+  // (INV-20261214-002); empty while the rates are not known.
+  if (item.source !== "OWN_STOCK") return lotPriceIn({ salePrice: item.salePrice, saleCurrency: (item as { saleCurrency?: string | null }).saleCurrency }, context, context.book);
   if (context.companyCurrency && context.currency === context.companyCurrency) return toFixed(dec(item.salePrice), 2);
   const rate = dec(context.exchangeRate || "0");
   return rate > dec(0) ? toFixed(div(dec(item.salePrice), rate), 2) : "";
@@ -258,12 +261,24 @@ export function clearReserveRows(lines: readonly SaleLine[]): SaleLine[] | null 
 }
 
 /** TC-SL-07: asked before a customer / currency change removes From Reserve rows. */
-export function saleHeaderChangeConfirm(count: number, field: "customer" | "currency") {
+export function saleHeaderChangeConfirm(count: number, field: "customer" | "currency", recalculate?: { from: string; to: string }): ConfirmRequest {
   const rows = `${count} ${count === 1 ? "row" : "rows"}`;
+  const removal = count > 0 ? `This removes the ${rows} taken From Reserve. Rows taken From Stock stay.` : "";
+  // INV-20261214-002 (owner 2026-12-15): Recalculate / Cancel; Cancel puts the previous currency back.
+  if (recalculate) {
+    const prices = `Prices are in ${recalculate.from}. Recalculate them in ${recalculate.to} at the new exchange rate? Cancel keeps ${recalculate.from}.`;
+    return {
+      title: field === "customer" ? "Change the customer?" : "Recalculate prices?",
+      body: removal ? `${removal} ${prices}` : prices,
+      cancelLabel: "Cancel",
+      confirmLabel: "Recalculate",
+      confirmVariant: "primary",
+    };
+  }
   return {
     title: `Change the ${field}?`,
-    body: `This removes the ${rows} taken From Reserve. Rows taken From Stock stay.`,
-    cancelLabel: `Keep ${field}`,
+    body: removal,
+    cancelLabel: field === "currency" ? "Cancel" : `Keep ${field}`,
     confirmLabel: `Change ${field}`,
   };
 }

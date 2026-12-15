@@ -9,14 +9,17 @@ import { exchangeRateLabel } from "../../lib/format";
 import { useOptions } from "../../options-context";
 import type { QuotationFormValues } from "../../schema";
 import { Field, FormDateInput, FormSelect, TextInput } from "../ui";
+import { useConfirm } from "../use-confirm";
+import { afterDialogClose, convertDocumentMoney, rateOf, recalculateConfirm, type DocumentMoney } from "@/features/trade-document/document-currency";
 
 /**
  * Header fields (ADR-0025 §1): customers and addresses from `quotation.options` (SA-QT-06); currencies and
  * the exchange rate from Setup › Currency (currency UI rev 1: Exchange Rate = the Selling Rate).
  */
-export function QuotationInfoForm() {
+export function QuotationInfoForm({ recalculatePrices = false }: { recalculatePrices?: boolean } = {}) {
   const {
     register,
+    getValues,
     setValue,
     resetField,
     control,
@@ -36,9 +39,32 @@ export function QuotationInfoForm() {
   const shippingOptions = addresses.filter((a) => a.type === "SHIPPING").map((a) => ({ value: a.id, label: a.label }));
   const invoiceOptions = addresses.filter((a) => a.type === "INVOICE").map((a) => ({ value: a.id, label: a.label }));
 
+  const { confirm, dialog } = useConfirm();
+  const book = currencyOptions.data ? { baseCode, items } : undefined;
+
   // Exchange Rate = the currency's Selling Rate (Q-CUR-07); the base currency leaves it empty.
+  // INV-20261214-002 (owner 2026-12-15): with money already on the document, Recalculate moves it to the new currency
+  // (old price × old rate ÷ new rate); Cancel puts the previous currency and rate back. `currency` / `exchangeRate` here are
+  // still the values before this change (this render's).
   const onCurrencyChange = (code: string) => {
-    setValue("exchangeRate", quotationExchangeRate(items, baseCode, code), { shouldDirty: true });
+    const previous = { currency, exchangeRate };
+    const nextRate = quotationExchangeRate(items, baseCode, code);
+    setValue("exchangeRate", nextRate, { shouldDirty: true });
+    if (!recalculatePrices || !previous.currency || code === previous.currency) return;
+    const from = rateOf(previous.currency, book, previous);
+    const to = rateOf(code, book, { currency: code, exchangeRate: nextRate });
+    if (!convertDocumentMoney(getValues() as DocumentMoney, from, to)) return;
+    void (async () => {
+      const ok = await confirm(recalculateConfirm(previous.currency, code));
+      await afterDialogClose();
+      if (!ok) {
+        setValue("currency", previous.currency, { shouldDirty: true });
+        setValue("exchangeRate", previous.exchangeRate, { shouldDirty: true });
+        return;
+      }
+      const patch = convertDocumentMoney(getValues() as DocumentMoney, from, to);
+      for (const [name, value] of Object.entries(patch ?? {})) setValue(name as "lines", value as never, { shouldDirty: true });
+    })();
   };
 
   // Changing the customer picks its default addresses and currency (ADR-0025 open question 8).
@@ -94,6 +120,7 @@ export function QuotationInfoForm() {
         <TextInput maxLength={100} {...register("ref")} />
       </Field>
     </div>
+    {dialog}
     </div>
   );
 }

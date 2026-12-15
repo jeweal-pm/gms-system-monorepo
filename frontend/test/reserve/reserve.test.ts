@@ -10,7 +10,7 @@ import { canViewReserve } from "@/features/reserve/components/ReservePage";
 import { ItemTable } from "@/features/quotation/components/items/ItemTable";
 import { DocumentKindContext, QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { customerStockConfig } from "@/features/trade-document/customer-stock-config";
+import { customerFromStockProps, customerStockConfig } from "@/features/trade-document/customer-stock-config";
 import { emptyCustomerStock, lotToStockLine, toCustomerStockInput, type CustomerStockFormValues } from "@/features/trade-document/customer-stock";
 import { memoLot } from "../trade-document/lot-fixture";
 import { gatewayError } from "../partner/helpers";
@@ -45,8 +45,10 @@ describe("page settings (UT-RS-02, design 01/02)", () => {
     expect(config.kind?.documentNote.hint).toBe("Printed on the reserve for the customer");
     const picker = config.picker!.render({ values: emptyCustomerStock(), onClose: noop, onAdd: noop });
     expect(isValidElement(picker)).toBe(true);
-    expect((picker as { props: { title: string; showPrice: boolean; vendorId?: string } }).props).toMatchObject({ title: "Add From Stock", showPrice: false });
-    expect((picker as { props: { vendorId?: string } }).props.vendorId).toBeUndefined();
+    // INV-20261214-002: the dialog is wrapped to read the currency rates; its settings come from customerFromStockProps.
+    const settings = customerFromStockProps((picker as { props: Parameters<typeof customerFromStockProps>[0] }).props, undefined);
+    expect(settings).toMatchObject({ title: "Add From Stock", showPrice: false });
+    expect((settings as { vendorId?: string }).vendorId).toBeUndefined();
     expect(config.picker!.addedToast(2)).toBe("Added 2 items from Stock");
     // ADR-0050: no Approve confirm on the page; the reserve approval setting drives Save / Send to approve.
     expect(config).not.toHaveProperty("approval");

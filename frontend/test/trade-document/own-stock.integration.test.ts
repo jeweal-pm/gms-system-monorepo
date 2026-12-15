@@ -13,7 +13,7 @@ import { emptyLine, emptyQuotation } from "@/features/quotation/lib/defaults";
 import { quotationSchema, type QuotationFormValues } from "@/features/quotation/schema";
 import { EditReservePage } from "@/features/reserve/components/ReservePage";
 import { mapReserveSaveError } from "@/features/reserve/api";
-import { customerStockConfig } from "@/features/trade-document/customer-stock-config";
+import { customerFromStockProps, customerStockConfig } from "@/features/trade-document/customer-stock-config";
 import {
   customerStockSaveError,
   emptyCustomerStock,
@@ -311,11 +311,21 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
       mapRestoreError: () => ({ message: "", refetch: false }), pickerTitle: "Add From Stock", approvalType: "reserve", notePlaceholder: "", noteHint: "", daybook: null, photos: { upload: null, url: (id: string) => id } as never });
     expect(config.pickHint).toBe("Pick stones from stock (Memo Stock and our stock)");
     const onAdd = vi.fn();
-    const element = config.picker!.render({ values: customerValues([lotToStockLine(ownItem)]), onClose: () => undefined, onAdd }) as ReactElement<{ fromStock: boolean; pickedIds: Set<string>; onConfirm: (items: FromStockItem[]) => void }>;
+    const wrapper = config.picker!.render({ values: customerValues([lotToStockLine(ownItem)]), onClose: () => undefined, onAdd }) as ReactElement<Parameters<typeof customerFromStockProps>[0]>;
+    const element = { props: customerFromStockProps(wrapper.props, undefined) };
     expect(element.props.fromStock).toBe(true);
     expect([...element.props.pickedIds]).toEqual([OWN_LOT]);
     element.props.onConfirm([memoItem, ownItem]);
     expect(onAdd.mock.calls[0]![0]).toMatchObject([{ lotKey: MEMO_LOT, memoStockId: "", ownStockId: "" }, { lotKey: OWN_LOT, memoStockId: "", ownStockId: "", locationId: "BKK-01" }]);
+  });
+
+  it("INV-20261214-002: picked lots are priced in the document currency at its rate", () => {
+    const onAdd = vi.fn();
+    const values = { ...customerValues([]), currency: "USD", exchangeRate: "33" };
+    const book = { baseCode: "THB", items: [] };
+    customerFromStockProps({ title: "Add From Stock", values, photoUrl: (id) => id, onClose: () => undefined, onAdd }, book)
+      .onConfirm([{ ...ownItem, salePrice: "15000", saleCurrency: "THB" } as FromStockItem]);
+    expect(onAdd.mock.calls[0]![0][0].unitPrice).toBe("454.55");
   });
 
   it("Memo Return's vendor picker still reads memoStock.list (unchanged)", () => {

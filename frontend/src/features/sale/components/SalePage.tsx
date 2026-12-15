@@ -8,6 +8,8 @@ import { useConfirm, type ConfirmRequest } from "@/features/quotation/components
 import { QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { QuotationOptionsContext } from "@/features/quotation/options-context";
 import { useApprovalSetting } from "@/features/trade-document/approval-flow";
+import { afterDialogClose, convertDocumentMoney, rateOf, type DocumentMoney, type RateBook } from "@/features/trade-document/document-currency";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { DAYBOOK } from "@/features/trade-document/daybook/model";
 import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { daybookLoadError, DocumentDaybook, documentAccess, useDocumentAccess, type DaybookState, type DeletedInfo, type RestoreOutcome } from "@/features/trade-document/document-api";
@@ -176,19 +178,26 @@ export const SALE_BINDING: SaleBinding = {
 type HeaderField = "customerId" | "shippingAddressId" | "invoiceAddressId" | "currency" | "exchangeRate";
 const HEADER_FIELDS: readonly HeaderField[] = ["customerId", "shippingAddressId", "invoiceAddressId", "currency", "exchangeRate"];
 type HeaderSnapshot = Record<HeaderField, string>;
+/** The parts of the sale a currency change converts (INV-20261214-002). */
+type MoneyField = "lines" | "discount" | "serviceCharges" | "labor";
 type WatchInfo = { name?: string; type?: string };
 
 /**
  * Q-SL-05 / TC-SL-07: a user change of the customer or currency asks first when From Reserve rows would go; OK empties
- * them (From Stock rows stay), Cancel puts the customer, addresses, currency and rate back. The check runs after the
- * header's own follow-up updates (default addresses and currency), so it sees the whole change. Resets and loads are
- * not user changes and only record the new header.
+ * them (From Stock rows stay), Cancel puts the customer, addresses, currency and rate back. INV-20261214-002 (owner
+ * 2026-12-15): a currency change with money on the sale also asks to Recalculate it (old price × old rate ÷ new rate) in the
+ * same question. The check runs after the header's own follow-up updates (default addresses and currency), so it sees the
+ * whole change. Resets and loads are not user changes and only record the new header.
  */
 export function createReserveRowGuard(form: {
   getValues: () => SaleFormValues;
-  setValue: (name: HeaderField | "lines", value: never, options: { shouldDirty: boolean }) => void;
+  setValue: (name: HeaderField | MoneyField, value: never, options: { shouldDirty: boolean }) => void;
   confirm: (request: ConfirmRequest) => Promise<boolean>;
   defer?: (run: () => void) => void;
+  /** Setup › Currency rates (undefined until loaded: then only the sale's own rates are known). */
+  rates?: () => RateBook | undefined;
+  /** Waits for the dialog to close before the header changes (default: one painted frame). */
+  afterClose?: () => Promise<void>;
 }) {
   const snapshot = (): HeaderSnapshot => {
     const values = form.getValues();
@@ -197,21 +206,37 @@ export function createReserveRowGuard(form: {
   const defer = form.defer ?? ((run: () => void) => setTimeout(run, 0));
   let settled = snapshot();
   let handling = false;
-  const set = (name: HeaderField | "lines", value: unknown) => form.setValue(name, value as never, { shouldDirty: true });
+  const set = (name: HeaderField | MoneyField, value: unknown) => form.setValue(name, value as never, { shouldDirty: true });
+
+  const afterClose = form.afterClose ?? afterDialogClose;
 
   const handle = async (field: "customer" | "currency", previous: HeaderSnapshot) => {
     const values = form.getValues();
     const count = reserveRowCount(values.lines);
-    const changed = values.customerId !== previous.customerId || values.currency !== previous.currency;
-    if (count === 0 || !changed) {
+    const customerChanged = values.customerId !== previous.customerId;
+    const currencyChanged = values.currency !== previous.currency;
+    const book = form.rates?.();
+    const from = currencyChanged ? rateOf(previous.currency, book, { currency: previous.currency, exchangeRate: previous.exchangeRate }) : null;
+    const to = currencyChanged ? rateOf(values.currency, book, { currency: values.currency, exchangeRate: values.exchangeRate ?? "" }) : null;
+    // What stays after OK: From Reserve rows go, the rest is converted.
+    const remaining = () => {
+      const current = form.getValues();
+      return { ...current, lines: (count > 0 ? clearReserveRows(current.lines) : null) ?? current.lines };
+    };
+    const recalc = previous.currency && currencyChanged ? convertDocumentMoney(remaining() as DocumentMoney, from, to) !== null : false;
+    if ((count === 0 || !(customerChanged || currencyChanged)) && !recalc) {
       settled = snapshot();
       handling = false;
       return;
     }
-    const ok = await form.confirm(saleHeaderChangeConfirm(count, values.customerId !== previous.customerId ? "customer" : field));
+    const kind = customerChanged ? "customer" : field;
+    const ok = await form.confirm(saleHeaderChangeConfirm(count, kind, recalc ? { from: previous.currency, to: values.currency } : undefined));
+    await afterClose();
     if (ok) {
-      const cleared = clearReserveRows(form.getValues().lines);
-      if (cleared) set("lines", cleared);
+      const next = remaining();
+      if (count > 0) set("lines", next.lines);
+      const patch = recalc ? convertDocumentMoney(next as DocumentMoney, from, to) : null;
+      for (const [name, value] of Object.entries(patch ?? {})) set(name as MoneyField, value);
       settled = snapshot();
     } else {
       for (const name of HEADER_FIELDS) set(name, previous[name]);
@@ -240,14 +265,18 @@ export function SaleInfoForm({ options }: { options: SaleOptions | undefined }) 
   const { getValues, setValue, watch } = useFormContext<SaleFormValues>();
   const { confirm, dialog } = useConfirm();
   const confirmRef = useRef(confirm);
+  const book = useRateBook();
+  const bookRef = useRef(book);
   useEffect(() => {
     confirmRef.current = confirm;
+    bookRef.current = book;
   });
   useEffect(() => {
     const guard = createReserveRowGuard({
       getValues: () => getValues(),
       setValue: (name, value, opts) => setValue(name, value, opts),
       confirm: (request) => confirmRef.current(request),
+      rates: () => bookRef.current,
     });
     const subscription = watch((_value, info) => guard.onWatch(info));
     return () => subscription.unsubscribe();
