@@ -95,9 +95,10 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
           {mode === "create" ? (
             <TextField
               key="username-input" id="user-username"
-              label="Username"
+              label="Email"
+              type="email"
               required
-              placeholder="Used to sign in"
+              placeholder="name@example.com"
               autoComplete="off"
               maxLength={USERNAME_MAX + 8}
               spellCheck={false}
@@ -108,7 +109,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           ) : (
             // Not registered: the username is immutable after creation (ADR-0020 §1).
-            <TextField key="username-fixed" id="user-username" label="Username" required disabled value={username} readOnly />
+            <TextField key="username-fixed" id="user-username" label="Email" required disabled value={username} readOnly />
           )}
 
           {mode === "view" || superAdmin ? (

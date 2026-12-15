@@ -154,6 +154,9 @@
 body { margin: 0; background: var(--color-gms-page); color: var(--gms-ink); font-family: var(--font-sans); font-size: var(--text-gms-body); line-height: var(--text-gms-body--line-height); }
 /* QA 2026-11-30 (TC-50): in the base layer, so a button's or field's own font-size / font-weight classes apply. */
 @layer base { button, input, select, textarea { font: inherit; } }
+/* Owner 2026-12-14: a locked field never shows a blinking caret or takes a text selection, even with caret browsing (F7)
+   or a tap on a touch screen; read-only fields that still focus (e.g. a date opener) hide the caret too. */
+@layer base { :is(input, textarea):disabled { caret-color: transparent; user-select: none; -webkit-user-select: none; } :is(input, textarea)[readonly] { caret-color: transparent; } }
 
 /*
  * Owner 2026-12-04: one checkbox look for the whole project (native <input type="checkbox">).
@@ -319,8 +322,16 @@ select:-webkit-autofill {
 .gms-scrim-in { animation: gms-scrim-in 180ms ease-out; }
 .gms-modal-in { animation: gms-modal-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
+/* Owner 2026-12-14 (shadcn admin reference): the overlaid sidebar (iPad mini) grows from the rail width to full and
+   shrinks back, 200 ms linear (DRAWER_OUT_MS), its labels clipped as it narrows — the same motion as wide screens. */
+@keyframes gms-drawer-in { from { width: var(--spacing-gms-rail); } }
+@keyframes gms-drawer-out { to { width: var(--spacing-gms-rail); } }
+@keyframes gms-scrim-out { to { opacity: 0; } }
+.gms-drawer-in { animation: gms-drawer-in 200ms linear; }
+.gms-drawer-out { animation: gms-drawer-out 200ms linear forwards; }
+.gms-scrim-out { animation: gms-scrim-out 200ms linear forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .gms-scrim-in, .gms-modal-in, dialog.gms-modal-in[open]::backdrop { animation: none; }
+  .gms-scrim-in, .gms-modal-in, dialog.gms-modal-in[open]::backdrop, .gms-drawer-in, .gms-drawer-out, .gms-scrim-out { animation: none; }
 }
 
 @keyframes gms-photo-pulse {
@@ -418,9 +429,83 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
    (owner 2026-12-12: in proportion to the window, still larger than the content): 1024 0.767, 1280 0.833, 1440 0.875, 1600 0.917.
    `--app-vh` / `--app-vw` are the window in the zoomed CSS pixels, so full-height boxes still reach the bottom
    (lib/viewport does the same in JS). Owner 2026-12-12: 768–1023 px (upright iPad, narrow window) uses the 1024 scale;
-   phones (< 768 px) are not zoomed (they get the "not available" notice). */
+   phones (< 768 px) are not zoomed (they get the "not available" notice). Owner 2026-12-14: iPad (768–1279 px, both
+   orientations) is drawn at 0.875 instead, so text is ~12–13 px and icons ~14–16 px like a shadcn admin at that size.
+   Sidebar there 0.9375. */
 :root { --app-zoom: 1; --app-vh: 100dvh; --app-vw: 100vw; }
-@media (min-width: 768px) and (max-width: 1279.98px) { html { zoom: 0.533333; } :root { --app-zoom: 0.533333; --app-vh: calc(100dvh / 0.533333); --app-vw: calc(100vw / 0.533333); } .gms-unzoom { zoom: 1.4375; --app-zoom: 0.766667; --app-vh: calc(100dvh / 0.766667); --app-vw: calc(100vw / 0.766667); } }
+@media (min-width: 768px) and (max-width: 1279.98px) { html { zoom: 0.875; } :root { --app-zoom: 0.875; --app-vh: calc(100dvh / 0.875); --app-vw: calc(100vw / 0.875); } .gms-unzoom { zoom: 1.071429; --app-zoom: 0.9375; --app-vh: calc(100dvh / 0.9375); --app-vw: calc(100vw / 0.9375); } }
 @media (min-width: 1280px) and (max-width: 1439.98px) { html { zoom: 0.666667; } :root { --app-zoom: 0.666667; --app-vh: calc(100dvh / 0.666667); --app-vw: calc(100vw / 0.666667); } .gms-unzoom { zoom: 1.25; --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } }
 @media (min-width: 1440px) and (max-width: 1599.98px) { html { zoom: 0.75; } :root { --app-zoom: 0.75; --app-vh: calc(100dvh / 0.75); --app-vw: calc(100vw / 0.75); } .gms-unzoom { zoom: 1.166667; --app-zoom: 0.875; --app-vh: calc(100dvh / 0.875); --app-vw: calc(100vw / 0.875); } }
 @media (min-width: 1600px) and (max-width: 1919.98px) { html { zoom: 0.833333; } :root { --app-zoom: 0.833333; --app-vh: calc(100dvh / 0.833333); --app-vw: calc(100vw / 0.833333); } .gms-unzoom { zoom: 1.1; --app-zoom: 0.916667; --app-vh: calc(100dvh / 0.916667); --app-vw: calc(100vw / 0.916667); } }
+
+/* Owner 2026-12-14: native dropdown lists look like the Vendor / Customer popover — white card, #EDEDED border, grey
+   (#F3F3F3) hover instead of the OS blue, chosen option teal — wherever the browser supports customizable selects
+   (Chromium); elsewhere the OS list stays. Unlayered on purpose so it beats a field's `appearance-none`; a select that
+   draws its own chevron (`appearance-none`) hides the built-in picker icon. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) { appearance: base-select; }
+  /* base-select renders the field as a flex box with align-items: normal, pinning the label to the top of tall fields. */
+  select { align-items: center; }
+  select.appearance-none::picker-icon { display: none; }
+  select::picker-icon { color: var(--color-gms-text); transition: rotate 150ms; }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    margin-block: 4px;
+    padding-block: 8px;
+    border: 1px solid var(--color-gms-border);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+  select option { padding: 6px 12px; font-size: 14px; line-height: 20px; color: var(--color-gms-text); background: transparent; }
+  select option:hover,
+  select option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }
+  select option:checked { font-weight: 500; color: var(--color-gms-primary); }
+  select option::checkmark { display: none; }
+}
+
+/* Owner 2026-12-14: the toast stack moves smoothly between collapsed (peeking) and fanned out. */
+.gms-toast-slot { transform-origin: top right; transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms; }
+@media (prefers-reduced-motion: reduce) { .gms-toast-slot { transition: opacity 150ms; } }
+
+/* Owner 2026-12-14: page skeleton bones (page-skeleton.tsx) — a soft grey block with a light sweep moving across it
+   every 1.4 s; a plain block with reduced motion. */
+@keyframes gms-bone-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.gms-bone {
+  background-color: #E8EAED;
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.65) 50%, transparent 100%);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: gms-bone-sweep 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .gms-bone { animation: none; background-image: none; } }
+
+/* Owner 2026-12-14: collapsed borders do not travel with sticky cells, so a sticky report header draws its lines as
+   inset shadows: `gms-th-start` / `gms-th-end` dividers, the line under a group heading, and the header's bottom edge
+   with a soft shadow so a row half-scrolled under it reads as passing beneath. */
+.gms-head th {
+  box-shadow: var(--gms-th-start, 0 0 #0000), var(--gms-th-end, 0 0 #0000), var(--gms-th-bottom, 0 0 #0000), var(--gms-th-drop, 0 0 #0000);
+}
+.gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }
+.gms-head th.gms-th-end { --gms-th-end: inset -1px 0 0 #E9EDED; }
+.gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }
+.gms-head > tr:last-child > th,
+.gms-head th[rowspan="2"] { --gms-th-bottom: inset 0 -1px 0 #E9EDED; --gms-th-drop: 0 4px 6px -4px rgb(28 37 46 / 0.14); }
+
+/* Owner 2026-12-14: header- and Total-coloured bands behind a report table's scrollbar gutters (useHeadBand sets the
+   vars). Positioned from the border box so the bottom band reaches under the horizontal gutter. */
+.gms-head-band {
+  background-image: linear-gradient(var(--gms-head-bg, transparent), var(--gms-head-bg, transparent)),
+    linear-gradient(var(--gms-foot-bg, transparent), var(--gms-foot-bg, transparent));
+  background-size: 100% var(--gms-head-h, 0px), 100% var(--gms-foot-h, 0px);
+  background-position: top, bottom;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+}
+/* A sticky Total row keeps its top line (collapsed borders do not travel with sticky cells). */
+.gms-foot > tr > :is(td, th) { box-shadow: inset 0 1px 0 var(--color-gms-border); }
+
+/* Owner 2026-12-14: once a report column is resized (ColumnResizer), the table is fixed-layout; long text ends in "…". */
+table[data-resized] :is(th, td) { overflow: hidden; text-overflow: ellipsis; }

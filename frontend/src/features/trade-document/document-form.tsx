@@ -576,9 +576,9 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
-                    <div className="w-full shrink-0 lg:w-[440px]">
+                    <div className="ml-auto min-w-0 flex-[0_1_440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>

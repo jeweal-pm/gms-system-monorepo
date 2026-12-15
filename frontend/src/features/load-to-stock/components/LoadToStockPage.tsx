@@ -70,6 +70,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { loadToStockSource } from "@/features/export-print/targets/stock-sources";
 import { loadPhotoUrl } from "../api";
 import { refsById, rowCost } from "../form";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -94,7 +95,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 /** `/inventory/load-to-stock` — a new Load to Stock (FE-LS-002). */
 export function LoadToStockPage() {
   const access = useDocumentAccess("load-to-stock");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
   return <LoadToStockForm access={access} />;
 }
@@ -103,7 +104,7 @@ export function LoadToStockPage() {
 export function EditLoadToStockPage({ id }: { id: string }) {
   const access = useDocumentAccess("load-to-stock");
   const detail = useLoadDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? loadLoadError(detail.error) : LOAD_NOT_FOUND}</p>;
   return <LoadToStockForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
@@ -564,7 +565,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote placeholder="e.g. Loaded into the safe on arrival." hint={LOAD_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

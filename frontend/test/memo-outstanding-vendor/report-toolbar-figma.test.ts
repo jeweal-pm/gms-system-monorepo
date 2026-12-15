@@ -10,7 +10,7 @@ describe("UT-RPT-FIGMA report toolbar", () => {
     const markup = renderToStaticMarkup(createElement(ReportDateRange, { label: "Doc date range", from: "", to: "", onFrom: () => {}, onTo: () => {} }));
     expect(markup.match(/role="group"/g)).toHaveLength(1);
     expect(markup.indexOf('aria-label="Open calendar"')).toBeLessThan(markup.indexOf('placeholder="Start"'));
-    expect(markup).toContain("focus-within:bg-[#E3F0F0]");
+    expect(markup).toContain("data-[active]:border-[#1C252E] data-[active]:bg-[#E3F0F0]");
     expect(markup).not.toContain("pr-10");
   });
   it("placeholders default to Start / Due; O/S reports rename them via props", () => {

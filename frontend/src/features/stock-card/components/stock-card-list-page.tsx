@@ -32,6 +32,7 @@ import { DateRange, EmptyCard, ErrorBanner, LocationSelect, SearchBox, TableSkel
 import { StockCardTable } from "./stock-card-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockCardViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -43,7 +44,7 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/stock-movement/stock-card`: needs stock-card VIEW (the server checks every call). */
 export function StockCardListPage() {
   const access = useStockCardAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <StockCardList canPrint={access.print} canExcel={access.excel} />;
 }

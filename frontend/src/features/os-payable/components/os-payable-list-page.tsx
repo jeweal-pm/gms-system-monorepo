@@ -44,6 +44,7 @@ import { PAYABLE_HREF } from "@/features/payable/form";
 import { OsPayableTable } from "./os-payable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsPayableViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -58,7 +59,7 @@ const serverToday = () => "";
 /** `/account/account-outstanding/payable`: needs outstanding-payable VIEW (the server checks every call). */
 export function OsPayableListPage() {
   const access = useOsPayableAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <OsPayableList canPrint={access.print} canExcel={access.excel} canOpenPurchase={access.purchaseView} canOpenPayable={access.payableView} />;
 }
@@ -229,7 +230,7 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
       <CustomizeViewLayout panel={<OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex flex-wrap items-start gap-2.5">
+            <div className="flex flex-wrap items-start gap-2">
               <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
               <StatusSelect value={state.status} counts={summary?.counts} ranged={range !== null} onChange={(status) => navigate(withFilters(state, { status }))} />
               <VendorFilter

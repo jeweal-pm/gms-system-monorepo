@@ -32,6 +32,7 @@ import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
 import { AgingStockTable } from "./aging-stock-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { AgingStockViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -43,7 +44,7 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/aging-stock`: needs aging-stock VIEW (the server checks every call). */
 export function AgingStockListPage() {
   const access = useAgingStockAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <AgingStockList canPrint={access.print} canExcel={access.excel} canOpenLoad={access.loadView} />;
 }

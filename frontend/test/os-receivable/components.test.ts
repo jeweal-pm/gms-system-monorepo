@@ -107,7 +107,7 @@ describe("UT-OR-04 table", () => {
 
   it("Total row from the summary with the excluded caption", () => {
     const markup = table();
-    expect(markup).toContain("<tfoot>");
+    expect(markup).toContain('<tfoot class="gms-foot sticky bottom-0 z-[2]">'); // sticky Total (owner 2026-12-14)
     expect(markup).toContain("40,000.00");
     expect(markup).toContain("26,000.00");
     expect(markup).toContain("Excludes 1 sale without an exchange rate");

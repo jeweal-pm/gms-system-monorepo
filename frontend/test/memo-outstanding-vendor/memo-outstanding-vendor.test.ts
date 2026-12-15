@@ -68,12 +68,13 @@ describe("UT-MOV-F1 due label", () => {
 });
 
 describe("UT-MOV-F1 KPI cards and number formats", () => {
-  it("shows the four cards with the company currency on Grand total", () => {
+  it("shows the four cards; Grand total has no currency in its label (owner 2026-12-14)", () => {
     const markup = html(KpiCards, { summary: { documents: 5, overdue: 3, dueIn7Days: 1, grandTotal: "1467048.75", companyCurrency: "THB" }, loading: false });
     expect(markup).toContain("Documents");
     expect(markup).toContain("Overdue");
     expect(markup).toContain("Due in 7 days");
-    expect(markup).toContain("Grand total (THB)");
+    expect(markup).toContain("Grand total");
+    expect(markup).not.toContain("(THB)");
     expect(markup).toContain("1,467,048.75");
     expect(markup).toMatch(/text-gms-danger[^>]*>3</);
   });
@@ -263,19 +264,15 @@ describe("UT-MOV-F2 Customize view", () => {
 });
 
 describe("UT-MOV-F2 selection, Print and Excel", () => {
-  it("selection bar: n selected, Show selected rows only, Print only with PRINT, Excel only with EXCEL, Clear", () => {
-    const withPrint = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, canPrint: true, onPrint: noop, excel: { onExcel: noop }, onClear: noop });
-    expect(withPrint).toContain("2 selected");
-    expect(withPrint).toContain("Show selected rows only");
-    expect(withPrint).toContain('aria-checked="false"');
-    expect(withPrint).toContain("Print selected items");
-    expect(withPrint).toMatch(/aria-label="Export to Excel"/);
-    expect(withPrint).not.toContain("isn&#x27;t available yet");
-    expect(withPrint).toContain("Clear");
-    const noPrint = html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, canPrint: false, onPrint: noop, onClear: noop });
-    expect(noPrint).not.toContain("Print selected items");
-    expect(noPrint).toContain('aria-checked="true"');
-    expect(noPrint).not.toContain("Export to Excel");
+  it("selection bar: n selected, Show selected rows only and Clear only — Print / Excel stay on the toolbar (owner 2026-12-14)", () => {
+    const bar = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, onClear: noop });
+    expect(bar).toContain("2 selected");
+    expect(bar).toContain("Show selected rows only");
+    expect(bar).toContain('aria-checked="false"');
+    expect(bar).toContain("Clear");
+    expect(bar).not.toContain("Print");
+    expect(bar).not.toContain("Excel");
+    expect(html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, onClear: noop })).toContain('aria-checked="true"');
   });
 
   it("toolbar hides Print without PRINT and Excel without EXCEL (export-print S-08)", () => {

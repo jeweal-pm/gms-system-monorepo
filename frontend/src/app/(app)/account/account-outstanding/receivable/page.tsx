@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { TabPage } from "@/features/home/tabs/tab-host";
 import type { Breadcrumb } from "@/features/home/navigation";
 import { OsReceivableListPage } from "@/features/os-receivable/components/os-receivable-list-page";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const breadcrumbs: Breadcrumb[] = [{ label: "Home", href: "/" }, { label: "Account Outstanding" }, { label: "O/S Receivable" }];
 
@@ -12,7 +13,7 @@ export default function OsReceivableRoute() {
   return (
     <TabPage breadcrumbs={breadcrumbs}>
       {/* Filters live in the URL search params, read on the client. */}
-      <Suspense fallback={<p className="p-10 text-gms-body text-gms-text-secondary">Loading…</p>}>
+      <Suspense fallback={<ReportListSkeleton />}>
         <OsReceivableListPage />
       </Suspense>
     </TabPage>

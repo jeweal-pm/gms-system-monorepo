@@ -39,7 +39,7 @@ type TableProps = {
 };
 
 const balanceTone = pickerGroupTone.purple;
-const numCell = "px-3 py-2 text-right align-top tabular-nums whitespace-nowrap";
+const numCell = "px-3 py-2 text-right align-middle tabular-nums whitespace-nowrap";
 
 /** A press on a control or link inside the row never opens the card twice. */
 const fromControl = (event: MouseEvent) => (event.target as HTMLElement).closest("a, button, input, label") !== null;
@@ -139,7 +139,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
         </tbody>
         <tfoot>
           <tr className="border-t border-gms-border bg-gms-table-total font-semibold">
-            <th scope="row" colSpan={labelSpan} className="px-3 py-2 text-left align-top">
+            <th scope="row" colSpan={labelSpan} className="px-3 py-2 text-left align-middle">
               <span className="pl-[60px]">Total</span>
             </th>
             <td className={numCell}>{formatPcs(totals.balancePcs)}</td>

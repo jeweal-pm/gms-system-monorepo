@@ -12,7 +12,18 @@ export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 
 /** Row backgrounds (owner image 03): default white, hover light grey, selected (checked) light teal. */
 const TEAL_HEAD = cx(COLUMN_TONE.teal.head, "text-[#0E5E63]");
-const DIVIDER = "border-l border-[#D5DADF]";
+/**
+ * Owner 2026-12-14: New location / Pcs / Weight are locked to the right edge while the table scrolls sideways. Sticky
+ * cells need an opaque background (`bg-inherit` takes the row's) and draw their divider and edge shadow as box-shadows,
+ * since collapsed borders do not travel with sticky cells.
+ */
+const LOCK_EDGE = "shadow-[inset_1px_0_0_#D5DADF,-6px_0_8px_-6px_rgb(28_37_46/0.18)]";
+const LOCK = {
+  location: cx("sticky right-[260px] z-[1] w-[260px] min-w-[260px] max-w-[260px]", LOCK_EDGE),
+  pcs: "sticky right-[150px] z-[1] w-[110px] min-w-[110px] max-w-[110px]",
+  weight: "sticky right-0 z-[1] w-[150px] min-w-[150px] max-w-[150px]",
+  all: cx("sticky right-0 z-[1] w-[520px] min-w-[520px]", LOCK_EDGE),
+};
 
 export type TransferTableProps = {
   rows: readonly TransferRow[];
@@ -68,7 +79,7 @@ export function TransferTable(props: TransferTableProps) {
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all rows" className="size-4 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label="Select all rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
@@ -78,9 +89,9 @@ export function TransferTable(props: TransferTableProps) {
             <SortTh title="PCS" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
             <SortTh title="WEIGHT" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
             <SortTh title="PRICE" sub="UNIT" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
-            <th scope="col" className={cx("min-w-[260px] px-6 py-3 font-medium", TEAL_HEAD, DIVIDER)}>New location</th>
-            <th scope="col" className={cx("w-[110px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>Pcs</th>
-            <th scope="col" className={cx("w-[150px] px-3 py-3 text-right font-medium", TEAL_HEAD)}>Weight</th>
+            <th scope="col" className={cx("px-6 py-3 font-medium", TEAL_HEAD, LOCK.location, "z-[2]")}>New location</th>
+            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.pcs, "z-[2]")}>Pcs</th>
+            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.weight, "z-[2]")}>Weight</th>
           </tr>
         </thead>
         <tbody>
@@ -113,7 +124,7 @@ export function TransferTable(props: TransferTableProps) {
             return (
               <tr key={`empty-${number}`} className={TABLE_ROW} data-empty-row="">
                 <td className="px-3 py-4">
-                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-4 accent-[#0E5E63]" disabled checked={false} readOnly />
+                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
                 </td>
                 <td className="px-1 py-3.5">
                   <span aria-hidden className="text-[#E74C50]"><CircleMinus className="size-5" /></span>
@@ -128,7 +139,7 @@ export function TransferTable(props: TransferTableProps) {
                     </button>
                   )}
                 </td>
-                <td colSpan={3} className={DIVIDER} />
+                <td colSpan={3} className={cx("bg-inherit", LOCK.all)} />
               </tr>
             );
           })}
@@ -168,7 +179,7 @@ function RowView({
     <>
       <tr className={TABLE_ROW} {...rowState({ checked, error: Boolean(error) })} aria-selected={checked} data-row-key={row.key}>
         <td className="px-3 py-4">
-          <input type="checkbox" aria-label={`Select row ${number}`} className="size-4 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
+          <input type="checkbox" aria-label={`Select row ${number}`} className="size-5 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
         </td>
         <td className="px-1 py-3.5">
           <button type="button" aria-label={`Remove row ${number}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
@@ -188,7 +199,7 @@ function RowView({
           {priceText}
           <div className="mt-1 text-xs text-[#6B7480]">{unitText(row.priceUnit)}</div>
         </td>
-        <td className={cx("px-6 py-3", DIVIDER)}>
+        <td className={cx("bg-inherit px-6 py-3", LOCK.location)}>
           <SelectMenu
             compact
             value={row.toLocation}
@@ -199,10 +210,10 @@ function RowView({
             onChange={(location) => onLocation(row.key, location)}
           />
         </td>
-        <td className="px-3 py-3">
+        <td className={cx("bg-inherit px-3 py-3", LOCK.pcs)}>
           <NumberInput compact decimals={0} placeholder="0" aria-label={`Pcs to move, row ${number}`} value={row.pcs} readOnly={readOnly} onChange={(event) => onPcs(row.key, event.target.value)} />
         </td>
-        <td className="px-3 py-3">
+        <td className={cx("bg-inherit px-3 py-3", LOCK.weight)}>
           <NumberInput compact decimals={weightDecimals} placeholder="0" aria-label={`Weight to move, row ${number}`} value={row.weightCt} readOnly={readOnly} onChange={(event) => onWeight(row.key, event.target.value)} />
         </td>
       </tr>

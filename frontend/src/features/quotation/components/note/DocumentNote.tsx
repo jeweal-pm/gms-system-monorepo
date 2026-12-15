@@ -16,7 +16,7 @@ export function DocumentNote({
   const noteMax = max ?? kind.max;
 
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 flex-[1_1_280px]">
       <h2 className="mb-4 text-sm font-medium text-[#1C252E]">Document Note</h2>
       <textarea
         rows={4}

@@ -78,6 +78,7 @@ import {
   type ReceivableRow,
 } from "../form";
 import type { Receivable, ReceivableOptions, ReceivableOutstandingInput, ReceivableOutstandingRow } from "../types";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 /**
  * receivable UI rev 1 on SA rev 1 (ADR-0062, FE-RC-004…008): one receipt run from one customer in the company currency.
@@ -105,7 +106,7 @@ export const receivableFlow = (detail: Receivable): DocFlow => ({
 /** `/account/receivable` — a new receivable. */
 export function ReceivablePage() {
   const access = useDocumentAccess("receivable");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{RECEIVABLE_DENIED}</p>;
   return <ReceivableForm access={access} />;
 }
@@ -114,7 +115,7 @@ export function ReceivablePage() {
 export function EditReceivablePage({ id }: { id: string }) {
   const access = useDocumentAccess("receivable");
   const detail = useReceivableDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{RECEIVABLE_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? receivableLoadError(detail.error) : RECEIVABLE_NOT_FOUND}</p>;
   const data = detail.data;

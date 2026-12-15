@@ -68,7 +68,7 @@ function view<R, S extends string>(props: PurchasePickerProps<R, S>, viewState: 
   return renderToStaticMarkup(createElement(PurchasePickerView<R, S>, { props, state: viewState, on: handlers })).replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 }
 const button = (html: string, label: string) => new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}(?:(?!</button>).)*</button>`).exec(html)?.[0] ?? "";
-const numbers = (html: string) => [...html.matchAll(/<td class="w-8 py-2 align-top text-gms-text-muted">(\d+)<\/td>/g)].map((match) => Number(match[1]));
+const numbers = (html: string) => [...html.matchAll(/<td class="w-8 py-2 align-middle text-gms-text-muted">(\d+)<\/td>/g)].map((match) => Number(match[1]));
 
 describe("UT-PU-07 picker shell helpers", () => {
   const groups = memoStockGroups([...sold, ...inStock], counts);

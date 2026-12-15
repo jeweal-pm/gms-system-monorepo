@@ -49,6 +49,7 @@ import {
   type SaleOptions,
 } from "../api";
 import { ReserveLinePicker, SaleStockPicker } from "./sale-pickers";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { SALE_HREF };
 
@@ -348,7 +349,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 export function SalePage({ binding = SALE_BINDING }: { binding?: SaleBinding }) {
   const access = useDocumentAccess("sale");
   const config = useMemo(() => saleConfig(binding), [binding]);
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{SALE_DENIED}</p>;
   return <DocumentForm config={config} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -356,7 +357,7 @@ export function SalePage({ binding = SALE_BINDING }: { binding?: SaleBinding }) 
 function BoundEditSalePage({ id, binding, access }: { id: string; binding: SaleBinding; access: NonNullable<ReturnType<typeof useDocumentAccess>> }) {
   const config = useMemo(() => saleConfig(binding), [binding]);
   const detail = binding.useDetail(id);
-  if (detail.isPending) return <p className={message}>Loading…</p>;
+  if (detail.isPending) return <DocumentFormSkeleton />;
   if (!detail.loaded) return <p className={message}>{detail.error ? binding.loadError(detail.error) : SALE_NOT_FOUND}</p>;
   const { initial, version, deleted, flow } = detail.loaded;
   return <DocumentForm key={`${id}:${version}`} config={config} initial={initial} deleted={deleted} flow={flow} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
@@ -365,7 +366,7 @@ function BoundEditSalePage({ id, binding, access }: { id: string; binding: SaleB
 /** `/sale/sale/[id]` — a saved sale; it remounts on every new server version. */
 export function EditSalePage({ id, binding = SALE_BINDING }: { id: string; binding?: SaleBinding }) {
   const access = useDocumentAccess("sale");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{SALE_DENIED}</p>;
   return <BoundEditSalePage id={id} binding={binding} access={access} />;
 }

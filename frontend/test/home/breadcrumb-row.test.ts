@@ -21,3 +21,16 @@ describe("UT-BREADCRUMB-TYPE (owner Figma 2026-12-04)", () => {
     expect(src).toContain('className="truncate text-xs leading-4 font-medium text-[#1C252E]"');
   });
 });
+
+describe("UT-NAV-CRUMB-02 Approve panel in the shell (sources 01/02, owner 2026-12-14)", () => {
+  it("the shell draws the Approve panel beside the sidebar, before the tab bar column; the page no longer does", () => {
+    const shell = readFileSync("src/features/home/app-shell.tsx", "utf8");
+    const panelAt = shell.indexOf("<ShellApprovePanel pathname={pathname} />");
+    expect(panelAt).toBeGreaterThan(shell.indexOf("</aside>"));
+    expect(panelAt).toBeLessThan(shell.indexOf("tabs={<ShellTabBar />}"));
+    expect(shell).toContain("pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel");
+    const page = readFileSync("src/features/approve-center/components/ApproveCenterPage.tsx", "utf8");
+    expect(page).not.toContain("<ApprovePanel");
+    expect(readFileSync("src/features/approve-center/components/ApprovePanel.tsx", "utf8")).toContain("export function ShellApprovePanel");
+  });
+});
