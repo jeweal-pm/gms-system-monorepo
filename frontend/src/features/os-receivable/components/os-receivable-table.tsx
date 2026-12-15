@@ -2,10 +2,11 @@
 
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type MouseEvent } from "react";
+import { Fragment, type MouseEvent, useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
 import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, saleHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsReceivableRow, OsReceivableSummary, SaleHistory } from "../types";
@@ -51,8 +52,9 @@ export const OS_RECEIVABLE_HEADINGS = {
 } as const;
 const H = OS_RECEIVABLE_HEADINGS;
 
-const cell = "px-3 py-2.5 align-top";
-const numCell = "px-3 py-2.5 text-right align-top tabular-nums whitespace-nowrap";
+// Owner 2026-12-14: every cell is centred vertically in its row, so one- and two-line cells share the same top / bottom space.
+const cell = "px-3 py-2.5 align-middle";
+const numCell = "px-3 py-2.5 text-right align-middle tabular-nums whitespace-nowrap";
 /** Parent rows as Memo Outstanding document rows: `border-t`, an open row tinted `bg-gms-primary-subtle` (owner 2026-12-03). */
 const rowClass = (checked: boolean, open: boolean) =>
   cx("group/row h-14 cursor-pointer border-t border-gms-border", checked ? "bg-gms-row-active" : open ? "bg-gms-primary-subtle" : "bg-gms-surface hover:bg-gms-row-hover");
@@ -84,9 +86,11 @@ export function OsReceivableTable(props: TableProps) {
   const companyCurrency = summary?.companyCurrency ?? null;
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.saleId));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.saleId));
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
-      <table aria-label="O/S Receivable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
+    <div ref={band} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
+      <table key={JSON.stringify(prefs)} aria-label="O/S Receivable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-10">
@@ -105,14 +109,14 @@ export function OsReceivableTable(props: TableProps) {
               />
             </PlainTh>
             <PlainTh className="w-10 text-right">#</PlainTh>
-            <SortTh label={H.document} sortKey="docNo" sort={sort} onSort={onSort} />
-            {showDate && <SortTh label={H.date} sortKey="docDate" sort={sort} onSort={onSort} />}
-            <SortTh label={H.customer} sortKey="customer" sort={sort} onSort={onSort} className="w-full" />
-            <SortTh label={H.dueDate} sortKey="dueDate" sort={sort} onSort={onSort} />
-            <SortTh label={H.amount} sortKey="amount" sort={sort} onSort={onSort} align="right" />
-            {showReceived && <SortTh label={H.received} sortKey="received" sort={sort} onSort={onSort} align="right" />}
-            <SortTh label={H.balance} sortKey="balance" sort={sort} onSort={onSort} align="right" />
-            {showStatus && <SortTh label={H.status} sort={sort} onSort={onSort} />}
+            <SortTh resizable label={H.document} sortKey="docNo" sort={sort} onSort={onSort} />
+            {showDate && <SortTh resizable label={H.date} sortKey="docDate" sort={sort} onSort={onSort} />}
+            <SortTh resizable label={H.customer} sortKey="customer" sort={sort} onSort={onSort} className="w-full" />
+            <SortTh resizable label={H.dueDate} sortKey="dueDate" sort={sort} onSort={onSort} />
+            <SortTh resizable label={H.amount} sortKey="amount" sort={sort} onSort={onSort} align="right" />
+            {showReceived && <SortTh resizable label={H.received} sortKey="received" sort={sort} onSort={onSort} align="right" />}
+            <SortTh resizable label={H.balance} sortKey="balance" sort={sort} onSort={onSort} align="right" />
+            {showStatus && <SortTh resizable label={H.status} sort={sort} onSort={onSort} />}
           </tr>
         </thead>
         <tbody>
@@ -126,7 +130,7 @@ export function OsReceivableTable(props: TableProps) {
             return (
               <Fragment key={row.saleId}>
                 <tr data-state={checked ? "selected" : undefined} className={rowClass(checked, open)} onClick={onRowClick}>
-                  <td className="w-10 px-1.5 py-2.5 align-top">
+                  <td className="w-10 px-1.5 py-2.5 align-middle">
                     <button
                       type="button"
                       aria-expanded={open}
@@ -139,11 +143,11 @@ export function OsReceivableTable(props: TableProps) {
                       {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
                     </button>
                   </td>
-                  <td className="w-12 px-3 py-[18px] align-top leading-none">
+                  <td className="w-12 px-3 py-2.5 align-middle leading-none">
                     <input type="checkbox" aria-label={`Select ${row.docNo}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                   </td>
-                  <td className="py-2.5 pr-3 align-top text-right text-gms-text-muted">{rowNumber(page, pageSize, index)}</td>
-                  <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                  <td className="py-2.5 pr-3 align-middle text-right text-gms-text-muted">{rowNumber(page, pageSize, index)}</td>
+                  <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
                     {canOpenSale ? (
                       <Link href={saleHref(row.saleId)} className={cx("block truncate font-semibold text-gms-primary hover:underline", focusRing)}>
                         {row.docNo}
@@ -211,8 +215,9 @@ function TotalRow({ summary, prefs, money }: { summary: OsReceivableSummary; pre
   const caption = excludedCaption(excludedNoRate);
   const pending = pendingCaption(totals.pending, money);
   return (
-    <tfoot>
-      <tr className="h-10 border-t border-gms-border bg-gms-surface-sunken font-semibold">
+    // Owner 2026-12-14: the Total stays at the bottom of the scroll box while rows scroll.
+    <tfoot className="gms-foot sticky bottom-0 z-[2]">
+      <tr className="h-10 bg-gms-surface-sunken font-semibold">
         <td colSpan={3} />
         <th scope="row" className={cx(cell, "text-left")}>
           Total

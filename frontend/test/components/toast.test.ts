@@ -27,7 +27,7 @@ describe("Toast Kit", () => {
     expect(mark("warning")).toContain(">!<");
     expect(mark("info")).toContain(">i<");
     expect(mark("text")).toBe("");
-    expect(card({ tone: "text", message: "Editing. Save when you are done." })).toContain("px-3");
+    expect(card({ tone: "text", message: "Editing. Save when you are done." })).toContain("px-4") // Kit: text-only 16 px in; with an icon 12 px left / 16 px right;
   });
 
   it("UT-TOAST-03 errors and warnings are alerts; the rest are polite status", () => {
@@ -43,13 +43,15 @@ describe("Toast Kit", () => {
     expect(html).toMatch(/font-semibold[^"]*">Undo<\/button>/);
   });
 
-  it("UT-TOAST-05 top right 24 px below the tab bar and 24 px from the right; phones bottom centre; one at a time", () => {
+  it("UT-TOAST-05 top right 16 px below the tab bar and 24 px from the right; phones bottom centre; toasts stack (owner 2026-12-14)", () => {
     expect(TOAST_PLACEMENT).toContain("sm:right-6");
-    expect(TOAST_PLACEMENT).toContain("sm:top-[calc(var(--spacing-gms-topbar)+24px)]");
+    expect(TOAST_PLACEMENT).toContain("sm:top-[calc(var(--spacing-gms-topbar)+16px)]");
     expect(TOAST_PLACEMENT).toContain("inset-x-4 bottom-6");
     expect(renderToStaticMarkup(createElement(ToastProvider, null, "page"))).toContain('aria-live="polite"');
     const source = readFileSync("src/components/ui/toast.tsx", "utf8");
-    expect(source).toContain("setToast({ id, tone, message, action, durationMs: options?.durationMs });");
+    expect(source).toContain("setToasts((current) => [item, ...current].slice(0, TOAST_MAX));");
+    // A nested provider (older pages) hands toasts to the shell's one, which sits outside the tab panes.
+    expect(source).toContain("if (parent) return <>{children}</>;");
   });
 
   it("UT-TOAST-06 kit times: success 3 s, with Undo 6 s (hover pauses), warning 4 s, error 5 s, revise 3 s, info 3 s, text 2.5 s", () => {
@@ -57,18 +59,21 @@ describe("Toast Kit", () => {
     expect(TOAST_ACTION_MS).toBe(6000);
     expect(toastDuration({ tone: "success", action: { label: "Undo", onClick: () => {} } })).toBe(6000);
     expect(toastDuration({ tone: "info", durationMs: 8000 })).toBe(8000);
-    expect(readFileSync("src/components/ui/toast.tsx", "utf8")).toContain("onMouseEnter={() => setPaused(true)}");
+    expect(readFileSync("src/components/ui/toast.tsx", "utf8")).toContain("onMouseEnter={() => onHover(true)}");
     const host = readFileSync("src/features/home/tabs/tab-host.tsx", "utf8");
     expect(host).toContain('{ label: "Undo", onClick: undo }, { durationMs: TAB_UNDO_MS }');
   });
 
   it("UT-TOAST-07 the older page toast reads a tone from its text and uses the same pill", () => {
     expect(inferToastTone("Could not save the quotation.")).toBe("error");
-    expect(inferToastTone("Fill in the required fields to save")).toBe("error");
+    // Owner 2026-12-14: prompts to fill a field are warnings.
+    expect(inferToastTone("Fill in the required fields to save")).toBe("warning");
+    expect(inferToastTone("Pick at least one PU line to load")).toBe("warning");
+    expect(inferToastTone("Choose an account")).toBe("warning");
     expect(inferToastTone("Saved as QT2611004")).toBe("success");
     expect(inferToastTone("Editing. Save when you are done.")).toBe("text");
     const source = readFileSync("src/features/quotation/components/ui.tsx", "utf8");
-    expect(source).toContain("<ToastView tone={shown} message={message} durationMs={TOAST_DURATION_MS[shown]} onDismiss={onClose} />");
+    expect(source).toContain('export { Toast } from "@/components/ui/toast";');
     expect(readFileSync("src/features/approve-center/components/ApproveCenterPage.tsx", "utf8")).toContain('toast.show(target.kind === "reject" ? "error" : "revise"');
   });
 });
@@ -87,5 +92,25 @@ describe("Toast motion (owner 2026-12-11, like the Base UI toast example)", () =
     expect(css).toContain(".gms-toast[data-state=\"starting\"], .gms-toast[data-state=\"ending\"] { opacity: 0; transform: translateY(150%); }");
     expect(css).toContain("transform: translateY(-150%)");
     expect(css).toContain("@media (prefers-reduced-motion: reduce) { .gms-toast { transition-property: opacity;");
+  });
+});
+
+describe("UT-TOAST-08 stack (owner 2026-12-14)", () => {
+  it("collapsed: newest in front, older peek 10 px lower and 5 % smaller, only 3 visible; fanned out: 8 px apart", async () => {
+    const { stackLayout, TOAST_REPEAT_MS } = await import("@/components/ui/toast");
+    expect(stackLayout([36, 36, 36, 36], false)).toEqual([
+      { y: 0, scale: 1, opacity: 1 },
+      { y: 10, scale: 0.95, opacity: 1 },
+      { y: 20, scale: 0.9, opacity: 1 },
+      { y: 30, scale: 0.85, opacity: 0 },
+    ]);
+    expect(stackLayout([36, 56, 36], true).map((at) => at.y)).toEqual([0, 44, 108]);
+    expect(TOAST_REPEAT_MS).toBe(3000);
+  });
+
+  it("page toasts go to the shell stack, once per message, and clear the page state at once", () => {
+    const source = readFileSync("src/components/ui/toast.tsx", "utf8");
+    expect(source).toContain("api.show(shown, message);\n    closeRef.current();");
+    expect(source).toContain("if (sent.current === key) return;");
   });
 });

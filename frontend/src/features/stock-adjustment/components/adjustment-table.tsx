@@ -51,7 +51,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th rowSpan={2} scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all adjustment rows" className="size-4 accent-[#0E5E63]" checked={allChecked} disabled={!editable || lines.length === 0} onChange={() => onSelectAll(!allChecked)} />
+              <input type="checkbox" aria-label="Select all adjustment rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={!editable || lines.length === 0} onChange={() => onSelectAll(!allChecked)} />
             </th>
             <th rowSpan={2} scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th rowSpan={2} scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
@@ -101,7 +101,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
             return (
               <tr key={`empty-${number}`} className={TABLE_ROW} data-empty-row="">
                 <td className="px-3 py-4">
-                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-4 accent-[#0E5E63]" disabled checked={false} readOnly />
+                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
                 </td>
                 <td className="px-1 py-3.5">
                   <span aria-hidden className="text-[#E74C50]"><CircleMinus className="size-5" /></span>
@@ -161,7 +161,7 @@ function AdjustmentRow({
     <>
       <tr className={TABLE_ROW} {...rowState({ checked, error: Boolean(error) })} aria-selected={checked} data-row-key={line.key}>
         <td className="px-3 py-4">
-          <input type="checkbox" aria-label={`Select ${line.stockId}`} className="size-4 accent-[#0E5E63]" checked={checked} disabled={!editable} onChange={(event) => onSelect(line.key, event.target.checked)} />
+          <input type="checkbox" aria-label={`Select ${line.stockId}`} className="size-5 accent-[#0E5E63]" checked={checked} disabled={!editable} onChange={(event) => onSelect(line.key, event.target.checked)} />
         </td>
         <td className="px-1 py-3.5">
           <button type="button" aria-label={`Remove ${line.stockId}`} disabled={!editable} onClick={() => onRemove(line.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">

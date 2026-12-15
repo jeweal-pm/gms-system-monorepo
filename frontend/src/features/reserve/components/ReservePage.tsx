@@ -10,6 +10,7 @@ import { daybookLoadError, daybookState, deletedInfo, DocumentDaybook, documentA
 import { DocumentForm } from "@/features/trade-document/document-form";
 import { fromReserve, mapReserveSaveError, RESERVE_HREF, reserveHref, reserveLoadError, reserveRestoreError, useReserveApi, useReserveDaybook, useReserveDaybookCounts, useReserveDetail } from "../api";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { RESERVE_HREF };
 
@@ -63,7 +64,7 @@ const DENIED = "You don't have permission to view reserves.";
 /** `/pre-sale/reserve` — a new reserve. */
 export function ReservePage() {
   const access = useDocumentAccess("reserve");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   return <DocumentForm config={CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -72,7 +73,7 @@ export function ReservePage() {
 export function EditReservePage({ id }: { id: string }) {
   const access = useDocumentAccess("reserve");
   const detail = useReserveDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? reserveLoadError(detail.error) : "Reserve not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={CONFIG} initial={fromReserve(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} syncing={detail.data.syncState === "SYNCING"} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

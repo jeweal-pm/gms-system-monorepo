@@ -76,6 +76,7 @@ import { DEFAULT_FILTERS, OutstandingPayableDialog, outstandingInput } from "./o
 import { PREFILL_FAILED, prefillToast, useOutstandingPrefill } from "@/features/settlement/prefill";
 import { PayableTable } from "./payable-table";
 import { PaymentMethodsPanel } from "./payment-methods-panel";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 /**
  * payable UI rev 2 on SA rev 2 (ADR-0061, FE-PA-003/006/007): one payment run to one vendor in the company currency.
@@ -91,7 +92,7 @@ export type PayableAccess = { view: boolean; add: boolean; edit: boolean; delete
 /** `/account/payable` — a new payable. */
 export function PayablePage() {
   const access = useDocumentAccess("payable");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
   return <PayableForm access={access} />;
 }
@@ -100,7 +101,7 @@ export function PayablePage() {
 export function EditPayablePage({ id }: { id: string }) {
   const access = useDocumentAccess("payable");
   const detail = usePayableDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? payableLoadError(detail.error) : PAYABLE_NOT_FOUND}</p>;
   const data = detail.data;

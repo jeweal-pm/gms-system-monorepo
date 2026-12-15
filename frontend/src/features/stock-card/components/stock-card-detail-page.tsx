@@ -32,13 +32,14 @@ import { BackLink } from "./back-link";
 import { DateRange, EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "./parts";
 import { StockCardHeaderBlock, StockCardHeaderSkeleton } from "./stock-card-header";
 import { StockCardTransactionsTable } from "./stock-card-transactions-table";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
 /** `/report/stock-movement/stock-card/[cardKey]`: needs stock-card VIEW (the server checks every call). */
 export function StockCardDetailPage({ cardKey }: { cardKey: string }) {
   const access = useStockCardAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;

@@ -47,6 +47,7 @@ import { Filters, SelectionBar, Toolbar } from "./filter-bar";
 import { OutstandingTable, TableSkeleton } from "./outstanding-table";
 import { KpiCards, Pager } from "./parts";
 import { ReportSpecContext } from "./report-context";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -71,7 +72,7 @@ export function MemoOutstandingVendorPage() {
 /** A memo outstanding report page (From Vendor / From Customer): needs its leaf's VIEW (the server checks every call). */
 export function MemoOutstandingPage({ report }: { report: OutstandingReport }) {
   const access = useMemoOutstandingAccess(report.spec.menuKey);
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{report.spec.noAccess}</p>;
   return (
     <ReportSpecContext.Provider value={report.spec}>
@@ -218,7 +219,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
       <CustomizeViewLayout panel={<CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
           {selected.size > 0 ? (
-            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} canPrint={access.print} onPrint={print} excel={excel} onClear={clearSelection} />
+            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} onClear={clearSelection} />
           ) : (
             <Filters
               query={query}

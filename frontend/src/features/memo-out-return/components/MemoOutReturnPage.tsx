@@ -32,6 +32,7 @@ import {
 import { MemoOutstandingModal } from "./MemoOutstandingModal";
 import { ReturnItemTable } from "./ReturnItemTable";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { MEMO_OUT_RETURN_HREF, MEMO_OUT_RETURN_NOTE_MAX };
 
@@ -109,7 +110,7 @@ const DENIED = "You don't have permission to view memo out returns.";
 /** `/memo/memo-out-return` — a new memo out return. */
 export function MemoOutReturnPage() {
   const access = useDocumentAccess("memo-out-return");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   return <DocumentForm config={CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -118,7 +119,7 @@ export function MemoOutReturnPage() {
 export function EditMemoOutReturnPage({ id }: { id: string }) {
   const access = useDocumentAccess("memo-out-return");
   const detail = useMemoOutReturnDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? memoOutReturnLoadError(detail.error) : "Memo out return not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={CONFIG} initial={fromMemoOutReturn(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} syncing={detail.data.syncState === "SYNCING"} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

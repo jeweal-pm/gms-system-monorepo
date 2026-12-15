@@ -34,6 +34,7 @@ import {
 } from "../model";
 import { BackLink } from "./back-link";
 import { StockValueTransactionsTable } from "./stock-value-transactions-table";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 const SEARCH_TEXT = "Search document no., stock ID or account";
@@ -41,7 +42,7 @@ const SEARCH_TEXT = "Search document no., stock ID or account";
 /** `/report/stock-movement/stock-value/[cardKey]`: needs stock-value VIEW (the server checks every call). */
 export function StockValueDetailPage({ cardKey }: { cardKey: string }) {
   const access = useStockValueAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;

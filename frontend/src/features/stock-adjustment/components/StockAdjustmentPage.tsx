@@ -25,6 +25,7 @@ import { AdjustmentTable, type PhysicalField } from "./adjustment-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -38,14 +39,14 @@ const statusLabels = {
 
 export function StockAdjustmentPage() {
   const access = useDocumentAccess("stock-adjustment");
-  if (!access) return <p className="p-10 text-sm text-gms-text-secondary">Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{denied}</p>;
   return <AdjustmentEditor access={access} />;
 }
 
 export function EditStockAdjustmentPage({ id }:{id:string}) {
   const access = useDocumentAccess("stock-adjustment"); const detail = useAdjustmentDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className="p-10 text-sm text-gms-text-secondary">Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{denied}</p>;
   if (detail.isError || !detail.data) return <p role="alert" className="p-10 text-sm text-gms-danger">{readError(detail.error)}</p>;
   return <AdjustmentEditor key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;

@@ -71,6 +71,7 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { mergeSplitPhotoUrl } from "../api";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -81,7 +82,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 /** `/inventory/merge-split` — a new Merge/Split (FE-MS-001). */
 export function MergeSplitPage() {
   const access = useDocumentAccess("merge-split");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{MS_DENIED}</p>;
   return <MergeSplitForm access={access} />;
 }
@@ -90,7 +91,7 @@ export function MergeSplitPage() {
 export function EditMergeSplitPage({ id }: { id: string }) {
   const access = useDocumentAccess("merge-split");
   const detail = useMergeSplitDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{MS_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? mergeSplitLoadError(detail.error) : MS_NOT_FOUND}</p>;
   return <MergeSplitForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
@@ -524,7 +525,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote placeholder="e.g. Split for two showroom trays." hint={MS_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

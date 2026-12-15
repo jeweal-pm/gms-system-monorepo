@@ -58,6 +58,7 @@ import { TransferTable } from "./transfer-table";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -70,7 +71,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 /** `/inventory/stock-transfer-location` — a new transfer (FE-STL-001). */
 export function StockTransferLocationPage() {
   const access = useDocumentAccess("stock-transfer-location");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{TRANSFER_DENIED}</p>;
   return <StockTransferForm access={access} />;
 }
@@ -79,7 +80,7 @@ export function StockTransferLocationPage() {
 export function EditStockTransferLocationPage({ id }: { id: string }) {
   const access = useDocumentAccess("stock-transfer-location");
   const detail = useTransferDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{TRANSFER_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? transferLoadError(detail.error) : TRANSFER_NOT_FOUND}</p>;
   return <StockTransferForm key={`${id}:${detail.data.version}:${detail.data.deleted}`} access={access} detail={detail.data} />;

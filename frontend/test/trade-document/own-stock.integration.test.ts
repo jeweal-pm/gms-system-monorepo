@@ -242,8 +242,8 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
 
   it("one list of lots: Memo rows show Memo, our rows their Location and the Load ref; no Stock ID anywhere, no cost, no tabs", () => {
     const html = render(seed([{ items: [ownItem, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
-    expect(html).toContain('<td class="px-3 py-2 align-top">BKK-01</td>');
-    expect(html).toContain('<td class="px-3 py-2 align-top">Memo</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">BKK-01</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">Memo</td>');
     expect(html).toContain('LS-0001<span class="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>');
     expect(html).toContain('aria-label="Select RU-OV from LS-0001"');
     expect(html).toContain('aria-label="Select lot L-7"');
@@ -264,7 +264,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(html.indexOf("Weight (cts)")).toBeLessThan(html.indexOf("Sale price"));
     expect(html).toContain("1,250.50 THB");
     expect(html).toContain("2,501.00");
-    expect(html).toContain("<td class=\"px-3 py-2 align-top text-right tabular-nums\">—");
+    expect(html).toContain("<td class=\"px-3 py-2 align-middle text-right tabular-nums\">—");
     // A Memo Stock row with the memo's price shows it too (price, unit, currency, server amount).
     const memoPriced = { ...memoItem, salePrice: "900.00", saleAmount: "2700.00", saleCurrency: "USD" } as FromStockItem;
     const memoHtml = render(seed([{ items: [memoPriced], nextCursor: null, ownStock: "OK" }]), picker());
@@ -380,8 +380,8 @@ describe("IT-LS-P2-FE-04 Memo Out Return: Location column in Memo Outstanding (F
     });
     const html = render(queryClient, createElement(MemoOutstandingModal, { customerId: ID, currency: "THB", pickedIds: new Set<string>(), onCancel: () => undefined, onConfirm: () => undefined }));
     expect(html).toMatch(/Stock ID<\/span>[^]*Lot<\/span>[^]*Location<\/span>/);
-    expect(html).toContain('<td class="px-3 py-2 align-top">Memo</td>');
-    expect(html).toContain('<td class="px-3 py-2 align-top">BKK-01</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">Memo</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">BKK-01</td>');
     // Design 141: the OUTSTANDING group is green (header 30 %, sub-header 18 %, cells 8 %); the lot is a chip under the Stock ID.
     expect(html).toContain('bg-gms-group-green-head">Outstanding</th>');
     expect(html.match(/bg-gms-group-green-sub/g)).toHaveLength(2);

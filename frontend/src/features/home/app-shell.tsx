@@ -18,6 +18,8 @@ import { forgetTabsOnSignOut, TabPanels, TabsProvider, useTabs } from "./tabs/ta
 import { Topbar, topbarIconButton } from "./topbar";
 import { resetSidebarPreference, useIsNarrowScreen, useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { stopNotificationStreams } from "@/features/notifications/stream";
+import { ShellApprovePanel } from "@/features/approve-center/components/ApprovePanel";
+import { APPROVE_HREF } from "@/features/approve-center/menus";
 
 export type { Breadcrumb } from "./navigation";
 
@@ -77,6 +79,25 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   // over the content for this page only (the stored preference is for wide screens and is not changed).
   const isNarrow = useIsNarrowScreen();
   const [narrowExpandedFor, setNarrowExpandedFor] = useState<string | null>(null);
+  // Owner 2026-12-14: the overlaid sidebar slides out before it is replaced by the rail.
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const drawerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (drawerTimer.current) clearTimeout(drawerTimer.current);
+  }, []);
+  const closeNarrowDrawer = useCallback(() => {
+    if (drawerTimer.current) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setNarrowExpandedFor(null);
+      return;
+    }
+    setDrawerClosing(true);
+    drawerTimer.current = setTimeout(() => {
+      drawerTimer.current = null;
+      setDrawerClosing(false);
+      setNarrowExpandedFor(null);
+    }, DRAWER_OUT_MS);
+  }, []);
   const isNarrowExpanded = isNarrow && narrowExpandedFor === pathname;
   const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;
   const focusRequestRef = useRef<SidebarFocusRequest | null>(null);
@@ -133,7 +154,8 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   function switchSidebar(collapsed: boolean, request: SidebarFocusRequest | null) {
     focusRequestRef.current = request;
     if (isNarrow) {
-      setNarrowExpandedFor(collapsed ? null : pathname);
+      if (collapsed) closeNarrowDrawer();
+      else setNarrowExpandedFor(pathname);
       return;
     }
     setAnimateSidebarWidth(true);
@@ -147,11 +169,11 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       focusToggleRef.current = true;
-      setNarrowExpandedFor(null);
+      closeNarrowDrawer();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isNarrowExpanded]);
+  }, [isNarrowExpanded, closeNarrowDrawer]);
 
   // A signed-in shell is never swapped for the skeleton again (that would drop every open tab).
   if (!session) {
@@ -183,21 +205,22 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       {isNarrowExpanded && (
         <>
           <div aria-hidden className="w-gms-rail shrink-0" />
-          <div aria-hidden data-sidebar-backdrop className="fixed inset-0 z-30 bg-black/30" onClick={() => setNarrowExpandedFor(null)} />
+          <div aria-hidden data-sidebar-backdrop className={`fixed inset-0 z-30 bg-black/30 ${drawerClosing ? "gms-scrim-out" : "gms-scrim-in"}`} onClick={closeNarrowDrawer} />
         </>
       )}
       <aside
         id={sidebarContainerId}
         className={`gms-unzoom h-[var(--app-vh)] shrink-0 overflow-hidden ${
           isNarrowExpanded
-            ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay"
+            ? `fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay ${drawerClosing ? "gms-drawer-out" : "gms-drawer-in"}`
             : showRail
               ? contextNav && !isNarrow
                 ? "w-[calc(var(--spacing-gms-rail)+var(--spacing-gms-sidebar))]"
                 : "w-gms-rail"
               : "w-gms-sidebar"
         } ${
-          animateSidebarWidth ? "transition-[width] duration-150 ease-out motion-reduce:transition-none" : ""
+          // Owner 2026-12-14 (shadcn admin reference): 200 ms linear width change.
+          animateSidebarWidth ? "transition-[width] duration-200 ease-linear motion-reduce:transition-none" : ""
         }`}
       >
         {showRail ? (
@@ -222,6 +245,10 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
           />
         )}
       </aside>
+
+      {/* Approve design sources 01/02 (owner 2026-12-14): the Approve panel runs full height beside the sidebar, with the
+          tab bar, top bar and breadcrumbs to its right. Shown from lg on an Approve menu page (the panel hides itself below); the /approve landing has none. */}
+      {pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel pathname={pathname} />}
 
       {/* decimal-setup FE-DEC-102: one website-wide number format for every tab (signed-in shell only). */}
       <DecimalSetupProvider>
@@ -248,6 +275,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     </div>
   );
 }
+
+/** Owner 2026-12-14: the overlaid sidebar grows / shrinks between rail and full width (globals.css gms-drawer-in / -out). */
+export const DRAWER_OUT_MS = 200;
 
 /** The owner's panel icon (2026-11-11 SVG), 18 × 18 px in #1C252E (owner 2026-11-11). */
 export const SIDEBAR_TOGGLE_ICON_SIZE = 18;

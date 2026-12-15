@@ -26,7 +26,7 @@ describe("UT-MOV-NAV navigation", () => {
     expect(link.permission).toEqual([MENU_KEY]);
     expect(menuKeyFor("memo-outstanding-from-vendor")).toBe("memo-outstanding-vendor");
     expect(isNavItemActive(link, PAGE_HREF)).toBe(true);
-    expect(PAGE_TITLE).toBe("From Vendor");
+    expect(PAGE_TITLE).toBe("Vendor"); // owner 2026-12-14: no "From"
   });
 
   it("links Customer to its own page (memo-outstanding-customer rev 1, ADR-0039)", () => {
