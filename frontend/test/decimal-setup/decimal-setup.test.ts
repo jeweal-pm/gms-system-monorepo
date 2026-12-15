@@ -289,3 +289,13 @@ describe("UT-DEC-17 inputs never type past storage (FE-DEC-105, owner Q-DEC-08)"
     expect(three).toContain(">2.255<");
   });
 });
+
+// Owner 2026-12-15: the Decimal Setup body runs full width like every other page (no 640 px cap).
+describe("Decimal Setup layout", () => {
+  it("the card, banner and loading block are not width-capped", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/features/decimal-setup/decimal-setup-page.tsx", "utf8");
+    expect(page).not.toContain("max-w-[640px]");
+    expect(page).toContain('titleClassName="text-gms-heading font-medium text-gms-text">');
+  });
+});

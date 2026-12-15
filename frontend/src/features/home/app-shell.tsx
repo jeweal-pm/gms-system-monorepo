@@ -69,12 +69,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   // FE-NAV-003: expanded sidebar or collapsed rail at ≥ md (server/hydration render: expanded).
   const [isSidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const [animateSidebarWidth, setAnimateSidebarWidth] = useState(false);
-  // Revision 2: context routes (Setup › Partner master) show the rail + context panel. Expanding there
-  // opens the full sidebar for this page only; the stored preference is not changed, and another page
-  // starts collapsed again.
+  // Context routes (Setup › Master Code) add the secondary context panel beside the main sidebar. Owner 2026-12-15: the
+  // main sidebar keeps its own state there (open stays open, no auto-collapse to the rail); the panel sits next to it.
   const contextNav = contextNavFor(pathname);
-  const [contextExpandedFor, setContextExpandedFor] = useState<string | null>(null);
-  const isContextExpanded = contextExpandedFor === pathname;
   // Owner 2026-11-12: below `lg` the sidebar starts as the icon rail on every page; expanding opens the full sidebar
   // over the content for this page only (the stored preference is for wide screens and is not changed).
   const isNarrow = useIsNarrowScreen();
@@ -99,7 +96,8 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     }, DRAWER_OUT_MS);
   }, []);
   const isNarrowExpanded = isNarrow && narrowExpandedFor === pathname;
-  const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;
+  const showRail = isNarrow ? !isNarrowExpanded : isSidebarCollapsed;
+  const showContextPanel = Boolean(contextNav) && !isNarrow;
   const focusRequestRef = useRef<SidebarFocusRequest | null>(null);
   const takeFocusRequest = useCallback(() => {
     const request = focusRequestRef.current;
@@ -159,8 +157,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       return;
     }
     setAnimateSidebarWidth(true);
-    if (contextNav) setContextExpandedFor(collapsed ? null : pathname);
-    else setSidebarCollapsed(collapsed);
+    setSidebarCollapsed(collapsed);
   }
 
   // The overlaid sidebar (narrow screens) closes with Escape, like other overlays; focus returns to the toggle.
@@ -214,14 +211,21 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
           isNarrowExpanded
             ? `fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay ${drawerClosing ? "gms-drawer-out" : "gms-drawer-in"}`
             : showRail
-              ? contextNav && !isNarrow
+              ? showContextPanel
                 ? "w-[calc(var(--spacing-gms-rail)+var(--spacing-gms-sidebar))]"
                 : "w-gms-rail"
-              : "w-gms-sidebar"
+              : showContextPanel
+                ? "w-[calc(var(--spacing-gms-sidebar)*2)]"
+                : "w-gms-sidebar"
         } ${
-          // Owner 2026-12-14 (shadcn admin reference): 200 ms linear width change.
+          // Owner 2026-12-14 (shadcn admin reference): 200 ms linear width change, for the user's toggle only. Owner
+          // 2026-12-15 (flicker): it ends with that change, so moving between pages (the context panel coming or going)
+          // never animates the width and reflows the page frame by frame.
           animateSidebarWidth ? "transition-[width] duration-200 ease-linear motion-reduce:transition-none" : ""
         }`}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget) setAnimateSidebarWidth(false);
+        }}
       >
         {showRail ? (
           <div className="flex h-full">
@@ -233,16 +237,20 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
               toggle={<SidebarToggleButton expanded={false} controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
             />
             {/* The context panel needs a wide screen; on narrow screens its pages are one expand away. */}
-            {contextNav && !isNarrow && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
+            {showContextPanel && contextNav && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
           </div>
         ) : (
-          // Owner design 2026-11-11: on the full sidebar it sits at the right of the GMS logo; the menu starts at the top.
-          <Sidebar
-            pathname={pathname}
-            collapse={{ takeFocusRequest }}
-            onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}
-            headerAction={<SidebarToggleButton expanded controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
-          />
+          <div className="flex h-full">
+            {/* Owner design 2026-11-11: on the full sidebar it sits at the right of the GMS logo; the menu starts at the top. */}
+            <Sidebar
+              pathname={pathname}
+              collapse={{ takeFocusRequest }}
+              onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}
+              headerAction={<SidebarToggleButton expanded controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
+            />
+            {/* Owner 2026-12-15: Master Code's secondary sidebar opens next to the (still open) main sidebar. */}
+            {showContextPanel && contextNav && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
+          </div>
         )}
       </aside>
 

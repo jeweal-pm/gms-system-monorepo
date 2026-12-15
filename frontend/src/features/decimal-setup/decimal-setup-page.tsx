@@ -111,15 +111,15 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
         </div>
 
         {formError && (
-          <div className="mb-4 max-w-[640px]">
+          <div className="mb-4">
             <FormErrorBanner message={formError.message} onReload={formError.conflict ? () => void reloadLatest() : undefined} reloading={reloading} />
           </div>
         )}
         {saved.isError && !setup && <DetailLoadError message={loadErrorMessage(saved.error)} onRetry={() => void saved.refetch()} />}
-        {saved.isPending && <div aria-busy="true" aria-label="Loading decimal setup" className="h-[180px] max-w-[640px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
+        {saved.isPending && <div aria-busy="true" aria-label="Loading decimal setup" className="h-[180px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
 
         {shown && (
-          <Card title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text" className="max-w-[640px]">
+          <Card title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text">
             <div className="flex flex-col gap-4" aria-live={editing ? "polite" : undefined}>
               <PlacesField id="decimal-weight" label="Weight (ct) decimals" kind="weight" value={shown.weightPlaces} disabled={!editing || saving}
                 onChange={(weightPlaces) => setDraft((current) => (current ? { ...current, weightPlaces } : current))} />
