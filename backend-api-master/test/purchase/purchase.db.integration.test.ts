@@ -321,13 +321,21 @@ describe.runIf(canRun)("IT-PU purchase on PostgreSQL", () => {
     // The fully purchased line leaves the picker.
     expect((await picker()).items.map((row) => row.purchaseOrderLineId)).toEqual([l2]);
 
-    // Save-time refusals: over availability, a PO that is not approved, another vendor's PO, another currency.
+    // Save-time refusals: over availability, a PO that is not approved, another vendor's PO (another currency is fine, SA-PU-29).
     expect(await failure(purchase.create(ACTOR, purchaseInput(vendorA, [poLine(l2, 3, "1")])))).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: [{ path: "lines.0.pcs", code: "exceeds_available" }] });
-    for (const lineId of [pendingPo.lineIds[0], otherVendorPo.lineIds[0], usdPo.lineIds[0]]) {
+    for (const lineId of [pendingPo.lineIds[0], otherVendorPo.lineIds[0]]) {
       expect(await failure(purchase.create(ACTOR, purchaseInput(vendorA, [poLine(lineId, 1, "0.1")])))).toMatchObject({
         status: 422, code: "PURCHASE_REFERENCE_INVALID", fieldErrors: [{ path: "lines.0.purchaseOrderLineId", code: "invalid_reference" }],
       });
     }
+    // IT-PU-B12/B13 (SA rev 4): without a currency the picker lists the vendor's USD PO too, and a THB purchase takes it at the typed THB price.
+    const everyCurrency = await purchase.purchaseOrderLines({ vendorId: vendorA.id, status: "ALL", q: usdPo.docNo, limit: 50 });
+    expect(everyCurrency.items.map((row) => [row.purchaseOrderLineId, row.currency])).toEqual([[usdPo.lineIds[0], "USD"]]);
+    expect((await purchase.purchaseOrderLines({ vendorId: vendorA.id, currency: "THB", status: "ALL", q: usdPo.docNo, limit: 50 })).items).toEqual([]);
+    const crossPo = await purchase.create(ACTOR, purchaseInput(vendorA, [poLine(usdPo.lineIds[0], 2, "0.8", { unitPrice: "3150.00" })]));
+    expect((await purchase.get(crossPo.id)).lines[0]).toMatchObject({ source: "PURCHASE_ORDER", unitPrice: "3150.00" });
+    await sendAndApprove(purchase, ACTOR, crossPo.id, 1);
+    expect(await poPurchased(usdPo.lineIds[0])).toEqual([2, "0.800"]);
     // A Memo Stock item of another vendor is refused the same way.
     const { items: [foreign] } = await approvedStock(vendorB, [receiveLine()]);
     expect(await failure(purchase.create(ACTOR, purchaseInput(vendorA, [stockLine(foreign.id, "IN_STOCK", 1, "0.5")])))).toMatchObject({
@@ -432,6 +440,17 @@ describe.runIf(canRun)("IT-PU purchase on PostgreSQL", () => {
     const dated = await lots.purchaseMemoStockLots({ ...base, from: "2026-01-01", to: "2026-01-31" });
     expect(dated.items.map((row) => row.lot)).toEqual(["OLD"]);
     expect((await lots.purchaseMemoStockLots({ ...base, currency: "USD" })).items.map((row) => row.lot)).toEqual(["USD"]);
+    // IT-PU-B12 (SA-PU-28): without a currency every currency of the vendor is listed, each row with its own currency.
+    const { currency: _thb, ...vendorOnly } = base;
+    void _thb;
+    const mixed = await lots.purchaseMemoStockLots(vendorOnly);
+    expect(mixed.counts).toEqual({ all: 6, sold: 2, inStock: 4 });
+    expect(mixed.items.find((row) => row.lot === "USD")).toMatchObject({ currency: "USD", memoGroup: "IN_STOCK" });
+    // IT-PU-B13: a THB purchase takes the USD lot (lot line) at the typed THB price and approves; the lot moves like any other.
+    const usdLot = mixed.items.find((row) => row.lot === "USD")!;
+    const crossLot = await purchase.create(ACTOR, purchaseInput(vendorC, [stockLine("", "IN_STOCK", 1, "0.5", { memoStockId: null, lotKey: usdLot.lotKey, unitPrice: "1750.00" })]));
+    expect((await purchase.get(crossLot.id)).lines[0]).toMatchObject({ source: "STOCK", unitPrice: "1750.00", lot: "USD" });
+    await sendAndApprove(purchase, ACTOR, crossLot.id, 1);
     expect((await lots.purchaseMemoStockLots({ ...base, vendorId: vendorB.id })).items.every((row) => row.lotKey !== a.lotKey && row.lotKey !== b.lotKey)).toBe(true);
 
     // The SOLD group is bought too: purchased += q only, and the row leaves the SOLD group once fully bought.

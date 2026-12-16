@@ -56,7 +56,7 @@ export function purchaseOrderAvailable(line: { pcs: number; weightCt: Dec; purch
 
 /**
  * Engine `prepare` (SA-PU-07): inside the save transaction, reads the source rows by primary key without a lock (≤ 2
- * queries), checks vendor / currency / PO status (`PURCHASE_REFERENCE_INVALID` at `lines.N.memoStockId` or
+ * queries), checks vendor / PO status (any currency since SA-PU-29) (`PURCHASE_REFERENCE_INVALID` at `lines.N.memoStockId` or
  * `lines.N.purchaseOrderLineId`), copies the source fields over the browser's and refuses a quantity above the current
  * availability (`VALIDATION_ERROR lines.N.pcs|weightCt` / `exceeds_available`). Moves no stock (SA default D2).
  */
@@ -107,8 +107,8 @@ export async function completeSourceLines(tx: Tx, input: PurchaseInput): Promise
         unavailable.push(index);
         return line;
       }
+      // SA-PU-29 (rev 4): any currency (the line price is in the purchase currency); the vendor must still match.
       if (lot.vendorId !== input.vendorId) references.push({ path: `lines.${index}.reference`, code: "vendor_mismatch" });
-      else if (lot.currency !== input.currency) references.push({ path: `lines.${index}.reference`, code: "currency_mismatch" });
       else if (!line.memoGroup) references.push({ path: `lines.${index}.memoGroup`, code: "required" });
       else quantities.push(...lotQuantityErrors(index, line, lot, line.memoGroup));
       const copied: CopiedFields = {
@@ -119,7 +119,7 @@ export async function completeSourceLines(tx: Tx, input: PurchaseInput): Promise
     }
     if (line.source === "STOCK") {
       const item = line.memoStockId ? itemById.get(line.memoStockId) : undefined;
-      if (!item || item.vendorId !== input.vendorId || item.currencyCode !== input.currency || !line.memoGroup) {
+      if (!item || item.vendorId !== input.vendorId || !line.memoGroup) {
         references.push({ path: `lines.${index}.memoStockId`, code: "invalid_reference" });
         return line;
       }
@@ -133,7 +133,7 @@ export async function completeSourceLines(tx: Tx, input: PurchaseInput): Promise
     }
     if (line.source === "PURCHASE_ORDER") {
       const source = line.purchaseOrderLineId ? poLineById.get(line.purchaseOrderLineId) : undefined;
-      if (!source || source.document.status !== "APPROVED" || source.document.deletedAt || source.document.vendorId !== input.vendorId || source.document.currencyCode !== input.currency) {
+      if (!source || source.document.status !== "APPROVED" || source.document.deletedAt || source.document.vendorId !== input.vendorId) {
         references.push({ path: `lines.${index}.purchaseOrderLineId`, code: "invalid_reference" });
         return line;
       }
@@ -265,7 +265,7 @@ const zero = () => new Decimal(0);
  *    (lock order purchase → PO header → memo_stock → purchase_order_line; other memo_stock writers lock only
  *    memo_stock). INV-20261031-002: only non-key columns change, so FK `KEY SHARE` checks of concurrent purchase-line
  *    inserts neither wait for these locks nor deadlock with them;
- * 3. re-checks each PO is APPROVED with the purchase's vendor and currency;
+ * 3. re-checks each PO is APPROVED with the purchase's vendor (any currency, SA-PU-29);
  * 4. splits each MERGED line Sold part first (`splitMerged`, ADR-0043), then guards every key (IN_STOCK q ≤ pending;
  *    SOLD q ≤ sold − purchased; PO q ≤ ordered − purchased). Any short →
  *    `short(fields)` with every short line, before any UPDATE, so the caller's transaction rolls back and nothing moves;
@@ -313,7 +313,7 @@ export async function takeForPurchase(
   const poLines = new Map(lockedPoLines.map((row) => [row.id, row]));
   for (const total of po.values()) {
     const line = poLines.get(total.id);
-    if (!line || line.status !== "APPROVED" || line.deleted || line.vendor_id !== scope.vendorId || line.currency_code !== scope.currency) {
+    if (!line || line.status !== "APPROVED" || line.deleted || line.vendor_id !== scope.vendorId) {
       // A PO that is no longer valid (unreachable while approved POs are read-only, SA-PO-03).
       shortFields.push(...shortPaths(total, "purchaseOrderLineId", "invalid_reference"));
       continue;

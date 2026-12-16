@@ -148,19 +148,24 @@ describe("completeSourceLines (UT-PU-B02)", () => {
     expect(db.calls).toEqual(["memoStock.findMany", "purchaseOrderLine.findMany"]);
   });
 
-  it("refuses a foreign vendor / currency item, a missing item, and a PO that is not approved or of another vendor / currency", async () => {
+  it("refuses a foreign vendor item, a missing item, and a PO that is not approved or of another vendor; another currency is accepted (SA-PU-29)", async () => {
     db.items = [memoItem({ vendorId: ADDRESS })];
     db.poLines = [purchaseOrderLine({ document: { status: "PENDING_APPROVAL", vendorId: VENDOR, currencyCode: "THB" } })];
     expect(await failure(completeSourceLines(tx, input([manualLine(), stockLine(), poLine()])))).toMatchObject({
       code: "PURCHASE_REFERENCE_INVALID",
       fieldErrors: [{ path: "lines.1.memoStockId", code: "invalid_reference" }, { path: "lines.2.purchaseOrderLineId", code: "invalid_reference" }],
     });
-    db.items = [memoItem({ currencyCode: "USD" })];
+    db.items = [memoItem({ vendorId: ADDRESS })];
     db.poLines = [purchaseOrderLine({ document: { status: "APPROVED", vendorId: ADDRESS, currencyCode: "THB" } })];
     expect((await failure(completeSourceLines(tx, input([stockLine(), poLine()])))).fieldErrors).toHaveLength(2);
     db.items = [];
     db.poLines = [purchaseOrderLine({ document: { status: "APPROVED", vendorId: VENDOR, currencyCode: "USD" } })];
     expect((await failure(completeSourceLines(tx, input([stockLine(), poLine()])))).code).toBe("PURCHASE_REFERENCE_INVALID");
+    // UT-PU-B08: a USD item and a USD PO line on a THB purchase are accepted; the line keeps its input price.
+    db.items = [memoItem({ currencyCode: "USD" })];
+    db.poLines = [purchaseOrderLine({ document: { status: "APPROVED", vendorId: VENDOR, currencyCode: "USD" } })];
+    const accepted = await completeSourceLines(tx, input([stockLine({ unitPrice: "3300.00" }), poLine({ unitPrice: "3300.00" })]));
+    expect(accepted.lines.map((line: { unitPrice: string }) => line.unitPrice)).toEqual(["3300.00", "3300.00"]);
   });
 
   it("checks the quantity against current availability: IN_STOCK ≤ pending, SOLD = sold − purchased exactly (Q-PU-29), PO ≤ ordered − purchased", async () => {

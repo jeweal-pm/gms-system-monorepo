@@ -98,7 +98,8 @@ export async function expandLotTakes(tx: Tx, scope: { vendorId: string; currency
   for (const line of [...lines].sort((a, b) => (a.memoGroup === "SOLD" ? -1 : b.memoGroup === "SOLD" ? 1 : 0) || a.index - b.index)) {
     const rows = byLot.get(line.lotKey) ?? [];
     if (rows.length > LOT_GROUP_MAX) throw stockLotTooLarge(line.lotKey, LOT_GROUP_MAX);
-    const wrong = rows.find((row) => row.vendorId !== scope.vendorId || row.currency !== scope.currency);
+    // SA-PU-29 (rev 4): a lot of any currency; the vendor must still match.
+    const wrong = rows.find((row) => row.vendorId !== scope.vendorId);
     if (wrong || rows.length === 0) {
       fields.push({ path: `lines.${line.index}.reference`, code: wrong ? "vendor_mismatch" : "unavailable" });
       continue;
