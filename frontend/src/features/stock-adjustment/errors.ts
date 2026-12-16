@@ -1,11 +1,15 @@
 import { isInventoryApiError } from "@/lib/inventory-client";
 import { isCallerLicenseCode, readDomainError } from "@/lib/trpc-error";
 import type { AdjustmentLine } from "./form";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 export type AdjustmentWriteOutcome = { message: string; rowErrors: { key: string; message: string }[]; refetch: boolean };
 
 /** Stable UI mapping for errors from the approved Stock Adjustment API contract. */
 export function mapAdjustmentWriteError(error: unknown, lines: readonly AdjustmentLine[]): AdjustmentWriteOutcome {
+  // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+  const forbidden = readLocationForbidden(error);
+  if (forbidden) return { message: forbidden.message, rowErrors: forbidden.rows.flatMap((row) => { const line = lines[row.index]; return line ? [{ key: line.key, message: `No access to location ${row.location}` }] : []; }), refetch: false };
   const { domainCode } = readDomainError(error);
   const details = isInventoryApiError(error) ? error.details : null;
   const row = (id: unknown) => lines.find((line) => line.id === id || line.stockUuid === id);

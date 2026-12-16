@@ -8,7 +8,7 @@ function measuredDb(...answers: unknown[][]) {
   const db = { $queryRaw: async (query: unknown) => { statements.push(query); return answers[statements.length - 1] ?? []; } } as unknown as Db;
   return { db, statements };
 }
-const viewer: Principal = { userId: "user", sessionId: "session", isSuperAdmin: false, grants: new Set(["stock-adjustment:VIEW", "stock-adjustment:APPROVE"]), displayName: "User", accessExpiresAt: null };
+const viewer: Principal = { userId: "user", sessionId: "session", isSuperAdmin: false, grants: new Set(["stock-adjustment:VIEW", "stock-adjustment:APPROVE"]), displayName: "User", accessExpiresAt: null, locationKeys: ["all"] };
 
 describe("Stock Adjustment N+1 budgets", () => {
   it("UT-SAJ-B03 list, stock picker, summary and pending read each run one statement for an empty or paged result", async () => {

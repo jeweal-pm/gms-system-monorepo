@@ -94,7 +94,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
         <div className={grid}>
           {mode === "create" ? (
             <TextField
-              id="user-username"
+              key="username-input" id="user-username"
               label="Email"
               type="email"
               required
@@ -109,12 +109,12 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           ) : (
             // Not registered: the username is immutable after creation (ADR-0020 §1).
-            <TextField id="user-username" label="Email" required disabled value={username} readOnly />
+            <TextField key="username-fixed" id="user-username" label="Email" required disabled value={username} readOnly />
           )}
 
           {mode === "view" || superAdmin ? (
             <TextField
-              id="user-password"
+              key="password-fixed" id="user-password"
               label="Password"
               type="password"
               disabled
@@ -124,7 +124,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           ) : (
             <TextField
-              id="user-password"
+              key="password-input" id="user-password"
               label="Password"
               required={mode === "create"}
               type="password"
@@ -135,9 +135,9 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           )}
           {readOnly ? (
-            <TextField id="user-name" label="Name" required disabled readOnly value={name} />
+            <TextField key="name-fixed" id="user-name" label="Name" required disabled readOnly value={name} />
           ) : (
-            <TextField id="user-name" label="Name" required placeholder="Full name" autoComplete="off" maxLength={120} error={errors.name?.message} {...register("name")} />
+            <TextField key="name-input" id="user-name" label="Name" required placeholder="Full name" autoComplete="off" maxLength={120} error={errors.name?.message} {...register("name")} />
           )}
           <Controller
             control={control}

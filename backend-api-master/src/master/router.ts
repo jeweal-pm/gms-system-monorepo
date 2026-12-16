@@ -24,6 +24,7 @@ import { LOCATION_CURSOR_MAX } from "../location-master/location-master.service"
 import type { QuotationService } from "../quotation/quotation.service";
 import type { MemoOutService } from "../trade-document/memo-out.service";
 import type { ReserveService } from "../trade-document/reserve.service";
+import { withLocationAccess } from "../trade-document/location-scope";
 import { fromStockLotsSchema, LotStockService, memoStockLotsSchema, purchaseMemoStockLotsSchema } from "../trade-document/lot-stock.service";
 import type { MemoOutReturnService } from "../trade-document/memo-out-return.service";
 import type { MemoReceiveService } from "../trade-document/memo-receive.service";
@@ -148,6 +149,9 @@ const stoneOptionsInput = z.object({
   include: z.array(z.uuid()).max(20).default([]),
 }).strict();
 
+/** ADR-0068 Phase 2: every procedure runs with the caller's location scope (read by the own-stock pickers and saves). */
+const procedure = t.procedure.use(({ ctx, next }) => withLocationAccess(ctx.principal, () => next()));
+
 function toListQuery(input: z.output<typeof listInput>) {
   return {
     ...(input.q ? { q: input.q } : {}),
@@ -181,7 +185,7 @@ function userNameOf(ctx: MasterContext): string | null {
 }
 
 function permitted(menu: MasterMenu, action: MasterAction, mutation = false) {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const userId = requireMasterGrant(ctx, menu, action, mutation);
     return next({ ctx: { ...ctx, userId, userName: userNameOf(ctx) } });
   });
@@ -195,7 +199,7 @@ function permitted(menu: MasterMenu, action: MasterAction, mutation = false) {
  * Another use needs SA review.
  */
 function signedIn() {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const { userId } = requireMasterSession(ctx);
     return next({ ctx: { ...ctx, userId, userName: userNameOf(ctx) } });
   });
@@ -206,7 +210,7 @@ function signedIn() {
  * `canApprove` = today `<menu>:APPROVE`, ADR-0050 D3), with the same session / CSRF order as `requireMasterGrant`.
  */
 function permittedFor(type: ApprovalDocType, allowed: (principal: FlowPrincipal, type: ApprovalDocType) => boolean) {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const principal = requireMasterSession(ctx);
     if (!ctx.csrfVerified) throw new TRPCError({ code: "FORBIDDEN", message: "CSRF_INVALID" });
     if (!allowed(principal, type)) throw new TRPCError({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
@@ -222,7 +226,7 @@ const permissionDenied = () => new TRPCError({ code: "FORBIDDEN", message: "PERM
  * VIEW (`approverOnly`) gets PERMISSION_DENIED for any other status or a deleted document after the read.
  */
 function viewOrApprover(type: ApprovalDocType) {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const principal = requireMasterSession(ctx);
     const canView = hasMasterGrant(principal, APPROVAL_DOC_TYPE_INFO[type].menu, "VIEW");
     if (!canView && !canApprove(principal, type)) throw permissionDenied();
@@ -243,7 +247,7 @@ async function readForViewer<T>(approverOnly: boolean, read: () => Promise<T>): 
  * approve → PERMISSION_DENIED; an unknown type then fails validation (VALIDATION_ERROR type).
  */
 function approverOfInputType() {
-  return t.procedure.use(async ({ ctx, next, getRawInput }) => {
+  return procedure.use(async ({ ctx, next, getRawInput }) => {
     const principal = requireMasterSession(ctx);
     const permitted = permittedApprovalTypes(principal);
     const raw = await getRawInput();
@@ -285,7 +289,7 @@ function approvalProcedures(type: ApprovalDocType, service: ApprovalFlowService,
 
 /** ADR-0049: a write to the caller's own notifications: live session plus CSRF, no menu grant. */
 function signedInMutation() {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const { userId } = requireMasterSession(ctx);
     if (!ctx.csrfVerified) throw new TRPCError({ code: "FORBIDDEN", message: "CSRF_INVALID" });
     return next({ ctx: { ...ctx, userId } });
@@ -315,7 +319,7 @@ export function viewableNotificationTypes(ctx: MasterContext): NotificationDocum
  * one of `any` (printDetail: VIEW + PRINT; report exports: VIEW + (PRINT or EXCEL)). Checked before validation and any query.
  */
 function permittedAll(menu: MasterMenu, all: readonly MasterAction[], any: readonly MasterAction[] = []) {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const userId = requireMenuActions(ctx, menu, all, any);
     return next({ ctx: { ...ctx, userId } });
   });
@@ -330,7 +334,7 @@ const printDetailOf = <R>(menu: MasterMenu, service: { printDetail(ids: readonly
  * before validation and any query; an unknown target is refused by validation (never a pass).
  */
 function printTargetGrant() {
-  return t.procedure.use(async ({ ctx, next, getRawInput }) => {
+  return procedure.use(async ({ ctx, next, getRawInput }) => {
     const raw = await getRawInput();
     const target = typeof raw === "object" && raw !== null ? (raw as { target?: unknown }).target : undefined;
     const userId = isPrintTarget(target) ? requireMenuActions(ctx, target, ["PRINT"]) : requireMasterSession(ctx).userId;
@@ -340,7 +344,7 @@ function printTargetGrant() {
 
 /** Read allowed with `action` on any of `menus` (currency SA-CUR-07: Quotation reads currency options). */
 function permittedAny(menus: readonly MasterMenu[], action: MasterAction) {
-  return t.procedure.use(({ ctx, next }) => {
+  return procedure.use(({ ctx, next }) => {
     const userId = requireAnyMasterGrant(ctx, menus, action);
     return next({ ctx: { ...ctx, userId } });
   });

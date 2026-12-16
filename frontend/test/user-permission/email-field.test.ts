@@ -27,7 +27,7 @@ describe("user permission: Email field (owner 2026-12-14)", () => {
   it("is labelled Email with an email input on create and when read-only", () => {
     const source = readFileSync("src/features/user-permission/components/personal-information-card.tsx", "utf8");
     expect(source).toContain('label="Email"\n              type="email"'.replace(/\n/g, source.includes("\r\n") ? "\r\n" : "\n"));
-    expect(source).toContain('<TextField id="user-username" label="Email" required disabled value={username} readOnly />');
+    expect(source).toContain('<TextField key="username-fixed" id="user-username" label="Email" required disabled value={username} readOnly />');
     expect(source).not.toContain('label="Username"');
   });
 });

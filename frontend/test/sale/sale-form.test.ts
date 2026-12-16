@@ -79,6 +79,11 @@ describe("UT-SL-02 picked rows: reserve line and memo stock mapping, price prefi
     expect(lotToSaleLine(own, { currency: "USD", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
     expect(lotToSaleLine({ ...own, salePrice: "0.00" }, { currency: "THB", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
     expect(lotToSaleLine(stockItem(), { currency: "THB", exchangeRate: "", companyCurrency: "THB" }).unitPrice).toBe("");
+    // INV-20261214-002: a Memo Stock lot priced in another currency is converted when the rates are known.
+    const memoAfn = { ...stockItem(), salePrice: "500", saleCurrency: "AFN" } as Parameters<typeof lotToSaleLine>[0];
+    const rates = { baseCode: "THB", items: [{ code: "AFN", name: "Afghani", active: true, sellingRate: "100", buyingRate: null }] };
+    expect(lotToSaleLine(memoAfn, { currency: "USD", exchangeRate: "33", companyCurrency: "THB", book: rates }).unitPrice).toBe("1515.15");
+    expect(lotToSaleLine(memoAfn, { currency: "USD", exchangeRate: "33", companyCurrency: "THB" }).unitPrice).toBe("");
     expect(saleLineSource(line)).toBe("OWN_STOCK");
     // Revision 2 (FE-LOT-R2-001): a merged own lot (OL…, several Loads) prefills from its average Sale Price (÷ Selling Rate abroad).
     const merged = stockItem({ source: "OWN_STOCK", lotKey: "OL" + ID, merged: true, refCount: 3, salePrice: "1066.67", ref: { type: "LOAD", id: ID, docNo: "LS-001", docDate: "2026-11-01" } });
@@ -197,5 +202,15 @@ describe("UT-SL-06 customer / currency change clears From Reserve rows only (Q-S
       confirmLabel: "Change customer",
     });
     expect(saleHeaderChangeConfirm(2, "currency").body).toContain("2 rows");
+    expect(saleHeaderChangeConfirm(2, "currency").cancelLabel).toBe("Cancel");
+    // INV-20261214-002: with prices to convert the question is Recalculate / Cancel.
+    expect(saleHeaderChangeConfirm(0, "currency", { from: "THB", to: "USD" })).toEqual({
+      title: "Recalculate prices?",
+      body: "Prices are in THB. Recalculate them in USD at the new exchange rate? Cancel keeps THB.",
+      cancelLabel: "Cancel",
+      confirmLabel: "Recalculate",
+      confirmVariant: "primary",
+    });
+    expect(saleHeaderChangeConfirm(1, "customer", { from: "THB", to: "USD" }).title).toBe("Change the customer?");
   });
 });

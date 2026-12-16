@@ -100,8 +100,8 @@ const ownLine = (lotKey: string, pcs: number, weightCt: string, patch: Record<st
 async function setting(on: boolean) {
   await h.ownerDb.$executeRaw`UPDATE "inventory"."approval_setting" SET "require_approval" = ${on}, "version" = "version" + 1 WHERE "type" = 'sale'`;
 }
-async function seed(pcs: number, weightCt: string, docDate: string, lot = "SO-LOT") {
-  const loaded = await seedLoad(h, { pcs, weightCt, docDate, vendorId, lot, stoneCode: `SO-${TAG}`, stone: "Ruby" });
+async function seed(pcs: number, weightCt: string, docDate: string, lot = "SO-LOT", location = "Safe A") {
+  const loaded = await seedLoad(h, { pcs, weightCt, docDate, vendorId, lot, stoneCode: `SO-${TAG}`, stone: "Ruby", location });
   loadIds.push(loaded.loadId);
   return loaded;
 }
@@ -169,6 +169,28 @@ describe.runIf(canRun)("IT-SO sale own stock on PostgreSQL", () => {
     expect(await h.ownerDb.sale_line.findFirst({ where: { sale_id: saved.result.body.id }, select: { source: true, unit_price: true } })).toMatchObject({ source: "OWN_STOCK" });
     // INV-20261204-002 E-6: the load's holders name the Sale that took its stock (LOAD_TO_STOCK_IN_USE / load detail).
     expect(await loadHolders(h.ownerDb, stock.loadId)).toEqual([{ documentType: "sale", documentNo: saved.result.body.docNo }]);
+  });
+
+  it("IT-SO-UL01 ADR-0068 Phase 2: a user given only Safe A cannot take Safe B stock (422 LOCATION_FORBIDDEN, nothing saved); a kept line saves, an increased one is refused", async () => {
+    await setting(false);
+    const [safeA] = await h.master.prisma.$queryRaw<{ id: string }[]>`SELECT "id"::text AS "id" FROM "partner"."location" WHERE lower("name") = 'safe a'`;
+    const scoped = await h.user(MAKER, { name: "Safe A Maker", locationKeys: [safeA.id] });
+    const stock = await seed(6, "3.000", "2026-11-03", "SO-UL", "Safe B");
+    const key = await lotKeyOf(stock.id);
+    const refused = await create([ownLine(key, 1, "0.500")], scoped);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error).toMatchObject({ code: "LOCATION_FORBIDDEN", details: { lines: [{ index: 0, location: "Safe B" }] } });
+    expect(await stockOf(stock.id)).toMatchObject({ onHand: 6, sold: 0 });
+    const saved = await create([ownLine(key, 2, "1.000")]);
+    expect(saved.status).toBe(201);
+    const detail = (await scoped.call("GET", `/sale/${saved.body.id}`)).body;
+    const kept = await scoped.call("PUT", `/sale/${saved.body.id}`, { ...body([{ ...ownLine(key, 2, "1.000"), id: detail.lines[0].id }]), expectedVersion: detail.version });
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+    const again = (await scoped.call("GET", `/sale/${saved.body.id}`)).body;
+    const more = await scoped.call("PUT", `/sale/${saved.body.id}`, { ...body([{ ...ownLine(key, 3, "1.500"), id: again.lines[0].id }]), expectedVersion: again.version });
+    expect(more.status).toBe(422);
+    expect(more.body.error.code).toBe("LOCATION_FORBIDDEN");
+    expect(await stockOf(stock.id)).toMatchObject({ onHand: 4, sold: 2 });
   });
 
   it("IT-SO-02 edit down returns exactly what was taken; edit up takes more; delete returns everything; the ledger nets to zero", async () => {

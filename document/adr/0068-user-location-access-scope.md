@@ -1,6 +1,6 @@
 # ADR-0068: User location access — users see only the stock of their assigned locations
 
-- Status: Accepted (owner 2026-12-11 "อนุมัติ เริ่มเฟส 1 เลย"); D3 amended by the owner the same day (options from backend-api-master); Phase 1 implemented 2026-12-11
+- Status: Accepted (owner 2026-12-11 "อนุมัติ เริ่มเฟส 1 เลย"); D3 amended by the owner the same day (options from backend-api-master); Phase 1 implemented 2026-12-11; Phase 2 implemented 2026-12-14 (owner "ทำ location phase 2"); BE-UL-004 (delegated-admin location limit) declined by the owner 2026-12-14
 - Date: 2026-12-11
 - Feature / source UI revision: `user-location-scope` / owner request 2026-12-11 (screenshot of Setup › User and Permission, Location field); no ui-spec yet
 - SA revision: 1 (draft, written by the parent applying the SA skill inline)
@@ -116,3 +116,10 @@ Owner answers 2026-12-11:
 - Existing users are unchanged after migration. The rollback works.
 - Both security reviews pass on the final revision.
 - Covers this ADR, the SA note [user-location-scope/architecture.md](../apps/backend/shared/user-location-scope/architecture.md) and the TODO [user-location-scope.md](../task/todo/user-location-scope.md).
+
+## Phase 2 implementation note (2026-12-14)
+
+- **D4 detail.** backend-api-inventory turns ids into names from master's internal reference (new additive `locationOptions`), using the existing 60 s in-process copy. Inventory still has no access to `partner.location` and no new call per request.
+- **Fail closed.** Master down gives 503 for scoped users. Unrestricted users do not need the lookup.
+- **Contract.** The full Phase 2 contract is in [architecture.md](../apps/backend/shared/user-location-scope/architecture.md).
+- **Delegated admins (BE-UL-004).** A delegated admin may still give any location, including "All locations". The owner chose this (2026-12-14) and accepts the risk noted in INV-20261211-001.

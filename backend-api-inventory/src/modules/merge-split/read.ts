@@ -9,6 +9,7 @@ import { formatDocNo, LEAF, nextRunningNo, numberingOrDefault } from "./reposito
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery, StockQuery } from "./schemas";
 import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
+import { locationScopeSql, type LocationScope } from "../stock/location-scope";
 
 /**
  * Merge/Split reads (api-contract "Public endpoints"; N+1 review in testing.md):
@@ -167,8 +168,9 @@ type StockRow = {
  * Stock ID), keyset ≤ 50, ONE statement on `stock_picker_idx` + `merge_split_source_stock_idx`. `q` matches Stock ID, stone code,
  * lot or cer no; `exclude` drops stocks already on the document.
  */
-export async function stockPage(client: Client, input: StockQuery) {
+export async function stockPage(client: Client, input: StockQuery, scope: LocationScope = null) {
   const where: Prisma.Sql[] = [Prisma.sql`s."status" = 'ACTIVE' AND (s."on_hand_pcs" > 0 OR s."on_hand_weight_ct" > 0) AND s."on_hand_pcs" > 0`];
+  if (scope !== null) where.push(locationScopeSql([...scope])); // ADR-0068 Phase 2
   where.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM "inventory"."merge_split_source" ps JOIN "inventory"."merge_split" m ON m."id" = ps."merge_split_id"
     WHERE ps."stock_uuid" = s."id" AND m."status" = 'PENDING_APPROVAL' AND m."deleted_at" IS NULL AND m."id" IS DISTINCT FROM ${input.excludeDocId ?? null}::uuid)`);
   if (input.location) where.push(Prisma.sql`upper(btrim(s."location")) = upper(btrim(${input.location}))`);

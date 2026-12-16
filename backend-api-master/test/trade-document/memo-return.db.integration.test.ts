@@ -136,7 +136,7 @@ describe.runIf(canRun)("IT-MRT memo return on PostgreSQL", () => {
     const [item] = await approvedStock(vendorA, [receiveLine({ discount: { type: "PERCENT", value: "10" } })]);
     expect(item).toMatchObject({ location: "Memo", pendingPcs: 3 });
     const saved = await memoReturn.create(ACTOR, returnInput(vendorA, [returnLine(item.id, 2, "1")]));
-    expect(saved).toMatchObject({ docNo: expect.stringMatching(/^\d+$/), version: 1 });
+    expect(saved).toMatchObject({ docNo: expect.stringMatching(/^MRT\d+$/), version: 1 });
     const detail = await memoReturn.get(saved.id) as unknown as Record<string, unknown> & { lines: Record<string, unknown>[] };
     expect(detail).toMatchObject({ status: "DRAFT", approvedAt: null, vendorId: vendorA.id });
     expect(detail.lines[0]).toMatchObject({

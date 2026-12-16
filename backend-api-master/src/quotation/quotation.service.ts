@@ -438,7 +438,12 @@ export class QuotationService {
       const storedOwn = rawInput.lines.some((line) => line.ownStockId)
         ? await prisma.quotationLine.findMany({ where: { quotationId: id, ownStockId: { not: null } }, select: STORED_OWN_LINE_SELECT })
         : [];
-      const input = await this.completeOwn(rawInput, storedOwn, actorId);
+      // ADR-0068 Phase 2: the stored own-lot lines, so an unchanged line outside the caller's locations stays (a quotation holds nothing).
+      const storedLots = rawInput.lines.some((line) => line.lotKey?.startsWith("O"))
+        ? new Map((await prisma.quotationLine.findMany({ where: { quotationId: id, lotKey: { startsWith: "O" } }, select: { lotKey: true, pcs: true, weightCt: true } }))
+          .flatMap((row) => (row.lotKey ? [[row.lotKey, { pcs: row.pcs, weight: new Prisma.Decimal(row.weightCt) }] as const] : [])))
+        : undefined;
+      const input = await this.completeOwn(rawInput, storedOwn, actorId, storedLots);
       const saved = await prisma.$transaction(async (tx) => {
         const requireApproval = await readApprovalSetting(tx, "quotation");
         const now = new Date();
@@ -727,11 +732,11 @@ export class QuotationService {
    * is not re-checked (Q-QTS-03), so later Memo Out / Reserve approvals never block editing a saved quotation.
    */
   /** ADR-0052 D17: own-stock lines completed from inventory (batch read unless kept); 503 INVENTORY_UNAVAILABLE when needed and down. */
-  private async completeOwn(input: QuotationInput, stored: Record<string, unknown>[], actorId: string): Promise<QuotationInput> {
+  private async completeOwn(input: QuotationInput, stored: Record<string, unknown>[], actorId: string, storedLots?: ReadonlyMap<string, { pcs: number; weight: Prisma.Decimal }>): Promise<QuotationInput> {
     if (!input.lines.some((line) => line.ownStockId || line.lotKey?.startsWith("O"))) return input;
     const { lines } = await completeOwnStockLines(input.lines, { stored: storedOwnLines(stored), referenceInvalid: quotationReferenceInvalid, actorId });
     // ADR-0055 D4: own-stock lots are copied with the lot's available (a quotation holds nothing; the plan is unused).
-    const lots = await completeOwnLotLines(lines, { actorId });
+    const lots = await completeOwnLotLines(lines, { actorId, storedLots });
     return { ...input, lines: lots.lines as QuotationInput["lines"] };
   }
 

@@ -18,7 +18,7 @@ export class AuthzDatabase {
 
   async read(userId: string, sessionId: string): Promise<AuthorizationRow | null> {
     const rows = await this.client.$queryRaw<AuthorizationRow[]>`
-      SELECT session_id, user_id, session_expires_at, account_active, account_role, permissions, user_name
+      SELECT session_id, user_id, session_expires_at, account_active, account_role, permissions, location_keys, user_name
       FROM "auth"."current_authorization"
       WHERE user_id = ${userId} AND session_id = ${sessionId}
       LIMIT 1`;

@@ -11,11 +11,15 @@ import {
   pickedStockIds,
   toCustomerStockInput,
   type CustomerStockFormValues,
+  type CustomerStockLine,
   type CustomerStockOptions,
 } from "./customer-stock";
 import { type DocumentApi, type DocumentFormConfig, type SaveOutcome } from "./document-form";
 import type { RestoreOutcome } from "./document-api";
 import { MemoStockModal } from "./memo-stock-modal";
+import { useRateBook } from "./use-rate-book";
+import type { RateBook } from "./document-currency";
+import type { FromStockItem } from "./from-stock-api";
 import type { DocumentPhotos } from "./document-photos";
 
 type CustomerStockInput = ReturnType<typeof toCustomerStockInput>;
@@ -74,7 +78,7 @@ export function customerStockConfig(options: CustomerStockPageOptions): Document
     // These documents' options have the quotation options shape, so the quotation header fields read them as is.
     header: ({ options: documentOptions }) => (
       <QuotationOptionsContext.Provider value={documentOptions}>
-        <QuotationInfoForm />
+        <QuotationInfoForm recalculatePrices />
       </QuotationOptionsContext.Provider>
     ),
     mapSaveError: options.mapSaveError,
@@ -85,15 +89,7 @@ export function customerStockConfig(options: CustomerStockPageOptions): Document
     picker: {
       blockedReason: () => null,
       render: ({ values, onClose, onAdd }) => (
-        <MemoStockModal
-          title={options.pickerTitle}
-          fromStock
-          showPrice={false}
-          emptyText="No stock with anything pending."
-          pickedIds={pickedStockIds(values.lines)}
-          onCancel={onClose}
-          onConfirm={(items) => onAdd(items.map((item) => lotToStockLine(item, options.photos.url, values.currency)))}
-        />
+        <CustomerFromStockPicker title={options.pickerTitle} values={values} photoUrl={options.photos.url} onClose={onClose} onAdd={onAdd} />
       ),
       addedToast: (count) => `Added ${count} item${count === 1 ? "" : "s"} from Stock`,
     },
@@ -102,4 +98,32 @@ export function customerStockConfig(options: CustomerStockPageOptions): Document
     noteHint: options.noteHint,
     daybook: options.daybook,
   };
+}
+
+type CustomerFromStockPickerProps = {
+  title: string;
+  values: CustomerStockFormValues;
+  photoUrl: (id: string) => string;
+  onClose: () => void;
+  onAdd: (lines: CustomerStockLine[]) => void;
+};
+
+/** The shared lot dialog's settings for Reserve / Memo Out: picked lots priced in the document's currency (INV-20261214-002). */
+export function customerFromStockProps({ title, values, photoUrl, onClose, onAdd }: CustomerFromStockPickerProps, book: RateBook | undefined) {
+  const document = { currency: values.currency, exchangeRate: values.exchangeRate ?? "" };
+  return {
+    title,
+    fromStock: true as const,
+    showPrice: false,
+    emptyText: "No stock with anything pending.",
+    pickedIds: pickedStockIds(values.lines),
+    onCancel: onClose,
+    onConfirm: (items: FromStockItem[]) => onAdd(items.map((item) => lotToStockLine(item, photoUrl, document, book))),
+  };
+}
+
+/** From Stock for Reserve / Memo Out with the Setup › Currency rates. */
+export function CustomerFromStockPicker(props: CustomerFromStockPickerProps) {
+  const book = useRateBook();
+  return <MemoStockModal {...customerFromStockProps(props, book)} />;
 }

@@ -30,6 +30,7 @@ import {
   type SaleListItem,
   type SaleOut,
 } from "./types";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 /**
  * sale FE-SL-004/006/007 (SA rev 1 + ADR-0054; verified contract, "Implementation notes" 2026-11-19/20): the Sale calls
@@ -339,6 +340,9 @@ const amount = (value: unknown) => (typeof value === "string" || typeof value ==
 
 /** A refused Save / Send / Delete → field and row errors plus one toast ("Row n: …"); edits are always kept. */
 export function mapSaleSaveError(error: unknown, values?: SaleFormValues): SaveOutcome {
+  // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+  const forbidden = readLocationForbidden(error);
+  if (forbidden) return { fieldErrors: [], message: forbidden.message };
   const { domainCode, fieldErrors } = readDomainError(error);
   const detailed = isInventoryApiError(error) ? error.fieldErrors : [];
   const details = isInventoryApiError(error) ? error.details : null;

@@ -16,6 +16,7 @@ import { readHeader, readLines, isEditable, type HeaderRow } from "./read";
 import { APPROVED_AUTO, checkPhotos, explainMiss, formatDocNo, headerFields, insertParts, nextRunningNo, replaceParts, writeSaleAllocations } from "./repository";
 import type { SaleInput } from "./schemas";
 import { saleReceivableUsedBy } from "../receivable/repository";
+import { locationForbidden, outOfScopeLines, resolveLocationScope } from "../stock/location-scope";
 
 /**
  * Sale writes (sale SA rev 1 architecture.md "Write paths", ADR-0050 flow, ADR-0054 D6/D7):
@@ -290,6 +291,21 @@ export class SaleService {
     if (usedBy) throw new AppError(409, "SALE_IN_USE", { usedBy });
   }
 
+  /**
+   * ADR-0068 Phase 2: a new or increased From Stock (own stock) line must come from one of the caller's locations; lines
+   * already saved stay. Reserve and Memo Stock lines are not scoped (Q-UL-02 / Q-UL-04).
+   */
+  private async checkScope(principal: Principal, lines: readonly NormalizedSale["lines"][number][], saleId: string | null, requestId: string) {
+    const own = lines.flatMap((line, index) => (line.source === "OWN_STOCK" && line.lotKey ? [{ index, line: { stockUuid: line.lotKey, location: line.attrs.location, pcs: line.pcs, weightCt: line.weightCt } }] : []));
+    if (own.length === 0) return;
+    const scope = await resolveLocationScope(principal, this.deps.master, requestId);
+    if (scope === null) return;
+    const stored = saleId === null ? [] : (await this.deps.db.sale_line.findMany({ where: { sale_id: saleId, source: "OWN_STOCK" }, select: { lot_key: true, pcs: true, weight_ct: true } }))
+      .flatMap((row) => (row.lot_key ? [{ stockUuid: row.lot_key, pcs: row.pcs, weightCt: row.weight_ct.toFixed(3) }] : []));
+    const forbidden = outOfScopeLines(scope, own.map((entry) => entry.line), stored);
+    if (forbidden.length > 0) throw locationForbidden(forbidden.map((entry) => ({ index: own[entry.index].index, location: entry.location })));
+  }
+
   // ---------- operations ----------
 
   /** POST /sale (ADD): ON → DRAFT; OFF → applied through the saga (provisional until master confirms). */
@@ -298,6 +314,7 @@ export class SaleService {
     const lineIds = input.lines.map(() => uuidV7());
     const ownLots = await resolveOwnLots(this.deps.db, ownLotKeys(input.lines), null);
     const doc = normalizeSale(input, prepared, { lineId: (index) => lineIds[index], ownLots });
+    await this.checkScope(principal, doc.lines, null, requestId);
     const refOk = new Set(prepared.photoRefsOk ?? []);
     const { numbering, code } = await this.deps.master.numbering(input.docDate, true, { requestId }, "sale");
     const id = uuidV7();
@@ -347,6 +364,7 @@ export class SaleService {
     const fresh = input.lines.map((line) => (line.id && stored.has(line.id) ? line.id : uuidV7()));
     const ownLots = await resolveOwnLots(this.deps.db, ownLotKeys(input.lines), id);
     const doc = normalizeSale(input, prepared, { lineId: (index) => fresh[index], storedCurrency: current.currency_code, ownLots });
+    await this.checkScope(principal, doc.lines, id, requestId);
     const refOk = new Set(prepared.photoRefsOk ?? []);
     let op: SaleOpRow | null = null;
     let local: SaleWriteResult | null = null;

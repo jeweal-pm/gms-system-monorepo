@@ -3,6 +3,7 @@ import { partnerException, validationException, type FieldError } from "../commo
 import { inventoryClient, InventoryRefusal, type OwnStockBatchRow } from "../inventory-client/inventory-client";
 import { Prisma } from "../generated/prisma/client";
 import type { CopiedStockFields } from "./stock-lines";
+import { inScope, locationForbidden, locationScope } from "./location-scope";
 
 /**
  * Lines naming our stock (ADR-0052 D17/D20, SA-LS-P2-03/10; mirror of `completeFromMemoStock`). Runs BEFORE the save
@@ -77,6 +78,8 @@ export async function completeOwnStockLines<L extends OwnLineInput>(
   }
   const references: FieldError[] = [];
   const quantities: FieldError[] = [];
+  const forbidden: { index: number; location: string }[] = [];
+  const scope = toRead.length > 0 ? await locationScope() : null;
   const completed = lines.map((line, index): L | (L & OwnCopied) => {
     if (!line.ownStockId) return line;
     const before = kept(line);
@@ -89,6 +92,8 @@ export async function completeOwnStockLines<L extends OwnLineInput>(
       references.push({ path: `lines.${index}.ownStockId`, code: "invalid_reference" });
       return line;
     }
+    // ADR-0068 Phase 2: only a kept (not increased) line may stay outside the caller's locations.
+    if (!inScope(scope, row.location)) forbidden.push({ index, location: row.location });
     const copy = copyOf(row, options.held?.get(line.ownStockId));
     const params = { availablePcs: copy.stockPendingPcs, availableWeightCt: copy.stockPendingWeightCt };
     if (line.pcs > copy.stockPendingPcs) quantities.push({ path: `lines.${index}.pcs`, code: "exceeds_pending", params });
@@ -96,6 +101,7 @@ export async function completeOwnStockLines<L extends OwnLineInput>(
     return { ...line, ...copy };
   });
   if (references.length > 0) throw options.referenceInvalid(references);
+  if (forbidden.length > 0) throw locationForbidden(forbidden);
   if (quantities.length > 0) throw validationException(quantities);
   return { lines: completed, called: toRead.length > 0 };
 }

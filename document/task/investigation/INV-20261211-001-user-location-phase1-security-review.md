@@ -8,7 +8,7 @@ Each role appends its own section; findings are recorded once.
 ### Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: closed — owner declined the delegated-admin location limit (BE-UL-004) on 2026-12-14 ("ไม่ต้อง"); accepted risk recorded in ADR-0068 "Phase 2 implementation note"
 - Owner: sa (design decision), then backend (backend-api-auth)
 - Priority: awaiting user review
 - Auditor / mode / run ID: sec-auditor / focused read-only review / no run tree (not a full audit)
