@@ -1,6 +1,5 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
@@ -60,6 +59,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -414,10 +414,14 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                     </Button>
                   </form>
                 )}
-                {checked.size > 0 && !readOnly && (
-                  <Button size="sm" variant="danger-outline" onClick={() => setRows(removeRows(getValues(), checked).rows)}>
-                    <Trash2 className="size-4" /> Remove {checked.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checked.size}
+                    total={rows.length}
+                    onSelectAll={() => setChecked(new Set(rows.map((row) => row.key)))}
+                    onClear={() => setChecked(new Set())}
+                    onRemove={() => setRows(removeRows(getValues(), checked).rows)}
+                  />
                 )}
               </div>
               <TransferTable

@@ -36,6 +36,7 @@ import {
   lotSelectLabel,
   usePickerSort,
 } from "./picker-ui";
+import { stoneFilterDefs, usePickerFilters } from "./picker-filters";
 
 /**
  * Ref. column (owner 2026-11-04/05, after Location): the transaction the item came from — the Memo Receive no. today,
@@ -192,6 +193,9 @@ export function MemoStockModal(props: MemoStockModalProps) {
 
 type ExistingMemoStockModalProps = Exclude<MemoStockModalProps, { source: "stock-adjustment" } | { source: "merge-split" }>;
 
+// Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns in the picker toolbar.
+const ITEM_FILTERS = stoneFilterDefs<PickerItem>((item) => item);
+
 function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   const { title, vendorId, currency, showPrice, emptyText, pickedIds, onCancel } = props;
   const fromStock = props.fromStock === true;
@@ -232,7 +236,8 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   const items = pages.flatMap((page) => page.items).filter((item) => !pickedIds.has(keyOf(item)));
   // FE-LS-P2-03: our stock down → Memo Stock rows stay listed and pickable under a notice (also instead of the empty text).
   const ownDown = fromStock && ownStockUnavailable(pages as { ownStock: "OK" | "UNAVAILABLE" }[]);
-  const allChecked = items.length > 0 && items.every((item) => checked.has(keyOf(item)));
+  const filtered = usePickerFilters(items, ITEM_FILTERS);
+  const allChecked = filtered.rows.length > 0 && filtered.rows.every((item) => checked.has(keyOf(item)));
   // From Stock (Quotation, Reserve, Memo Out, Sale) adds Sale Price + Amount after Weight (cts).
   const columns = showPrice ? 12 : fromStock ? 12 : transfer ? 11 : 10;
   const pending = pickerGroupTone.orange;
@@ -256,7 +261,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   // Owner 2026-12-07: every column sorts (the rows loaded so far).
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   const sale = (item: PickerItem) => item as PickerItem & { salePrice?: string | null; saleAmount?: string | null };
-  const { rows: shown, sortProps } = usePickerSort(items, {
+  const { rows: shown, sortProps } = usePickerSort(filtered.rows, {
     lot: (item) => item.lot,
     location: (item) => item.location,
     ref: (item) => stockRef(item)?.docNo,
@@ -275,6 +280,8 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   return (
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
       <PickerToolbar
+        selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map(keyOf)])), onClear: () => setChecked(new Set()) }}
+        lead={filtered.lead}
         search={
           transfer
             ? { value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code, Ref. No., Location", label: "Search stock", maxLength: 100 }
@@ -291,8 +298,8 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
                 aria-label="Select all"
                 className={pickerCheckbox}
                 checked={allChecked}
-                disabled={items.length === 0}
-                onChange={() => setChecked(allChecked ? new Set() : new Set(items.map(keyOf)))}
+                disabled={filtered.rows.length === 0}
+                onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map(keyOf)))}
               />
             </th>
             <th scope="col" rowSpan={rows} className="w-8 text-sm font-medium">#</th>
@@ -399,6 +406,8 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   );
 }
 
+const LOT_FILTERS = stoneFilterDefs<AdjustmentStockLot>((item) => item.attrs);
+
 function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalProps, { source: "stock-adjustment" }> }) {
   const titleId = useId();
   const nf = useNumberFormat();
@@ -411,9 +420,10 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
   }, [search]);
   const stock = useStockLots(props.location, q, [...props.pickedIds], true);
   const items = (stock.data?.pages ?? []).flatMap((page) => page.items);
-  const allChecked = items.length > 0 && items.every((item) => checked.has(item.stockUuid));
+  const filtered = usePickerFilters(items, LOT_FILTERS);
+  const allChecked = filtered.rows.length > 0 && filtered.rows.every((item) => checked.has(item.stockUuid));
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
-  const { rows: shown, sortProps } = usePickerSort(items, {
+  const { rows: shown, sortProps } = usePickerSort(filtered.rows, {
     lot: (item) => item.attrs.lot,
     ref: (item) => item.refDocNo,
     stone: (item) => item.attrs.stone,
@@ -431,11 +441,11 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
   });
   return (
     <PickerDialog titleId={titleId} title={`${props.title} · ${props.location}`} onClose={props.onCancel}>
-      <PickerToolbar search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={filtered.lead} search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
       <PickerFrame minWidth="min-w-[1100px]" footer={<PickerFooter count={checked.size} onCancel={props.onCancel} onOk={() => props.onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">
-            <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={items.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.stockUuid)))} /></th>
+            <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} /></th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
             {/* Owner 2026-12-08: the first column is Lot over Stone Code, as in the other From Stock pickers. */}
             <PickerTh title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />

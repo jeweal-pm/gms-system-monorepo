@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Columns3, Printer, RotateCw, Search, X } from "lucide-react";
+import { Check, ChevronDown, Columns3, Printer, RotateCw, Search } from "lucide-react";
 import { Fragment, useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cx, focusRing, IconButton } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
@@ -251,41 +251,5 @@ export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel, excel
         </IconButton>
       )}
     </>
-  );
-}
-
-type SelectionBarProps = {
-  count: number;
-  selectedOnly: boolean;
-  onSelectedOnly: (value: boolean) => void;
-  onClear: () => void;
-};
-
-/**
- * Replaces the filter bar while items are selected (D 04 / D 07). Owner 2026-12-14: no Print / Excel here — the toolbar on the
- * right already prints / exports the selection — so only the count, the selected-only switch and Clear remain.
- */
-export function SelectionBar({ count, selectedOnly, onSelectedOnly, onClear }: SelectionBarProps) {
-  return (
-    <div className="flex min-h-9 flex-wrap items-center gap-3" role="region" aria-label="Selected items">
-      <span className="text-gms-body font-medium" aria-live="polite">{`${count} selected`}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={selectedOnly}
-        onClick={() => onSelectedOnly(!selectedOnly)}
-        title="Show selected rows only."
-        className={cx("inline-flex items-center gap-2 rounded-gms-md px-1 text-gms-body", focusRing)}
-      >
-        <span className={cx("relative inline-flex h-5 w-8 items-center rounded-full transition-colors", selectedOnly ? "bg-gms-primary" : "bg-gms-text-placeholder")}>
-          <span className={cx("inline-block h-4 w-4 rounded-full bg-gms-surface transition-transform", selectedOnly ? "translate-x-[14px]" : "translate-x-[2px]")} />
-        </span>
-        Show selected rows only
-      </button>
-      <button type="button" onClick={onClear} className={cx("inline-flex h-9 items-center gap-1.5 rounded-gms-md px-2 text-gms-body hover:bg-gms-surface-sunken", focusRing)}>
-        <X size={16} aria-hidden />
-        Clear
-      </button>
-    </div>
   );
 }

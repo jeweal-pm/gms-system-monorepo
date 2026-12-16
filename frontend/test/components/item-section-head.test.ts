@@ -8,7 +8,7 @@ describe("item section heading and photo box", () => {
   const read = (path: string) => readFileSync(path, "utf8");
 
   it("one heading style", () => {
-    expect(ITEM_SECTION_HEAD).toBe("mb-4 flex min-h-9 flex-wrap items-center gap-4");
+    expect(ITEM_SECTION_HEAD).toBe("relative mb-4 flex min-h-9 flex-wrap items-center gap-4");
     expect(ITEM_SECTION_TITLE).toBe("text-lg font-medium text-[#1C252E]");
   });
 
@@ -46,5 +46,17 @@ describe("item section heading and photo box", () => {
       expect(table).toContain('<span className="block h-10" />');
       expect(table).not.toContain("block h-14");
     }
+  });
+});
+
+// Owner 2026-12-16: columns locked to the right have a 1 px #C3CCCC line and a soft shadow on their left edge.
+describe("locked column edge", () => {
+  it("one shadow for every right-locked column", async () => {
+    const { LOCKED_COLUMN_EDGE } = await import("@/features/trade-document/table-row");
+    const { readFileSync: read } = await import("node:fs");
+    expect(LOCKED_COLUMN_EDGE).toBe("shadow-[inset_1px_0_0_#C3CCCC,-6px_0_8px_-4px_rgb(16_40_40/0.10)]");
+    expect(read("src/features/stock-transfer-location/components/transfer-table.tsx", "utf8")).toContain("const LOCK_EDGE = LOCKED_COLUMN_EDGE;");
+    const approve = read("src/features/approve-center/components/ApprovalTable.tsx", "utf8");
+    expect(approve.match(/LOCKED_COLUMN_EDGE/g)?.length).toBeGreaterThanOrEqual(3);
   });
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { DAYBOOK } from "@/features/trade-document/daybook/model";
@@ -29,11 +28,11 @@ import { ItemTable, type RowAction } from "@/features/quotation/components/items
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
 import { RailButtons, RailPanelView, type RailPanel } from "@/features/quotation/components/rail/RightRail";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
-import { Button, Toast } from "@/features/quotation/components/ui";
+import { Toast } from "@/features/quotation/components/ui";
 import { DocumentKindContext } from "@/features/quotation/document-kind";
 import { locationOptions } from "@/features/location-master/location-options";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { emptyLine, newKey, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
+import { emptyLine, newKey, refillCountAfterRemove, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { LinePhotoContext, type LinePhotoTarget } from "@/features/quotation/options-context";
 import { isFilledLine } from "@/features/quotation/schema";
 import { invalidSaveMessage, lineErrorMessages, type LineErrors } from "@/features/trade-document/document-form";
@@ -61,6 +60,7 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const PURCHASE_ORDER_HREF = "/purchase/purchase-order";
 const APPROVAL_TYPE = "purchase-order";
@@ -312,7 +312,11 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
   };
 
   const removeChecked = () => {
-    lineArray.remove(lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : [])));
+    const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    const refill = refillCountAfterRemove(lines.length, indexes.length);
+    lineArray.remove(indexes);
+    for (let i = 0; i < refill; i++) lineArray.append(emptyLine());
     setCheckedKeys(new Set());
     setSelectedIndex(null);
     setEditorOpen(false);
@@ -367,10 +371,14 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
                   <div className={ITEM_SECTION_HEAD}>
                     <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                     <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
-                    {checkedKeys.size > 0 && !readOnly && (
-                      <Button size="sm" variant="danger-outline" onClick={removeChecked}>
-                        <Trash2 className="size-4" /> Remove {checkedKeys.size} selected
-                      </Button>
+                    {!readOnly && (
+                      <ItemSelectionBar
+                        count={checkedKeys.size}
+                        total={lines.length}
+                        onSelectAll={() => setCheckedKeys(new Set(lines.map((row) => row.key)))}
+                        onClear={() => setCheckedKeys(new Set())}
+                        onRemove={() => removeChecked()}
+                      />
                     )}
                     {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{formState.errors.lines.message}</span>}
                   </div>

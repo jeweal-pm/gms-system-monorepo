@@ -5,7 +5,6 @@ import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm,
 import { clearNotice, DocumentDeletedBanner, handOverNotice, peekNotice, type DeletedInfo } from "@/features/trade-document/document-api";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -27,7 +26,7 @@ import { lotToStockLine, pickedStockIds } from "@/features/trade-document/custom
 import { invalidSaveMessage, lineErrorMessages } from "@/features/trade-document/document-form";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
-import { emptyLine, emptyQuotation, newKey, refillsRowOnRemove } from "../lib/defaults";
+import { emptyLine, emptyQuotation, newKey, refillCountAfterRemove, refillsRowOnRemove } from "../lib/defaults";
 import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
@@ -43,6 +42,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 /**
  * One quotation document (ADR-0025 layout, data from SA quotation rev 1). A saved quotation is remounted
@@ -281,7 +281,10 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
   const removeChecked = () => {
     const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    const refill = refillCountAfterRemove(lines.length, indexes.length);
     lineArray.remove(indexes);
+    for (let i = 0; i < refill; i++) lineArray.append(emptyLine());
     setCheckedKeys(new Set());
     setSelectedIndex(null);
     setEditorOpen(false);
@@ -363,10 +366,14 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
                 <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
                   <ScanIcon />
                 </IconButton>
-                {checkedKeys.size > 0 && !readOnly && (
-                  <Button size="sm" variant="danger-outline" onClick={removeChecked}>
-                    <Trash2 className="size-4" /> Remove {checkedKeys.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checkedKeys.size}
+                    total={lines.length}
+                    onSelectAll={() => setCheckedKeys(new Set(lines.map((row) => row.key)))}
+                    onClear={() => setCheckedKeys(new Set())}
+                    onRemove={() => removeChecked()}
+                  />
                 )}
                 {formState.errors.lines?.message && (
                   <span className="text-sm text-[#E5484D]">{formState.errors.lines.message}</span>

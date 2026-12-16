@@ -78,7 +78,7 @@ export function useStickyEnd(tableRef: RefObject<HTMLTableElement | null>) {
  * Owner 2026-12-15: every item section heading ("Item 5 rows" + its tools) is the same: an 18 px title and a 36 px tall
  * row whether or not it has a From Stock / PU button, so switching between pages never moves the table.
  */
-export const ITEM_SECTION_HEAD = "mb-4 flex min-h-9 flex-wrap items-center gap-4";
+export const ITEM_SECTION_HEAD = "relative mb-4 flex min-h-9 flex-wrap items-center gap-4";
 export const ITEM_SECTION_TITLE = "text-lg font-medium text-[#1C252E]";
 
 /**
@@ -87,3 +87,6 @@ export const ITEM_SECTION_TITLE = "text-lg font-medium text-[#1C252E]";
  */
 export const REPORT_PAGE = "min-h-full space-y-4 bg-gms-page p-4 sm:p-6";
 export const REPORT_CARD = "space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6";
+
+/** Owner 2026-12-16: the left edge of a column locked to the right of a table — a 1 px line plus a soft shadow to the left. */
+export const LOCKED_COLUMN_EDGE = "shadow-[inset_1px_0_0_#C3CCCC,-6px_0_8px_-4px_rgb(16_40_40/0.10)]";

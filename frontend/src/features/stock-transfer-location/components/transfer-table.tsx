@@ -6,7 +6,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { cx, NumberInput, SelectMenu } from "@/features/quotation/components/ui";
 import { formatUnitPrice } from "@/features/quotation/lib/format";
 import { emptyRowCount, newLocationOptions, nextSort, sortedRows, unitText, type SortKey, type SortState, type TransferRow } from "../form";
-import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW, LOCKED_COLUMN_EDGE } from "@/features/trade-document/table-row";
 
 export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 
@@ -17,7 +17,7 @@ const TEAL_HEAD = cx(COLUMN_TONE.teal.head, "text-[#0E5E63]");
  * cells need an opaque background (`bg-inherit` takes the row's) and draw their divider and edge shadow as box-shadows,
  * since collapsed borders do not travel with sticky cells.
  */
-const LOCK_EDGE = "shadow-[inset_1px_0_0_#D5DADF,-6px_0_8px_-6px_rgb(28_37_46/0.18)]";
+const LOCK_EDGE = LOCKED_COLUMN_EDGE;
 const LOCK = {
   location: cx("sticky right-[260px] z-[1] w-[260px] min-w-[260px] max-w-[260px]", LOCK_EDGE),
   pcs: "sticky right-[150px] z-[1] w-[110px] min-w-[110px] max-w-[110px]",

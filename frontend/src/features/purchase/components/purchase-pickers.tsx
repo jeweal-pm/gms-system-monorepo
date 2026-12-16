@@ -14,6 +14,7 @@ import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import { memoStockKey, type PurchaseMemoStockRow, type PurchaseOrderLineRow } from "../form";
 import { StockPicker, usePickerFilters, type PickerColumn, type PickerData, type PickerFilter, type PickerGroup, type PickerTab, type StockPickerProps } from "@/features/trade-document/stock-picker";
+import { stoneFilterDefs } from "@/features/trade-document/picker-filters";
 
 /**
  * The two Purchase pickers on the shared shell (FE-PU-004 / FE-PU-009): "Add Memo Stock" (`purchase.memoStockLots`, R2-MS,
@@ -223,9 +224,13 @@ export function MemoStockCells({ row, currency }: { row: PurchaseMemoStockRow; c
 type PickerScope<R> = { currency: string; excluded: ReadonlySet<string>; onCancel: () => void; onConfirm: (rows: R[]) => void };
 
 /** The Add Memo Stock settings on the shell (R2-MS). */
+// Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns in the picker toolbar.
+const MEMO_STOCK_FILTERS = stoneFilterDefs<PurchaseMemoStockRow>((row) => row);
+
 export function memoStockPickerProps({ currency, counts, excluded, onCancel, onConfirm }: PickerScope<PurchaseMemoStockRow> & { counts: MemoCounts | undefined }): StockPickerProps<PurchaseMemoStockRow, MemoTab> {
   return {
     title: "Add Memo Stock",
+    filterDefs: MEMO_STOCK_FILTERS,
     tabs: memoStockTabs(counts),
     searchPlaceholder: "Search Lot, Stone, Stone Code, Cer No., Doc No., Location",
     searchLabel: "Search memo stock",
@@ -301,9 +306,12 @@ export function PurchaseOrderLineCells({ row, currency }: { row: PurchaseOrderLi
 }
 
 /** The Add Purchase Order settings on the shell (rev 3: flat, no tabs; the query keeps status ALL). */
+const PO_LINE_FILTERS = stoneFilterDefs<PurchaseOrderLineRow>((row) => row);
+
 export function purchaseOrderPickerProps({ currency, excluded, onCancel, onConfirm }: PickerScope<PurchaseOrderLineRow>): StockPickerProps<PurchaseOrderLineRow, PurchaseOrderTab> {
   return {
     title: "Add Purchase Order",
+    filterDefs: PO_LINE_FILTERS,
     tabs: [],
     flat: true,
     searchPlaceholder: "Search PO No., lot, stone, cer no.",

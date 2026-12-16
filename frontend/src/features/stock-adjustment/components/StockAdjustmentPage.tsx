@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
@@ -27,6 +26,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -243,7 +243,15 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
                 <Button size="sm" type="submit" disabled={scanning || !scan.trim()}>{scanning ? "Adding…" : "Add"}</Button>
               </form>
             )}
-            {selected.size > 0 && !readOnly && <Button size="sm" variant="danger-outline" onClick={() => removeLines([...selected])}><Trash2 className="size-4" /> Remove {selected.size} selected</Button>}
+            {!readOnly && (
+              <ItemSelectionBar
+                count={selected.size}
+                total={values.lines.length}
+                onSelectAll={() => setSelected(new Set(values.lines.map((row) => row.key)))}
+                onClear={() => setSelected(new Set())}
+                onRemove={() => removeLines([...selected])}
+              />
+            )}
           </div>
           <AdjustmentTable lines={values.lines} editable={!readOnly} selected={selected} rowErrors={rowErrors} onSelect={toggle} onSelectAll={(all) => setSelected(all ? new Set(values.lines.map((line) => line.key)) : new Set())} onChange={changeLine} onRemove={(key) => removeLines([key])} onPick={openPicker} />
           {values.lines.length > ROW_MAX && <p role="alert" className="mt-2 text-sm text-gms-danger">A document can contain up to 200 stock rows.</p>}

@@ -9,6 +9,10 @@ export const DEFAULT_EMPTY_ROWS = 5;
  */
 export const refillsRowOnRemove = (rowCount: number) => rowCount <= DEFAULT_EMPTY_ROWS;
 
+/** Blank rows to add after removing `removed` of `rowCount` rows, so the table still shows DEFAULT_EMPTY_ROWS. */
+export const refillCountAfterRemove = (rowCount: number, removed: number) =>
+  Math.max(0, Math.min(removed, DEFAULT_EMPTY_ROWS - (rowCount - removed)));
+
 let keySeq = 0;
 export const newKey = (): string => `line-${Date.now().toString(36)}-${(keySeq++).toString(36)}`;
 

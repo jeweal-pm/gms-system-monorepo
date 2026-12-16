@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch, type Path, type Resolver } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
@@ -73,6 +72,7 @@ import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { mergeSplitPhotoUrl } from "../api";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -479,10 +479,14 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                 <h2 className={ITEM_SECTION_TITLE}>Result</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <MergeSplitModeChip mode={mode} />
-                {checked.size > 0 && !readOnly && mode === "SPLIT" && (
-                  <Button size="sm" variant="danger-outline" onClick={() => apply(removeRows(getValues(), checked))}>
-                    <Trash2 className="size-4" /> Remove {checked.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checked.size}
+                    total={rows.length}
+                    onSelectAll={() => setChecked(new Set(rows.map((row) => row.key)))}
+                    onClear={() => setChecked(new Set())}
+                    onRemove={mode === "SPLIT" ? () => apply(removeRows(getValues(), checked)) : undefined}
+                  />
                 )}
                 {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.rows.message)}</span>}
               </div>

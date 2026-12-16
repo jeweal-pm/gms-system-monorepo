@@ -40,6 +40,8 @@ import type { OsPayableRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
 import { VendorFilter, DueDateRange, StatusSelect } from "./filters";
 import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { PrintExcel } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { PAYABLE_HREF } from "@/features/payable/form";
 import { OsPayableTable } from "./os-payable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
@@ -230,6 +232,38 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
       <CustomizeViewLayout panel={<OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className={`${REPORT_CARD} print:hidden`}>
+          {selected.size > 0 ? (
+            // Owner 2026-12-16: ticked rows turn the filter row into the selection bar — n selected · Select all n matching ⇄
+            // Deselect all n matching · Print · Excel · Pay Now · ✕.
+            <ItemSelectionBar
+              inline
+              count={selected.size}
+              total={rows.length}
+              allSelected={rows.length > 0 && rows.every((row) => selected.has(row.purchaseId))}
+              onSelectAll={() => togglePage(true)}
+              onClear={() => togglePage(false)}
+              labels={{ selectAll: `Select all ${rows.length} matching`, clear: `Deselect all ${rows.length} matching`, allCount: `${selected.size} selected` }}
+              actions={
+                <>
+                  <PrintExcel canPrint={canPrint} printDisabled={false} onPrint={print} printLabel="Print selected rows" excel={excel} />
+                  <span className="ml-2 inline-flex">
+                    {canOpenPayable && (
+                      <SettleNowButton
+                        rows={[...selected.values()]}
+                        partyKey="vendorId"
+                        partyOf={(row) => row.vendorId}
+                        idOf={(row) => row.purchaseId}
+                        settled={(row) => row.status === "SETTLED"}
+                        noRate={(row) => row.amount === null}
+                        href={PAYABLE_HREF}
+                        copy={{ label: "Pay Now", party: "vendor", documents: "purchases", settledLabel: "Paid" }}
+                      />
+                    )}
+                  </span>
+                </>
+              }
+            />
+          ) : (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-wrap items-start gap-2">
               <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
@@ -245,30 +279,13 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
               <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
             </div>
             <div className="flex items-center gap-3">
-              {selected.size > 0 && (
-                <span className="text-gms-body font-medium" aria-live="polite">
-                  {`${selected.size} selected`}
-                </span>
-              )}
-              {canOpenPayable && (
-                <SettleNowButton
-                  rows={[...selected.values()]}
-                  partyKey="vendorId"
-                  partyOf={(row) => row.vendorId}
-                  idOf={(row) => row.purchaseId}
-                  settled={(row) => row.status === "SETTLED"}
-                  noRate={(row) => row.amount === null}
-                  href={PAYABLE_HREF}
-                  copy={{ label: "Pay now", party: "vendor", documents: "purchases", settledLabel: "Paid" }}
-                />
-              )}
               <ToolIcons
                 customizeRef={customizeRef}
                 customizeOpen={customizeOpen}
                 onCustomize={() => setCustomizeOpen(true)}
                 canPrint={canPrint}
                 printDisabled={rows.length === 0}
-                printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+                printLabel="Print current page"
                 onPrint={print}
                 excel={excel}
                 refreshing={refreshing}
@@ -276,6 +293,7 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
               />
             </div>
           </div>
+          )}
           {content}
         </div>
       </CustomizeViewLayout>

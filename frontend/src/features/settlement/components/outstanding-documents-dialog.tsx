@@ -119,6 +119,7 @@ export function OutstandingDocumentsDialog<R extends SettlementOutstandingRow, I
       }}
     >
       <PickerToolbar
+        selection={{ count: selected.size, total: rows.length, allSelected: allTicked, onSelectAll: () => setSelected((prev) => new Map([...prev, ...rows.map((row) => [rowId(row), row] as const)])), onClear: () => setSelected(new Map()) }}
         search={{ value: filters.q, onChange: (q) => setFilters((current) => ({ ...current, q })), placeholder: labels.searchPlaceholder, label: labels.searchPlaceholder, maxLength: SEARCH_MAX }}
         dates={{
           from: filters.from,
