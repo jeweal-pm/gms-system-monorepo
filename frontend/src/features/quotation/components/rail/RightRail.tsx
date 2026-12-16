@@ -39,7 +39,7 @@ export function RailButtons({ active, onChange, panels, docked }: { active: Rail
   }, [active]);
   const items = panels ? RAIL_ITEMS.filter((item) => panels.includes(item.id)) : RAIL_ITEMS;
   return (
-    <div ref={rootRef} className={cx("flex shrink-0 flex-col items-center gap-2 pt-4", docked ? "-ml-4 w-8" : "w-10")}>
+    <div ref={rootRef} data-tip-side="left" className={cx("flex shrink-0 flex-col items-center gap-2 pt-4", docked ? "-ml-4 w-8" : "w-10")}>
       {items.map(({ id, label, icon: Icon }) => (
         <IconButton
           key={id}

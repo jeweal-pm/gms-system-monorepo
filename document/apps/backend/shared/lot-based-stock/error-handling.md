@@ -3,7 +3,7 @@
 | Code | HTTP | When | Details | Changes | UI text (FE-LOT-007) |
 |---|---|---|---|---|---|
 | `VALIDATION_FAILED` `lines.N.reference` `lot_required` | 400 | new stock line sent with an item id | path | nothing | "Pick this item again from the list" |
-| `VALIDATION_FAILED` `lines.N.reference` `invalid` / `vendor_mismatch` / `currency_mismatch` | 400 | bad key format / prefix, or a lot of another vendor or currency (Memo Return, Purchase) | path | nothing | field error on the row |
+| `VALIDATION_FAILED` `lines.N.reference` `invalid` / `vendor_mismatch` / `currency_mismatch` | 400 | bad key format / prefix, or a lot of another vendor (Memo Return, Purchase) or currency (Memo Return only; purchase SA rev 4) | path | nothing | field error on the row |
 | `STOCK_LOT_UNAVAILABLE` | 422 | the group has no open row at Save (all taken or returned) | `lines.N.reference` | nothing | "Row n: this lot has nothing left" |
 | `<DOC>_PENDING_SHORT` (existing codes) | 409 | apply: the lot or its allocation is short under the lock | `details.lines[] {index, lotKey, availablePcs, availableWeightCt}` and field paths `exceeds_pending` | rolled back | "Row n: only x pcs / y ct left in lot L" |
 | `STOCK_LOT_TOO_LARGE` | 422 | > 500 candidate rows in one lot, or > 2,000 in one apply | `details {lotKey?, limit}` | nothing | "Lot L is too large to pick in one document; contact admin" |

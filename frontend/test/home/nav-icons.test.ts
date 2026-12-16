@@ -88,11 +88,11 @@ describe("design nav icons", () => {
     expect(html).not.toContain("#1C252E");
   });
 
-  it("UT-NAV-ICON-04 sidebar rows render the icons at 16 × 16 px (owner 2026-10-20)", () => {
-    expect(SIDEBAR_ICON_SIZE).toBe(16);
+  it("UT-NAV-ICON-04 sidebar rows render the icons at 20 × 20 px (owner 2026-12-14), stroke still 1.25 px on screen", () => {
+    expect(SIDEBAR_ICON_SIZE).toBe(20);
     const html = renderToStaticMarkup(createElement(HomeIcon, { size: SIDEBAR_ICON_SIZE }));
-    expect(html).toContain('width="16"');
-    expect(html).toContain('height="16"');
-    expect(html).toContain('stroke-width="1.25"');
+    expect(html).toContain('width="20"');
+    expect(html).toContain('height="20"');
+    expect(html).toContain('stroke-width="1"');
   });
 });

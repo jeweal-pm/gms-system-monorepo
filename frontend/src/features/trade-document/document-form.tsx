@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
-import { Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { FormProvider, useFieldArray, useForm, useWatch, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
@@ -18,7 +17,7 @@ import { RailPanelSlot } from "./daybook/rail-layout";
 import { SummaryValue } from "@/features/quotation/components/summary/SummaryValue";
 import { Button, IconButton, Toast } from "@/features/quotation/components/ui";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
-import { emptyLine, newKey, keepsRowOnRemove } from "@/features/quotation/lib/defaults";
+import { emptyLine, newKey, refillCountAfterRemove, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { DocumentKindContext, QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document-kind";
 import { LineOptionsContext, LinePhotoContext, type LineOptions } from "@/features/quotation/options-context";
 import { isFilledLine, type QuotationFormValues, type QuotationLine, type QuotationStatus } from "@/features/quotation/schema";
@@ -31,6 +30,8 @@ import { withSyncingHint } from "./stock-row-errors";
 import { detailsTitle, ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "./item-selection-bar";
 
 /** Everything the form needs from a document's API, read through the document's own hooks. */
 export type DocumentApi<Input, Options extends LineOptions = LineOptions> = {
@@ -428,13 +429,12 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   };
 
   const removeRow = (index: number) => {
-    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
-    if (keepsRowOnRemove(index)) {
-      lineArray.update(index, emptyLine() as never);
-      return;
-    }
-    const remaining = lines.length - 1;
+    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
+    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+    const refill = refillsRowOnRemove(lines.length);
+    const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
+    if (refill) lineArray.append(emptyLine() as never);
     if (selectedIndex === null) return;
     if (remaining <= 0) {
       setSelectedIndex(null);
@@ -454,7 +454,11 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   };
 
   const removeChecked = () => {
-    lineArray.remove(lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : [])));
+    const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    const refill = refillCountAfterRemove(lines.length, indexes.length);
+    lineArray.remove(indexes);
+    for (let i = 0; i < refill; i++) lineArray.append(emptyLine() as never);
     setCheckedKeys(new Set());
     setSelectedIndex(null);
     setEditorOpen(false);
@@ -517,8 +521,8 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
 
               <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
-                  <div className="mb-4 flex items-center gap-4">
-                    <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+                  <div className={ITEM_SECTION_HEAD}>
+                    <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                     <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                     {/* A view-mode header (memo return design) hides the item tools too. */}
                     {!(readOnly && config.viewHeader) && (
@@ -540,10 +544,14 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                         }
                       />
                     )}
-                    {checkedKeys.size > 0 && !readOnly && (
-                      <Button size="sm" variant="danger-outline" onClick={removeChecked}>
-                        <Trash2 className="size-4" /> Remove {checkedKeys.size} selected
-                      </Button>
+                    {!readOnly && (
+                      <ItemSelectionBar
+                        count={checkedKeys.size}
+                        total={lines.length}
+                        onSelectAll={() => setCheckedKeys(new Set(lines.map((row) => row.key)))}
+                        onClear={() => setCheckedKeys(new Set())}
+                        onRemove={() => removeChecked()}
+                      />
                     )}
                     {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
                   </div>
@@ -576,9 +584,9 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                     </fieldset>
                   </div>
 
-                  <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+                  <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
-                    <div className="w-full shrink-0 lg:w-[440px]">
+                    <div className="ml-auto min-w-0 flex-[0_1_440px]">
                       <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>

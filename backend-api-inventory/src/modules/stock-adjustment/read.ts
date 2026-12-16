@@ -7,6 +7,7 @@ import { stockAdjustmentPage } from "../stock/lots";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery } from "./schemas";
 import { assemblePrintDetail, certificateOf, headerOf, lineTotals, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
+import type { LocationScope } from "../stock/location-scope";
 
 const esc = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
@@ -103,7 +104,7 @@ export async function getDetail(db: Db, id: string, principal: Principal) {
   };
 }
 
-export function stockPage(db: Db, query: Parameters<typeof stockAdjustmentPage>[1]) { return stockAdjustmentPage(db, query); }
+export function stockPage(db: Db, query: Parameters<typeof stockAdjustmentPage>[1], scope: LocationScope = null) { return stockAdjustmentPage(db, query, scope); }
 
 export const SUMMARY_COUNT_CAP = 100;
 export async function approvalSummary(db: Db, principal: Principal) {

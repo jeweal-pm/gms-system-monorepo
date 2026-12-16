@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
 import { createElement, createRef, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { isPermissionDenied, LOAD_ERROR, loadErrorMessage, memoOutstandingAccess } from "@/features/memo-outstanding-vendor/api";
 import { CustomizeViewPanel } from "@/features/memo-outstanding-vendor/components/customize-view-panel";
-import { SelectionBar, Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
+import { Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { EmptyState, filterSummary } from "@/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page";
 import { OutstandingTable } from "@/features/memo-outstanding-vendor/components/outstanding-table";
 import { KpiCards, Pager } from "@/features/memo-outstanding-vendor/components/parts";
@@ -68,12 +69,13 @@ describe("UT-MOV-F1 due label", () => {
 });
 
 describe("UT-MOV-F1 KPI cards and number formats", () => {
-  it("shows the four cards with the company currency on Grand total", () => {
+  it("shows the four cards; Grand total has no currency in its label (owner 2026-12-14)", () => {
     const markup = html(KpiCards, { summary: { documents: 5, overdue: 3, dueIn7Days: 1, grandTotal: "1467048.75", companyCurrency: "THB" }, loading: false });
     expect(markup).toContain("Documents");
     expect(markup).toContain("Overdue");
     expect(markup).toContain("Due in 7 days");
-    expect(markup).toContain("Grand total (THB)");
+    expect(markup).toContain("Grand total");
+    expect(markup).not.toContain("(THB)");
     expect(markup).toContain("1,467,048.75");
     expect(markup).toMatch(/text-gms-danger[^>]*>3</);
   });
@@ -263,19 +265,17 @@ describe("UT-MOV-F2 Customize view", () => {
 });
 
 describe("UT-MOV-F2 selection, Print and Excel", () => {
-  it("selection bar: n selected, Show selected rows only, Print only with PRINT, Excel only with EXCEL, Clear", () => {
-    const withPrint = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, canPrint: true, onPrint: noop, excel: { onExcel: noop }, onClear: noop });
-    expect(withPrint).toContain("2 selected");
-    expect(withPrint).toContain("Show selected rows only");
-    expect(withPrint).toContain('aria-checked="false"');
-    expect(withPrint).toContain("Print selected items");
-    expect(withPrint).toMatch(/aria-label="Export to Excel"/);
-    expect(withPrint).not.toContain("isn&#x27;t available yet");
-    expect(withPrint).toContain("Clear");
-    const noPrint = html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, canPrint: false, onPrint: noop, onClear: noop });
-    expect(noPrint).not.toContain("Print selected items");
-    expect(noPrint).toContain('aria-checked="true"');
-    expect(noPrint).not.toContain("Export to Excel");
+  // Owner 2026-12-16: the shared selection bar replaces the filter row; Select all turns into Clear selection once every
+  // shown item is ticked, and Print / Excel plus the selected-only switch sit after it.
+  it("selection bar: n selected · Select all ⇄ Clear selection, Print / Excel; no selected-only switch (owner 2026-12-16)", () => {
+    const page = readFileSync("src/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page.tsx", "utf8");
+    expect(page).toContain("<ItemSelectionBar");
+    expect(page).toContain("allSelected={allSelected}");
+    expect(page).toContain("onSelectAll={selectAll}");
+    expect(page).toContain("printLabel=\"Print selected\"");
+    expect(page).not.toContain("onRemove=");
+    expect(page).not.toContain("Show selected rows only");
+    expect(page).not.toContain("SelectedOnly");
   });
 
   it("toolbar hides Print without PRINT and Excel without EXCEL (export-print S-08)", () => {

@@ -86,7 +86,7 @@ export function NotificationItemRow({
           <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
           <span
             role="tooltip"
-            className="pointer-events-none absolute bottom-full right-0 mb-2 rounded-gms-sm bg-black px-2 py-1 text-gms-label whitespace-nowrap text-white opacity-0 transition-opacity group-hover/chevron:opacity-100 group-focus-visible/chevron:opacity-100"
+            className="pointer-events-none absolute top-full right-0 z-30 mt-2 rounded-gms-sm bg-black px-2 py-1 text-gms-label whitespace-nowrap text-white opacity-0 transition-opacity group-hover/chevron:opacity-100 group-focus-visible/chevron:opacity-100"
           >
             Open list page
           </span>

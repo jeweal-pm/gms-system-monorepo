@@ -23,6 +23,7 @@ import {
   type PickerSortState,
   type PickerSortValue,
 } from "./picker-ui";
+import { usePickerFilters as useColumnFilters, type PickerFilterDef } from "./picker-filters";
 
 /**
  * Stock picker shell (purchase UI rev 2, R2-MS / R2-PO, FE-PU-008; moved from `purchase/components/purchase-picker.tsx`
@@ -77,9 +78,13 @@ export type StockPickerProps<R, S extends string> = {
   loadError: (error: unknown) => string;
   /** Rows already on the document are left out. */
   excluded: ReadonlySet<string>;
+  /** Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns (stoneFilterDefs); keep the array stable. */
+  filterDefs?: readonly PickerFilterDef<R>[];
   onCancel: () => void;
   onConfirm: (rows: R[]) => void;
 };
+
+const NO_FILTERS: readonly PickerFilterDef<never>[] = [];
 
 // ---- pure helpers (UT-PU-07) ----
 
@@ -169,7 +174,10 @@ export type PickerViewHandlers<S extends string> = {
   onTo: (date: string) => void;
   onToggleGroup: (id: string) => void;
   onToggleRow: (key: string) => void;
-  onToggleAll: () => void;
+  /** Header / Select all; the view passes the rows it shows (after the filter dropdowns). */
+  onToggleAll: (visible?: readonly unknown[]) => void;
+  /** Clears every ticked row (selection bar ✕ / Clear selection). Falls back to the header toggle when omitted. */
+  onClearAll?: () => void;
   onOk: () => void;
 };
 
@@ -180,7 +188,8 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
   const dialog = useRef<HTMLDivElement>(null);
   const tabs = props.tabs;
   const [sort, setSort] = useState<PickerSortState>(null);
-  const rows = state.data.rows.filter((row) => !props.excluded.has(props.rowKey(row)));
+  const filters = useColumnFilters(state.data.rows.filter((row) => !props.excluded.has(props.rowKey(row))), props.filterDefs ?? (NO_FILTERS as readonly PickerFilterDef<R>[]));
+  const rows = filters.rows;
   const sortValues = Object.fromEntries(props.columns.flatMap((column) => (column.sortValue ? [[column.title, (row: R) => column.sortValue!(row)] as const] : [])));
   const groups = shownGroups(props.groups(rows)).map((group) => ({ ...group, rows: sortPickerRows(group.rows, sort, sortValues) }));
   const starts = groupStarts(groups);
@@ -215,8 +224,16 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
   return (
     <PickerDialog titleId={titleId} title={props.title} onClose={props.onCancel} dialogRef={dialog} onKeyDown={onDialogKey}>
       <PickerToolbar
+        selection={{
+          count: state.checked.size,
+          total: visible.length,
+          allSelected: all.checked,
+          onSelectAll: () => !all.checked && on.onToggleAll(visible),
+          onClear: () => (on.onClearAll ? on.onClearAll() : all.checked && on.onToggleAll(visible)),
+        }}
         lead={
-          tabs.length > 0 && (
+          <>
+          {tabs.length > 0 && (
             <div role="tablist" aria-label={`${props.title} filter`} className="inline-flex h-9 items-center rounded-gms-md bg-gms-page p-0.5 text-[13px]">
               {tabs.map((tab, index) => {
                 const selected = tab.id === state.tab;
@@ -239,7 +256,9 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
                 );
               })}
             </div>
-          )
+          )}
+          {props.filterDefs && filters.lead}
+          </>
         }
         search={{ value: state.search, onChange: on.onSearch, placeholder: props.searchPlaceholder, label: props.searchLabel }}
         dates={{ from: state.from, to: state.to, onFrom: on.onFrom, onTo: on.onTo, fromLabel: props.dateLabels.from, toLabel: props.dateLabels.to }}
@@ -248,7 +267,7 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-14 px-4">
-              <input type="checkbox" aria-label="Select all" className={pickerCheckbox} checked={all.checked} disabled={all.disabled} onChange={on.onToggleAll} />
+              <input type="checkbox" aria-label="Select all" className={pickerCheckbox} checked={all.checked} disabled={all.disabled} onChange={() => on.onToggleAll(visible)} />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
             {props.columns.map(({ sortValue, ...column }) => (
@@ -377,7 +396,8 @@ export function StockPicker<R, S extends string>({ filters, data, ...props }: St
           const row = data.rows.find((item) => props.rowKey(item) === key);
           setChecked((prev) => (row === undefined && !prev.has(key) ? prev : toggleRow(prev, key, row ?? prev.get(key)!)));
         },
-        onToggleAll: () => setChecked((prev) => toggleAll(expandedRows(groups, collapsed), prev, props.rowKey)),
+        onToggleAll: (visible) => setChecked((prev) => toggleAll((visible as R[] | undefined) ?? expandedRows(groups, collapsed), prev, props.rowKey)),
+        onClearAll: () => setChecked(new Map()),
         onOk: () => {
           props.onConfirm([...checked.values()]);
           restoreFocus();

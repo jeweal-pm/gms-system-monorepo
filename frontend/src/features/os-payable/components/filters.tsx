@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
+import { ReportSelect } from "@/components/ui/report-select";
 import { PartyIcon } from "@/components/ui/report-icons";
 import { trapTab, useDismiss } from "@/features/memo-outstanding-vendor/components/parts";
 import {
@@ -33,13 +34,13 @@ const control = "h-9 rounded-gms-md border bg-white px-3 text-sm";
  */
 export function StatusSelect({ value, counts, ranged, onChange }: { value: StatusFilter; counts: OsPayableSummary["counts"] | undefined; ranged: boolean; onChange: (status: StatusFilter) => void }) {
   return (
-    <select aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} className={cx(control, "border-gms-border", value !== DEFAULT_STATUS ? "text-gms-primary" : "text-gms-text", focusRing)}>
+    <ReportSelect aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} active={value !== DEFAULT_STATUS}>
       {statusOptions(ranged).map((status) => (
         <option key={status} value={status}>
           {statusOptionLabel(status, counts, ranged)}
         </option>
       ))}
-    </select>
+    </ReportSelect>
   );
 }
 
@@ -72,7 +73,7 @@ export function VendorFilter({ vendors, loading, failed, onRetry, selected, onCh
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className={cx("inline-flex max-w-[240px] items-center gap-2", control, selected.length ? "border-gms-primary text-gms-primary" : "border-gms-border text-gms-text", focusRing)}
+        className={cx("inline-flex max-w-[240px] items-center gap-2", control.replace("px-3", "px-2"), selected.length ? "border-gms-primary text-gms-primary" : "border-gms-border text-gms-text", focusRing)}
       >
         <PartyIcon className="shrink-0" />
         <span className="truncate">{vendorFilterLabel(selected, vendors)}</span>

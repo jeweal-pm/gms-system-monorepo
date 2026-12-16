@@ -19,6 +19,7 @@ import { readDomainError, retryTransient } from "@/lib/trpc-error";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
 import { lotPhotos } from "@/features/trade-document/customer-stock";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
+import type { CurrencyBoundRows } from "@/features/trade-document/document-currency";
 
 /**
  * Memo Return data access (memo-return SA rev 2, owner 2026-10-29): `memoReturn.*` with a vendor and one address,
@@ -97,6 +98,16 @@ export function emptyMemoReturn(): MemoReturnFormValues {
     documentNote: q.documentNote,
   };
 }
+
+/**
+ * INV-20261214-002 (owner 2026-12-16): every filled row is a Memo Stock lot in the memo's currency (the backend rejects
+ * another), so a currency change removes them; service charges and labor left are recalculated.
+ */
+export const MEMO_RETURN_CURRENCY_BOUND: CurrencyBoundRows<MemoReturnLine> = {
+  count: (lines) => lines.filter(isFilledLine).length,
+  clear: (lines) => (lines.some(isFilledLine) ? lines.map((line) => (isFilledLine(line) ? emptyMemoReturn().lines[0] : line)) : null),
+  removal: (count) => `This removes the ${count} ${count === 1 ? "row" : "rows"} taken from Memo Stock.`,
+};
 
 /**
  * A Memo Stock lot → a return row with an empty Return (placeholder 0 / 0.00, owner 2026-10-29). The price is the lot's

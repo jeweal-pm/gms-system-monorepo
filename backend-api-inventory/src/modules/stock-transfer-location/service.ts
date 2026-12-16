@@ -10,6 +10,7 @@ import { recordNotification, type NotificationSignal } from "../../platform/noti
 import { applyTransfer, checkTransferLines, lockTransferEdit, readSources, reverseTransfer, TRANSFER_DOCUMENT_TYPE, type SourceRow, type TransferLine } from "../stock/transfer";
 import { APPROVED_AUTO, explainMiss, formatDocNo, headerFields, insertLines, nextRunningNo, replaceLines, type NormalizedLine, type NormalizedTransfer } from "./repository";
 import type { TransferInput } from "./schemas";
+import { assertLinesInScope, resolveLocationScope } from "../stock/location-scope";
 
 /**
  * Stock Transfer Location writes (ADR-0060 D6–D10, ADR-0050 flow). Inventory owns both the document and the stock, so the
@@ -124,6 +125,13 @@ export class StockTransferService {
     }
   }
 
+  /** ADR-0068 Phase 2: a new or increased line must come FROM one of the caller's locations (the To side is free, Q-UL-03). */
+  private async checkScope(principal: Principal, lines: readonly NormalizedLine[], stored: readonly NormalizedLine[], requestId: string) {
+    const scope = await resolveLocationScope(principal, this.deps.master, requestId);
+    const scoped = (rows: readonly NormalizedLine[]) => rows.map((line) => ({ stockUuid: line.fromStockUuid, location: line.fromLocation, pcs: line.pcs, weightCt: line.weightCt }));
+    assertLinesInScope(scope, scoped(lines), scoped(stored));
+  }
+
   private issue(id: string, revision: number, count: number, principal: Principal, requestId: string) {
     return this.deps.master.issueStockIds(TRANSFER_DOCUMENT_TYPE, id, revision, count, { requestId, actorId: principal.userId });
   }
@@ -148,6 +156,7 @@ export class StockTransferService {
       this.deps.master.numbering(input.docDate, true, { requestId }, "stock-transfer-location"),
       this.peekApproval(),
     ]);
+    await this.checkScope(principal, doc.lines, [], requestId);
     const issued = requireApprovalPeek ? null : await this.issue(id, 1, doc.lines.length, principal, requestId);
     let docNo = "";
     let status = "DRAFT";
@@ -178,9 +187,11 @@ export class StockTransferService {
     const current = await this.header(this.deps.db, id);
     if (!current) throw new AppError(404, "STOCK_TRANSFER_NOT_FOUND");
     const applied = current.status === "APPROVED" && current.auto_approved && !current.deleted_at;
-    const existing = new Set((await this.storedLines(this.deps.db, id)).map((line) => line.id));
+    const stored = await this.storedLines(this.deps.db, id);
+    const existing = new Set(stored.map((line) => line.id));
     // An applied document gets its own quantities back first (inside the transaction), so the on-hand check waits for the lock.
     const { doc } = await this.prepare(input, existing, !applied, requestId);
+    await this.checkScope(principal, doc.lines, stored, requestId);
     const willApply = applied || (current.status === "DRAFT" && !(await this.peekApproval()));
     const revision = current.applied_revision + 1;
     const issued = willApply && !current.deleted_at ? await this.issue(id, revision, doc.lines.length, principal, requestId) : null;

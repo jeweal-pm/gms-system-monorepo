@@ -20,6 +20,8 @@ import { resetSidebarPreference, useIsNarrowScreen, useSidebarCollapsed } from "
 import { stopNotificationStreams } from "@/features/notifications/stream";
 import { finishSignOut, shouldRedirectSignedOut } from "./sign-out-flow";
 import { isUnauthenticatedSessionError } from "@/features/auth/license-session-state";
+import { ShellApprovePanel } from "@/features/approve-center/components/ApprovePanel";
+import { APPROVE_HREF } from "@/features/approve-center/menus";
 
 export type { Breadcrumb } from "./navigation";
 
@@ -137,18 +139,35 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
   // FE-NAV-003: expanded sidebar or collapsed rail at ≥ md (server/hydration render: expanded).
   const [isSidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const [animateSidebarWidth, setAnimateSidebarWidth] = useState(false);
-  // Revision 2: context routes (Setup › Partner master) show the rail + context panel. Expanding there
-  // opens the full sidebar for this page only; the stored preference is not changed, and another page
-  // starts collapsed again.
+  // Context routes (Setup › Master Code) add the secondary context panel beside the main sidebar. Owner 2026-12-15: the
+  // main sidebar keeps its own state there (open stays open, no auto-collapse to the rail); the panel sits next to it.
   const contextNav = contextNavFor(pathname);
-  const [contextExpandedFor, setContextExpandedFor] = useState<string | null>(null);
-  const isContextExpanded = contextExpandedFor === pathname;
   // Owner 2026-11-12: below `lg` the sidebar starts as the icon rail on every page; expanding opens the full sidebar
   // over the content for this page only (the stored preference is for wide screens and is not changed).
   const isNarrow = useIsNarrowScreen();
   const [narrowExpandedFor, setNarrowExpandedFor] = useState<string | null>(null);
+  // Owner 2026-12-14: the overlaid sidebar slides out before it is replaced by the rail.
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const drawerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (drawerTimer.current) clearTimeout(drawerTimer.current);
+  }, []);
+  const closeNarrowDrawer = useCallback(() => {
+    if (drawerTimer.current) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setNarrowExpandedFor(null);
+      return;
+    }
+    setDrawerClosing(true);
+    drawerTimer.current = setTimeout(() => {
+      drawerTimer.current = null;
+      setDrawerClosing(false);
+      setNarrowExpandedFor(null);
+    }, DRAWER_OUT_MS);
+  }, []);
   const isNarrowExpanded = isNarrow && narrowExpandedFor === pathname;
-  const showRail = isNarrow ? !isNarrowExpanded : contextNav ? !isContextExpanded : isSidebarCollapsed;
+  const showRail = isNarrow ? !isNarrowExpanded : isSidebarCollapsed;
+  const showContextPanel = Boolean(contextNav) && !isNarrow;
   const focusRequestRef = useRef<SidebarFocusRequest | null>(null);
   const takeFocusRequest = useCallback(() => {
     const request = focusRequestRef.current;
@@ -222,12 +241,12 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
   function switchSidebar(collapsed: boolean, request: SidebarFocusRequest | null) {
     focusRequestRef.current = request;
     if (isNarrow) {
-      setNarrowExpandedFor(collapsed ? null : pathname);
+      if (collapsed) closeNarrowDrawer();
+      else setNarrowExpandedFor(pathname);
       return;
     }
     setAnimateSidebarWidth(true);
-    if (contextNav) setContextExpandedFor(collapsed ? null : pathname);
-    else setSidebarCollapsed(collapsed);
+    setSidebarCollapsed(collapsed);
   }
 
   // The overlaid sidebar (narrow screens) closes with Escape, like other overlays; focus returns to the toggle.
@@ -236,11 +255,11 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       focusToggleRef.current = true;
-      setNarrowExpandedFor(null);
+      closeNarrowDrawer();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isNarrowExpanded]);
+  }, [isNarrowExpanded, closeNarrowDrawer]);
 
   // A signed-in shell is never swapped for the skeleton again (that would drop every open tab).
   if (!session) {
@@ -277,7 +296,7 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
       {isNarrowExpanded && (
         <>
           <div aria-hidden className="w-gms-rail shrink-0" />
-          <div aria-hidden data-sidebar-backdrop className="fixed inset-0 z-30 bg-black/30" onClick={() => setNarrowExpandedFor(null)} />
+          <div aria-hidden data-sidebar-backdrop className={`fixed inset-0 z-30 bg-black/30 ${drawerClosing ? "gms-scrim-out" : "gms-scrim-in"}`} onClick={closeNarrowDrawer} />
         </>
       )}
       <aside
@@ -286,15 +305,23 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
         aria-hidden={sessionVerificationUnavailable || undefined}
         className={`gms-unzoom h-[var(--app-vh)] shrink-0 overflow-hidden ${
           isNarrowExpanded
-            ? "fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay"
+            ? `fixed inset-y-0 left-0 z-40 w-gms-sidebar max-w-[calc(var(--app-vw)*0.85)] shadow-gms-overlay ${drawerClosing ? "gms-drawer-out" : "gms-drawer-in"}`
             : showRail
-              ? contextNav && !isNarrow
+              ? showContextPanel
                 ? "w-[calc(var(--spacing-gms-rail)+var(--spacing-gms-sidebar))]"
                 : "w-gms-rail"
-              : "w-gms-sidebar"
+              : showContextPanel
+                ? "w-[calc(var(--spacing-gms-sidebar)*2)]"
+                : "w-gms-sidebar"
         } ${
-          animateSidebarWidth ? "transition-[width] duration-150 ease-out motion-reduce:transition-none" : ""
+          // Owner 2026-12-14 (shadcn admin reference): 200 ms linear width change, for the user's toggle only. Owner
+          // 2026-12-15 (flicker): it ends with that change, so moving between pages (the context panel coming or going)
+          // never animates the width and reflows the page frame by frame.
+          animateSidebarWidth ? "transition-[width] duration-200 ease-linear motion-reduce:transition-none" : ""
         }`}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget) setAnimateSidebarWidth(false);
+        }}
       >
         {showRail ? (
           <div className="flex h-full">
@@ -306,18 +333,26 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
               toggle={<SidebarToggleButton expanded={false} controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
             />
             {/* The context panel needs a wide screen; on narrow screens its pages are one expand away. */}
-            {contextNav && !isNarrow && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
+            {showContextPanel && contextNav && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
           </div>
         ) : (
-          // Owner design 2026-11-11: on the full sidebar it sits at the right of the GMS logo; the menu starts at the top.
-          <Sidebar
-            pathname={pathname}
-            collapse={{ takeFocusRequest }}
-            onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}
-            headerAction={<SidebarToggleButton expanded controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
-          />
+          <div className="flex h-full">
+            {/* Owner design 2026-11-11: on the full sidebar it sits at the right of the GMS logo; the menu starts at the top. */}
+            <Sidebar
+              pathname={pathname}
+              collapse={{ takeFocusRequest }}
+              onNavigate={isNarrow ? () => setNarrowExpandedFor(null) : undefined}
+              headerAction={<SidebarToggleButton expanded controlsId={sidebarContainerId} onToggle={toggleSidebar} />}
+            />
+            {/* Owner 2026-12-15: Master Code's secondary sidebar opens next to the (still open) main sidebar. */}
+            {showContextPanel && contextNav && <SidebarContextPanel nav={contextNav} pathname={pathname} />}
+          </div>
         )}
       </aside>
+
+      {/* Approve design sources 01/02 (owner 2026-12-14): the Approve panel runs full height beside the sidebar, with the
+          tab bar, top bar and breadcrumbs to its right. Shown from lg on an Approve menu page (the panel hides itself below); the /approve landing has none. */}
+      {pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel pathname={pathname} />}
 
       {/* decimal-setup FE-DEC-102: one website-wide number format for every tab (signed-in shell only). */}
       <DecimalSetupProvider>
@@ -361,6 +396,9 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
     </div>
   );
 }
+
+/** Owner 2026-12-14: the overlaid sidebar grows / shrinks between rail and full width (globals.css gms-drawer-in / -out). */
+export const DRAWER_OUT_MS = 200;
 
 /** The owner's panel icon (2026-11-11 SVG), 18 × 18 px in #1C252E (owner 2026-11-11). */
 export const SIDEBAR_TOGGLE_ICON_SIZE = 18;

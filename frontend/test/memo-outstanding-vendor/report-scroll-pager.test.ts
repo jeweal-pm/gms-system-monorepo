@@ -10,7 +10,7 @@ const noop = () => undefined;
 /** Owner 2026-12-04: report tables scroll inside a fixed-height box so the pager stays on screen. */
 describe("UT-REPORT-SCROLL", () => {
   it("the box has a viewport-based max height and scrolls both ways", () => {
-    expect(REPORT_TABLE_SCROLL).toBe("max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto");
+    expect(REPORT_TABLE_SCROLL).toBe("gms-head-band max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto"); // + header band (owner 2026-12-14)
   });
 
   it.each([
@@ -20,7 +20,9 @@ describe("UT-REPORT-SCROLL", () => {
     "src/features/aging-stock/components/aging-stock-table.tsx",
   ])("%s uses the scroll box and keeps its header on top", (file) => {
     const source = readFileSync(file, "utf8");
-    expect(source).toContain("className={cx(REPORT_TABLE_SCROLL, ");
+    expect(source).toContain("className={REPORT_TABLE_SCROLL}");
+    // Owner 2026-12-15: a clipping frame hides the vertical scrollbar gutter (no white strip beside tinted rows).
+    expect(source).toContain("className={cx(REPORT_TABLE_FRAME, ");
     expect(source).not.toContain('"overflow-x-auto rounded-gms-md');
     expect(source).toMatch(/<thead className=\{(pickerHead|cx\("gms-head sticky top-0 z-\[4\]", headBg\))\}>/);
   });

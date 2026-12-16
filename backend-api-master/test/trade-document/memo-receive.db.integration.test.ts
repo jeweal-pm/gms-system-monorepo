@@ -174,7 +174,7 @@ describe.runIf(canRun)("IT-MR memo receive + memo stock on PostgreSQL", () => {
     expect(detail.lines[1]).toMatchObject({ discountAmount: "75.00", amount: "675.00" });
     // No Document Setup row in effect on the Doc Date → plain running number.
     const plain = await receive.create(ACTOR, input(vendorA, [line()], { docDate: "2025-06-01", dueDate: "2025-06-30" }));
-    expect(plain.docNo).toMatch(/^\d+$/);
+    expect(plain.docNo).toMatch(/^MR\d+$/);
     expect(plain.stockIds).toEqual(["500003"]);
     expect((await receive.nextNumber("2026-10-29")).docNo).toMatch(/^MR-\d+$/);
     const listed = await receive.list({ partyId: vendorA.id, status: "DRAFT", limit: 50, deleted: false });

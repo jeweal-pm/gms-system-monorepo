@@ -32,6 +32,8 @@ import { DateRange, EmptyCard, ErrorBanner, LocationSelect, SearchBox, TableSkel
 import { StockCardTable } from "./stock-card-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockCardViewPanel } from "./view-panel";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -43,7 +45,7 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/stock-movement/stock-card`: needs stock-card VIEW (the server checks every call). */
 export function StockCardListPage() {
   const access = useStockCardAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   return <StockCardList canPrint={access.print} canExcel={access.excel} />;
 }
@@ -129,10 +131,10 @@ function StockCardList({ canPrint, canExcel }: { canPrint: boolean; canExcel: bo
   const loadFailed = cards.isError && !cards.data;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Stock Card</h1>
       <CustomizeViewLayout panel={<StockCardViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
-        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+        <div className={`${REPORT_CARD} print:hidden`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-wrap items-start gap-2.5">
               <SearchBox value={query} onChange={setQuery} placeholder="Search stone code, lot, vendor or stock ID" label="Search stone code, lot, vendor or stock ID" />

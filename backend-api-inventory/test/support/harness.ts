@@ -117,10 +117,10 @@ export async function startHarness(options: { stockCard?: { guard?: ReportGuard;
     },
   });
 
-  async function user(grants: string[], options: { admin?: boolean; name?: string } = {}) {
+  async function user(grants: string[], options: { admin?: boolean; name?: string; locationKeys?: string[] } = {}) {
     const userId = `u-${randomUUID().slice(0, 12)}`;
     const sessionId = randomUUID();
-    sessions.set(sessionId, { session_id: sessionId, user_id: userId, session_expires_at: new Date(Date.now() + 3_600_000), account_active: true, account_role: options.admin ? "admin" : "user", permissions: grants, user_name: options.name ?? userId });
+    sessions.set(sessionId, { session_id: sessionId, user_id: userId, session_expires_at: new Date(Date.now() + 3_600_000), account_active: true, account_role: options.admin ? "admin" : "user", permissions: grants, user_name: options.name ?? userId, location_keys: options.locationKeys ?? ["all"] });
     const jwt = await new SignJWT({ sid: sessionId }).setProtectedHeader({ alg: "EdDSA", kid: "test-key" }).setSubject(userId).setIssuer(ISSUER).setAudience("gms-domain-api").setIssuedAt().setExpirationTime("15m").sign(privateKey);
     const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
       const init: RequestInit = { method, headers: { cookie: `gms_access=${jwt}`, origin: ORIGIN, ...(body !== undefined && !(body instanceof FormData) ? { "content-type": "application/json" } : {}), ...headers } };

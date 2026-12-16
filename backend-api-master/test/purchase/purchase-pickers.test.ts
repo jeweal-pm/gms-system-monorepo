@@ -45,7 +45,7 @@ const poRow = (patch: Record<string, unknown> = {}) => ({
   id: "00000000-0000-4000-8000-000000000007", position: 2, stone_code_id: null, stone_code_snapshot: "RB", stone: "Ruby", shape: "", size: "", color: "", clarity: "",
   cutting: "", quality: "", lot: "", location: "Safe", cer_type: "", cer_no: "", item_note: "", pcs: 10, weight_ct: D("4.000"), purchased_pcs: 0,
   purchased_weight_ct: D("0.000"), price_unit: "PER_PCS", unit_price: D("100.00"), discount_type: "PERCENT", discount_value: D("10"), amount: D("900.00"),
-  po_id: PO, doc_no: "PO-9", doc_date: new Date("2026-11-01T00:00:00Z"), due_date: new Date("2026-12-01T00:00:00Z"), ref: "R", created_at_text: "2026-11-01T02:03:04.567",
+  po_id: PO, doc_no: "PO-9", doc_date: new Date("2026-11-01T00:00:00Z"), due_date: new Date("2026-12-01T00:00:00Z"), ref: "R", currency_code: "USD", created_at_text: "2026-11-01T02:03:04.567",
   ...patch,
 });
 
@@ -72,7 +72,7 @@ describe("picker rows (UT-PU-B04)", () => {
   it("PO line row: OPEN vs PARTLY_PURCHASED, available = ordered − purchased, net unit price after the line discount (2 dp)", () => {
     expect(toPurchaseOrderLineRow(poRow())).toMatchObject({
       status: "OPEN", position: 2, orderedPcs: 10, purchasedPcs: 0, availablePcs: 10, availableWeightCt: "4.000", netUnitPrice: "90.00", amount: "900.00",
-      purchaseOrder: { id: PO, docNo: "PO-9", docDate: "2026-11-01", dueDate: "2026-12-01", ref: "R" }, priceUnit: "PER_PCS",
+      purchaseOrder: { id: PO, docNo: "PO-9", docDate: "2026-11-01", dueDate: "2026-12-01", ref: "R" }, priceUnit: "PER_PCS", currency: "USD",
     });
     expect(toPurchaseOrderLineRow(poRow({ purchased_pcs: 3, purchased_weight_ct: D("1.2") }))).toMatchObject({
       status: "PARTLY_PURCHASED", availablePcs: 7, availableWeightCt: "2.800", purchasedWeightCt: "1.200", amount: "630.00",
@@ -98,6 +98,20 @@ describe("picker queries (UT-PU-B04)", () => {
     raw.calls = [];
     await purchaseOrderLines({ ...scope, status: "PARTLY_PURCHASED" });
     expect(raw.calls[0].sql).toMatch(/NOT \(l\.purchased_pcs = 0/);
+  });
+
+  it("UT-PU-B08 (SA-PU-28): the currency predicate only when a currency is sent; the row SQL reads the PO currency", async () => {
+    raw.pages = [[poRow()], [{ all: 1, open: 1 }]];
+    await purchaseOrderLines(scope);
+    expect(raw.calls[0].sql).toMatch(/d\.currency_code = /);
+    expect(raw.calls[0].sql).toMatch(/d\.ref, d\.currency_code/);
+    raw.calls = [];
+    raw.pages = [[poRow()], [{ all: 1, open: 1 }]];
+    const { currency: _omit, ...vendorOnly } = scope;
+    void _omit;
+    await purchaseOrderLines(vendorOnly);
+    expect(raw.calls[0].sql).not.toMatch(/d\.currency_code = /);
+    expect(raw.calls[1].sql).not.toMatch(/d\.currency_code = /);
   });
 
   it("a database outage maps to PARTNER_UNAVAILABLE", async () => {

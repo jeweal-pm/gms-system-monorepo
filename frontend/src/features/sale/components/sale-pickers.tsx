@@ -7,7 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import { retryTransient } from "@/lib/trpc-error";
 import { reserveLinePickerData, saleApi, saleKeys, saleLoadError, salePhotoUrl, useReserveLines } from "../api";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { lotToSaleLine, pickedStockIds, type SaleFormValues, type SaleLine, type SaleReserveLineRef } from "../form";
+import { stoneFilterDefs } from "@/features/trade-document/picker-filters";
 
 /**
  * P-01 "Add From Reserve" (sale FE-SL-004) on the shared stock picker shell: the open lines of the customer's approved
@@ -80,9 +82,13 @@ export function ReserveLineCells({ row }: { row: SaleReserveLineRef }) {
 type Scope = { currency: string; excluded: ReadonlySet<string>; onCancel: () => void; onConfirm: (rows: SaleReserveLineRef[]) => void };
 
 /** P-01 settings: title, search, Start → Due on the Reserve date, flat list. */
+// Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns in the picker toolbar.
+const RESERVE_LINE_FILTERS = stoneFilterDefs<SaleReserveLineRef>((row) => row);
+
 export function reserveLinePickerProps({ currency, excluded, onCancel, onConfirm }: Scope): StockPickerProps<SaleReserveLineRef, Tab> {
   return {
     title: "Add From Reserve",
+    filterDefs: RESERVE_LINE_FILTERS,
     tabs: [],
     flat: true,
     searchPlaceholder: "Search Reserve No., Stock ID, Lot, Stone, Cer No.",
@@ -115,7 +121,8 @@ export function ReserveLinePicker({ customerId, ...scope }: Scope & { customerId
  */
 export function SaleStockPicker({ values, onClose, onAdd }: { values: SaleFormValues; onClose: () => void; onAdd: (lines: SaleLine[]) => void }) {
   const options = useQuery({ queryKey: saleKeys.options(values.customerId || undefined), queryFn: () => saleApi.options(values.customerId || undefined), staleTime: 60_000, retry: retryTransient });
-  const price = { currency: values.currency, exchangeRate: values.exchangeRate ?? "", companyCurrency: options.data?.companyCurrency ?? undefined };
+  const book = useRateBook();
+  const price = { currency: values.currency, exchangeRate: values.exchangeRate ?? "", companyCurrency: options.data?.companyCurrency ?? undefined, book };
   return (
     <MemoStockModal
       title="Add From Stock"

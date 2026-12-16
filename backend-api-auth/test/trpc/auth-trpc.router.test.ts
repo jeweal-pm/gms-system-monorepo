@@ -19,7 +19,6 @@ function setup() {
   const userAdmin = {
     requireAccess: vi.fn().mockResolvedValue(actor),
     catalog: vi.fn().mockReturnValue({ version: 2, actions: [], nodes: [], applicableCount: 0 }),
-    locationOptions: vi.fn().mockReturnValue({ items: [] }),
     list: vi.fn().mockResolvedValue({ items: [], usage: { used: 1, limit: 20 } }),
     get: vi.fn().mockResolvedValue({ id: "target-1" }),
     create: vi.fn().mockResolvedValue({ id: "target-2", updatedAt: "2026-10-21T00:00:00.000Z" }),
@@ -60,12 +59,13 @@ describe("auth-owned tRPC compatibility router", () => {
     const caller = router.createCaller(ctx);
     await caller.userAdmin.list();
     await caller.userAdmin.get({ id: "target-1" });
-    await caller.userAdmin.create({ username: "user1", password: "password123", name: "User", phone: null, locationKeys: ["main"], active: true, permissions: [] });
+    await caller.userAdmin.create({ username: "user1", password: "password123", name: "User", phone: null, locationKeys: ["all"], active: true, permissions: [] });
     await caller.userAdmin.update({ id: "target-1", name: "Updated" });
     await caller.userAdmin.delete({ id: "target-1" });
     await caller.userAdmin.removePhoto({ id: "target-1" });
-    await caller.userAdmin.locationOptions();
-    expect(userAdmin.requireAccess.mock.calls.map(([request, action]) => action)).toEqual(["VIEW", "VIEW", "ADD", "EDIT", "DELETE", "EDIT", "VIEW"]);
+    // ADR-0068: the Location options moved to backend-api-master (`locationMaster.userOptions`).
+    expect("locationOptions" in caller.userAdmin).toBe(false);
+    expect(userAdmin.requireAccess.mock.calls.map(([request, action]) => action)).toEqual(["VIEW", "VIEW", "ADD", "EDIT", "DELETE", "EDIT"]);
     expect(userAdmin.update).toHaveBeenCalledWith(actor, "target-1", { name: "Updated" });
 
     await expect(router.createCaller({ ...ctx, license: { state: "REVOKED" } }).dashboard.shortcutGroups()).rejects.toMatchObject({ code: "FORBIDDEN", message: "LICENSE_REVOKED" });

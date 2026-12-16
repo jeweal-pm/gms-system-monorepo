@@ -6,6 +6,7 @@ import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type 
 import type { masterTrpc } from "@/lib/master-trpc";
 import { lotPhotos } from "@/features/trade-document/customer-stock";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
+import { lotPriceIn, type DocumentCurrency, type RateBook } from "@/features/trade-document/document-currency";
 
 /**
  * Purchase (PU) form: UI rev 1 + rev 2 (owner 2026-11-04) on SA rev 1 (ADR-0042). A row is keyed in (MANUAL), picked from
@@ -139,7 +140,19 @@ const copied = (row: Copied): Copied => ({
  * locked, no Stock ID (owner Q-LOT-10); Pcs and Weight start at the part's quantity (its cap); Price starts at the lot's net
  * unit price (the weighted average of its items, owner 2026-11-21) at 2 dp. The part is sent back as `memoGroup`.
  */
-export function memoStockToPurchaseLine(row: PurchaseMemoStockRow, photoUrl?: (id: string) => string): PurchaseLine {
+/**
+ * SA-PU-30 (owner 2026-12-16): a source row's starting Price in the purchase currency: its net unit price (2 dp) × its
+ * currency's rate ÷ the purchase rate (Setup › Currency Selling Rates; the purchase's own rate for its currency). "" when a
+ * rate is not known. Without a purchase context (older callers) the price is copied as it is.
+ */
+export type PurchasePriceContext = { document: DocumentCurrency; book: RateBook | undefined };
+const startingPrice = (net: string, currency: string | null | undefined, price?: PurchasePriceContext) => {
+  const own = toFixed(dec(net), 2);
+  if (!price || !currency || currency === price.document.currency) return own;
+  return lotPriceIn({ salePrice: own, saleCurrency: currency }, price.document, price.book);
+};
+
+export function memoStockToPurchaseLine(row: PurchaseMemoStockRow, photoUrl?: (id: string) => string, price?: PurchasePriceContext): PurchaseLine {
   return {
     ...emptyPurchaseLine(),
     ...copied(row),
@@ -152,7 +165,7 @@ export function memoStockToPurchaseLine(row: PurchaseMemoStockRow, photoUrl?: (i
     pcs: String(row.pendingPcs),
     weightCt: toFixed(dec(row.pendingWeightCt), 3),
     priceUnit: row.priceUnit === "PER_PCS" ? "PER_PCS" : "PER_CT",
-    unitPrice: toFixed(dec(row.netUnitPrice ?? "0"), 2),
+    unitPrice: startingPrice(row.netUnitPrice ?? "0", row.currency, price),
     lotKey: row.lotKey,
     memoGroup: row.memoGroup,
     sourceDocNo: row.ref.docNo,
@@ -168,7 +181,7 @@ export function memoStockToPurchaseLine(row: PurchaseMemoStockRow, photoUrl?: (i
  * and locked; Pcs and Weight start at the open quantity (ordered − purchased, the cap); Price starts at the PO net unit
  * price (D12). The row has no Stock ID (ADR-0051: issued later, at Load to Stock). PO photos are not copied (Q-PU-11).
  */
-export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow): PurchaseLine {
+export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow, price?: PurchasePriceContext): PurchaseLine {
   return {
     ...emptyPurchaseLine(),
     ...copied(row),
@@ -180,7 +193,7 @@ export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow): Purc
     pcs: String(row.availablePcs),
     weightCt: toFixed(dec(row.availableWeightCt), 3),
     priceUnit: row.priceUnit,
-    unitPrice: toFixed(dec(row.netUnitPrice), 2),
+    unitPrice: startingPrice(row.netUnitPrice, row.currency, price),
     purchaseOrderLineId: row.purchaseOrderLineId,
     sourceDocNo: row.purchaseOrder.docNo,
     stockPendingPcs: String(row.availablePcs),

@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch, type Path, type Resolver } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
@@ -70,6 +69,9 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { loadToStockSource } from "@/features/export-print/targets/stock-sources";
 import { loadPhotoUrl } from "../api";
 import { refsById, rowCost } from "../form";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -94,7 +96,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 /** `/inventory/load-to-stock` — a new Load to Stock (FE-LS-002). */
 export function LoadToStockPage() {
   const access = useDocumentAccess("load-to-stock");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
   return <LoadToStockForm access={access} />;
 }
@@ -103,7 +105,7 @@ export function LoadToStockPage() {
 export function EditLoadToStockPage({ id }: { id: string }) {
   const access = useDocumentAccess("load-to-stock");
   const detail = useLoadDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? loadLoadError(detail.error) : LOAD_NOT_FOUND}</p>;
   return <LoadToStockForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
@@ -497,8 +499,8 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex flex-wrap items-center gap-4">
-                <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromPurchaseRef} title={readOnly ? undefined : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST}>
                   <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
@@ -513,14 +515,18 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
-              <div className="mb-4 flex flex-wrap items-center gap-4">
-                <h2 className="text-lg font-medium text-[#1C252E]">Load</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Load</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <LoadModeChip mode={values.mode ?? ""} />
-                {checked.size > 0 && !readOnly && (
-                  <Button size="sm" variant="danger-outline" onClick={() => apply(removeRows(getValues(), checked))}>
-                    <Trash2 className="size-4" /> Remove {checked.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checked.size}
+                    total={rows.length}
+                    onSelectAll={() => setChecked(new Set(rows.map((row) => row.key)))}
+                    onClear={() => setChecked(new Set())}
+                    onRemove={() => apply(removeRows(getValues(), checked))}
+                  />
                 )}
                 {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.rows.message)}</span>}
               </div>
@@ -564,7 +570,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote placeholder="e.g. Loaded into the safe on arrival." hint={LOAD_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

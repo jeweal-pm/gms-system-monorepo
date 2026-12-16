@@ -14,6 +14,7 @@ import { daybookInput, daybookQueryOptions, deletedMessage, mapDocumentRestoreEr
 import { lotTooLargeMessage, sentLotLines } from "@/features/trade-document/lot-stock";
 import { INVENTORY_UNAVAILABLE_TEXT, stockRowMessage as sharedStockRowMessage } from "@/features/trade-document/stock-row-errors";
 import { isFilledLine, type QuotationFormValues, type QuotationLine } from "./schema";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 export type QuotationDetail = InferQueryLikeData<typeof masterTrpc.quotation.get>;
 export type QuotationOptions = InferQueryLikeData<typeof masterTrpc.quotation.options>;
@@ -298,6 +299,9 @@ export type SaveOutcome = { fieldErrors: { name: QuotationField; message: string
 const HEADER_FIELDS = new Set<string>(["docDate", "dueDate", "customerId", "shippingAddressId", "invoiceAddressId", "currency", "exchangeRate", "ref", "documentNote"]);
 
 export function mapSaveError(error: unknown, values?: { lines: readonly QuotationLine[] }): SaveOutcome {
+  // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+  const forbidden = readLocationForbidden(error);
+  if (forbidden) return { fieldErrors: [], message: forbidden.message };
   const { domainCode, fieldErrors, details } = readDomainError(error);
   const onFields = (message: string) => fieldErrors.flatMap((entry) => {
     if (HEADER_FIELDS.has(entry.path)) return [{ name: entry.path as QuotationField, message: entry.code === "required" ? "Required" : message }];

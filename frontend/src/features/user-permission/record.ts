@@ -19,7 +19,7 @@ export function userSections(user: Pick<UserDetail, "name" | "username" | "isSup
       title: "Information",
       pairs: [
         ["Name", user.name],
-        ["Username", user.username],
+        ["Email", user.username],
         ["Phone No.", phone],
         ["Locations", String(user.locationIds.length)],
         ["Super Admin", user.isSuperAdmin ? "Yes" : "No"],

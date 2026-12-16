@@ -10,7 +10,7 @@
 | Procedure | Rule | Notes |
 |---|---|---|
 | `purchase.list`, `purchase.get`, `purchase.nextNumber`, `purchase.options` | `permitted("purchase", "VIEW")` | `get` enforces VIEW for the `[id]` route (security note 2026-11-04). |
-| `purchase.memoStock` | `permitted("purchase", "VIEW")` | Vendor and currency are required. It returns only memo stock fields, never other documents' customer data (`sale` is null). |
+| `purchase.memoStock` | `permitted("purchase", "VIEW")` | Vendor is required; currency is optional since SA rev 4 (SA-PU-28). It returns only memo stock fields, never other documents' customer data (`sale` is null). |
 | `purchase.purchaseOrderLines` | `permitted("purchase", "VIEW")` | D9: `purchase-order:VIEW` is not also required. Only APPROVED PO lines are shown. |
 | `purchase.create` | `permitted("purchase", "ADD", true)` (grant + CSRF) | |
 | `purchase.update` | `permitted("purchase", "EDIT", true)` | Pending only (domain rule). |
@@ -23,7 +23,7 @@ The order of checks is the existing `requireMasterGrant` order: `UNAUTHENTICATED
 
 ## Data rules that are authorization-relevant
 
-- Ids sent by the browser (`memoStockId`, `purchaseOrderLineId`) are only references. The server re-reads them at Save and again under the lock at Approve. A row of another vendor or currency, or a PO that is not approved, is refused (`PURCHASE_REFERENCE_INVALID`), so ids cannot cross vendors. The pickers filter by the vendor and currency given and return nothing else.
+- Ids sent by the browser (`memoStockId`, `purchaseOrderLineId`) are only references. The server re-reads them at Save and again under the lock at Approve. A row of another vendor, or a PO that is not approved, is refused (`PURCHASE_REFERENCE_INVALID`; lots `vendor_mismatch`), so ids cannot cross vendors. SA rev 4 (SA-PU-29) allows another **currency**: the line price always comes from the input in the purchase currency, so the currency check carried no trust. The pickers filter by the vendor (and by currency only when sent) and return nothing else.
 - Pending, available, price unit and stone details are never taken from the browser (SA-PU-14).
 - PRICE is not masked in revision 1 (the other trade documents behave the same way).
 
@@ -31,4 +31,4 @@ The order of checks is the existing `requireMasterGrant` order: `UNAUTHENTICATED
 
 - Page and daybook: `purchase:VIEW` (`useDocumentAccess("purchase")`, already built).
 - Create New / Save: ADD (new) or EDIT (saved). Delete: DELETE. Approve button: APPROVE, shown only while Pending Approval. The server re-checks every call.
-- The Memo Stock and Purchase Order buttons need VIEW. They stay blocked until a vendor and a currency are chosen.
+- The Memo Stock and Purchase Order buttons need VIEW. They stay blocked until a vendor and a currency are chosen (the currency is needed to convert the starting Price, SA-PU-30).

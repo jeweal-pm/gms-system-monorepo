@@ -58,7 +58,7 @@ describe("master trusted JWT + live auth context", () => {
     const token = await accessToken();
     const context = await subject.create(request(token));
     expect(context).toMatchObject({
-      principal: { userId: "user-1", sessionId: "session-1", isSuperAdmin: false, grants: ["customer:VIEW", "customer:PRICE"] },
+      principal: { userId: "user-1", sessionId: "session-1", isSuperAdmin: false, grants: ["customer:VIEW", "customer:PRICE"], locationKeys: ["main"] },
       authorization: "CURRENT", license: "ELIGIBLE", csrfVerified: true,
     });
     expect(fetcher).toHaveBeenCalledOnce();

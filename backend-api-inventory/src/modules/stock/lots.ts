@@ -1,6 +1,7 @@
 import { AppError, validationError } from "../../platform/errors";
 import type { Client } from "../../platform/db";
 import { Prisma } from "../../platform/db";
+import { locationScopeSql, type LocationScope } from "./location-scope";
 
 /**
  * Own stock lot reads for api-master (lot-based-stock SA rev 1 / ADR-0055 D3/D7, api-contract "Inventory internal").
@@ -39,7 +40,7 @@ export function encodeLotCursor(date: string, lotKey: string): string {
   return Buffer.from(`${date}|${lotKey}`, "utf8").toString("base64url");
 }
 
-export type LotFilters = { q?: string; from?: string; to?: string; location?: string; cursor?: string; limit: number };
+export type LotFilters = { q?: string; from?: string; to?: string; location?: string; locations?: readonly string[]; cursor?: string; limit: number };
 
 type GroupRow = {
   lot_key: string; lot: string; stone_code: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string;
@@ -118,8 +119,9 @@ function adjustmentCursor(value: string): { date: string; stockId: string; id: s
 }
 
 /** Stock Adjustment picker: own ACTIVE stock at the selected location, positive on-hand, one keyset query per page. */
-export async function stockAdjustmentPage(client: Client, input: AdjustmentStockFilters) {
+export async function stockAdjustmentPage(client: Client, input: AdjustmentStockFilters, scope: LocationScope = null) {
   const where: Prisma.Sql[] = [OPEN, Prisma.sql`lower(s."location") = lower(${input.location})`];
+  if (scope !== null) where.push(locationScopeSql([...scope])); // ADR-0068 Phase 2
   if (input.exclude.length) where.push(Prisma.sql`NOT (s."id" = ANY(${input.exclude}::uuid[]))`);
   if (input.q) {
     const pattern = `%${escapeLike(input.q)}%`;
@@ -153,6 +155,7 @@ export async function lotsAvailablePage(client: Client, input: LotFilters): Prom
   const where: Prisma.Sql[] = [OPEN];
   // Location is part of the key (uniform per group), so it filters rows.
   if (input.location) where.push(Prisma.sql`lower(s."location") = lower(${input.location})`);
+  if (input.locations) where.push(locationScopeSql(input.locations));
   const having: Prisma.Sql[] = [];
   if (input.q) {
     // Q-LOT-10a: Lot, Stone, Stone Code, Cer No. and source doc no.; never the Stock ID.
@@ -263,8 +266,9 @@ type TransferStockRow = {
  * = one stock, ADR-0055), oldest ref date first (ref date, Stock ID), keyset ≤ 50, ONE statement on `stock_picker_idx`. `q`
  * matches Stock ID, lot, stone code, the Load number or location; `exclude` drops the lots already on the document. No cost or vendor.
  */
-export async function transferStockPage(client: Client, input: TransferStockFilters) {
+export async function transferStockPage(client: Client, input: TransferStockFilters, scope: LocationScope = null) {
   const where: Prisma.Sql[] = [OPEN];
+  if (scope !== null) where.push(locationScopeSql([...scope])); // ADR-0068 Phase 2: the From side only
   if (input.location) where.push(Prisma.sql`upper(btrim(s."location")) = upper(btrim(${input.location}))`);
   if (input.exclude.length > 0) where.push(Prisma.sql`s."id" <> ALL(${[...input.exclude]}::uuid[])`);
   if (input.q) {

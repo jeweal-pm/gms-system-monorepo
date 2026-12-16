@@ -9,6 +9,7 @@ import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber, stock
 import type { StockAdjustmentService } from "./service";
 import { daybookCountsQuerySchema, inputSchema, listQuerySchema, nextNumberSchema, pendingQuerySchema, rejectSchema, reviseSchema, stockQuerySchema, updateSchema, versionSchema } from "./schemas";
 import { printDetailQuerySchema } from "../../platform/print-detail";
+import { resolveLocationScope } from "../stock/location-scope";
 
 function idParam(value: string) {
   if (!z.uuid().safeParse(value).success) throw new AppError(404, "STOCK_ADJUSTMENT_NOT_FOUND");
@@ -42,7 +43,7 @@ export function registerStockAdjustmentRoutes(api: Hono<AppEnv>, deps: { db: Db;
   });
   api.get("/stock-adjustment/stock", async (c) => {
     requireGrant(c.get("principal"), "stock-adjustment", "VIEW");
-    return c.json(await stockPage(db, stockQuery(c)));
+    return c.json(await stockPage(db, stockQuery(c), await resolveLocationScope(c.get("principal"), deps.master, c.get("requestId"))));
   });
   api.get("/stock-adjustment", async (c) => {
     requireGrant(c.get("principal"), "stock-adjustment", "VIEW");

@@ -100,7 +100,7 @@ export function LoadTable(props: LoadTableProps) {
     body = Array.from({ length: emptyRows }, (_, i) => (
       <tr key={`empty-${i}`} onClick={onPickEmpty} className={cx(TABLE_ROW, "cursor-pointer")}>
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" aria-label={`Select empty row ${i + 1}`} className="size-4 accent-[#0E5E63]" disabled />
+          <input type="checkbox" aria-label={`Select empty row ${i + 1}`} className="size-5 accent-[#0E5E63]" disabled />
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
           <button type="button" aria-label={`Remove empty row ${i + 1}`} onClick={() => setEmptyRows((n) => Math.max(1, n - 1))} className="text-[#E74C50]">
@@ -153,7 +153,7 @@ export function LoadTable(props: LoadTableProps) {
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all load rows" className="size-4 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label="Select all load rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
@@ -209,7 +209,7 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         {...rowState({ active: selectedKey === row.key, checked: checkedKeys.has(row.key), error: Boolean(error) })}
       >
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" aria-label={`Select load row ${index + 1}`} className="size-4 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
+          <input type="checkbox" aria-label={`Select load row ${index + 1}`} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
           <button type="button" aria-label={`Remove load row ${index + 1}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">

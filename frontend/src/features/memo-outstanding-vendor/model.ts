@@ -49,7 +49,8 @@ export type ReportSpec = {
 
 export const MENU_KEY = "memo-outstanding-vendor";
 export const PAGE_HREF = "/memo/memo-outstanding/vendor";
-export const PAGE_TITLE = "From Vendor";
+// Owner 2026-12-14: the page titles drop "From" (sidebar wording).
+export const PAGE_TITLE = "Vendor";
 export const memoReceiveHref = (id: string) => `/memo/memo-receive/${encodeURIComponent(id)}`;
 
 export const VENDOR_SPEC: ReportSpec = {

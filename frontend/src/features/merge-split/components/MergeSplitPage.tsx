@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch, type Path, type Resolver } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
@@ -71,6 +70,9 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { mergeSplitPhotoUrl } from "../api";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -81,7 +83,7 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 /** `/inventory/merge-split` — a new Merge/Split (FE-MS-001). */
 export function MergeSplitPage() {
   const access = useDocumentAccess("merge-split");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{MS_DENIED}</p>;
   return <MergeSplitForm access={access} />;
 }
@@ -90,7 +92,7 @@ export function MergeSplitPage() {
 export function EditMergeSplitPage({ id }: { id: string }) {
   const access = useDocumentAccess("merge-split");
   const detail = useMergeSplitDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{MS_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? mergeSplitLoadError(detail.error) : MS_NOT_FOUND}</p>;
   return <MergeSplitForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
@@ -457,8 +459,8 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
 
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex flex-wrap items-center gap-4">
-                <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} stock{sources.length === 1 ? "" : "s"}</span>
                 <span ref={fromStockRef} title={readOnly ? undefined : "Pick our own stock to merge or split"}>
                   <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
@@ -473,14 +475,18 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
-              <div className="mb-4 flex flex-wrap items-center gap-4">
-                <h2 className="text-lg font-medium text-[#1C252E]">Result</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Result</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
                 <MergeSplitModeChip mode={mode} />
-                {checked.size > 0 && !readOnly && mode === "SPLIT" && (
-                  <Button size="sm" variant="danger-outline" onClick={() => apply(removeRows(getValues(), checked))}>
-                    <Trash2 className="size-4" /> Remove {checked.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checked.size}
+                    total={rows.length}
+                    onSelectAll={() => setChecked(new Set(rows.map((row) => row.key)))}
+                    onClear={() => setChecked(new Set())}
+                    onRemove={mode === "SPLIT" ? () => apply(removeRows(getValues(), checked)) : undefined}
+                  />
                 )}
                 {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.rows.message)}</span>}
               </div>
@@ -524,7 +530,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                 </div>
               </div>
 
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote placeholder="e.g. Split for two showroom trays." hint={MS_NOTE_HINT} max={NOTE_MAX} />
               </fieldset>
             </div>

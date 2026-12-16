@@ -69,7 +69,7 @@ type Purchase = Omit<PurchaseInput, "lines"> & {
 |---|---|---|---|
 | STOCK `IN_STOCK` | No stock change. q ≤ pending now, otherwise `VALIDATION_ERROR` `exceeds_available` | `memo_stock`: pending −= q, sold += q, purchased += q | q ≤ pending |
 | STOCK `SOLD` | No stock change. q ≤ sold − purchased now | `memo_stock`: purchased += q | q ≤ sold − purchased |
-| PURCHASE_ORDER | No stock change. q ≤ ordered − purchased now, and the PO is APPROVED with the same vendor and currency | `purchase_order_line`: purchased_pcs / purchased_weight_ct += q | q ≤ ordered − purchased |
+| PURCHASE_ORDER | No stock change. q ≤ ordered − purchased now, and the PO is APPROVED with the same vendor (any currency since SA rev 4, SA-PU-29) | `purchase_order_line`: purchased_pcs / purchased_weight_ct += q | q ≤ ordered − purchased |
 | MANUAL | nothing | nothing | — |
 
 Lines are summed per key before the guard. A short at approve → `PURCHASE_PENDING_SHORT` with the field of every short line. The purchase stays `PENDING_APPROVAL` and nothing changes.
@@ -80,7 +80,7 @@ The "Add Memo Stock" dialog (UI revision 2): two groups, tabs All / Sold / In st
 
 ```ts
 type PurchaseMemoStockInput = {
-  vendorId: string; currency: string;            // required (Q-PU-15)
+  vendorId: string; currency?: string;           // rev 4 (SA-PU-28): optional; omitted = every currency (Purchase page omits it)
   status?: "ALL" | MemoGroup;                    // default ALL (R2-D-03 status filter)
   q?: string;                                    // ≤ 100, trimmed; Stock ID, lot, stone, cer no, memo no (invoice: no data in rev 1)
   from?: string; to?: string;                    // Memo Receive Doc Date, ≤ 366 days (D13)
@@ -106,7 +106,7 @@ type PurchaseMemoStockOutput = { items: PurchaseMemoStockRow[]; nextCursor: stri
 
 - The order is status (SOLD, then IN_STOCK), then Memo Receive Doc Date desc, then Stock ID desc. The opaque keyset cursor is base64url of `g|YYYY-MM-DD|stockId` (g = 0 for SOLD, 1 for IN_STOCK), strictly decoded. A bad cursor → `VALIDATION_ERROR cursor`.
 - `counts` use the same vendor, currency, q and date filters, ignore `status` and `cursor`, and come from one `count(*) FILTER (…)` query.
-- Only the vendor's items in this currency. Reserved quantity is never listed (D5). A pending purchase holds nothing, so the frontend leaves out rows that are already on the form (by `key`). A row's maximum is its `available*`.
+- Only the vendor's items (in `currency` when sent; every currency otherwise, SA-PU-28). Reserved quantity is never listed (D5). A pending purchase holds nothing, so the frontend leaves out rows that are already on the form (by `key`). A row's maximum is its `available*`.
 - **What is empty in revision 1 (D6):** the SOLD group (the Sold tab count is 0), `sale`, `locationType`, and search hits on an invoice no. Everything else has data: Stock ID, Lot · Memo No., note, Location "Memo", Stone (shape · size), Color · Clarity (cutting · quality), Cer Type (cer no), Status (from `status`), Pcs/Weight, Price/Unit and Amount.
 - **Ref. (additive, owner 2026-11-04):** `ref` is the source transaction of the stock item, the same `StockSourceRef` as `memoStock.list` ([memo-receive contract](../memo-receive/api-contract.md)). Today always `{type: "MEMO_RECEIVE", id, docNo, docDate}` of the Memo Receive; `LOAD` is reserved for the future Load document (no Load page/table yet). Search is unchanged (it already matches the memo no.). See [changelog](../../../../changelog/2026-11-05-stock-source-ref.md).
 
@@ -114,7 +114,7 @@ type PurchaseMemoStockOutput = { items: PurchaseMemoStockRow[]; nextCursor: stri
 
 ```ts
 type PurchaseOrderLinesInput = {
-  vendorId: string; currency: string;
+  vendorId: string; currency?: string;          // rev 4 (SA-PU-28): optional; omitted = every currency
   q?: string;                                    // ≤ 100; PO no, stone, lot, cer no
   from?: string; to?: string;                    // PO Doc Date, ≤ 366 days
   status?: "ALL" | "OPEN" | "PARTLY_PURCHASED";  // default ALL (Q-PU-20 tabs)
@@ -122,6 +122,7 @@ type PurchaseOrderLinesInput = {
 };
 type PurchaseOrderLineRow = {
   purchaseOrderLineId: string;
+  currency: string;                              // rev 4 (SA-PU-28): the PO header's currency (prices below are in it)
   status: "OPEN" | "PARTLY_PURCHASED";           // OPEN = purchased pcs and weight both 0
   purchaseOrder: { id: string; docNo: string; docDate: string; dueDate: string; ref: string }; position: number; // group row header
   stoneCodeId: string | null; stoneCode: string;
@@ -136,7 +137,7 @@ type PurchaseOrderLineRow = {
 // Output: { items: PurchaseOrderLineRow[]; nextCursor: string | null; counts: { all: number; open: number; partlyPurchased: number } }
 ```
 
-- Only lines of `APPROVED` POs of this vendor in this currency, with available pcs > 0 or weight > 0. The order is PO Doc Date desc, PO created_at desc, PO id desc, then line position asc, so one PO's lines are adjacent for the group rows. The cursor is base64url JSON `{d, c, i, p, v: 1}`, strictly decoded. `counts` use the same filters, ignore `status` and `cursor`, and come from one `count(*) FILTER` query.
+- Only lines of `APPROVED` POs of this vendor (in `currency` when sent; every currency otherwise, SA-PU-28), with available pcs > 0 or weight > 0. The order is PO Doc Date desc, PO created_at desc, PO id desc, then line position asc, so one PO's lines are adjacent for the group rows. The cursor is base64url JSON `{d, c, i, p, v: 1}`, strictly decoded. `counts` use the same filters, ignore `status` and `cursor`, and come from one `count(*) FILTER` query.
 - A MANUAL or PO row has no Stock ID (`stockId: null`) and shows "—" (ADR-0051, Q-PU-37). Approve Center search by Stock ID matches STOCK rows only.
 
 ## Errors (`error.data.domainCode`, HTTP)
@@ -164,3 +165,16 @@ type PurchaseLine = /* rev 1 fields */ & {
 ```
 
 New field-error codes on Save: `below_sold` (MERGED under the Sold part), `not_mergeable` (the item has no Sold or no In-stock part), `must_equal_sold` (SOLD line not equal to the Sold part); `duplicate` also covers an item sent both as MERGED and as SOLD / IN_STOCK. Approve keeps `PURCHASE_PENDING_SHORT` for a MERGED line that no longer fits (SA-PU-23). `purchase.memoStock` is unchanged.
+
+## SA revision 4 (approved 2026-12-16): source rows in any currency
+
+Decisions SA-PU-28…31. Additive and backward compatible; no new procedure, no migration.
+
+| Change | Before | After |
+|---|---|---|
+| `purchase.memoStockLots` / `purchase.purchaseOrderLines` input `currency` | required, filter | optional; sent = filter, omitted = every currency of the vendor |
+| `PurchaseOrderLineRow` | no currency | `currency: string` (PO header). Lot rows already carry `currency` / `saleCurrency` |
+| Save `prepare` / Approve re-check | vendor **and** currency must match | vendor must match; currency free. `lines.N.reference` / `currency_mismatch` no longer returned by Purchase |
+| `PurchaseInput`, `PurchaseLine`, `purchase.get`, errors | — | unchanged. `unitPrice` is in the purchase currency, from the input |
+
+Starting Price (frontend, D12 + SA-PU-30): `round_half_up(round2(source net unit price) × rate(source currency) ÷ rate(purchase currency), 2)`; rate = 1 for the company currency, the purchase's `exchangeRate` for its own currency, Setup › Currency Selling Rate otherwise; unknown rate → empty Price. Memo Return (`memoStock.lots`) keeps `currency` required and `currency_mismatch`.

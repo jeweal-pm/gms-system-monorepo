@@ -24,6 +24,7 @@ import type { ReserveService } from "../../src/trade-document/reserve.service";
 import type { PurchaseOrderService } from "../../src/purchase-order/purchase-order.service";
 import type { PurchaseService } from "../../src/purchase/purchase.service";
 import { customerBody, withVersion } from "../partner-shared/fixtures";
+import { locationScope } from "../../src/trade-document/location-scope";
 
 vi.mock("../../src/database/prisma-client", async () => (await import("../partner-shared/prisma-fake")).prismaModule);
 
@@ -40,7 +41,7 @@ const documentSetup = { list: vi.fn(), get: vi.fn(), save: vi.fn() };
 const decimalSetup = { get: vi.fn(), save: vi.fn() };
 const approvalSetting = { list: vi.fn(), update: vi.fn(), readForSave: vi.fn() };
 const currency = { list: vi.fn(), get: vi.fn(), options: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
-const locationMaster = { list: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })), get: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
+const locationMaster = { list: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })), userOptions: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() };
 const quotation = {
   list: vi.fn(), get: vi.fn(), nextNumber: vi.fn(), options: vi.fn(), create: vi.fn(), update: vi.fn(),
   submit: vi.fn(), approve: vi.fn(), reject: vi.fn(), requestRevision: vi.fn(), cancel: vi.fn(), delete: vi.fn(), restore: vi.fn(),
@@ -622,6 +623,15 @@ describe("staged master domain tRPC boundary", () => {
     // GP-MT-QT2 (quotation SA rev 2, SA-QT-19): Quotation From Stock reads the lots with quotation:VIEW.
     await router.createCaller(context(["quotation:VIEW"])).fromStock.lots({ q: "ruby", from: "2026-01-01", to: "2026-10-29", limit: 10 });
     expect(lotStock.fromStockLots).toHaveBeenLastCalledWith(expect.objectContaining({ q: "ruby", limit: 10 }));
+    // ADR-0068 Phase 2: the procedure runs inside the caller's location scope (Super Admin / `all` = unrestricted).
+    const reader = { location: { findMany: vi.fn(async () => [{ name: "Safe A" }]) } };
+    let seen: unknown = "unset";
+    lotStock.fromStockLots.mockImplementation(async () => { seen = await locationScope(reader as never); return { items: [], nextCursor: null, ownStock: "OK" }; });
+    const scopedCtx = context(["quotation:VIEW"]);
+    await router.createCaller({ ...scopedCtx, principal: { ...scopedCtx.principal!, locationKeys: ["11111111-1111-4111-8111-111111111111"] } }).fromStock.lots({ limit: 10 });
+    expect([...(seen as Set<string>)]).toEqual(["safe a"]);
+    await router.createCaller({ ...scopedCtx, principal: { ...scopedCtx.principal!, locationKeys: ["all"] } }).fromStock.lots({ limit: 10 });
+    expect(seen).toBeNull();
     await expect(router.createCaller(context(["quotation:VIEW"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(router.createCaller(context(["memo-out-return:VIEW"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(router.createCaller(context(["memo-return:ADD"])).memoStock.lots({ vendorId: ID, currency: "THB" })).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -1136,5 +1146,15 @@ describe("locationMaster router", () => {
     expect(locationMaster.delete).toHaveBeenCalledWith("user-1", id, at);
     await expect(as(["EDIT"]).delete({ id, expectedUpdatedAt: at })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(as(["DELETE"]).delete({ id } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("ADR-0068: userOptions needs user-and-permission:VIEW (not a location-master grant); Super Admin passes", async () => {
+    locationMaster.userOptions.mockReset().mockResolvedValue({ items: [{ id, name: "Safe A" }] });
+    const caller = (grants: string[], overrides: Partial<MasterContext> = {}) => router.createCaller(context(grants, overrides)).locationMaster;
+    await expect(caller(["user-and-permission:VIEW"]).userOptions()).resolves.toEqual({ items: [{ id, name: "Safe A" }] });
+    await expect(caller(["location-master:VIEW"]).userOptions()).rejects.toMatchObject({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
+    await expect(caller(["user-and-permission:EDIT"]).userOptions()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller([], { principal: { userId: "admin-1", sessionId: "s-1", isSuperAdmin: true, grants: [] } }).userOptions()).resolves.toMatchObject({ items: [{ name: "Safe A" }] });
+    expect(locationMaster.userOptions).toHaveBeenCalledTimes(2);
   });
 });

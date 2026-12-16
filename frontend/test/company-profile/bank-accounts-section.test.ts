@@ -127,4 +127,10 @@ describe("UT-CBA-05 BankAccountsSection", () => {
     const html = render(accounts, { errors: { type: "too_big", message: "Keep to 20 bank accounts or fewer" } as never });
     expect(html).toContain("Keep to 20 bank accounts or fewer");
   });
+
+  it("the #n number matches the Invoice Address number size (14 px semibold, owner 2026-12-15)", () => {
+    const html = render(accounts);
+    expect(html).toMatch(/<div class="pt-5 text-gms-body font-semibold text-gms-text">#(<!-- -->)?1<\/div>/);
+    expect(html).not.toContain("text-base leading-6 font-semibold text-gms-text md:text-xl");
+  });
 });

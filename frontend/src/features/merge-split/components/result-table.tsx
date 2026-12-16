@@ -224,7 +224,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all result rows" className="size-4 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || !split || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label="Select all result rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || !split || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
@@ -278,7 +278,7 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
         {...rowState({ active: selectedKey === row.key, checked: checkedKeys.has(row.key), error: Boolean(error) })}
       >
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          {!merge && <input type="checkbox" aria-label={`Select result row ${index + 1}`} className="size-4 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />}
+          {!merge && <input type="checkbox" aria-label={`Select result row ${index + 1}`} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />}
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
           {!merge && (

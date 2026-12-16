@@ -32,6 +32,7 @@ import {
 import { LocationFieldsCard } from "./components/location-fields-card";
 import { useLocationCache, useLocationDetail, useLocationList, useLocationListsFetching, useLocationLoader, useLocationMutations, useLocationTotal } from "./hooks";
 import { emptyLocationForm, FIELD_ORDER, LOCATION_SEARCH_MAX, locationFormSchema, type LocationFormValues } from "./schema";
+import { useSlowFlag } from "@/components/ui/use-slow-flag";
 
 const FORM_ID = "location-form";
 const entity = LOCATION_ENTITY;
@@ -311,7 +312,11 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
     window.requestAnimationFrame(() => toggleRef.current?.focus());
   }
 
-  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded);
+  // Owner 2026-12-15 (flicker): while the next record loads, the current form stays (inert) for SLOW_LOAD_MS; only a
+  // slower load swaps it for the skeleton.
+  const pendingDetail = selectedId !== null && !loaded && !detail.isError;
+  const slowDetail = useSlowFlag(pendingDetail);
+  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded) || (pendingDetail && !slowDetail);
   const recordTitle = loaded && detail.data ? detail.data.name : undefined;
 
   return (
@@ -351,12 +356,16 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
           {selectedId !== null && !loaded && detail.isError && (
             <DetailLoadError message={loadErrorMessage(detail.error, "this location")} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
-          {selectedId !== null && !loaded && !detail.isError && (
+          {slowDetail && (
             <div aria-busy="true" aria-label="Loading location" className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
             <form
+
+              inert={pendingDetail}
+
+              aria-busy={pendingDetail || undefined}
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}

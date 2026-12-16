@@ -153,7 +153,9 @@ describe("IT-LS-01 Add From Purchase picker (FE-LS-004)", () => {
     expect(html).toContain('<thead class="sticky top-0 z-10 bg-gms-table-head text-left">');
     expect(html).toContain("<span>New on load</span>");
     expect(html).not.toContain(">Auto</span>");
-    expect(html.indexOf("PU no.")).toBeLessThan(html.indexOf("Stone code"));
+    // The toolbar also has a "Stone code" filter dropdown (owner 2026-12-16), so compare inside the table header.
+    const head = html.slice(html.indexOf("<thead"));
+    expect(head.indexOf("PU no.")).toBeLessThan(head.indexOf("Stone code"));
     expect(html).toContain('<tr class="cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover">');
   });
 

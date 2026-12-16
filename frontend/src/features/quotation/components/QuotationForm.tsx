@@ -5,7 +5,6 @@ import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm,
 import { clearNotice, DocumentDeletedBanner, handOverNotice, peekNotice, type DeletedInfo } from "@/features/trade-document/document-api";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -27,10 +26,11 @@ import { lotToStockLine, pickedStockIds } from "@/features/trade-document/custom
 import { invalidSaveMessage, lineErrorMessages } from "@/features/trade-document/document-form";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
-import { emptyLine, emptyQuotation, newKey, keepsRowOnRemove } from "../lib/defaults";
+import { emptyLine, emptyQuotation, newKey, refillCountAfterRemove, refillsRowOnRemove } from "../lib/defaults";
 import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { ItemEditorDock, ItemEditorPanel } from "./items/ItemEditorPanel";
 import { ItemPhotoBox } from "./items/ItemPhotoBox";
 import { ItemTable, type RowAction } from "./items/ItemTable";
@@ -42,6 +42,8 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 /**
  * One quotation document (ADR-0025 layout, data from SA quotation rev 1). A saved quotation is remounted
@@ -68,6 +70,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   });
   const { control, reset, resetField, getValues, handleSubmit, formState, setError } = form;
   const lineArray = useFieldArray({ control, name: "lines", keyName: "_rhfId" });
+  const rateBook = useRateBook();
   // app-shell-tabs T-03 / Q-TAB-03: the tab shows the document number and a dot while edits are unsaved.
   useTabDocument(saved?.docNo);
   useTabDirty(formState.isDirty && mode === "edit");
@@ -250,13 +253,12 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   };
 
   const removeRow = (index: number) => {
-    // The first DEFAULT_EMPTY_ROWS rows are kept: removing one only clears its data.
-    if (keepsRowOnRemove(index)) {
-      lineArray.update(index, emptyLine());
-      return;
-    }
-    const remaining = lines.length - 1;
+    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
+    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+    const refill = refillsRowOnRemove(lines.length);
+    const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
+    if (refill) lineArray.append(emptyLine());
     if (selectedIndex === null) return;
     if (remaining <= 0) {
       setSelectedIndex(null);
@@ -281,7 +283,10 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
   const removeChecked = () => {
     const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    const refill = refillCountAfterRemove(lines.length, indexes.length);
     lineArray.remove(indexes);
+    for (let i = 0; i < refill; i++) lineArray.append(emptyLine());
     setCheckedKeys(new Set());
     setSelectedIndex(null);
     setEditorOpen(false);
@@ -296,9 +301,10 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
     let cursor = 0;
     for (const item of items) {
       while (cursor < next.length && isFilledLine(next[cursor])) cursor++;
-      const currency = getValues("currency");
-      if (cursor < next.length) next[cursor] = lotToStockLine(item, photoUrl, currency);
-      else next.push(lotToStockLine(item, photoUrl, currency));
+      // INV-20261214-002: priced in the document's currency at its rate.
+      const document = { currency: getValues("currency"), exchangeRate: getValues("exchangeRate") ?? "" };
+      if (cursor < next.length) next[cursor] = lotToStockLine(item, photoUrl, document, rateBook);
+      else next.push(lotToStockLine(item, photoUrl, document, rateBook));
     }
     lineArray.replace(next);
     setFromStockOpen(false);
@@ -343,15 +349,15 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
             <ViewDetails view={readOnly} title="Quotation Details" inset>
-              <QuotationInfoForm />
+              <QuotationInfoForm recalculatePrices />
             </ViewDetails>
           </fieldset>
 
 
           <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex items-center gap-4">
-                <h2 className="text-base font-medium text-[#20252B]">Item</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
                 {/* quotation rev 2 (ADR-0038) / Revision 3: Memo Stock and our stock in one list; it only copies the item's details. */}
                 <span title="Pick stones from stock (Memo Stock and our stock)">
@@ -363,10 +369,14 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
                 <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
                   <ScanIcon />
                 </IconButton>
-                {checkedKeys.size > 0 && !readOnly && (
-                  <Button size="sm" variant="danger-outline" onClick={removeChecked}>
-                    <Trash2 className="size-4" /> Remove {checkedKeys.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checkedKeys.size}
+                    total={lines.length}
+                    onSelectAll={() => setCheckedKeys(new Set(lines.map((row) => row.key)))}
+                    onClear={() => setCheckedKeys(new Set())}
+                    onRemove={() => removeChecked()}
+                  />
                 )}
                 {formState.errors.lines?.message && (
                   <span className="text-sm text-[#E5484D]">{formState.errors.lines.message}</span>
@@ -402,9 +412,9 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
               {/* Same column as the table, so Summary Value ends exactly where the table ends (owner 2026-10-23),
                   with or without the right rail. */}
-              <fieldset disabled={readOnly} className="mt-6 flex flex-col gap-10 pb-6 lg:flex-row lg:gap-20">
+              <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                 <DocumentNote />
-                <div className="w-full shrink-0 lg:w-[440px]">
+                <div className="ml-auto min-w-0 flex-[0_1_440px]">
                   <h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>
                   <SummaryValue totals={totals} currency={values.currency ?? ""} />
                 </div>

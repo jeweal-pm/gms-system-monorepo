@@ -21,7 +21,7 @@ describe("UT-QA-1130 Quotation body matches Figma", () => {
   });
   it("TC-19/21/24/31/33/35/39/42/43/45/47 sizes, totals, summary", () => {
     const form = read("src/features/quotation/components/QuotationForm.tsx");
-    expect(form).toContain('<h2 className="text-base font-medium text-[#20252B]">Item</h2>');
+    expect(form).toContain("<h2 className={ITEM_SECTION_TITLE}>Item</h2>"); // owner 2026-12-15: same heading as every item section
     expect(form).toContain('<h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>');
     expect(read("src/features/quotation/components/items/ItemTable.tsx")).toContain('<tr className="h-10 bg-[#F9F9F9] font-semibold">');
     expect(read("src/features/quotation/components/note/DocumentNote.tsx")).toContain('text-sm font-medium text-[#1C252E]">Document Note');

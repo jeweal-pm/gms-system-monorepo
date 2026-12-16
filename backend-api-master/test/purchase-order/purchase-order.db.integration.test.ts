@@ -137,7 +137,7 @@ describe.runIf(canRun)("IT-PO purchase order on PostgreSQL", () => {
     expect(detail.lines[0]).not.toHaveProperty("outstandingPcs");
 
     const plain = await service.create(ACTOR, input(vendor, [line()], { docDate: "2025-06-01", dueDate: "2025-06-30" }));
-    expect(plain.docNo).toMatch(/^\d+$/);
+    expect(plain.docNo).toMatch(/^PO\d+$/);
     expect((await service.nextNumber("2026-11-04")).docNo).toMatch(/^PO-\d+$/);
     const listed = await service.list({ partyId: vendor.id, status: "DRAFT", limit: 50, deleted: false });
     expect(listed.items.map((item) => item.id)).toEqual(expect.arrayContaining([result.id, plain.id]));

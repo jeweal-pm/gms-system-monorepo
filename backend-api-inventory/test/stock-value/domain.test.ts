@@ -201,7 +201,7 @@ describe("UT-SV-04 shared guard", () => {
 });
 
 describe("UT-SV-A1 route guard", () => {
-  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null });
+  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null, locationKeys: ["all"] });
   const KEY = `SC${"a".repeat(32)}`;
   const ROUTES = ["/stock-value/options", "/stock-value/cards", `/stock-value/cards/${KEY}`, `/stock-value/cards/${KEY}/transactions`];
 

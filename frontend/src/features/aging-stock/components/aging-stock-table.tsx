@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { AmountText, PriceBlock } from "@/features/stock-value/components/value-cells";
-import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import {
   pickerCell,
   pickerCheckbox,
@@ -39,7 +41,7 @@ type TableProps = {
 };
 
 const balanceTone = pickerGroupTone.purple;
-const numCell = "px-3 py-2 text-right align-top tabular-nums whitespace-nowrap";
+const numCell = "px-3 py-2 text-right align-middle tabular-nums whitespace-nowrap";
 /** Row states (A1): white, hover #F6FAFA, ticked #E5F3F2. No row click target in rev 1 (Q-AG-09), so no pointer cursor. */
 const rowClass = (checked: boolean) => cx("group/row h-14 border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
 
@@ -72,8 +74,11 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
   const showDetails = isShown(prefs, "details");
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.stockUuid));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.stockUuid));
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Aging stock: days each Stock ID has been held since its load or last location change</caption>
         <thead className={pickerHead}>
@@ -159,6 +164,7 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

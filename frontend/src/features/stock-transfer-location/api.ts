@@ -22,6 +22,7 @@ import {
   type TransferOut,
   type TransferStatus,
 } from "./types";
+import { readLocationForbidden } from "@/lib/location-forbidden";
 
 /**
  * stock-transfer-location FE-STL-004 (ADR-0060, SA rev 1 api-contract): the calls on the inventory REST client
@@ -259,6 +260,12 @@ const HEADER_FIELDS = new Set(["docDate", "ref", "note"]);
 
 /** A refused Save / Send / Delete / Restore → row errors, header errors and one toast; edits are kept. */
 export function mapTransferSaveError(error: unknown, values?: Pick<TransferFormValues, "rows">): TransferSaveOutcome {
+  // ADR-0068 Phase 2 (FE-UL-002): a row from a location the user has no access to.
+  const forbidden = readLocationForbidden(error);
+  if (forbidden) {
+    const rowErrors = forbidden.rows.flatMap((row) => { const key = values?.rows[row.index]?.key; return key ? [{ key, message: `No access to location ${row.location}` }] : []; });
+    return { rowErrors, fieldErrors: [], message: forbidden.message };
+  }
   const { domainCode } = readDomainError(error);
   const details = isInventoryApiError(error) ? error.details : null;
   const fieldErrors = isInventoryApiError(error) ? error.fieldErrors : [];

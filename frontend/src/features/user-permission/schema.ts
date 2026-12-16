@@ -7,6 +7,7 @@ import { DEFAULT_PHONE_COUNTRY, toE164, type PhoneValue } from "@/lib/phone";
  * Password: required on create, optional on edit (empty = unchanged), 4-64,
  * never trimmed. Phone No. is optional (no asterisk in rev2-02).
  * Username: 3-64 of `a-z 0-9 . _ - @ +` after trim + lowercase; shown as typed.
+ * Owner 2026-12-14: the field is labelled Email and a new user's sign-in name must be an email address.
  */
 export const PHONE_MAX_DIGITS = 15;
 export const USERNAME_MIN = 3;
@@ -14,15 +15,16 @@ export const USERNAME_MAX = 64;
 const NAME_MAX = 120;
 const LOCATION_MAX = 20;
 const USERNAME_PATTERN = /^[a-z0-9._@+-]+$/;
+/** local@domain.tld: no spaces, one @, a dot in the domain, no empty labels. */
+const EMAIL_PATTERN = /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 
 export type UserFormMode = "create" | "edit";
 
 function usernameIssue(raw: string): string | null {
   const value = raw.trim().toLowerCase();
-  if (value.length === 0) return "Username is required";
-  if (value.length < USERNAME_MIN) return `Username must be at least ${USERNAME_MIN} characters`;
-  if (value.length > USERNAME_MAX) return `Username must be at most ${USERNAME_MAX} characters`;
-  if (!USERNAME_PATTERN.test(value)) return "Use only a-z, 0-9, and . _ - @ + (no spaces)";
+  if (value.length === 0) return "Email is required";
+  if (value.length > USERNAME_MAX) return `Email must be at most ${USERNAME_MAX} characters`;
+  if (value.length < USERNAME_MIN || !USERNAME_PATTERN.test(value) || !EMAIL_PATTERN.test(value)) return "Enter a valid email address";
   return null;
 }
 
@@ -84,7 +86,8 @@ export function emptyUserForm(permissions: Record<string, boolean> = {}): UserFo
     password: "",
     name: "",
     phone: { country: DEFAULT_PHONE_COUNTRY, number: "" },
-    locationIds: ["primary"],
+    // ADR-0068 Q-UL-01: no default; the admin picks at least one location or "All locations".
+    locationIds: [],
     permissions,
   };
 }

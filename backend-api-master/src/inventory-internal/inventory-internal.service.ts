@@ -5,7 +5,7 @@ import { isPrismaUnavailable, WRITE_TX } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { plainDocCode, resolveExternalNumbering } from "../document-setup/document-numbering";
 import { Prisma } from "../generated/prisma/client";
-import { activeLocationNames } from "../location-master/location-master.service";
+import { activeLocationOptions } from "../location-master/location-master.service";
 import { stoneLineOptions } from "../quotation/quotation.service";
 import { createPhotoStore, sizeGuard, PHOTO_MAX_BYTES } from "../quotation/quotation-photo.storage";
 import { LINE_PHOTO_DOCUMENTS } from "../trade-document/line-photos";
@@ -44,12 +44,13 @@ export class InventoryInternalService {
   /** Company currency, stone options as Purchase, and active Location Master names (ADR-0053 D3), ≤ 500. */
   async reference() {
     return this.read("reference", async () => {
-      const [company, stone, locations] = await Promise.all([
+      const [company, stone, options] = await Promise.all([
         prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
         stoneLineOptions(),
-        activeLocationNames(),
+        activeLocationOptions(),
       ]);
-      return { companyCurrency: company?.currencyCode ?? null, stone, locations };
+      // ADR-0068 Phase 2: `locationOptions` (id + name) lets inventory resolve a user's location ids to names.
+      return { companyCurrency: company?.currencyCode ?? null, stone, locations: options.items.map((item) => item.name), locationOptions: options.items };
     });
   }
 

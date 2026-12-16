@@ -39,6 +39,7 @@ import { useStoneCache, useStoneDetail, useStoneList, useStoneListsFetching, use
 import type { StonePage } from "./kinds";
 import { emptyStoneForm, FIELD_ORDER, STONE_SEARCH_MAX, stoneFormSchema, type StoneFormValues } from "./schema";
 import { buildAutoCode, PART_FIELD, PART_KEYS, PART_LABEL } from "./stone-code";
+import { useSlowFlag } from "@/components/ui/use-slow-flag";
 
 
 /**
@@ -346,7 +347,11 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
     window.requestAnimationFrame(() => toggleRef.current?.focus());
   }
 
-  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded);
+  // Owner 2026-12-15 (flicker): while the next record loads, the current form stays (inert) for SLOW_LOAD_MS; only a
+  // slower load swaps it for the skeleton.
+  const pendingDetail = selectedId !== null && !loaded && !detail.isError;
+  const slowDetail = useSlowFlag(pendingDetail);
+  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded) || (pendingDetail && !slowDetail);
   const recordTitle = loaded && detail.data ? (fields === "stoneCode" ? detail.data.code : detail.data.name) : undefined;
   const printRows = useMemo(() => {
     const data = detail.data;
@@ -412,12 +417,16 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
           {selectedId !== null && !loaded && detail.isError && (
             <DetailLoadError message={loadErrorMessage(detail.error, `this ${entity.singular.toLowerCase()}`)} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
-          {selectedId !== null && !loaded && !detail.isError && (
+          {slowDetail && (
             <div aria-busy="true" aria-label={`Loading ${entity.singular.toLowerCase()}`} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
             <form
+
+              inert={pendingDetail}
+
+              aria-busy={pendingDetail || undefined}
               id={formId}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}

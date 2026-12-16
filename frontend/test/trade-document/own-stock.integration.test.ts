@@ -13,7 +13,7 @@ import { emptyLine, emptyQuotation } from "@/features/quotation/lib/defaults";
 import { quotationSchema, type QuotationFormValues } from "@/features/quotation/schema";
 import { EditReservePage } from "@/features/reserve/components/ReservePage";
 import { mapReserveSaveError } from "@/features/reserve/api";
-import { customerStockConfig } from "@/features/trade-document/customer-stock-config";
+import { customerFromStockProps, customerStockConfig } from "@/features/trade-document/customer-stock-config";
 import {
   customerStockSaveError,
   emptyCustomerStock,
@@ -242,8 +242,8 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
 
   it("one list of lots: Memo rows show Memo, our rows their Location and the Load ref; no Stock ID anywhere, no cost, no tabs", () => {
     const html = render(seed([{ items: [ownItem, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
-    expect(html).toContain('<td class="px-3 py-2 align-top">BKK-01</td>');
-    expect(html).toContain('<td class="px-3 py-2 align-top">Memo</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">BKK-01</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">Memo</td>');
     expect(html).toContain('LS-0001<span class="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>');
     expect(html).toContain('aria-label="Select RU-OV from LS-0001"');
     expect(html).toContain('aria-label="Select lot L-7"');
@@ -264,7 +264,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     expect(html.indexOf("Weight (cts)")).toBeLessThan(html.indexOf("Sale price"));
     expect(html).toContain("1,250.50 THB");
     expect(html).toContain("2,501.00");
-    expect(html).toContain("<td class=\"px-3 py-2 align-top text-right tabular-nums\">—");
+    expect(html).toContain("<td class=\"px-3 py-2 align-middle text-right tabular-nums\">—");
     // A Memo Stock row with the memo's price shows it too (price, unit, currency, server amount).
     const memoPriced = { ...memoItem, salePrice: "900.00", saleAmount: "2700.00", saleCurrency: "USD" } as FromStockItem;
     const memoHtml = render(seed([{ items: [memoPriced], nextCursor: null, ownStock: "OK" }]), picker());
@@ -311,11 +311,21 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
       mapRestoreError: () => ({ message: "", refetch: false }), pickerTitle: "Add From Stock", approvalType: "reserve", notePlaceholder: "", noteHint: "", daybook: null, photos: { upload: null, url: (id: string) => id } as never });
     expect(config.pickHint).toBe("Pick stones from stock (Memo Stock and our stock)");
     const onAdd = vi.fn();
-    const element = config.picker!.render({ values: customerValues([lotToStockLine(ownItem)]), onClose: () => undefined, onAdd }) as ReactElement<{ fromStock: boolean; pickedIds: Set<string>; onConfirm: (items: FromStockItem[]) => void }>;
+    const wrapper = config.picker!.render({ values: customerValues([lotToStockLine(ownItem)]), onClose: () => undefined, onAdd }) as ReactElement<Parameters<typeof customerFromStockProps>[0]>;
+    const element = { props: customerFromStockProps(wrapper.props, undefined) };
     expect(element.props.fromStock).toBe(true);
     expect([...element.props.pickedIds]).toEqual([OWN_LOT]);
     element.props.onConfirm([memoItem, ownItem]);
     expect(onAdd.mock.calls[0]![0]).toMatchObject([{ lotKey: MEMO_LOT, memoStockId: "", ownStockId: "" }, { lotKey: OWN_LOT, memoStockId: "", ownStockId: "", locationId: "BKK-01" }]);
+  });
+
+  it("INV-20261214-002: picked lots are priced in the document currency at its rate", () => {
+    const onAdd = vi.fn();
+    const values = { ...customerValues([]), currency: "USD", exchangeRate: "33" };
+    const book = { baseCode: "THB", items: [] };
+    customerFromStockProps({ title: "Add From Stock", values, photoUrl: (id) => id, onClose: () => undefined, onAdd }, book)
+      .onConfirm([{ ...ownItem, salePrice: "15000", saleCurrency: "THB" } as FromStockItem]);
+    expect(onAdd.mock.calls[0]![0][0].unitPrice).toBe("454.55");
   });
 
   it("Memo Return's vendor picker still reads memoStock.list (unchanged)", () => {
@@ -380,8 +390,8 @@ describe("IT-LS-P2-FE-04 Memo Out Return: Location column in Memo Outstanding (F
     });
     const html = render(queryClient, createElement(MemoOutstandingModal, { customerId: ID, currency: "THB", pickedIds: new Set<string>(), onCancel: () => undefined, onConfirm: () => undefined }));
     expect(html).toMatch(/Stock ID<\/span>[^]*Lot<\/span>[^]*Location<\/span>/);
-    expect(html).toContain('<td class="px-3 py-2 align-top">Memo</td>');
-    expect(html).toContain('<td class="px-3 py-2 align-top">BKK-01</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">Memo</td>');
+    expect(html).toContain('<td class="px-3 py-2 align-middle">BKK-01</td>');
     // Design 141: the OUTSTANDING group is green (header 30 %, sub-header 18 %, cells 8 %); the lot is a chip under the Stock ID.
     expect(html).toContain('bg-gms-group-green-head">Outstanding</th>');
     expect(html.match(/bg-gms-group-green-sub/g)).toHaveLength(2);

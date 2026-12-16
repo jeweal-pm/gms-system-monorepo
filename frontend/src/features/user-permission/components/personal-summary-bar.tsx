@@ -24,7 +24,7 @@ type PersonalSummaryBarProps = {
   onExpand: () => void;
 };
 
-/** Selected location names in option order, e.g. "Primary, Bangkok HQ". */
+/** Selected location names in option order, e.g. "Safe A, Bangkok HQ" or "All locations". */
 export function locationSummary(options: readonly LocationOption[], ids: readonly string[]): string {
   const chosen = new Set(ids);
   return options.filter((option) => chosen.has(option.id)).map((option) => option.label).join(", ");
@@ -58,7 +58,7 @@ export function PersonalSummaryBar({ form, readOnly, superAdmin, isSelf, locatio
         </span>
         <div className="min-w-0">
           <p className="truncate text-gms-heading font-medium text-gms-text">{name?.trim() || "New user"}</p>
-          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() ? `@${username.trim()}` : "No username yet"}</p>
+          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() || "No email yet"}</p>
         </div>
       </div>
 

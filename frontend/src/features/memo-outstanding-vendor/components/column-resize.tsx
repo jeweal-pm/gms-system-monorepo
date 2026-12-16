@@ -31,6 +31,11 @@ export function defaultColumnWidths(columns: readonly TableColumn[], tableWidth:
     const share = column.kind === "expand" ? EXPAND_WIDTH : INFO_SPLIT[column.kind] !== undefined ? info * INFO_SPLIT[column.kind]! : units > 0 ? (numbers * (NUMBER_UNITS[column.kind] ?? 0)) / units : 0;
     widths[column.key] = Math.max(MIN_DEFAULT[column.kind], Math.floor(share));
   }
+  // Owner 2026-12-15: rounding down every column left a strip of up to a pixel per column at the right; the last
+  // column takes the remainder so the table fills the box.
+  const last = columns.at(-1);
+  const used = columns.reduce((sum, column) => sum + widths[column.key], 0);
+  if (last && tableWidth > 0 && used < width) widths[last.key] += Math.floor(width - used);
   return widths;
 }
 

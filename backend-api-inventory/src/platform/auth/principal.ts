@@ -17,6 +17,8 @@ export type LicenseState = "ELIGIBLE" | "DENIED" | "UNAVAILABLE" | "UNAUTHENTICA
 export type AuthorizationRow = {
   session_id: string; user_id: string; session_expires_at: Date | string; account_active: boolean; account_role: string;
   permissions: string[]; user_name?: unknown;
+  /** ADR-0068: `{all}` or Location Master ids (≤ 20). */
+  location_keys?: unknown;
 };
 export type Principal = {
   userId: string;
@@ -25,6 +27,8 @@ export type Principal = {
   grants: ReadonlySet<string>;
   /** Own display name for snapshots only (ADR-0046 D5), never authorization. */
   displayName: string | null;
+  /** ADR-0068 Phase 2: `["all"]` or Location Master ids; resolved to names by `stock/location-scope.ts`. */
+  locationKeys: readonly string[];
   accessExpiresAt: number | null;
 };
 
@@ -82,6 +86,11 @@ export async function authenticate(cookieHeader: string | undefined, deps: AuthD
   if (!Array.isArray(row.permissions) || row.permissions.length > MAX_GRANTS || !row.permissions.every((key) => typeof key === "string" && PERMISSION.test(key))) {
     throw authUnavailable();
   }
+  // ADR-0068: a malformed location set fails closed, like the grants (same rule as master's auth context).
+  const locationKeys = row.location_keys;
+  if (!Array.isArray(locationKeys) || locationKeys.length > 20 || !locationKeys.every((key) => typeof key === "string" && /^[a-z0-9_-]{1,64}$/.test(key))) {
+    throw authUnavailable();
+  }
   let license: LicenseState;
   try { license = await deps.checkLicense(payload.sub, payload.sid); } catch { license = "UNAVAILABLE"; }
   if (license === "UNAUTHENTICATED") throw unauthenticated();
@@ -93,6 +102,7 @@ export async function authenticate(cookieHeader: string | undefined, deps: AuthD
     isSuperAdmin: row.account_role === "admin",
     grants: new Set(row.permissions),
     displayName: displayNameOf(row.user_name),
+    locationKeys: [...(locationKeys as string[])],
     accessExpiresAt: typeof payload.exp === "number" ? payload.exp * 1000 : null,
   };
 }

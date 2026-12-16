@@ -77,7 +77,7 @@ export function KpiCards({ summary, loading }: { summary: VendorSummary | undefi
       <Kpi label="Documents"><span className={cx(big, "text-gms-text-heading")}>{summary.documents}</span><span className={unit}>doc.</span></Kpi>
       <Kpi label="Overdue"><span className={cx(big, "text-gms-danger")}>{summary.overdue}</span><span className={unit}>doc.</span></Kpi>
       <Kpi label="Due in 7 days"><span className={cx(big, "text-gms-warning-text")}>{summary.dueIn7Days}</span><span className={unit}>doc.</span></Kpi>
-      <Kpi label={`Grand total (${summary.companyCurrency})`}><span className={cx(big, "text-gms-text-heading")}>{formatMoney(summary.grandTotal, nf.pricePlaces)}</span></Kpi>
+      <Kpi label="Grand total"><span className={cx(big, "text-gms-text-heading")}>{formatMoney(summary.grandTotal, nf.pricePlaces)}</span></Kpi>
     </div>
   );
 }

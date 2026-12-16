@@ -34,6 +34,8 @@ import {
 } from "../model";
 import { BackLink } from "./back-link";
 import { StockValueTransactionsTable } from "./stock-value-transactions-table";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 const SEARCH_TEXT = "Search document no., stock ID or account";
@@ -41,7 +43,7 @@ const SEARCH_TEXT = "Search document no., stock ID or account";
 /** `/report/stock-movement/stock-value/[cardKey]`: needs stock-value VIEW (the server checks every call). */
 export function StockValueDetailPage({ cardKey }: { cardKey: string }) {
   const access = useStockValueAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;
@@ -113,7 +115,7 @@ function StockValueDetail({ cardKey, canPrint, canExcel }: { cardKey: string; ca
   const txnFailed = txn.isError && !txn.data;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <BackLink />
@@ -125,7 +127,7 @@ function StockValueDetail({ cardKey, canPrint, canExcel }: { cardKey: string; ca
         <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} excel={excel} />
       </div>
 
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+      <div className={`${REPORT_CARD} print:hidden`}>
         {head ? (
           <StockCardHeaderBlock header={head} label="Stock value card" />
         ) : headerFailed ? (

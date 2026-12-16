@@ -27,6 +27,7 @@ import { shortDate } from "../form";
 import type { PurchaseLineRef } from "../types";
 import { GradeCell, StoneCell } from "./cells";
 import { priceSub } from "./load-source-table";
+import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
 
 export const PICKER_EMPTY_TEXT = "No purchase lines left to load";
 export const PICKER_SEARCH_PLACEHOLDER = "Search PU no., stone code, lot, cer no.";
@@ -49,6 +50,9 @@ export function pickerRows(pages: readonly { items: readonly PurchaseLineRef[] }
  * with Load more. OK is disabled until a row is ticked; ticks are kept while the mode dialog is open (Back to list).
  * Esc / ✕ / Cancel close it (the page returns focus to From Purchase); `suspended` lets the mode dialog own Esc.
  */
+// Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns in the picker toolbar.
+const LINE_FILTERS = stoneFilterDefs<PurchaseLineRef>((item) => item);
+
 export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, excludeAllocationOf, suspended = false, onCancel, onConfirm }: {
   vendorId: string;
   companyCurrency: string;
@@ -89,7 +93,8 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
   const items = useMemo(() => pickerRows(search$.data?.pages, excluded), [search$.data, excluded]);
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   // Owner 2026-12-07: every column sorts (the rows loaded so far).
-  const { rows: shown, sortProps } = usePickerSort(items, {
+  const filtered = usePickerFilters(items, LINE_FILTERS);
+  const { rows: shown, sortProps } = usePickerSort(filtered.rows, {
     doc: (item) => item.purchase.docNo,
     code: (item) => item.stoneCode,
     location: (item) => item.location,
@@ -101,7 +106,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
     price: (item) => num(item.unitPrice),
     amount: (item) => num(item.remainingAmountBase),
   });
-  const allChecked = items.length > 0 && items.every((item) => checked.has(item.purchaseLineId));
+  const allChecked = filtered.rows.length > 0 && filtered.rows.every((item) => checked.has(item.purchaseLineId));
   const toggle = (id: string) =>
     setChecked((prev) => {
       const next = new Set(prev);
@@ -111,8 +116,10 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
     });
 
   return (
-    <PickerDialog titleId={titleId} title="Add From Purchase" onClose={onCancel} onBackdrop={suspended ? undefined : onCancel}>
+    <PickerDialog size="compact" titleId={titleId} title="Add From Purchase" onClose={onCancel} onBackdrop={suspended ? undefined : onCancel}>
       <PickerToolbar
+        selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.purchaseLineId)])), onClear: () => setChecked(new Set()) }}
+        lead={filtered.lead}
         search={{ value: search, onChange: setSearch, placeholder: PICKER_SEARCH_PLACEHOLDER, label: "Search purchase lines", maxLength: 100 }}
         dates={{ from, to, onFrom: setFrom, onTo: setTo, fromLabel: "PU date from", toLabel: "PU date to" }}
       />
@@ -128,8 +135,8 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
                 aria-label="Select all"
                 className={pickerCheckbox}
                 checked={allChecked}
-                disabled={items.length === 0}
-                onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.purchaseLineId)))}
+                disabled={filtered.rows.length === 0}
+                onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.purchaseLineId)))}
               />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>

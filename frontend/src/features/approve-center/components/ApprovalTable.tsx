@@ -23,6 +23,7 @@ import {
   type SortKey,
   type SortState,
 } from "../model";
+import { LOCKED_COLUMN_EDGE } from "@/features/trade-document/table-row";
 
 /** C-AP-06 column set (source 02 widths as min-widths; Detail takes the rest). */
 const COLUMNS: { key: string; label: string; sort?: SortKey; className: string; align?: "right" }[] = [
@@ -34,12 +35,16 @@ const COLUMNS: { key: string; label: string; sort?: SortKey; className: string; 
   { key: "value", label: "Value", sort: "value", className: "min-w-[200px]", align: "right" },
   { key: "submitted", label: "Submitted", sort: "submitted", className: "min-w-[145px]" },
   { key: "status", label: "Status", className: "min-w-[130px]" },
-  { key: "action", label: "Action", className: "min-w-[320px] sticky right-0" },
+  { key: "action", label: "Action", className: `min-w-[320px] sticky right-0 ${LOCKED_COLUMN_EDGE}` },
 ];
 
 const th = "h-[55px] border-b-2 border-gms-border bg-gms-page px-3 text-left text-gms-body font-semibold whitespace-nowrap text-gms-text";
 
-export function TableHead({ sort, onSort, selectAll }: { sort?: SortState; onSort?: (key: SortKey) => void; selectAll?: ReactNode }) {
+/**
+ * `idle` (an empty menu, design source 01): the header still shows the select box and sort arrows, but greyed and
+ * inert — there is nothing to select or sort.
+ */
+export function TableHead({ sort, onSort, selectAll, idle }: { sort?: SortState; onSort?: (key: SortKey) => void; selectAll?: ReactNode; idle?: boolean }) {
   return (
     <thead className="sticky top-0 z-10">
       <tr>
@@ -53,7 +58,16 @@ export function TableHead({ sort, onSort, selectAll }: { sort?: SortState; onSor
               className={cx(th, column.className, column.align === "right" && "text-right")}
             >
               {column.key === "select" ? (
-                selectAll
+                idle ? (
+                  <span aria-hidden data-idle-check className="block size-[22px] rounded-gms-sm border border-gms-border bg-gms-surface" />
+                ) : (
+                  selectAll
+                )
+              ) : idle && column.sort ? (
+                <span className={cx("inline-flex items-center gap-1.5", column.align === "right" && "flex-row-reverse")}>
+                  {column.label}
+                  <SortIcon />
+                </span>
               ) : sortable && column.sort ? (
                 <button
                   type="button"
@@ -95,7 +109,7 @@ export function UnavailableAction({ label, reason }: { label: string; reason: st
       <span
         id={tipId}
         role="tooltip"
-        className="pointer-events-none absolute right-0 bottom-full z-30 mb-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary group-focus-within:block group-hover:block"
+        className="pointer-events-none absolute right-0 top-full z-30 mt-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary group-focus-within:block group-hover:block"
       >
         {reason}
       </span>
@@ -226,7 +240,7 @@ export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow,
               <td className={td}>
                 <span className="inline-flex h-6 min-w-[60px] items-center justify-center rounded-gms-sm bg-gms-warning-subtle px-2 text-gms-label font-medium text-gms-warning-text">Pending</span>
               </td>
-              <td className={cx(td, "sticky right-0 bg-gms-surface")}>
+              <td className={cx(td, "sticky right-0 bg-gms-surface", LOCKED_COLUMN_EDGE)}>
                 <ReviewActions
                   docNo={row.docNo}
                   revisionCount={row.revisionCount}
@@ -292,16 +306,28 @@ export function ApprovalEmptyState({ title, text, action }: { title: string; tex
   );
 }
 
-/** Not-available inventory menus (FE-AP-008): provisional header + "Not available yet"; no API call. */
-export function ProvisionalTable({ menu, title, text }: { menu: ApproveMenu; title: string; text: string }) {
+/** Design source 01 (owner 2026-12-14): an empty menu keeps the table header above its message. */
+export function HeadedEmpty({ toolbar, children }: { toolbar?: ReactNode; children: ReactNode }) {
   return (
-    <div aria-label={`${menu.label} approvals`}>
+    <div data-headed-empty>
+      {toolbar}
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0">
-          <TableHead />
+          <TableHead idle />
         </table>
       </div>
-      <ApprovalEmptyState title={title} text={text} />
+      {children}
+    </div>
+  );
+}
+
+/** Not-available inventory menus (FE-AP-008): provisional header + "Not available yet"; no API call. */
+export function ProvisionalTable({ menu, toolbar, title, text }: { menu: ApproveMenu; toolbar?: ReactNode; title: string; text: string }) {
+  return (
+    <div aria-label={`${menu.label} approvals`}>
+      <HeadedEmpty toolbar={toolbar}>
+        <ApprovalEmptyState title={title} text={text} />
+      </HeadedEmpty>
     </div>
   );
 }

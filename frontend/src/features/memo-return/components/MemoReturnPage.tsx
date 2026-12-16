@@ -22,6 +22,7 @@ import {
   memoReturnLoadError,
   memoReturnSchema,
   lotToLine,
+  MEMO_RETURN_CURRENCY_BOUND,
   pickedStockIds,
   toMemoReturnInput,
   useMemoReturnApi,
@@ -33,20 +34,21 @@ import {
 } from "../api";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { MEMO_RETURN_HREF };
 
 /** memo-return design: checkbox, remove, Add row; Return Pcs fills Return Weight in proportion; the Lot leads (lot-based-stock, no Stock ID). */
 export const MemoReturnItemTable = returnItemTable({ rowControls: true, addRow: true, autoWeight: true, viewStoneCode: false, lotView: true });
 
-/** Header (design 01): a new vendor empties rows picked from the previous vendor's Memo Stock. */
+/** Header (design 01): a new vendor or currency empties rows picked from the previous vendor's / currency's Memo Stock. */
 function MemoReturnInfoForm({ options }: { options: MemoReturnOptions | undefined }) {
   const { getValues, setValue } = useFormContext<MemoReturnFormValues>();
   const onVendorChange = () => {
     const lines = getValues("lines");
     if (lines.some(isFilledLine)) setValue("lines", lines.map((line) => (isFilledLine(line) ? emptyMemoReturn().lines[0] : line)), { shouldDirty: true });
   };
-  return <VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} />;
+  return <VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} currencyBound={MEMO_RETURN_CURRENCY_BOUND} />;
 }
 
 function MemoReturnDaybook() {
@@ -121,7 +123,7 @@ const DENIED = "You don't have permission to view memo returns.";
 /** `/memo/memo-return` — a new memo return. */
 export function MemoReturnPage() {
   const access = useDocumentAccess("memo-return");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   return <DocumentForm config={CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -130,7 +132,7 @@ export function MemoReturnPage() {
 export function EditMemoReturnPage({ id }: { id: string }) {
   const access = useDocumentAccess("memo-return");
   const detail = useMemoReturnDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? memoReturnLoadError(detail.error) : "Memo return not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={CONFIG} initial={fromMemoReturn(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

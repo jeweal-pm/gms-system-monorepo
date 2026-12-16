@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
-import type { LocationOption } from "../api";
+import { normalizeLocationSelection, type LocationOption } from "../api";
 import { approveSelection, withApproveSelection, type ApproveOption } from "../permission-utils";
 import { USERNAME_MAX, type UserFormValues } from "../schema";
 import { Card } from "@/components/ui/card";
@@ -94,10 +94,11 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
         <div className={grid}>
           {mode === "create" ? (
             <TextField
-              id="user-username"
-              label="Username"
+              key="username-input" id="user-username"
+              label="Email"
+              type="email"
               required
-              placeholder="Used to sign in"
+              placeholder="name@example.com"
               autoComplete="off"
               maxLength={USERNAME_MAX + 8}
               spellCheck={false}
@@ -108,12 +109,12 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           ) : (
             // Not registered: the username is immutable after creation (ADR-0020 §1).
-            <TextField id="user-username" label="Username" required disabled value={username} readOnly />
+            <TextField key="username-fixed" id="user-username" label="Email" required disabled value={username} readOnly />
           )}
 
           {mode === "view" || superAdmin ? (
             <TextField
-              id="user-password"
+              key="password-fixed" id="user-password"
               label="Password"
               type="password"
               disabled
@@ -123,7 +124,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           ) : (
             <TextField
-              id="user-password"
+              key="password-input" id="user-password"
               label="Password"
               required={mode === "create"}
               type="password"
@@ -134,9 +135,9 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
             />
           )}
           {readOnly ? (
-            <TextField id="user-name" label="Name" required disabled readOnly value={name} />
+            <TextField key="name-fixed" id="user-name" label="Name" required disabled readOnly value={name} />
           ) : (
-            <TextField id="user-name" label="Name" required placeholder="Full name" autoComplete="off" maxLength={120} error={errors.name?.message} {...register("name")} />
+            <TextField key="name-input" id="user-name" label="Name" required placeholder="Full name" autoComplete="off" maxLength={120} error={errors.name?.message} {...register("name")} />
           )}
           <Controller
             control={control}
@@ -167,7 +168,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
                   options={locations.options}
                   status={locations.status}
                   value={field.value}
-                  onChange={readOnly ? noop : field.onChange}
+                  onChange={readOnly ? noop : (next: string[]) => field.onChange(normalizeLocationSelection(field.value, next))}
                   onBlur={readOnly ? noop : field.onBlur}
                   comboboxRef={field.ref}
                   error={errors.locationIds?.message}

@@ -47,7 +47,8 @@ export function BankAccountCard({
   const detailsLabelId = `${bankAccountDomId(index, "details")}-label`;
   return (
     <div className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-2 md:grid-cols-[64px_minmax(0,1fr)]" data-bank-account={number}>
-      <div className="pt-5 text-base leading-6 font-semibold text-gms-text md:text-xl">#{number}</div>
+      {/* Owner 2026-12-15: the same size as the Invoice Address "#n" (address-item, 14 px semibold). */}
+      <div className="pt-5 text-gms-body font-semibold text-gms-text">#{number}</div>
       <div role="group" aria-label={`Bank account #${number}`} className={cx("min-w-0 rounded-[16px] border bg-gms-surface-sunken", highlighted ? "border-gms-primary" : "border-transparent")}>
         <div className="flex min-h-16 items-center gap-2 py-2 pr-3 pl-2">
           <button

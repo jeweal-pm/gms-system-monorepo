@@ -13,6 +13,7 @@ import { QUOTATION_KIND, type DocumentKind } from "@/features/quotation/document
 import { daybookLoadError, daybookState, deletedInfo, DocumentDaybook, documentAccess, useDocumentAccess } from "@/features/trade-document/document-api";
 import { DocumentForm, type DocumentFormConfig } from "@/features/trade-document/document-form";
 import { VendorDocumentInfoForm } from "@/features/trade-document/vendor-info-form";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { useConfirm } from "@/features/quotation/components/use-confirm";
 import {
   applyMerge,
@@ -47,6 +48,7 @@ import {
 import { MergeDialog } from "./merge-dialog";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
 import { locationOptions } from "@/features/location-master/location-options";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { PURCHASE_HREF };
 
@@ -147,8 +149,9 @@ export function PurchaseItemTable(props: ComponentProps<typeof ItemTable>) {
 export function MemoStockPickStep({ values, onClose, onAdd }: { values: PurchaseFormValues; onClose: () => void; onAdd: (lines: PurchaseLine[]) => void }) {
   const { getValues, setValue } = useFormContext<PurchaseFormValues>();
   const [asking, setAsking] = useState<{ picked: PurchaseLine[]; pairs: MergePair[] } | null>(null);
+  const book = useRateBook();
   const onConfirm = (rows: Parameters<typeof memoStockToPurchaseLine>[0][]) => {
-    const picked = rows.map((row) => memoStockToPurchaseLine(row, DOCUMENT_PHOTOS.purchase.url));
+    const picked = rows.map((row) => memoStockToPurchaseLine(row, DOCUMENT_PHOTOS.purchase.url, { document: values, book }));
     const pairs = findMergePairs(picked, getValues("lines"));
     if (pairs.length === 0) onAdd(picked);
     else setAsking({ picked, pairs });
@@ -179,6 +182,20 @@ export function MemoStockPickStep({ values, onClose, onAdd }: { values: Purchase
         />
       )}
     </>
+  );
+}
+
+/** Add Purchase Order: lines of any currency, priced in the purchase currency when added (SA-PU-30). */
+function PurchaseOrderPickStep({ values, onClose, onAdd }: { values: PurchaseFormValues; onClose: () => void; onAdd: (lines: PurchaseLine[]) => void }) {
+  const book = useRateBook();
+  return (
+    <PurchaseOrderPicker
+      vendorId={values.vendorId}
+      currency={values.currency}
+      excluded={pickedSourceKeys(values.lines)}
+      onCancel={onClose}
+      onConfirm={(rows) => onAdd(rows.map((row) => purchaseOrderLineToPurchaseLine(row, { document: values, book })))}
+    />
   );
 }
 
@@ -237,7 +254,7 @@ export const PURCHASE_CONFIG: DocumentFormConfig<PurchaseFormValues, PurchaseInp
       if (blocked) return <BlockedNotice message={blocked} onClose={onClose} />;
       return (
         <Suspense fallback={null}>
-          <PurchaseOrderPicker vendorId={values.vendorId} currency={values.currency} excluded={pickedSourceKeys(values.lines)} onCancel={onClose} onConfirm={(rows) => onAdd(rows.map(purchaseOrderLineToPurchaseLine))} />
+          <PurchaseOrderPickStep values={values} onClose={onClose} onAdd={onAdd} />
         </Suspense>
       );
     },
@@ -262,7 +279,7 @@ export const PURCHASE_DENIED = "You don't have permission to view purchases.";
 /** `/purchase-order/purchase` — a new purchase. */
 export function PurchasePage() {
   const access = useDocumentAccess("purchase");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PURCHASE_DENIED}</p>;
   return <DocumentForm config={PURCHASE_CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -271,7 +288,7 @@ export function PurchasePage() {
 export function EditPurchasePage({ id }: { id: string }) {
   const access = useDocumentAccess("purchase");
   const detail = usePurchaseDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{PURCHASE_DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? purchaseLoadError(detail.error) : "Purchase not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={PURCHASE_CONFIG} initial={fromPurchase(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

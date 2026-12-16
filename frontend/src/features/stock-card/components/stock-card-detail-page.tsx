@@ -32,13 +32,15 @@ import { BackLink } from "./back-link";
 import { DateRange, EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons } from "./parts";
 import { StockCardHeaderBlock, StockCardHeaderSkeleton } from "./stock-card-header";
 import { StockCardTransactionsTable } from "./stock-card-transactions-table";
+import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
 /** `/report/stock-movement/stock-card/[cardKey]`: needs stock-card VIEW (the server checks every call). */
 export function StockCardDetailPage({ cardKey }: { cardKey: string }) {
   const access = useStockCardAccess();
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <ReportListSkeleton />;
   if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;
@@ -110,7 +112,7 @@ function StockCardDetail({ cardKey, canPrint, canExcel }: { cardKey: string; can
   const txnFailed = txn.isError && !txn.data;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <BackLink />
@@ -122,7 +124,7 @@ function StockCardDetail({ cardKey, canPrint, canExcel }: { cardKey: string; can
         <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} excel={excel} />
       </div>
 
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+      <div className={`${REPORT_CARD} print:hidden`}>
         {head ? <StockCardHeaderBlock header={head} /> : headerFailed ? <ErrorBanner message={loadErrorMessage(header.error)} onRetry={retry} /> : <StockCardHeaderSkeleton />}
 
         <div className="flex flex-wrap items-start gap-2.5">

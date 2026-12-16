@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
-export type MasterMenu = "customer" | "vendor" | "company-profile" | "stone-master" | "location-master" | "document-setup" | "decimal-setup" | "approval-setup" | "currency" | "quotation" | "memo-out" | "memo-out-return" | "memo-receive" | "memo-return" | "memo-outstanding-vendor" | "memo-outstanding-customer" | "reserve" | "purchase-order" | "purchase" | "purchase-outstanding" | "sale" | "payable" | "outstanding-payable";
+export type MasterMenu = "customer" | "vendor" | "company-profile" | "stone-master" | "location-master" | "document-setup" | "decimal-setup" | "approval-setup" | "currency" | "quotation" | "memo-out" | "memo-out-return" | "memo-receive" | "memo-return" | "memo-outstanding-vendor" | "memo-outstanding-customer" | "reserve" | "purchase-order" | "purchase" | "purchase-outstanding" | "sale" | "payable" | "outstanding-payable" | "user-and-permission";
 /** export-print SA rev 1 (BE-EP-001): PRINT / EXCEL are checked on the new print / export reads only. */
 export type MasterAction = "VIEW" | "ADD" | "EDIT" | "DELETE" | "CANCEL" | "APPROVE" | "PRICE" | "PRINT" | "EXCEL";
 
@@ -10,7 +10,7 @@ export type MasterContext = {
    * `displayName`: the caller's own name from the auth view (ADR-0046 D5), trimmed ≤ 200 or null; used only for
    * snapshots (submitted_by_name / reviewed_by_name / updated_by_name), never for authorization.
    */
-  principal: { userId: string; sessionId: string; isSuperAdmin: boolean; grants: readonly string[]; displayName?: string | null } | null;
+  principal: { userId: string; sessionId: string; isSuperAdmin: boolean; grants: readonly string[]; displayName?: string | null; /** ADR-0068: `{all}` or Location Master ids. */ locationKeys?: readonly string[] } | null;
   authorization: "CURRENT" | "UNAVAILABLE";
   license: "ELIGIBLE" | "DENIED" | "UNAVAILABLE";
   csrfVerified: boolean;

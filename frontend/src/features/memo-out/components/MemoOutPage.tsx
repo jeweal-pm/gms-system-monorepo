@@ -11,6 +11,7 @@ import { daybookLoadError, daybookState, deletedInfo, DocumentDaybook, documentA
 import { DocumentForm } from "@/features/trade-document/document-form";
 import { fromMemoOut, MEMO_OUT_HREF, mapMemoOutSaveError, memoOutHref, memoOutLoadError, memoOutRestoreError, useMemoOutApi, useMemoOutDaybook, useMemoOutDaybookCounts, useMemoOutDetail } from "../api";
 import { DOCUMENT_PHOTOS } from "@/features/trade-document/document-photos";
+import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { MEMO_OUT_HREF };
 
@@ -66,7 +67,7 @@ const DENIED = "You don't have permission to view memo outs.";
 /** `/memo/memo-out` — a new memo out. */
 export function MemoOutPage() {
   const access = useDocumentAccess("memo-out");
-  if (!access) return <p className={message}>Loading…</p>;
+  if (!access) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   return <DocumentForm config={CONFIG} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;
 }
@@ -75,7 +76,7 @@ export function MemoOutPage() {
 export function EditMemoOutPage({ id }: { id: string }) {
   const access = useDocumentAccess("memo-out");
   const detail = useMemoOutDetail(access?.view ? id : null);
-  if (!access || (access.view && detail.isPending)) return <p className={message}>Loading…</p>;
+  if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
   if (!access.view) return <p className={message}>{DENIED}</p>;
   if (detail.isError || !detail.data) return <p className={message}>{detail.error ? memoOutLoadError(detail.error) : "Memo out not found."}</p>;
   return <DocumentForm key={`${id}:${detail.data.version}`} config={CONFIG} initial={fromMemoOut(detail.data)} deleted={deletedInfo(detail.data)} flow={flowOf(detail.data)} syncing={detail.data.syncState === "SYNCING"} canAdd={access.add} canEdit={access.edit} canDelete={access.delete} />;

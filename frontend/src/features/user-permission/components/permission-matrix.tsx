@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { MATRIX_ACTIONS, type CatalogNode } from "../api";
 import { aggregateState, applicableKeys, editableKeys, leafNodes, toggleCells, type PermissionValues } from "../permission-utils";
 import { cx, focusRing } from "@/components/ui/button";
 import { DisabledCheckbox, TriStateCheckbox } from "@/components/ui/checkbox";
+import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
 
 type PermissionMatrixProps = {
   /** Visible (search/filter-applied) catalog tree. */
@@ -34,6 +35,8 @@ const cellBorder = "border-b border-gms-border";
  */
 const stickyHeader = "sticky top-[95px] z-20";
 const stickySelectAll = "sticky top-[136px] z-10 bg-gms-surface-muted";
+/** Owner 2026-12-15: an open group row sticks under Select All (136 + 42 - 1) while its sub-menus scroll by. */
+const STICKY_GROUP = { top: 177, head: "tr[data-select-all]" } as const;
 /** Action headings shrink to the label size while the card is narrower than 880 px (e.g. drawer open at 1366 px). */
 const actionHeadText = "text-gms-label @min-[880px]:text-gms-body";
 /** Below 720 px (iPad mini portrait) menu names wrap instead of being cut, with smaller indents (owner 2026-10-21). */
@@ -48,6 +51,9 @@ const narrowLabel = "truncate @max-[720px]:whitespace-normal";
  * section `purchase` and leaf `purchase` share a catalog key.
  */
 export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleGroup, forceExpand, lockedDescriptionId, grantable }: PermissionMatrixProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useStickyGroups(wrapRef, STICKY_GROUP);
+
   /** One row of cells aggregating the leaves under `scope`. */
   function cells(label: string, scope: readonly CatalogNode[], className?: string) {
     return MATRIX_ACTIONS.map((action) => {
@@ -78,7 +84,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
 
   function leafRow(node: CatalogNode, nested: boolean) {
     return (
-      <tr key={`leaf:${node.id}`} className={nested ? "bg-gms-surface" : "bg-gms-surface-muted"}>
+      <tr key={`leaf:${node.id}`} data-group-head={nested ? undefined : ""} className={nested ? "bg-gms-surface" : "bg-gms-surface-muted"}>
         <th
           scope="row"
           className={cx(
@@ -101,7 +107,8 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
     const count = node.children.length;
     return (
       <Fragment key={`group:${node.id}`}>
-        <tr className="bg-gms-surface-muted">
+        {/* A group, a section and a top-level leaf each start a new group for the sticky row (useStickyGroups). */}
+        <tr data-group-head="" data-group-open={isCollapsed || count === 0 ? undefined : ""} className="bg-gms-surface-muted">
           <th scope="row" className={cx("h-[50px] pl-[22px] text-left font-semibold text-gms-text", cellBorder)}>
             <div className="flex min-w-0 items-center">
               <button
@@ -129,7 +136,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
     if (node.kind === "group") return groupRows(node);
     return (
       <Fragment key={`section:${node.id}`}>
-        <tr className="bg-gms-surface">
+        <tr data-group-head="" className="bg-gms-surface">
           {/* Labels are rendered as delivered by the catalog (SETUP… in caps, "Memo" in title case per design). */}
           <th scope="rowgroup" colSpan={MATRIX_ACTIONS.length + 1} className={cx("h-[42px] pl-4 text-left font-semibold text-gms-primary", cellBorder)}>
             {node.label}
@@ -145,7 +152,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
     // header row sticks to the top of the table.
     // Sticky rows need no scrolling ancestor below the page, so the wrapper only scrolls sideways when the
     // card is narrower than the table (it then loses the sticky header).
-    <div>
+    <div ref={wrapRef}>
       {/* 640 px minimum (was 960, 880, 680) so the table fits an iPad mini in portrait (owner 2026-10-21) and a 1366 px
           PC window with the drawer pushing it; below 720 px the Menu column gives the action columns more room. */}
       <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-gms-body text-gms-text">
@@ -166,7 +173,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
           </tr>
         </thead>
         <tbody>
-          <tr className="bg-gms-surface-muted">
+          <tr data-select-all="" className="bg-gms-surface-muted">
             <th scope="row" className={cx("h-[42px] pl-[46px] text-left font-semibold", cellBorder, stickySelectAll)}>Select All</th>
             {cells("Select All", nodes, cx(cellBorder, stickySelectAll))}
           </tr>
