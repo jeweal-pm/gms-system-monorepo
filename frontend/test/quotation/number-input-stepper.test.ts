@@ -29,3 +29,12 @@ describe("UT-NUM-STEP NumberInput arrows", () => {
     expect(view).not.toContain("data-number-stepper");
   });
 });
+
+/** Owner 2026-12-16 (item 16): the arrows show only while the field is hovered or focused. */
+describe("NumberInput arrows show only while in use", () => {
+  it("hides the arrows until the field is hovered or focused", () => {
+    const html = renderToStaticMarkup(createElement(NumberInput, { placeholder: "0" }));
+    expect(html).toContain('class="group/number relative w-full"');
+    expect(html).toMatch(/data-number-stepper="[^"]*" class="invisible [^"]*group-focus-within\/number:visible group-hover\/number:visible/);
+  });
+});

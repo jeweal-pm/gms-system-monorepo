@@ -388,8 +388,8 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 @layer components {
   .gms-end, .gms-end2 { position: sticky; z-index: 2; background-color: #fff; }
   .gms-end { right: 0; }
-  .gms-end2 { right: var(--gms-end-w, 56px); box-shadow: inset 1px 0 0 #E3E6EA, -6px 0 8px -8px rgb(28 37 46 / 0.25); }
-  .gms-end-solo { box-shadow: inset 1px 0 0 #E3E6EA, -6px 0 8px -8px rgb(28 37 46 / 0.25); }
+  .gms-end2 { right: var(--gms-end-w, 56px); box-shadow: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
+  .gms-end-solo { box-shadow: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
 }
 
 /*
@@ -489,6 +489,7 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
   box-shadow: var(--gms-th-start, 0 0 #0000), var(--gms-th-end, 0 0 #0000), var(--gms-th-bottom, 0 0 #0000), var(--gms-th-drop, 0 0 #0000);
 }
 .gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }
+.gms-head th.gms-end2, .gms-head th.gms-end-solo { --gms-th-start: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
 .gms-head th.gms-th-end { --gms-th-end: inset -1px 0 0 #E9EDED; }
 .gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }
 .gms-head > tr:last-child > th,

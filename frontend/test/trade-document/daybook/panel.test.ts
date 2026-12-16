@@ -209,7 +209,8 @@ describe("UT-DB-09 rail layout on every Daybook page", () => {
   it.each(pages)("%s opens the panel in the card's slot, not the old overlay", (page) => {
     const source = src(page);
     expect(source).toContain("<RailPanelSlot");
-    expect(source).toContain("<RailButtons");
+    // Owner 2026-12-16: Payable's Daybook icon sits in its heading row instead of a rail column.
+    expect(source).toContain(/^(payable|receivable)\//.test(page) ? 'label="Daybook"' : "<RailButtons");
     expect(source).not.toContain("absolute top-4 right-16 bottom-4 z-30 w-[440px]");
     expect(source).not.toContain("fixed top-20 right-6 bottom-6");
     expect(source).not.toContain("Chronological daybook");
@@ -220,8 +221,13 @@ describe("UT-DB-09 rail layout on every Daybook page", () => {
     for (const page of pages.slice(4, 6)) expect(src(page)).toMatch(/rail && !panelOpen && \(\s*<RailPanelSlot/);
   });
 
-  it("Payable / Receivable get a Daybook-only rail column", () => {
-    for (const page of pages.slice(8)) expect(src(page)).toContain('panels={["daybook"]}');
+  it("Payable / Receivable put the Daybook icon in their heading row; the Daybook covers Payment Methods (owner 2026-12-16)", () => {
+    for (const page of pages.slice(8)) {
+      expect(src(page)).toContain('label="Daybook"');
+      expect(src(page)).toContain("<RailPanelSlot fill");
+      expect(src(page)).not.toContain("<RailButtons");
+    }
+    expect(src("trade-document/daybook/rail-layout.tsx")).toContain('? "absolute inset-0 flex min-w-0 flex-col"');
   });
 
   it("every Daybook passes its filters and counts", () => {

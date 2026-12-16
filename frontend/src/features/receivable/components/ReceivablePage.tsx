@@ -7,7 +7,7 @@ import { ScanIcon } from "@/components/ui/scan-icon";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
-import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
+import { Button, cx, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { OutstandingDocumentsDialog } from "@/features/settlement/components/outstanding-documents-dialog";
@@ -19,7 +19,7 @@ import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowEr
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 
 import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
-import { RailButtons } from "@/features/quotation/components/rail/RightRail";
+import { DaybookIcon } from "@/components/ui/rail-icons";
 import { DAYBOOK } from "@/features/trade-document/daybook/model";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
@@ -251,11 +251,13 @@ export function ReceivableForm({
       );
     }
     for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
+    // A payment problem closes the Daybook so the Payment Methods column shows.
+    if (outcome.balance || outcome.fieldErrors.some((field) => field.name.startsWith("payments"))) setDaybookOpen(false);
     if (outcome.balance) setBalanceFailed(true);
     if (outcome.bankAccount) void options.refetch();
     if (outcome.deleted) refuse(outcome.message);
     else setToast(outcome.message);
-    focusField(outcome.fieldErrors[0]?.name);
+    requestAnimationFrame(() => focusField(outcome.fieldErrors[0]?.name));
     if (outcome.deleted && saved?.id) {
       handOverNotice(saved.id, outcome.message);
       showStored();
@@ -295,7 +297,9 @@ export function ReceivableForm({
       const result = validateReceivable(getValues(), bankChoices.ids);
       setBalanceFailed(Boolean(result.balance));
       setToast(invalidToast(result));
-      focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
+      const first = result.issues[0]?.name ?? (result.balance ? "payments" : undefined);
+      if (result.balance || result.issues.some((issue) => issue.name.startsWith("payments"))) setDaybookOpen(false);
+      requestAnimationFrame(() => focusField(first));
     },
   );
 
@@ -402,9 +406,9 @@ export function ReceivableForm({
           </ViewDetails>
         </fieldset>
 
-        {/* daybook-filters FE-DB-003: the 40 px rail column (Daybook only) at the card's right edge; the panel opens inline. */}
-        <div className="relative mx-6 mt-4 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-6 xl:flex-row">
+        {/* Owner 2026-12-16 (as Payable, design "Item workspace"): 24 px card padding; the table, then the Payment Methods column
+            behind a divider inside that padding. The Daybook icon ends the Receivable heading row, in line with its other icons. */}
+        <div className="relative mx-6 mt-4 flex gap-6 rounded-gms-md bg-gms-surface p-6">
           <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center gap-4">
               <h2 className="text-base font-medium text-[#1C252E]">Receivable</h2>
@@ -431,6 +435,16 @@ export function ReceivableForm({
                 </>
               )}
               {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+              <IconButton
+                label="Daybook"
+                data-rail="daybook"
+                data-tip-side="left"
+                aria-pressed={daybookOpen}
+                onClick={() => setDaybookOpen((open) => !open)}
+                className={cx("ml-auto", daybookOpen && "bg-[#E6F1F1] text-[#0E5E63]")}
+              >
+                <DaybookIcon className="size-4" />
+              </IconButton>
             </div>
             <SettlementTable
               labels={RECEIVABLE_LABELS}
@@ -457,29 +471,36 @@ export function ReceivableForm({
               )}
             </fieldset>
           </div>
-          <div className="w-full shrink-0 border-t border-[#E3E6EA] pt-6 xl:w-[376px] xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
-            <PaymentMethodsPanel
-              labels={RECEIVABLE_LABELS}
-              payments={payments}
-              grandTotal={grandTotal}
-              currency={companyCurrency}
-              readOnly={readOnly}
-              failed={balanceFailed}
-              errors={paymentErrors}
-              onChange={setPayments}
-              onToast={setToast}
-              bankAccounts={bankChoices.choices}
-              uploadSlip={uploadReceivableSlip}
-              slipUrl={receivableSlipUrl}
-            />
+          {/* Owner 2026-12-16: the Daybook covers the Payment Methods column, so it is exactly as tall; the column stays laid out
+              (hidden, inert) underneath. */}
+          <div data-payment-area="" className="relative w-[401px] shrink-0">
+            <aside
+              data-payment-column=""
+              inert={daybookOpen}
+              aria-hidden={daybookOpen || undefined}
+              className={cx("h-full border-l border-[#E3E6EA] pl-6", daybookOpen && "invisible")}
+            >
+              <PaymentMethodsPanel
+                labels={RECEIVABLE_LABELS}
+                payments={payments}
+                grandTotal={grandTotal}
+                currency={companyCurrency}
+                readOnly={readOnly}
+                failed={balanceFailed}
+                errors={paymentErrors}
+                onChange={setPayments}
+                onToast={setToast}
+                bankAccounts={bankChoices.choices}
+                uploadSlip={uploadReceivableSlip}
+                slipUrl={receivableSlipUrl}
+              />
+            </aside>
+            {daybookOpen && (
+              <RailPanelSlot fill onClose={() => setDaybookOpen(false)} partySource={options.data}>
+                <ReceivableDaybook />
+              </RailPanelSlot>
+            )}
           </div>
-        </div>
-          {daybookOpen && (
-            <RailPanelSlot onClose={() => setDaybookOpen(false)} partySource={options.data}>
-              <ReceivableDaybook />
-            </RailPanelSlot>
-          )}
-          <RailButtons active={daybookOpen ? "daybook" : null} onChange={(panel) => setDaybookOpen(panel === "daybook")} panels={["daybook"]} />
         </div>
       </div>
       {pickerOpen && values.customerId && (

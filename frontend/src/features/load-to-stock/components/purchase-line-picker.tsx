@@ -116,10 +116,10 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
     });
 
   return (
-    <PickerDialog size="compact" titleId={titleId} title="Add From Purchase" onClose={onCancel} onBackdrop={suspended ? undefined : onCancel}>
+    <PickerDialog titleId={titleId} title="Add From Purchase" onClose={onCancel} onBackdrop={suspended ? undefined : onCancel}>
       <PickerToolbar
         selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.purchaseLineId)])), onClear: () => setChecked(new Set()) }}
-        lead={filtered.lead}
+        filter={filtered.filter}
         search={{ value: search, onChange: setSearch, placeholder: PICKER_SEARCH_PLACEHOLDER, label: "Search purchase lines", maxLength: 100 }}
         dates={{ from, to, onFrom: setFrom, onTo: setTo, fromLabel: "PU date from", toLabel: "PU date to" }}
       />

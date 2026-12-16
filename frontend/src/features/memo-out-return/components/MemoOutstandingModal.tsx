@@ -103,7 +103,7 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
     <PickerDialog titleId={titleId} title="Memo Outstanding" onClose={onCancel}>
       <PickerToolbar
         selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.memoOutLineId)])), onClear: () => setChecked(new Set()) }}
-        lead={filtered.lead}
+        filter={filtered.filter}
         search={{ value: search, onChange: setSearch, placeholder: "Search Memo Out No., Stock ID, Lot, Stone, Cer No.", label: "Search memo outstanding" }}
         dates={{ from, to, onFrom: setFrom, onTo: setTo, fromLabel: "Memo out from", toLabel: "Memo out to" }}
       />

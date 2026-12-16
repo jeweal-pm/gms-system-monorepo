@@ -188,7 +188,7 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
       el.dispatchEvent(new Event("input", { bubbles: true }));
     };
     return (
-      <div className="relative w-full">
+      <div className="group/number relative w-full">
         <TextInput
           ref={setRef}
           inputMode={decimals === 0 ? "numeric" : "decimal"}
@@ -211,8 +211,12 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
         />
         {/* Owner 2026-10-27: the unit (%, currency code) sits inside the box, left of the arrows. */}
         {suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm text-[#6B7480]">{suffix}</span>}
+        {/* Owner 2026-12-16 (item 16): the arrows show only while the user works with the field — hovering or focused. */}
         {!view && (
-          <span data-number-stepper className="absolute inset-y-0 right-2 flex flex-col items-center justify-center peer-disabled:hidden peer-read-only:hidden">
+          <span
+            data-number-stepper
+            className="invisible absolute inset-y-0 right-2 flex flex-col items-center justify-center group-focus-within/number:visible group-hover/number:visible peer-disabled:hidden peer-read-only:hidden"
+          >
             <button type="button" tabIndex={-1} aria-label="Increase" onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
               <ChevronUp className="size-3.5" />
             </button>

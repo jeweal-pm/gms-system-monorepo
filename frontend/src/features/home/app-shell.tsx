@@ -40,6 +40,10 @@ export function sessionView(state: { hasSession: boolean; hasLastSession: boolea
   if (state.hasSession) return "ready";
   return state.failed ? "retry" : "signed-out";
 }
+
+/** The Approve landing and its menu pages: the shell draws the Approve panel on all of them. */
+export const isApprovePath = (pathname: string) => pathname === APPROVE_HREF || pathname.startsWith(`${APPROVE_HREF}/`);
+
 const sidebarContainerId = "app-sidebar";
 
 /**
@@ -255,8 +259,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       </aside>
 
       {/* Approve design sources 01/02 (owner 2026-12-14): the Approve panel runs full height beside the sidebar, with the
-          tab bar, top bar and breadcrumbs to its right. Shown from lg on an Approve menu page (the panel hides itself below); the /approve landing has none. */}
-      {pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel pathname={pathname} />}
+          tab bar, top bar and breadcrumbs to its right. Shown from lg on every Approve page (the panel hides itself below), including the /approve landing while it opens a
+          menu, so the loading skeleton keeps the panel (owner 2026-12-16). */}
+      {isApprovePath(pathname) && <ShellApprovePanel pathname={pathname} />}
 
       {/* decimal-setup FE-DEC-102: one website-wide number format for every tab (signed-in shell only). */}
       <DecimalSetupProvider>

@@ -28,9 +28,30 @@ describe("UT-NAV-CRUMB-02 Approve panel in the shell (sources 01/02, owner 2026-
     const panelAt = shell.indexOf("<ShellApprovePanel pathname={pathname} />");
     expect(panelAt).toBeGreaterThan(shell.indexOf("</aside>"));
     expect(panelAt).toBeLessThan(shell.indexOf("tabs={<ShellTabBar />}"));
-    expect(shell).toContain("pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel");
+    // Owner 2026-12-16: the /approve landing (its loading skeleton) keeps the panel too.
+    expect(shell).toContain("{isApprovePath(pathname) && <ShellApprovePanel");
     const page = readFileSync("src/features/approve-center/components/ApproveCenterPage.tsx", "utf8");
     expect(page).not.toContain("<ApprovePanel");
     expect(readFileSync("src/features/approve-center/components/ApprovePanel.tsx", "utf8")).toContain("export function ShellApprovePanel");
+  });
+});
+
+describe("Approve panel while loading (owner 2026-12-16)", () => {
+  it("is shown on /approve and its menu pages only", async () => {
+    const { isApprovePath } = await import("@/features/home/app-shell");
+    expect(isApprovePath("/approve")).toBe(true);
+    expect(isApprovePath("/approve/quotation")).toBe(true);
+    expect(isApprovePath("/approved")).toBe(false);
+    expect(isApprovePath("/")).toBe(false);
+  });
+
+  it("draws bone rows while its menus load", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ApprovePanel, PANEL_BONE_ROWS } = await import("@/features/approve-center/components/ApprovePanel");
+    const html = (loading: boolean) => renderToStaticMarkup(createElement(ApprovePanel, { menus: [], active: null, countOf: () => undefined, loading }));
+    expect(html(true).match(/data-panel-bone/g)).toHaveLength(PANEL_BONE_ROWS);
+    expect(html(true)).toContain(">Approve</h2>");
+    expect(html(false)).not.toContain("data-panel-bone");
   });
 });

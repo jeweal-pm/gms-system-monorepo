@@ -83,6 +83,26 @@ export function dayClasses(role: DayRole, cell: { inMonth: boolean; weekend: boo
   };
 }
 
+/**
+ * Owner 2026-12-16: left edge of the calendar card. It starts under the anchor's left edge; when that would run past the
+ * right bound it lines up with the anchor's right edge instead; either way it stays 8 px inside the bounds.
+ * `endAt` (a range calendar in a modal) lines the card's right edge up with the open half (Start or Due) instead.
+ */
+export function calendarLeft(anchor: { left: number; right: number }, cardWidth: number, area: { left: number; right: number }, endAt?: number) {
+  const min = area.left + 8;
+  const max = area.right - 8 - cardWidth;
+  const left = endAt !== undefined ? endAt - cardWidth : anchor.left > max ? anchor.right - cardWidth : anchor.left;
+  return Math.max(min, Math.min(left, max));
+}
+
+/** The horizontal area the card must stay in: the open modal around the anchor, else the window. */
+function bounds(anchorEl: Element, zoom: number, width: number) {
+  const dialog = anchorEl.closest("[role=dialog]");
+  if (!dialog) return { left: 0, right: width };
+  const rect = cssRect(dialog.getBoundingClientRect(), zoom);
+  return { left: Math.max(0, rect.left), right: Math.min(width, rect.right) };
+}
+
 const select =
   "h-9 appearance-none rounded-gms-md border border-[#EDEDED] bg-[#FAFAFA] pr-7 pl-2.5 text-sm font-medium text-[#1C252E] outline-none focus-visible:border-[#1C252E]";
 
@@ -126,7 +146,9 @@ export function MonthCalendar({
       const below = rect.bottom + 4;
       const top = below + card.offsetHeight > viewportHeight(zoom) - 8 && rect.top - 4 - card.offsetHeight > 8 ? rect.top - 4 - card.offsetHeight : below;
       card.style.top = `${top}px`;
-      card.style.left = `${Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8))}px`;
+      const open = anchorEl.closest("[role=dialog]") ? anchorEl.querySelector("[data-active]") : null;
+      const endAt = open ? cssRect(open.getBoundingClientRect(), zoom).right : undefined;
+      card.style.left = `${calendarLeft(rect, card.offsetWidth, bounds(anchorEl, zoom, width), endAt)}px`;
     };
     try {
       if (!card.matches(":popover-open")) card.showPopover();

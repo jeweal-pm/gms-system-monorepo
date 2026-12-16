@@ -215,9 +215,9 @@ export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pic
     <div className="relative hidden w-[272px] shrink-0 lg:block">
       <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
         {first ? (
-          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#F8F8F8]">
+          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#EEF1F1]">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}
-            <img src={photoUrl(first)} alt={`Row ${(index ?? 0) + 1} photo`} className="absolute inset-0 size-full object-cover" />
+            <img src={photoUrl(first)} alt={`Row ${(index ?? 0) + 1} photo`} className="absolute inset-0 size-full object-contain" />
           </div>
         ) : (
           <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">

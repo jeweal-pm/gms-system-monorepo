@@ -82,7 +82,7 @@ export function PaymentMethodsPanel({
   const visible = readOnly ? shown.filter((payment) => dec(payment.amount) > ZERO) : shown;
   return (
     <section aria-labelledby="payment-methods-title" className="flex w-full flex-col gap-4">
-      <h2 id="payment-methods-title" className="text-base font-medium text-[#1C252E]">
+      <h2 id="payment-methods-title" className="flex h-9 items-center text-base font-medium text-[#1C252E]">
         Payment Methods
       </h2>
       <div className="flex h-20 items-center justify-between rounded-[8px] bg-[#1C252E] px-5 text-white">
