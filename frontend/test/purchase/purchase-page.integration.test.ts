@@ -355,7 +355,7 @@ describe("IT-PU-01 purchase API wiring (FE-PU-003, SA rev 1 contract)", () => {
     const queryClient = seeded(ALL);
     const keys = {
       list: getQueryKey(masterTrpc.purchase.list, { limit: 50 }, "query"),
-      picker: getQueryKey(masterTrpc.purchase.memoStockLots, lotPickerInput(ID, "THB", { status: "ALL" as const, q: "", from: "", to: "" }), "infinite"),
+      picker: getQueryKey(masterTrpc.purchase.memoStockLots, lotPickerInput(ID, { status: "ALL" as const, q: "", from: "", to: "" }), "infinite"),
       po: getQueryKey(masterTrpc.purchaseOrder.get, { id: ID }, "query"),
       outstanding: getQueryKey(masterTrpc.memoOutstanding.vendorSummary, {} as never, "query"),
       other: getQueryKey(masterTrpc.quotation.list, { limit: 50 }, "query"),
@@ -376,16 +376,18 @@ const lazyChild = (node: ReactNode) => {
 };
 
 describe("IT-PU-03 Add Memo Stock wired (FE-PU-004)", () => {
-  const input = lotPickerInput(ID, "THB", { status: "ALL" as const, q: "", from: "", to: "" });
+  const input = lotPickerInput(ID, { status: "ALL" as const, q: "", from: "", to: "" });
 
   it("purchase.memoStockLots: the input carries group / q / from / to / limit and the next page's cursor", async () => {
     respond = (path, received) => (path === "purchase.memoStockLots"
       ? ok({ items: [memoRow()], nextCursor: (received as { cursor?: string }).cursor ? null : "MHwyMDI2LTEwLTI5fDI2MDAwMw", counts: { all: 2, sold: 0, inStock: 2 } })
       : ok(null));
     const { utils } = probe(seeded(ALL));
-    const filtered = lotPickerInput(ID, "THB", { status: "IN_STOCK" as const, q: "2600", from: "2026-10-01", to: "2026-10-31" });
+    const filtered = lotPickerInput(ID, { status: "IN_STOCK" as const, q: "2600", from: "2026-10-01", to: "2026-10-31" });
     await utils.purchase.memoStockLots.fetchInfinite(filtered);
-    expect(calls[0]).toMatchObject({ path: "purchase.memoStockLots", method: "GET", input: { vendorId: ID, currency: "THB", group: "IN_STOCK", q: "2600", from: "2026-10-01", to: "2026-10-31", limit: 50 } });
+    expect(calls[0]).toMatchObject({ path: "purchase.memoStockLots", method: "GET", input: { vendorId: ID, group: "IN_STOCK", q: "2600", from: "2026-10-01", to: "2026-10-31", limit: 50 } });
+    // SA-PU-28: no currency, so the vendor's memo stock in every currency is listed.
+    expect(calls[0]!.input).not.toHaveProperty("currency");
     const queryClient = seeded(ALL);
     const second = probe(queryClient);
     await second.utils.purchase.memoStockLots.fetchInfinite(input, { pages: 2, getNextPageParam: (page) => page.nextCursor ?? undefined });
@@ -424,13 +426,14 @@ describe("IT-PU-03 Add Memo Stock wired (FE-PU-004)", () => {
 });
 
 describe("IT-PU-04 Add Purchase Order wired (FE-PU-009)", () => {
-  const input = pickerInput(ID, "THB", { status: "ALL" as const, q: "", from: "", to: "" });
+  const input = pickerInput(ID, { status: "ALL" as const, q: "", from: "", to: "" });
 
   it("purchase.purchaseOrderLines input and the dialog from the hook's cache (empty on dev until a PO is approved)", async () => {
     respond = (path) => (path === "purchase.purchaseOrderLines" ? ok({ items: [], nextCursor: null, counts: { all: 0, open: 0, partlyPurchased: 0 } }) : ok(null));
     const { utils } = probe(seeded(ALL));
-    await utils.purchase.purchaseOrderLines.fetchInfinite(pickerInput(ID, "THB", { status: "PARTLY_PURCHASED" as const, q: "PO26", from: "", to: "" }));
-    expect(calls[0]).toMatchObject({ path: "purchase.purchaseOrderLines", method: "GET", input: { vendorId: ID, currency: "THB", status: "PARTLY_PURCHASED", q: "PO26", limit: 50 } });
+    await utils.purchase.purchaseOrderLines.fetchInfinite(pickerInput(ID, { status: "PARTLY_PURCHASED" as const, q: "PO26", from: "", to: "" }));
+    expect(calls[0]).toMatchObject({ path: "purchase.purchaseOrderLines", method: "GET", input: { vendorId: ID, status: "PARTLY_PURCHASED", q: "PO26", limit: 50 } });
+    expect(calls[0]!.input).not.toHaveProperty("currency");
     const queryClient = seeded(ALL);
     queryClient.setQueryData(getQueryKey(masterTrpc.purchase.purchaseOrderLines, input, "infinite"), {
       pages: [{ items: [poRow()], nextCursor: null, counts: { all: 1, open: 0, partlyPurchased: 1 } }],
@@ -445,16 +448,17 @@ describe("IT-PU-04 Add Purchase Order wired (FE-PU-009)", () => {
     expect(html).not.toContain("Load more");
     const empty = seeded(ALL);
     empty.setQueryData(getQueryKey(masterTrpc.purchase.purchaseOrderLines, input, "infinite"), { pages: [{ items: [], nextCursor: null, counts: { all: 0, open: 0, partlyPurchased: 0 } }], pageParams: [null] });
-    expect(render(empty, createElement(PurchaseOrderPicker, { vendorId: ID, currency: "THB", excluded: new Set<string>(), onCancel: () => undefined, onConfirm: () => undefined }))).toContain("No open purchase order lines from this vendor in THB.");
+    expect(render(empty, createElement(PurchaseOrderPicker, { vendorId: ID, currency: "THB", excluded: new Set<string>(), onCancel: () => undefined, onConfirm: () => undefined }))).toContain("No open purchase order lines from this vendor.");
   });
 
   it("the page's Purchase Order button: PO lines on the form are left out, OK maps rows without a Stock ID (ADR-0051)", () => {
     const values = { ...validValues(), lines: [purchaseOrderLineToPurchaseLine(poRow())] };
     const onAdd = vi.fn();
-    const picker = lazyChild(PURCHASE_CONFIG.secondaryPicker!.render!({ values, onClose: () => undefined, onAdd }));
-    expect([...(picker.props.excluded as Set<string>)]).toEqual([POL]);
-    (picker.props.onConfirm as (rows: unknown[]) => void)([poRow({ purchaseOrderLineId: "z" })]);
-    expect(onAdd.mock.calls[0]![0]).toMatchObject([{ source: "STOCK", stockId: "", purchaseOrderLineId: "z", sourceDocNo: "PO2611001", pcs: "6" }]);
+    const step = lazyChild(PURCHASE_CONFIG.secondaryPicker!.render!({ values, onClose: () => undefined, onAdd }));
+    // The pick step (SA-PU-30) prices each line in the purchase currency; it gets the form values and the add callback.
+    expect(step.props).toMatchObject({ values, onAdd });
+    expect([...pickedSourceKeys(values.lines)]).toEqual([POL]);
+    expect(purchaseOrderLineToPurchaseLine(poRow({ purchaseOrderLineId: "z" }), { document: values, book: undefined })).toMatchObject({ source: "STOCK", stockId: "", purchaseOrderLineId: "z", sourceDocNo: "PO2611001", pcs: "6" });
   });
 });
 

@@ -22,6 +22,7 @@ import {
   memoReturnLoadError,
   memoReturnSchema,
   lotToLine,
+  MEMO_RETURN_CURRENCY_BOUND,
   pickedStockIds,
   toMemoReturnInput,
   useMemoReturnApi,
@@ -40,14 +41,14 @@ export { MEMO_RETURN_HREF };
 /** memo-return design: checkbox, remove, Add row; Return Pcs fills Return Weight in proportion; the Lot leads (lot-based-stock, no Stock ID). */
 export const MemoReturnItemTable = returnItemTable({ rowControls: true, addRow: true, autoWeight: true, viewStoneCode: false, lotView: true });
 
-/** Header (design 01): a new vendor empties rows picked from the previous vendor's Memo Stock. */
+/** Header (design 01): a new vendor or currency empties rows picked from the previous vendor's / currency's Memo Stock. */
 function MemoReturnInfoForm({ options }: { options: MemoReturnOptions | undefined }) {
   const { getValues, setValue } = useFormContext<MemoReturnFormValues>();
   const onVendorChange = () => {
     const lines = getValues("lines");
     if (lines.some(isFilledLine)) setValue("lines", lines.map((line) => (isFilledLine(line) ? emptyMemoReturn().lines[0] : line)), { shouldDirty: true });
   };
-  return <VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} />;
+  return <VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} currencyBound={MEMO_RETURN_CURRENCY_BOUND} />;
 }
 
 function MemoReturnDaybook() {

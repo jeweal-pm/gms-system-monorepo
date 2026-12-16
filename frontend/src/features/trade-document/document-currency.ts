@@ -98,3 +98,41 @@ export function afterDialogClose(): Promise<void> {
     requestAnimationFrame(() => setTimeout(resolve, 0));
   });
 }
+
+/** Rows a currency change takes off a document (rows picked from a source in the old currency). */
+export type CurrencyBoundRows<L> = {
+  count: (lines: readonly L[]) => number;
+  /** The lines without those rows, or `null` when there are none. */
+  clear: (lines: readonly L[]) => L[] | null;
+  /** "This removes the 2 rows taken from …" for the question. */
+  removal: (count: number) => string;
+};
+
+/**
+ * What a currency change does to a document: rows bound to the old currency go, and the money left on it moves from the
+ * `previous` to the `next` currency. `patch` is `null` when nothing changes (then no question is asked).
+ */
+export function currencyChangePatch<L extends MoneyLine>(
+  values: DocumentMoney<L>,
+  previous: DocumentCurrency,
+  next: DocumentCurrency,
+  book: RateBook | undefined,
+  bound?: CurrencyBoundRows<L>,
+): { removed: number; recalculated: boolean; patch: Partial<DocumentMoney<L>> | null } {
+  const removed = bound?.count(values.lines) ?? 0;
+  const lines = (removed > 0 ? bound?.clear(values.lines) : null) ?? values.lines;
+  const from = previous.currency ? rateOf(previous.currency, book, previous) : null;
+  const to = rateOf(next.currency, book, next);
+  const money = previous.currency && previous.currency !== next.currency ? convertDocumentMoney({ ...values, lines }, from, to) : null;
+  const patch: Partial<DocumentMoney<L>> = { ...(removed > 0 ? { lines } : {}), ...(money ?? {}) };
+  return { removed, recalculated: money !== null, patch: Object.keys(patch).length > 0 ? patch : null };
+}
+
+/** The question for a currency change that removes rows and/or recalculates prices (vendor documents, owner 2026-12-16). */
+export function currencyChangeConfirm(removal: string, recalculate: { from: string; to: string } | null): ConfirmRequest {
+  if (!recalculate) return { title: "Change the currency?", body: removal, cancelLabel: "Cancel", confirmLabel: "Change currency" };
+  const request = recalculateConfirm(recalculate.from, recalculate.to);
+  if (!removal) return request;
+  const prices = `Prices are in ${recalculate.from}. Recalculate them in ${recalculate.to} at the new exchange rate? Cancel keeps ${recalculate.from}.`;
+  return { ...request, body: `${removal} ${prices}` };
+}

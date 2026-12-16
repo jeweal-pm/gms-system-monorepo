@@ -18,7 +18,8 @@ import { StockPicker, usePickerFilters, type PickerColumn, type PickerData, type
 /**
  * The two Purchase pickers on the shared shell (FE-PU-004 / FE-PU-009): "Add Memo Stock" (`purchase.memoStockLots`, R2-MS,
  * one row per lot and part, lot-based-stock FE-LOT-003)
- * and "Add Purchase Order" (`purchase.purchaseOrderLines`, R2-PO). Both are scoped to the document's vendor + currency,
+ * and "Add Purchase Order" (`purchase.purchaseOrderLines`, R2-PO). Both are scoped to the document's vendor, in every
+ * currency (SA-PU-28, owner 2026-12-16): each row shows its own currency and its price is converted when it is added;
  * 50 rows a page, with the server's counts. Loaded lazily when a dialog opens.
  */
 
@@ -26,11 +27,10 @@ export const PICKER_PAGE_SIZE = 50;
 export type MemoTab = "ALL" | "SOLD" | "IN_STOCK";
 export type PurchaseOrderTab = "ALL" | "OPEN" | "PARTLY_PURCHASED";
 
-/** Picker input: the scope, the tab as `status`, and only the filters that are set. */
-export function pickerInput<S extends string>(vendorId: string, currency: string, filter: PickerFilter<S>) {
+/** Picker input: the vendor (no currency, SA-PU-28), the tab as `status`, and only the filters that are set. */
+export function pickerInput<S extends string>(vendorId: string, filter: PickerFilter<S>) {
   return {
     vendorId,
-    currency,
     status: filter.status,
     limit: PICKER_PAGE_SIZE,
     ...(filter.q ? { q: filter.q } : {}),
@@ -62,19 +62,19 @@ type LotCounts = { all?: number; sold: number; inStock: number };
 const pageOptions = { getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined, staleTime: 10_000, retry: retryTransient };
 
 /** `purchase.memoStockLots` input: the tab is the `group` (ALL / SOLD / IN_STOCK). */
-export function lotPickerInput(vendorId: string, currency: string, filter: PickerFilter<MemoTab>) {
-  const { status, ...rest } = pickerInput(vendorId, currency, filter);
+export function lotPickerInput(vendorId: string, filter: PickerFilter<MemoTab>) {
+  const { status, ...rest } = pickerInput(vendorId, filter);
   return { ...rest, group: status };
 }
 
 export function usePurchaseMemoStock(vendorId: string, currency: string, filter: PickerFilter<MemoTab>) {
-  const query = masterTrpc.purchase.memoStockLots.useInfiniteQuery(vendorId && currency ? lotPickerInput(vendorId, currency, filter) : skipToken, pageOptions);
+  const query = masterTrpc.purchase.memoStockLots.useInfiniteQuery(vendorId && currency ? lotPickerInput(vendorId, filter) : skipToken, pageOptions);
   const counts = lastCounts<LotCounts>(query);
   return { data: pickerData<PurchaseMemoStockRow>(query), counts: counts && { all: counts.all ?? counts.sold + counts.inStock, sold: counts.sold, inStock: counts.inStock } };
 }
 
 export function usePurchaseOrderLines(vendorId: string, currency: string, filter: PickerFilter<PurchaseOrderTab>) {
-  const query = masterTrpc.purchase.purchaseOrderLines.useInfiniteQuery(vendorId && currency ? pickerInput(vendorId, currency, filter) : skipToken, pageOptions);
+  const query = masterTrpc.purchase.purchaseOrderLines.useInfiniteQuery(vendorId && currency ? pickerInput(vendorId, filter) : skipToken, pageOptions);
   return { data: pickerData<PurchaseOrderLineRow>(query) };
 }
 
@@ -185,16 +185,16 @@ export function memoStockGroups(rows: readonly PurchaseMemoStockRow[], counts: M
   ];
 }
 
-export function memoStockEmptyText(currency: string) {
+export function memoStockEmptyText() {
   return (tab: MemoTab, filtered: boolean) => {
     if (filtered) return "Nothing matches your search.";
     if (tab === "SOLD") return "No sold items waiting to be purchased.";
     if (tab === "IN_STOCK") return "No items in stock on memo.";
-    return `No memo stock from this vendor in ${currency}.`;
+    return "No memo stock from this vendor.";
   };
 }
 
-/** One Memo Stock row's cells after the checkbox and # (columns 3–11 of R2-MS). */
+/** One Memo Stock row's cells after the checkbox and # (columns 3–11 of R2-MS). Prices in the row's own currency (SA-PU-28). */
 export function MemoStockCells({ row, currency }: { row: PurchaseMemoStockRow; currency: string }) {
   const nf = useNumberFormat();
   return (
@@ -215,7 +215,7 @@ export function MemoStockCells({ row, currency }: { row: PurchaseMemoStockRow; c
           </>
         )}
       </td>
-      <QuantityPriceCells pcs={row.pendingPcs} weightCt={row.pendingWeightCt} price={row.netUnitPrice ?? "0"} perCt={row.priceUnit !== "PER_PCS"} amount={row.amount ?? "0"} currency={currency} nf={nf} />
+      <QuantityPriceCells pcs={row.pendingPcs} weightCt={row.pendingWeightCt} price={row.netUnitPrice ?? "0"} perCt={row.priceUnit !== "PER_PCS"} amount={row.amount ?? "0"} currency={row.currency ?? currency} nf={nf} />
     </>
   );
 }
@@ -236,7 +236,7 @@ export function memoStockPickerProps({ currency, counts, excluded, onCancel, onC
     rowLabel: (row) => lotSelectLabel(row.lot, row.stoneCode, stockRefLabel(row)),
     rowMarked: (row) => row.memoGroup === "SOLD",
     cells: (row) => <MemoStockCells row={row} currency={currency} />,
-    emptyText: memoStockEmptyText(currency),
+    emptyText: memoStockEmptyText(),
     loadError: memoStockLoadError,
     excluded,
     onCancel,
@@ -271,8 +271,8 @@ export function purchaseOrderGroups(rows: readonly PurchaseOrderLineRow[]): Pick
   return [{ id: "ALL", label: "", tone: "neutral", count: rows.length, rows: [...rows] }];
 }
 
-export function purchaseOrderEmptyText(currency: string) {
-  return (_tab: PurchaseOrderTab, filtered: boolean) => (filtered ? "Nothing matches your search." : `No open purchase order lines from this vendor in ${currency}.`);
+export function purchaseOrderEmptyText() {
+  return (_tab: PurchaseOrderTab, filtered: boolean) => (filtered ? "Nothing matches your search." : "No open purchase order lines from this vendor.");
 }
 
 export const purchaseOrderLinesLoadError = (error: unknown) => documentLoadError(error, "PURCHASE", "purchase order lines", "purchase order lines");
@@ -295,7 +295,7 @@ export function PurchaseOrderLineCells({ row, currency }: { row: PurchaseOrderLi
         <Note text={row.itemNote} />
       </td>
       <StoneCells row={row} />
-      <QuantityPriceCells pcs={row.availablePcs} weightCt={row.availableWeightCt} price={row.netUnitPrice} perCt={row.priceUnit === "PER_CT"} amount={row.amount} currency={currency} nf={nf} />
+      <QuantityPriceCells pcs={row.availablePcs} weightCt={row.availableWeightCt} price={row.netUnitPrice} perCt={row.priceUnit === "PER_CT"} amount={row.amount} currency={row.currency || currency} nf={nf} />
     </>
   );
 }
@@ -314,7 +314,7 @@ export function purchaseOrderPickerProps({ currency, excluded, onCancel, onConfi
     rowKey: (row) => row.purchaseOrderLineId,
     rowLabel: (row) => `Select line ${row.position} of ${row.purchaseOrder.docNo}`,
     cells: (row) => <PurchaseOrderLineCells row={row} currency={currency} />,
-    emptyText: purchaseOrderEmptyText(currency),
+    emptyText: purchaseOrderEmptyText(),
     loadError: purchaseOrderLinesLoadError,
     excluded,
     onCancel,

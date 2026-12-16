@@ -44,13 +44,13 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const lot = (n: number) => `ML${String(n).padStart(32, "0")}`;
 /** The design's five rows (source 05): 2 sold, 3 in stock, with its amounts. */
 const sold = [
-  memoRow({ lotKey: lot(1), memoGroup: "SOLD", lot: "LT-231", pendingPcs: 1, pendingWeightCt: "0.760", netUnitPrice: "1450.0000", amount: "1102.00", itemNote: "" }),
-  memoRow({ lotKey: lot(2), memoGroup: "SOLD", lot: "LT-232", pendingPcs: 3, pendingWeightCt: "3.600", netUnitPrice: "980.0000", amount: "3528.00" }),
+  memoRow({ currency: "USD", lotKey: lot(1), memoGroup: "SOLD", lot: "LT-231", pendingPcs: 1, pendingWeightCt: "0.760", netUnitPrice: "1450.0000", amount: "1102.00", itemNote: "" }),
+  memoRow({ currency: "USD", lotKey: lot(2), memoGroup: "SOLD", lot: "LT-232", pendingPcs: 3, pendingWeightCt: "3.600", netUnitPrice: "980.0000", amount: "3528.00" }),
 ];
 const inStock = [
-  memoRow({ lotKey: lot(3), memoGroup: "IN_STOCK", lot: "LT-331", pendingPcs: 2, pendingWeightCt: "1.450", netUnitPrice: "2100.0000", amount: "3045.00" }),
-  memoRow({ lotKey: lot(4), memoGroup: "IN_STOCK", lot: "LT-332", pendingPcs: 4, pendingWeightCt: "2.940", netUnitPrice: "320.0000", amount: "940.80" }),
-  memoRow({ lotKey: lot(5), memoGroup: "IN_STOCK", lot: "LT-333", priceUnit: "PER_PCS", pendingPcs: 1, pendingWeightCt: "0.500", netUnitPrice: "900.0000", amount: "900.00" }),
+  memoRow({ currency: "USD", lotKey: lot(3), memoGroup: "IN_STOCK", lot: "LT-331", pendingPcs: 2, pendingWeightCt: "1.450", netUnitPrice: "2100.0000", amount: "3045.00" }),
+  memoRow({ currency: "USD", lotKey: lot(4), memoGroup: "IN_STOCK", lot: "LT-332", pendingPcs: 4, pendingWeightCt: "2.940", netUnitPrice: "320.0000", amount: "940.80" }),
+  memoRow({ currency: "USD", lotKey: lot(5), memoGroup: "IN_STOCK", lot: "LT-333", priceUnit: "PER_PCS", pendingPcs: 1, pendingWeightCt: "0.500", netUnitPrice: "900.0000", amount: "900.00" }),
 ];
 const counts = { all: 5, sold: 2, inStock: 3 };
 const key = (row: PurchaseMemoStockRow) => memoStockKey(row.lotKey, row.memoGroup);
@@ -187,7 +187,7 @@ describe("UT-PU-07 picker shell view (R2-MS layout and states)", () => {
     expect(view(memoProps(), state("ALL", data<PurchaseMemoStockRow>([], { isPending: true })))).toContain("Loading…");
     expect(view(memoProps(), state("ALL", data<PurchaseMemoStockRow>([], { isError: true, error: gatewayError({ code: "FORBIDDEN", httpStatus: 403, domainCode: "PERMISSION_DENIED" }) })))).toContain("You don't have permission to view memo stock.");
     const empty = (tab: "ALL" | "SOLD" | "IN_STOCK", filtered = false) => view(memoProps({ counts: { all: 0, sold: 0, inStock: 0 } }), state(tab, data<PurchaseMemoStockRow>([]), { filtered }));
-    expect(empty("ALL")).toContain("No memo stock from this vendor in USD.");
+    expect(empty("ALL")).toContain("No memo stock from this vendor.");
     expect(empty("SOLD")).toContain("No sold items waiting to be purchased.");
     expect(empty("IN_STOCK")).toContain("No items in stock on memo.");
     expect(empty("ALL", true)).toContain("Nothing matches your search.");
@@ -226,6 +226,8 @@ describe("UT-PU-08 Memo Stock view model", () => {
     expect(html).toContain(">1,450.00</div>");
     expect(html.match(/USD per cts/g)).toHaveLength(4);
     expect(html).toContain("USD per pcs");
+    // SA-PU-28: each row shows its own currency, not the document's.
+    expect(view(memoProps(), state("ALL", data([{ ...inStock[0]!, currency: "THB" }])))).toContain("THB per cts");
     for (const amount of ["1,102.00", "3,528.00", "3,045.00", "940.80"]) expect(html).toContain(`>${amount}</td>`);
   });
 
@@ -242,10 +244,10 @@ describe("UT-PU-08 Memo Stock view model", () => {
   });
 
   it("empty texts and the picker input (status, filters only when set, 50 a page)", () => {
-    expect(memoStockEmptyText("THB")("ALL", false)).toBe("No memo stock from this vendor in THB.");
-    expect(pickerInput("v", "THB", { status: "SOLD", q: "", from: "", to: "" })).toEqual({ vendorId: "v", currency: "THB", status: "SOLD", limit: PICKER_PAGE_SIZE });
-    expect(lotPickerInput("v", "THB", { status: "SOLD", q: "LT", from: "", to: "" })).toEqual({ vendorId: "v", currency: "THB", group: "SOLD", limit: 50, q: "LT" });
-    expect(pickerInput("v", "THB", { status: "ALL", q: "STK", from: "2026-10-01", to: "2026-10-31" })).toEqual({ vendorId: "v", currency: "THB", status: "ALL", limit: 50, q: "STK", from: "2026-10-01", to: "2026-10-31" });
+    expect(memoStockEmptyText()("ALL", false)).toBe("No memo stock from this vendor.");
+    expect(pickerInput("v", { status: "SOLD", q: "", from: "", to: "" })).toEqual({ vendorId: "v", status: "SOLD", limit: PICKER_PAGE_SIZE });
+    expect(lotPickerInput("v", { status: "SOLD", q: "LT", from: "", to: "" })).toEqual({ vendorId: "v", group: "SOLD", limit: 50, q: "LT" });
+    expect(pickerInput("v", { status: "ALL", q: "STK", from: "2026-10-01", to: "2026-10-31" })).toEqual({ vendorId: "v", status: "ALL", limit: 50, q: "STK", from: "2026-10-01", to: "2026-10-31" });
   });
 });
 
@@ -291,8 +293,8 @@ describe("UT-PU-09 Add Purchase Order view (rev 3: like the From Stock picker)",
   });
 
   it("empty and filtered texts", () => {
-    expect(purchaseOrderEmptyText("THB")("ALL", false)).toBe("No open purchase order lines from this vendor in THB.");
-    expect(view(props, state("ALL", data<PurchaseOrderLineRow>([])))).toContain("No open purchase order lines from this vendor in THB.");
-    expect(purchaseOrderEmptyText("THB")("ALL", true)).toBe("Nothing matches your search.");
+    expect(purchaseOrderEmptyText()("ALL", false)).toBe("No open purchase order lines from this vendor.");
+    expect(view(props, state("ALL", data<PurchaseOrderLineRow>([])))).toContain("No open purchase order lines from this vendor.");
+    expect(purchaseOrderEmptyText()("ALL", true)).toBe("Nothing matches your search.");
   });
 });
