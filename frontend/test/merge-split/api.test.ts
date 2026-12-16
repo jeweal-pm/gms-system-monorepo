@@ -155,7 +155,7 @@ describe("photos (Q-MS-11) and the Approve Center adapter (FE-MS-007)", () => {
     expect(await uploadMergeSplitPhoto(new File(["x"], "a.png", { type: "image/png" }), calls)).toBe("f-1");
   });
 
-  it("preview lines are the new stocks; review reads the current version first", async () => {
+  it("preview lines are the new stocks; review sends the listed version", async () => {
     const preview = mergeSplitPreview(msOut());
     expect(preview).toMatchObject({ docNo: "MSGMS2611001", location: "Safe A, Shelf 1", totals: { grandTotal: "20000.00" } });
     expect(preview.lines.map((line) => [line.pcs, line.weightCt, line.amount])).toEqual([[2, "1.000", "10000.00"], [2, "1.000", "10000.00"]]);
@@ -166,7 +166,7 @@ describe("photos (Q-MS-11) and the Approve Center adapter (FE-MS-007)", () => {
       reject: async (id, version) => ({ id, version }),
       requestRevision: async (id, version) => ({ id, version }),
     });
-    await client.approve.mutate({ id: MS_ID, expectedVersion: 0 });
+    await client.approve.mutate({ id: MS_ID, expectedVersion: 3 });
     expect(log).toEqual([["approve", MS_ID, 3]]);
   });
 });

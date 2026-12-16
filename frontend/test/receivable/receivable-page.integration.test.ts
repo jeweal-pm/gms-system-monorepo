@@ -187,7 +187,7 @@ describe("IT-RC-05 Approve Center on the inventory platform (FE-RC-009)", () => 
     expect(visibleMenus({ isSuperAdmin: false, permissions: ["receivable:APPROVE"] }, [menu])).toEqual([menu]);
   });
   it("pending row (lineCount, dueDate null) → 'N documents', no sub line", () => {
-    const item = toPendingItem({ id: RECEIVABLE_ID, docNo: "REGMS2609001", docDate: "2026-12-02", partyName: "Siam Jewelry", submittedAt: "2026-12-02T03:00:00Z", submittedByName: "Nok", totalPcs: 0, totalWeightCt: "0.000", value: "40800.00", currency: "THB", revisionCount: 0, lineCount: 2 }, "THB", "receivable");
+    const item = toPendingItem({ id: RECEIVABLE_ID, docNo: "REGMS2609001", docDate: "2026-12-02", partyName: "Siam Jewelry", submittedAt: "2026-12-02T03:00:00Z", submittedByName: "Nok", totalPcs: 0, totalWeightCt: "0.000", value: "40800.00", currency: "THB", revisionCount: 0, lineCount: 2, version: 3 }, "THB", "receivable");
     const row = toApprovalRow(item);
     expect([row.grandTotal, row.currency, row.lineCount]).toEqual(["40800.00", "THB", 2]);
     expect(isPaymentMenu(menu)).toBe(true);
@@ -207,7 +207,7 @@ describe("IT-RC-05 Approve Center on the inventory platform (FE-RC-009)", () => 
     expect(html).not.toContain("Purchase No.");
     expect(html).not.toContain(">Paid<");
   });
-  it("document client: get adapts; review calls read the version when the row has none", async () => {
+  it("document client: get adapts; review calls send the listed version", async () => {
     const calls = {
       get: vi.fn(async () => savedReceivable()),
       approve: vi.fn(async () => ({}) as never),
@@ -216,12 +216,13 @@ describe("IT-RC-05 Approve Center on the inventory platform (FE-RC-009)", () => 
     };
     const client = receivableDocumentClient(calls as never);
     expect((await client.get.query({ id: RECEIVABLE_ID })).settlement?.rows).toHaveLength(2);
-    await client.approve.mutate({ id: RECEIVABLE_ID, expectedVersion: 0 });
+    await client.approve.mutate({ id: RECEIVABLE_ID, expectedVersion: 3 });
     await client.reject.mutate({ id: RECEIVABLE_ID, expectedVersion: 5, reason: "no" });
     await client.requestRevision.mutate({ id: RECEIVABLE_ID, expectedVersion: 5, note: "fix" });
     expect(calls.approve).toHaveBeenCalledWith(RECEIVABLE_ID, 3);
     expect(calls.reject).toHaveBeenCalledWith(RECEIVABLE_ID, 5, "no");
     expect(calls.requestRevision).toHaveBeenCalledWith(RECEIVABLE_ID, 5, "fix");
+    expect(calls.get).toHaveBeenCalledTimes(1);
     expect(detailQueryKey("receivable", "x")).toEqual(["inventory", "receivable", "preview", "x"]);
   });
   it("after a review every inventory read refreshes (receivable, sale, approval)", async () => {

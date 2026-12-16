@@ -62,13 +62,20 @@ function toRef(row: ReserveLineRow, extraPcs = 0, extraWeight: Dec = new Decimal
 // ---------- From Reserve picker (P-01) ----------
 
 type PickerCursor = { d: string; r: string; p: number };
+const isCalendarDay = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 const encode = (cursor: PickerCursor) => Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
-function decode(value: string): PickerCursor {
+export function decodeReserveLineCursor(value: string): PickerCursor {
   const invalid = () => validationException([{ path: "cursor", code: "invalid" }]);
   if (!/^[A-Za-z0-9_-]{1,300}$/.test(value)) throw invalid();
   let body: Partial<PickerCursor>;
   try { body = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Partial<PickerCursor>; } catch { throw invalid(); }
-  if (!body || typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d) || typeof body.r !== "string" || !/^[0-9a-f-]{36}$/.test(body.r) || !Number.isInteger(body.p)) throw invalid();
+  // INV-20261120-001 H2: a real calendar date and a line position 1…200 (smallint), else the casts fail as a 500.
+  if (!body || typeof body.d !== "string" || !isCalendarDay(body.d) || typeof body.r !== "string" || !/^[0-9a-f-]{36}$/.test(body.r)) throw invalid();
+  if (!Number.isInteger(body.p) || (body.p as number) < 1 || (body.p as number) > 200) throw invalid();
   return { d: body.d, r: body.r, p: body.p as number };
 }
 
@@ -87,7 +94,7 @@ export async function searchSaleReserveLines(input: SaleReserveLineSearchInput) 
   if (input.to) filters.push(Prisma.sql`r."doc_date" <= ${toDbDate(input.to)}::date`);
   if (input.exclude.length > 0) filters.push(Prisma.sql`l."id" <> ALL(${input.exclude}::uuid[])`);
   if (input.cursor) {
-    const after = decode(input.cursor);
+    const after = decodeReserveLineCursor(input.cursor);
     filters.push(Prisma.sql`(r."doc_date", r."id", l."position") > (${toDbDate(after.d)}::date, ${after.r}::uuid, ${after.p}::smallint)`);
   }
   const rows = await prisma.$queryRaw<ReserveLineRow[]>(Prisma.sql`

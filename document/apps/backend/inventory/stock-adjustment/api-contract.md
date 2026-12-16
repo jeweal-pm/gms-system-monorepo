@@ -59,10 +59,14 @@ type StockLot = { stockUuid: string; stockId: string; lotKey: string; refDocNo: 
 |---|---|
 | `GET/PUT /approval-settings[/{type}]` | type `stock-adjustment` |
 | `GET /approval/summary` | `{type: "stock-adjustment", count}` for APPROVE + VIEW |
-| `GET /approval/pending?type=stock-adjustment` | `{id, docNo, docDate, partyName /* location */, submittedAt, submittedByName, revisionCount, lineCount, totalDiffPcs, totalDiffWeightCt}` |
+| `GET /approval/pending?type=stock-adjustment` | `{id, docNo, version, docDate, partyName /* location */, submittedAt, submittedByName, revisionCount, lineCount, totalDiffPcs, totalDiffWeightCt}` |
 | Stock Card / Stock Value | `ADJUST`, `ADJUST_REVERSAL` rows; DOC NO opens `/inventory/stock-adjustment/{id}` |
 
 ## Master internal change
 | Endpoint | Change |
 |---|---|
 | `POST /internal/v1/inventory/document-numbering/resolve` | allow-list `transactionKey` adds `"stock-adjustment"` |
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.

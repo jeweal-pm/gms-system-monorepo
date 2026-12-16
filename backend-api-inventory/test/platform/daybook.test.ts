@@ -55,6 +55,7 @@ describe("UT-DBK-03 platform/daybook.ts", () => {
       [newest, "oldest", true], [oldest, "newest", true], [newest, "newest", false], [adj, "oldest", true],
       [b64({ d: "2026-12-01", c: C, i: ID, x: 1 }), "newest", true], [b64({ d: "2026-12-01", c: "x", i: ID }), "newest", true],
       [b64({ d: "2026-12-01", c: C, i: ID, v: 2 }), "newest", true], [b64({ d: "2026-12-01", c: C, i: ID, o: "z" }), "newest", true],
+      [b64({ d: "2026-13-01", c: C, i: ID }), "newest", true], [b64({ d: "2026-02-30", i: ID, o: "a" }), "oldest", false], // INV-20261120-001 H2
       ["", "newest", true], ["%%", "newest", true], [b64([1]), "newest", true],
     ] as const) {
       expect(fieldErrors(() => decodeDaybookCursor(value, sort, { createdAt }))).toEqual([{ path: "cursor", code: "invalid" }]);

@@ -146,8 +146,8 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     const op = Prisma.raw(input.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${column}, h."id") ${op} ((SELECT ${Prisma.raw(`k."${SORT_COLUMN[input.sort]}"`)} FROM "inventory"."stock_transfer" k WHERE k."id" = ${body.i}::uuid AND k."status" = 'PENDING_APPROVAL'), ${body.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; ref: string; submitted_at: Date; submitted_by_name: string | null; total_pcs: number; total_weight_ct: string; line_count: number; revision_count: number }[]>`
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."ref", h."submitted_at", h."submitted_by_name", h."total_pcs",
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; version: number; doc_date: string; ref: string; submitted_at: Date; submitted_by_name: string | null; total_pcs: number; total_weight_ct: string; line_count: number; revision_count: number }[]>`
+    SELECT h."id", h."doc_no", h."version", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."ref", h."submitted_at", h."submitted_by_name", h."total_pcs",
       h."total_weight_ct"::text AS "total_weight_ct", h."line_count", h."revision_count"
     FROM "inventory"."stock_transfer" h
     WHERE ${Prisma.join(where, " AND ")}
@@ -156,7 +156,7 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
   const page = rows.slice(0, input.limit);
   const last = page[page.length - 1];
   return {
-    items: page.map((row) => ({ id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: row.ref, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name, totalPcs: row.total_pcs, totalWeightCt: w3(row.total_weight_ct), lineCount: row.line_count, revisionCount: Math.min(row.revision_count, 1) })),
+    items: page.map((row) => ({ id: row.id, docNo: row.doc_no, version: row.version, docDate: row.doc_date, partyName: row.ref, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name, totalPcs: row.total_pcs, totalWeightCt: w3(row.total_weight_ct), lineCount: row.line_count, revisionCount: Math.min(row.revision_count, 1) })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,
   };
 }

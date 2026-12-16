@@ -356,8 +356,8 @@ export async function approvalPending(db: Db, input: PendingQuery) {
     const op = Prisma.raw(input.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${column}, h."id") ${op} ((SELECT ${Prisma.raw(`k."${PENDING_COLUMN[input.sort]}"`)} FROM "inventory"."receivable" k WHERE k."id" = ${body.i}::uuid AND k."status" = 'PENDING_APPROVAL'), ${body.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; grand_total: string; currency_code: string; revision_count: number; line_count: number }[]>`
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name",
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; version: number; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; grand_total: string; currency_code: string; revision_count: number; line_count: number }[]>`
+    SELECT h."id", h."doc_no", h."version", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name",
       h."grand_total"::text AS "grand_total", h."currency_code", h."revision_count"::int AS "revision_count", h."line_count"::int AS "line_count"
     FROM "inventory"."receivable" h
     WHERE ${Prisma.join(where, " AND ")}
@@ -367,7 +367,7 @@ export async function approvalPending(db: Db, input: PendingQuery) {
   const last = page[page.length - 1];
   return {
     items: page.map((row) => ({
-      id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: row.customer_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
+      id: row.id, docNo: row.doc_no, version: row.version, docDate: row.doc_date, partyName: row.customer_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
       totalPcs: 0, totalWeightCt: "0.000", value: money(row.grand_total), currency: row.currency_code, revisionCount: Math.min(row.revision_count, 1),
       lineCount: row.line_count, dueDate: null,
     })),
