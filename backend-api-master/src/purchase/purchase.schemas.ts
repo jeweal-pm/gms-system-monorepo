@@ -118,7 +118,8 @@ export type PurchaseListInput = z.output<typeof purchaseListSchema>;
 
 const pickerFields = {
   vendorId: uuid,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  /** SA-PU-28 (rev 4): optional; omitted = the vendor's rows in every currency. */
+  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   q: z.string().trim().max(100).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
@@ -127,6 +128,6 @@ const pickerFields = {
   direction: z.enum(["forward", "backward"]).optional(),
   limit: z.number().int().min(1).max(50).default(50),
 };
-/** SA-PU-13 `purchase.purchaseOrderLines`: vendor + currency, status ALL / OPEN / PARTLY_PURCHASED, PO Doc Date range. */
+/** SA-PU-13 / SA-PU-28 `purchase.purchaseOrderLines`: vendor (+ optional currency), status ALL / OPEN / PARTLY_PURCHASED, PO Doc Date range. */
 export const purchaseOrderLinesSchema = z.object({ ...pickerFields, status: z.enum(["ALL", "OPEN", "PARTLY_PURCHASED"]).default("ALL") }).strict().superRefine(dateRange);
 export type PurchaseOrderLinesInput = z.output<typeof purchaseOrderLinesSchema>;

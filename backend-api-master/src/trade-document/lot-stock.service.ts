@@ -40,7 +40,8 @@ const filterFields = {
 export const memoStockLotsSchema = z.object({ vendorId: z.uuid(), currency: z.string().regex(/^[A-Z]{3}$/), ...filterFields }).strict().superRefine(dateRange);
 export const fromStockLotsSchema = z.object({ ...filterFields, location: z.string().trim().min(1).max(40).optional() }).strict().superRefine(dateRange);
 export const purchaseMemoStockLotsSchema = z.object({
-  vendorId: z.uuid(), currency: z.string().regex(/^[A-Z]{3}$/), group: z.enum(["ALL", "SOLD", "IN_STOCK"]).default("ALL"), ...filterFields,
+  // SA-PU-28 (purchase rev 4): currency optional; omitted = the vendor's lots in every currency. Memo Return keeps it required.
+  vendorId: z.uuid(), currency: z.string().regex(/^[A-Z]{3}$/).optional(), group: z.enum(["ALL", "SOLD", "IN_STOCK"]).default("ALL"), ...filterFields,
 }).strict().superRefine(dateRange);
 export type MemoStockLotsInput = z.output<typeof memoStockLotsSchema>;
 export type FromStockLotsInput = z.output<typeof fromStockLotsSchema>;
@@ -291,7 +292,7 @@ export class LotStockService {
   }
 
   /**
-   * purchase.memoStockLots (Purchase Add Memo Stock, ADR-0043 per lot): the vendor's lots in the document currency in two
+   * purchase.memoStockLots (Purchase Add Memo Stock, ADR-0043 per lot): the vendor's lots (in `currency` when sent, SA-PU-28) in two
    * groups, SOLD (sold − purchased > 0) first, then IN_STOCK (pending > 0). Each row carries the lot's sold-open
    * quantity so the Merge question pairs the two rows of one lot. One page statement per group read (≤ 2) + one count.
    */
@@ -320,7 +321,7 @@ export class LotStockService {
       const [counts] = await prisma.$queryRaw<{ sold: number; in_stock: number }[]>(Prisma.sql`
         SELECT count(DISTINCT s.lot_key) FILTER (WHERE ${BUCKETS.soldOpen.open})::int AS sold, count(DISTINCT s.lot_key) FILTER (WHERE ${BUCKETS.pending.open})::int AS in_stock
         FROM "partner"."memo_stock" s
-        WHERE s.vendor_id = ${input.vendorId}::uuid AND s.currency_code = ${input.currency}::char(3) AND (${BUCKETS.soldOpen.open} OR ${BUCKETS.pending.open})`);
+        WHERE s.vendor_id = ${input.vendorId}::uuid ${input.currency ? Prisma.sql`AND s.currency_code = ${input.currency}::char(3)` : Prisma.empty} AND (${BUCKETS.soldOpen.open} OR ${BUCKETS.pending.open})`);
       const sold = Number(counts?.sold ?? 0);
       const inStock = Number(counts?.in_stock ?? 0);
       return { items, nextCursor, counts: { all: sold + inStock, sold, inStock } };

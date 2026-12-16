@@ -22,13 +22,13 @@ sequenceDiagram
   API-->>FE: options / PU-n preview / daybook
 
   U->>FE: Memo Stock (vendor + currency chosen)
-  FE->>API: purchase.memoStock {vendorId, currency, status, q, from, to, cursor}
+  FE->>API: purchase.memoStockLots {vendorId, group, q, from, to, cursor} (currency optional, SA rev 4)
   API->>DB: SOLD rows (sold − purchased > 0, memo_stock_sold_open_idx; empty in rev 1)<br/>UNION ALL IN_STOCK rows (pending > 0, memo_stock_pending_idx), LIMIT 51 + counts FILTER
   API-->>FE: rows (sale = null, locationType = null), nextCursor, counts {all, sold, inStock}
 
   U->>FE: Purchase Order
-  FE->>API: purchase.purchaseOrderLines {vendorId, currency, status, q, from, to, cursor}
-  API->>DB: purchase_order (APPROVED, vendor, currency) JOIN open lines (purchase_order_line_open_idx), LIMIT 51 + counts FILTER
+  FE->>API: purchase.purchaseOrderLines {vendorId, status, q, from, to, cursor} (currency optional, SA rev 4)
+  API->>DB: purchase_order (APPROVED, vendor; currency only when sent) JOIN open lines (purchase_order_line_open_idx), LIMIT 51 + counts FILTER
   API-->>FE: PO lines with available pcs/weight, net unit price
 
   U->>FE: Save (rows STOCK / PURCHASE_ORDER / MANUAL; edits pcs, weight, price)
@@ -36,7 +36,7 @@ sequenceDiagram
   API->>API: strict zod (sources, duplicates, pcs/weight, price > 0, discounts)
   API->>DB: BEGIN (WRITE_TX 4 s); update: status PENDING_APPROVAL + version check (engine)
   API->>DB: read memo_stock / purchase_order_line (+ purchase_order) by id, no lock
-  alt foreign vendor/currency, PO not APPROVED, missing
+  alt foreign vendor, PO not APPROVED, missing (any currency allowed, SA rev 4)
     API-->>FE: 422 PURCHASE_REFERENCE_INVALID [lines.N.memoStockId | purchaseOrderLineId]
   else quantity above current availability
     API-->>FE: 400 VALIDATION_ERROR [lines.N.pcs|weightCt exceeds_available]

@@ -2,8 +2,8 @@
 
 ## Tracking
 
-- Ticket revision: 2
-- Status: resolved 2026-12-15 (pass 1 of 3); sec-auditor and security-auditor both clear on the same uncommitted diff (no ticket)
+- Ticket revision: 4 (Purchase source rows in any currency, 2026-12-16; SA rev 4 approved 2026-12-16). Revision 3: vendor documents, resolved below.
+- Status: resolved. Rev 1–2 (customer documents) 2026-12-15; rev 3 (vendor documents) and rev 4 (Purchase in any currency) 2026-12-16. sec-auditor and security-auditor are clear on each diff. Not committed yet.
 - Owner: frontend
   - Shared row builders: `features/trade-document/customer-stock.ts` and `features/sale/form.ts`.
   - Page forms: Quotation, Reserve, Memo Out and Sale.
@@ -103,3 +103,88 @@ Not checked:
   - Nothing was saved in these checks.
 - **Rounding note:** each recalculation rounds to 2 dp. Changing currency several times can move a price by a few satang, for example 600 THB → 18.18 USD → 59.99 AED. This follows the owner's formula.
 - **Still not checked:** Purchase and Purchase Order after picking PO lines.
+
+## Revision 3: vendor documents (owner 2026-12-16)
+
+The owner asked for the same behaviour on the vendor side: "ในขา vendor ราคาไม่แปลงตามสกุลเงินช่วยเปลี่ยนให้เหมือนกันด้วย".
+
+**Before the change:** changing the Currency on Purchase Order, Purchase, Memo Receive or Memo Return changed only the Exchange Rate. Every amount kept its number in the new currency, so a price of 3,300 THB became 3,300 USD.
+
+Two documents also kept rows taken from a source in the old currency, and Save then failed with `currency_mismatch` because the backend refuses rows in a currency other than the document's:
+- Purchase: rows from Memo Stock and from Purchase Orders.
+- Memo Return: rows from Memo Stock.
+
+**Fix:**
+- Shared helpers:
+  - `trade-document/document-currency.ts` adds `currencyChangePatch` and `currencyChangeConfirm`.
+  - `trade-document/use-currency-change.tsx` adds the `useCurrencyChange` hook.
+- The hook is used by `VendorDocumentInfoForm` (Purchase Order, Purchase, Memo Return) and by `MemoReceiveInfoForm`.
+- When money is already on the document, a currency change asks **Recalculate / Cancel**:
+  - Recalculate converts unit prices, amount discounts (line and document), service charges and the labor rate. The formula is old price × old rate ÷ new rate, rounded to 2 dp.
+  - Cancel restores the previous currency and exchange rate.
+- Rows that are bound to the old currency are removed, and the same question names them first:
+  - Purchase uses `PURCHASE_CURRENCY_BOUND`. Rows from Memo Stock and Purchase Orders are removed; keyed rows stay.
+  - Memo Return uses `MEMO_RETURN_CURRENCY_BOUND`. All of its rows come from Memo Stock, so they are all removed.
+  - If rows are removed but nothing is left to recalculate, the question is "Change the currency?" with the buttons Cancel and Change currency.
+- Nothing is asked when nothing would change, or when the rates are not known yet.
+
+**Verification:**
+- New tests: `test/trade-document/vendor-currency-change.test.ts` (6 tests).
+- Updated `test/memo-return/memo-return.test.ts`.
+- Full frontend suite: 2,229 of 2,230 tests passed. The one failure is the existing `toast.test.ts` CRLF failure, which is not related to this change.
+- tsc and ESLint are clean.
+- Checked in the dev app, nothing saved:
+  - New Purchase Order with a labor rate of 3,300 THB, changed to USD, then Recalculate: the rate became 100.00 USD.
+  - New Memo Receive with the same steps and Cancel: the currency went back to THB, the rate stayed 3,300, and the header layout was intact.
+- Not checked in the dev app: removal of Purchase rows taken from Memo Stock or a Purchase Order. This no longer applies after rev 4, because Purchase keeps those rows and recalculates them.
+- sec-auditor and security-auditor: both clear on the same uncommitted diff (2026-12-16). The change is client form state only; the backend still checks currency and rows on save. No ticket.
+
+## Revision 4: Purchase takes source rows in any currency (owner 2026-12-16)
+
+- Owner decision (chat, 2026-12-16): "อนุญาตข้ามสกุลเงิน". A Purchase may take the vendor's Memo Stock lots and approved PO lines in any currency; changing the purchase currency keeps those rows and recalculates their price. This replaces the rev 3 rule that removed them.
+- Needs SA: it changes approved purchase design (SA-PU-06/07/09/12/13/14, lot `currency_mismatch`). Bundle: [purchase SA revision 4](../../apps/backend/master/purchase/decisions.md#sa-revision-4-approved-2026-12-16-source-rows-in-any-currency) (SA-PU-28…31), status **approved 2026-12-16**, no migration.
+- Summary: pickers vendor-only (`currency` optional, PO rows gain `currency`); save/approve keep the vendor check and drop the currency check; the line price stays in the purchase currency; starting Price = source price × source rate ÷ purchase rate, 2 dp half-up, rates from Setup › Currency Selling Rate (purchase currency: its own rate); payable, Load to Stock cost, Memo Stock buckets and PO outstanding unchanged. Memo Return stays strict.
+- Work: [purchase TODO › SA revision 4](../todo/purchase.md#sa-revision-4-source-rows-in-any-currency-approved-2026-12-16) BE-PU-009/010, then FE-PU-015/016. Corrective ledger: this is a new owner-requested scope, not a retry of pass 1.
+
+### Revision 4 implementation (2026-12-16)
+
+- **Backend (BE-PU-009/010):**
+  - The Purchase pickers take `currency` optionally. PO rows now carry `currency`.
+  - Save and Approve check only the vendor. The currency comparisons in `completeSourceLines`, `expandLotTakes` and `takeForPurchase` are removed.
+  - Memo Return is unchanged and stays strict.
+- **Frontend (FE-PU-015/016):**
+  - The pickers no longer send `currency`, and each row shows its own currency.
+  - The starting Price of an added row is converted to the purchase currency using the Setup › Currency rates (`PurchasePriceContext`).
+  - `PURCHASE_CURRENCY_BOUND` is removed, so a currency change keeps the picked rows and recalculates them.
+- **Verification:**
+  - backend-api-master purchase, trade-document, memo-return and purchase-order suites pass on a disposable PG (127.0.0.1:55442, removed afterwards), including the new IT-PU-B12/B13 and UT-PU-B08 cases.
+  - The full master suite had 3 failures: migration tests that look for `partner._prisma_migrations`. They come from how the test DB was migrated and are not related to this change.
+  - Frontend: 2,230 of 2,231 tests pass. The one failure is the existing toast CRLF test.
+  - tsc and ESLint are clean.
+- **Dev app check (nothing saved):** new Purchase for vendor V001 in THB.
+  - The Memo Stock picker lists AED and AFN lots.
+  - LOT124 (500 AFN/ct) was added at 50,000.00 THB/ct.
+  - Changing to USD and choosing Recalculate gave 1,515.15 USD/ct, and the row was kept.
+- sec-auditor and security-auditor: both clear on the rev 4 backend and purchase diff (2026-12-16). Vendor scoping is kept, SQL fragments are bound parameters, and the lock order and approve checks are unchanged. No ticket.
+
+### Decision: no backend price check (owner 2026-12-16)
+
+Proposal 3 is **not done**. It would have had the backend record or check each line's price source and currency. The owner said "เห็นด้วย บันทึกว่าไม่ทำ".
+
+- Prices are editable by design, so the server cannot tell a forgotten conversion from a negotiated price.
+- The UI now converts prices on pick and asks Recalculate / Cancel on every document, and tests cover both the UI and the backend.
+- If a price-audit report is wanted later, it starts as a new SA request.
+
+### Dev app Save and Approve check, TC-PU-16 (2026-12-16, owner-authorized)
+
+**Steps:** new Purchase for vendor V001 in THB. From Memo Stock, added lot LOT124, which is in AFN at 500 AFN/ct. The price came in as 50,000.00 THB/ct. Set the quantity to 1 pc / 1 ct, then Save.
+
+**Result:**
+- Saved as draft **PU-5**.
+- Send to approve set it to Pending Approval.
+- Approve in Approve › Purchase set it to **Approved**.
+- Memo Stock LOT124 went from 10 pcs / 10 ct to **9 pcs / 9.00 ct**. The other lots did not change.
+
+**Dev data left:** PU-5, approved, 1 ct of LOT124.
+
+**Not checked in the dev app:** a cross-currency Purchase Order line through Approve. The integration test IT-PU-B13 covers it.

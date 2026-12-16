@@ -100,8 +100,11 @@ describe("purchase input (UT-PU-B01)", () => {
     expect(purchaseListSchema.safeParse({ limit: 51 }).success).toBe(false);
   });
 
-  it("Purchase Order picker: vendor + currency required, status enums, dates ≤ 366 days, limit ≤ 50, strict", () => {
-    expect(purchaseOrderLinesSchema.safeParse({ vendorId: ID(1) }).success).toBe(false);
+  it("Purchase Order picker: vendor required, currency optional (SA-PU-28), status enums, dates ≤ 366 days, limit ≤ 50, strict", () => {
+    expect(purchaseOrderLinesSchema.safeParse({}).success).toBe(false);
+    expect(purchaseOrderLinesSchema.parse({ vendorId: ID(1) })).toMatchObject({ status: "ALL", limit: 50 });
+    expect(purchaseMemoStockLotsSchema.parse({ vendorId: ID(1) })).toMatchObject({ group: "ALL", limit: 50 });
+    expect(purchaseMemoStockLotsSchema.safeParse({ vendorId: ID(1), currency: "usd" }).success).toBe(false);
     expect(purchaseOrderLinesSchema.safeParse({ vendorId: ID(1), currency: "thb" }).success).toBe(false);
     expect(paths(purchaseOrderLinesSchema.safeParse({ vendorId: ID(1), currency: "THB", from: "2026-03-01", to: "2026-02-01" }))).toEqual(["to:before_from"]);
     expect(purchaseOrderLinesSchema.safeParse({ vendorId: ID(1), currency: "THB", limit: 51 }).success).toBe(false);
