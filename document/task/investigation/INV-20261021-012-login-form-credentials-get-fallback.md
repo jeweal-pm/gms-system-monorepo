@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: resolved
 - Owner: frontend
 - Priority: high; credentials may be exposed in browser history and proxy access logs
 - Auditor / mode / run ID: scoped read-only code and runtime diagnosis; no full audit
@@ -37,28 +37,34 @@
 
 ## User selection and approval
 
-- Approved ticket revision: none
-- Actual user instruction / approval evidence: user requested a check and stated the possible credential-in-URL behavior is dangerous; this does not select the code fix.
-- Approval date: pending
+- Approved ticket revision: 1
+- Actual user instruction / approval evidence: earlier, the user asked for a check and called the possible credential-in-URL behaviour dangerous; that did not select a fix. Then, on 2026-12-16, the user wrote "ได้ตามนั้น INV-20261021-012 (login) INV-20261120-001 INV-20261029-003", a direct instruction to fix this ticket.
+- Approval date: 2026-12-16
 - Separate approved SA bundle/revision, if required: not required
 
 ## Implementation and resolution
 
-- Selected work ID / root-cause fingerprint: pending selection / `frontend-login-native-form-default-get`
+- Selected work ID / root-cause fingerprint: INV-20261021-012 rev 1 / `frontend-login-native-form-default-get`
 - Corrective pass limit: 3 (initial fix included)
-- Passes allocated: 0
-- Active pass: none
+- Passes allocated: 1
+- Active pass: none (pass 1 succeeded)
 - User-authorized extension and new limit: none
-- Stop reason / missing prerequisite: awaiting user selection of this revision before code changes
+- Stop reason / missing prerequisite: success on pass 1
 - Reopen evidence and explicit selection: none
 
 | Pass | Owner(s) / input revision or hash | Causal hypothesis / new evidence | Meaningful change | Authorized verification / result / failure signature | Next fact or terminal decision |
 |---|---|---|---|---|---|
+| 1 | frontend / branch `test/16-12-26-manual-test-inv` after 36a5041 | Native `<form>` without `method` defaults to GET before hydration | `method="post" action="/login"` on the login form; `onSubmit` unchanged (JS path still sends the body via the auth API) | unit test + SSR markup + dummy POST: pass | resolved |
 
-- Assigned owner and start date: pending selection
-- Changed files / implementation revision: none
-- Checks performed, results, and limitations: SSR markup, source, and active Nginx log format inspected read-only; no sensitive values collected.
-- Follow-up auditor and verification evidence: pending implementation
-- Remaining risk or reopened validation gap: pre-hydration native form can serialize credentials in the query; whether a real credential was exposed is unknown.
+- Assigned owner and start date: frontend, 2026-12-16
+- Changed files / implementation revision: `frontend/src/features/auth/login-form.tsx`; `frontend/test/auth/login-design.test.ts` (asserts `method="post"` and `action="/login"`); uncommitted on `test/16-12-26-manual-test-inv`
+- Checks performed, results, and limitations: before the fix, the SSR markup, source and active Nginx log format were inspected read-only, and no sensitive values were collected. After the fix:
+  - On the dev stack, the server-rendered `/login` now renders `<form ... action="/login" method="post">`, so a pre-hydration submit puts the fields in the body, not the URL.
+  - A dummy-field POST to `/login` answered 200.
+  - The frontend suite passes 2231/2232. The one failure is the pre-existing CRLF `toast.test.ts` UT-TOAST-08.
+  - tsc and ESLint are clean.
+  - Not done: the optional Nginx query-argument log change, which is not needed once no query string is produced.
+- Follow-up auditor and verification evidence: sec-auditor + security-auditor pre-handoff review of the combined 3-ticket diff (see INV-20261120-001 record)
+- Remaining risk or reopened validation gap: whether a real credential was exposed in old logs before the fix is unknown. Owner may rotate or trim old access logs.
 - Completion report under document/task/done/: none
-- Final status / date: pending-review
+- Final status / date: resolved / 2026-12-16
