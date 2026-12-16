@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, ChevronDown, Columns3, ListTree, Printer, RotateCw, Search, X } from "lucide-react";
-import { useCallback, useRef, useState, type RefObject } from "react";
+import { Check, ChevronDown, Columns3, Printer, RotateCw, Search } from "lucide-react";
+import { Fragment, useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cx, focusRing, IconButton } from "@/components/ui/button";
 import { ReportDateRange } from "@/components/ui/report-date-range";
-import { ExcelIcon, PartyIcon } from "@/components/ui/report-icons";
+import { ExcelIcon, PartyIcon, SubtasksIcon } from "@/components/ui/report-icons";
 import { dateRangeProblem, SEARCH_MAX, VENDOR_FILTER_MAX, type SubtaskMode, type VendorOption } from "../model";
 import { useReportSpec } from "./report-context";
 import { trapTab, useDismiss } from "./parts";
@@ -155,7 +155,7 @@ export function SubtasksMenu({ mode, onMode }: SubtasksMenuProps) {
   return (
     <div className="relative">
       <IconButton ref={trigger} label="Show subtasks" aria-haspopup="menu" aria-expanded={open} title="Display subtasks under each task." onClick={() => setOpen((current) => !current)}>
-        <ListTree size={18} aria-hidden />
+        <SubtasksIcon />
       </IconButton>
       {open && (
         <div
@@ -197,20 +197,42 @@ type ToolbarProps = {
   onRefresh: () => void;
 };
 
-/** Right-side toolbar: Show subtasks, Customize view, Print (PRINT only), Excel (EXCEL only), Refresh. */
-export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, onPrint, excel, refreshing, onRefresh }: ToolbarProps) {
+/**
+ * Owner 2026-12-15: report actions sit in groups — Show subtasks + Customize view | Print + Excel | Refresh — with a 1 px
+ * divider between every group present (a group missing for lack of a grant takes its divider with it).
+ */
+export function ToolGroups({ groups }: { groups: readonly ReactNode[] }) {
+  const shown = groups.filter(Boolean);
   return (
     <div className="flex items-center gap-1">
-      <SubtasksMenu mode={mode} onMode={onMode} />
-      <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
-        <Columns3 size={18} aria-hidden />
-      </IconButton>
-      <span className="mx-1 h-5 w-px bg-gms-border" aria-hidden />
-      <PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel="Print current page" excel={excel} />
-      <IconButton label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
-        <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
-      </IconButton>
+      {shown.map((group, index) => (
+        <Fragment key={index}>
+          {index > 0 && <span aria-hidden data-tool-divider="" className="mx-1 h-5 w-px bg-gms-border" />}
+          {group}
+        </Fragment>
+      ))}
     </div>
+  );
+}
+
+/** Right-side toolbar: Show subtasks + Customize view | Print (PRINT only) + Excel (EXCEL only) | Refresh. */
+export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize, canPrint, printDisabled, onPrint, excel, refreshing, onRefresh }: ToolbarProps) {
+  return (
+    <ToolGroups
+      groups={[
+        // Owner design 2026-12-15: Show subtasks and Customize view are one group (no divider between them).
+        <div key="view" className="flex items-center gap-1">
+          <SubtasksMenu mode={mode} onMode={onMode} />
+          <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
+            <Columns3 size={18} aria-hidden />
+          </IconButton>
+        </div>,
+        (canPrint || excel) && <div key="output" className="flex items-center gap-1"><PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel="Print current page" excel={excel} /></div>,
+        <IconButton key="refresh" label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
+          <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+        </IconButton>,
+      ]}
+    />
   );
 }
 
@@ -229,41 +251,5 @@ export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel, excel
         </IconButton>
       )}
     </>
-  );
-}
-
-type SelectionBarProps = {
-  count: number;
-  selectedOnly: boolean;
-  onSelectedOnly: (value: boolean) => void;
-  onClear: () => void;
-};
-
-/**
- * Replaces the filter bar while items are selected (D 04 / D 07). Owner 2026-12-14: no Print / Excel here — the toolbar on the
- * right already prints / exports the selection — so only the count, the selected-only switch and Clear remain.
- */
-export function SelectionBar({ count, selectedOnly, onSelectedOnly, onClear }: SelectionBarProps) {
-  return (
-    <div className="flex min-h-9 flex-wrap items-center gap-3" role="region" aria-label="Selected items">
-      <span className="text-gms-body font-medium" aria-live="polite">{`${count} selected`}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={selectedOnly}
-        onClick={() => onSelectedOnly(!selectedOnly)}
-        title="Show selected rows only."
-        className={cx("inline-flex items-center gap-2 rounded-gms-md px-1 text-gms-body", focusRing)}
-      >
-        <span className={cx("relative inline-flex h-5 w-8 items-center rounded-full transition-colors", selectedOnly ? "bg-gms-primary" : "bg-gms-text-placeholder")}>
-          <span className={cx("inline-block h-4 w-4 rounded-full bg-gms-surface transition-transform", selectedOnly ? "translate-x-[14px]" : "translate-x-[2px]")} />
-        </span>
-        Show selected rows only
-      </button>
-      <button type="button" onClick={onClear} className={cx("inline-flex h-9 items-center gap-1.5 rounded-gms-md px-2 text-gms-body hover:bg-gms-surface-sunken", focusRing)}>
-        <X size={16} aria-hidden />
-        Clear
-      </button>
-    </div>
   );
 }

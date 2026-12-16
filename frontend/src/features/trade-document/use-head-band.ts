@@ -20,6 +20,12 @@ export function useHeadBand(ref: RefObject<HTMLElement | null>) {
     if (!box || !head) return undefined;
     const foot = box.querySelector("tfoot");
     const apply = () => {
+      // Owner 2026-12-15: inside a clipping frame (REPORT_TABLE_FRAME) pull the box out by its vertical scrollbar gutter,
+      // so the frame hides the gutter and tinted rows reach the right edge instead of ending in a white strip.
+      if (box.parentElement && getComputedStyle(box.parentElement).overflow === "hidden") {
+        const gutter = box.offsetWidth - box.clientWidth - box.clientLeft * 2;
+        box.style.marginRight = gutter > 0 ? `-${gutter}px` : "";
+      }
       box.style.setProperty("--gms-head-h", `${head.offsetHeight + box.clientTop}px`);
       const headColor = sectionColor(head);
       if (headColor) box.style.setProperty("--gms-head-bg", headColor);

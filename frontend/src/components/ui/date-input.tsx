@@ -1,7 +1,8 @@
 "use client";
 
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { MonthCalendar } from "./month-calendar";
 
 /**
  * English date field (owner 2026-10-28: no Thai placeholders). The browser `<input type="date">` shows its
@@ -10,8 +11,6 @@ import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type
  * incomplete), the same as the native input, so schemas and APIs don't change.
  */
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "2026-10-28" → "28/10/2026"; anything else → "". */
@@ -52,16 +51,6 @@ export function isBeforeDate(iso: string | undefined, min: string | undefined): 
   return Boolean(iso && min && /^\d{4}-\d{2}-\d{2}$/.test(iso) && /^\d{4}-\d{2}-\d{2}$/.test(min) && iso < min);
 }
 
-function todayIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
-function viewOf(iso: string): { year: number; month: number } {
-  const [year, month] = (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : todayIso()).split("-").map(Number);
-  return { year, month: month - 1 };
-}
-
 export type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type" | "min"> & {
   /** ISO `YYYY-MM-DD`, or "". */
   value: string;
@@ -82,7 +71,6 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const [text, setText] = useState(() => formatDateText(value));
   const [seenValue, setSeenValue] = useState(value);
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState(() => viewOf(value));
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new value from outside (reset, calendar, load) replaces the text unless the text already means it.
@@ -109,12 +97,8 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
     onChange(iso);
     setOpen(false);
   };
-  const step = (delta: number) => setView(({ year, month }) => ({ year: year + Math.floor((month + delta) / 12), month: (month + delta + 12) % 12 }));
-  const today = todayIso();
   const locked = disabled || readOnly;
-  const tooEarly = (iso: string) => isBeforeDate(iso, min);
   const toggle = () => {
-    setView(viewOf(value));
     setOpen((current) => !current);
   };
   const calendarButton = (
@@ -161,68 +145,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
         }}
       />
       {!iconStart && calendarButton}
-      {open && !locked && (
-        // Inside a Field <label>: keep clicks here from re-targeting the text input.
-        <div
-          role="dialog"
-          aria-label="Choose a date"
-          className="absolute top-full left-0 z-50 mt-1 w-[280px] rounded-gms-md border border-gms-border bg-gms-surface p-3 text-gms-text shadow-lg"
-          onClick={(event) => event.preventDefault()}
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <button type="button" aria-label="Previous month" className="rounded p-1 hover:bg-gms-page" onClick={() => step(-1)}>
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
-            <span className="text-sm font-medium">
-              {MONTHS[view.month]} {view.year}
-            </span>
-            <button type="button" aria-label="Next month" className="rounded p-1 hover:bg-gms-page" onClick={() => step(1)}>
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
-          </div>
-          <div className="grid grid-cols-7 text-center text-xs text-gms-text-secondary">
-            {WEEKDAYS.map((day) => (
-              <span key={day} className="py-1">
-                {day}
-              </span>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-0.5 text-center text-sm">
-            {monthGrid(view.year, view.month).map((cell) => (
-              <button
-                key={cell.iso}
-                type="button"
-                aria-label={formatDateText(cell.iso)}
-                aria-pressed={cell.iso === value}
-                disabled={tooEarly(cell.iso)}
-                className={[
-                  "h-8 rounded",
-                  tooEarly(cell.iso)
-                    ? "cursor-not-allowed text-gms-text-placeholder opacity-50"
-                    : [
-                        cell.iso === value ? "bg-gms-primary text-white" : "hover:bg-gms-page",
-                        !cell.inMonth && cell.iso !== value ? "text-gms-text-placeholder" : "",
-                        cell.iso === today && cell.iso !== value ? "font-semibold text-gms-primary" : "",
-                      ].join(" "),
-                ].join(" ")}
-                onClick={() => pick(cell.iso)}
-              >
-                {cell.day}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-end">
-            <button
-              type="button"
-              disabled={tooEarly(today)}
-              className="rounded px-2 py-1 text-sm font-medium text-gms-primary hover:bg-gms-page disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-              onClick={() => pick(today)}
-            >
-              Today
-            </button>
-          </div>
-        </div>
-      )}
+      {open && !locked && <MonthCalendar from={value} min={min} onPick={pick} anchorRef={boxRef} />}
     </div>
   );
 });

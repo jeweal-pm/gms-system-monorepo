@@ -20,7 +20,9 @@ describe("UT-REPORT-SCROLL", () => {
     "src/features/aging-stock/components/aging-stock-table.tsx",
   ])("%s uses the scroll box and keeps its header on top", (file) => {
     const source = readFileSync(file, "utf8");
-    expect(source).toContain("className={cx(REPORT_TABLE_SCROLL, ");
+    expect(source).toContain("className={REPORT_TABLE_SCROLL}");
+    // Owner 2026-12-15: a clipping frame hides the vertical scrollbar gutter (no white strip beside tinted rows).
+    expect(source).toContain("className={cx(REPORT_TABLE_FRAME, ");
     expect(source).not.toContain('"overflow-x-auto rounded-gms-md');
     expect(source).toMatch(/<thead className=\{(pickerHead|cx\("gms-head sticky top-0 z-\[4\]", headBg\))\}>/);
   });

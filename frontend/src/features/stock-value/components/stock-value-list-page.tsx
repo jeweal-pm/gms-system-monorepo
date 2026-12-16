@@ -34,6 +34,7 @@ import { StockValueTable } from "./stock-value-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockValueViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 const SEARCH_TEXT = "Search stone code, lot or vendor";
@@ -133,10 +134,10 @@ function StockValueList({ canPrint, canExcel }: { canPrint: boolean; canExcel: b
   const asOf = cards.data?.mode === "RANGE" ? cards.data.asOf : null;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Stock Value</h1>
       <CustomizeViewLayout panel={<StockValueViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
-        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+        <div className={`${REPORT_CARD} print:hidden`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-wrap items-start gap-2.5">
               <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_TEXT} label={SEARCH_TEXT} />

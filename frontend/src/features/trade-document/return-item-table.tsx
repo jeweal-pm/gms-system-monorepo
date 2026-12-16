@@ -13,6 +13,7 @@ import { sanitizeQuantity } from "@/features/quotation/lib/number";
 import { visibleRowsHeight } from "@/features/quotation/lib/table-scroll";
 import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
 import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { useFrozenColumns } from "@/features/trade-document/use-frozen-columns";
 
 /** Same props as the Quotation item table, so the shared document form can use either. */
 export type ReturnItemTableProps = Parameters<typeof ItemTable>[0];
@@ -52,9 +53,11 @@ const DIVIDER = "border-l border-[#E3E6EA]";
 export function returnItemTable(options: ReturnTableOptions) {
   return function ReturnItemTable({ lines, currency, totals, selectedIndex, checkedKeys, readOnly, emptyRowText, onSelectRow, onToggleCheck, onToggleAll, onRowAction, onAddRow }: ReturnItemTableProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
+    const tableRef = useRef<HTMLTableElement>(null);
     const nf = useNumberFormat();
     const returnLines = lines as ReturnLine[];
     const filledLines = returnLines.filter(isFilledLine);
+    useFrozenColumns(tableRef, filledLines.length === 0);
     const outstandingPcs = add(ZERO, ...filledLines.map((line) => dec(line.outstandingPcs)));
     const outstandingWeight = add(ZERO, ...filledLines.map((line) => dec(line.outstandingWeightCt)));
     const controls = options.rowControls && !readOnly;
@@ -88,7 +91,7 @@ export function returnItemTable(options: ReturnTableOptions) {
     return (
       <div className="min-w-0 flex-1">
         <div ref={scrollRef} className="overflow-auto rounded-lg">
-          <table className="w-full min-w-[1400px] border-collapse text-sm text-[#1C252E]">
+          <table ref={tableRef} className="w-full min-w-[1400px] border-collapse text-sm text-[#1C252E]">
             <thead className={cx("sticky top-0 z-10 text-left", TABLE_HEAD)}>
               <tr>
                 {controls && (

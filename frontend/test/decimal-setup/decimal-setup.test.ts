@@ -289,3 +289,28 @@ describe("UT-DEC-17 inputs never type past storage (FE-DEC-105, owner Q-DEC-08)"
     expect(three).toContain(">2.255<");
   });
 });
+
+// Owner 2026-12-15: the Decimal Setup body runs full width like every other page (no 640 px cap).
+describe("Decimal Setup layout", () => {
+  it("the card, banner and loading block are not width-capped", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/features/decimal-setup/decimal-setup-page.tsx", "utf8");
+    expect(page).not.toContain("max-w-[640px]");
+    expect(page).toContain('titleClassName="text-gms-heading font-medium text-gms-text">');
+  });
+
+  // Owner 2026-12-16: the card fills the page height and leaves 24 px below it.
+  it("the card fills the height with a 24 px bottom gap", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/features/decimal-setup/decimal-setup-page.tsx", "utf8");
+    expect(page).toContain("flex min-w-0 flex-1 flex-col overflow-y-auto p-4 pb-6 sm:p-6");
+    expect(page).toContain("<Card className=\"flex-1\" title=\"Default\"");
+  });
+
+  // Owner 2026-12-16: labels, examples and notes are 14 px.
+  it("body text is 14 px", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/features/decimal-setup/decimal-setup-page.tsx", "utf8");
+    expect(page).not.toContain("text-gms-label");
+  });
+});

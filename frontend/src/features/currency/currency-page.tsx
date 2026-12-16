@@ -33,6 +33,7 @@ import {
 import { CurrencyFieldsCard } from "./components/currency-fields-card";
 import { useCurrencyCache, useCurrencyDetail, useCurrencyList, useCurrencyListsFetching, useCurrencyLoader, useCurrencyMutations, useCurrencyOverview } from "./hooks";
 import { CURRENCY_SEARCH_MAX, currencyFormSchema, emptyCurrencyForm, FIELD_ORDER, isBaseCode, type CurrencyFormValues } from "./schema";
+import { useSlowFlag } from "@/components/ui/use-slow-flag";
 
 const FORM_ID = "currency-form";
 const entity = CURRENCY_ENTITY;
@@ -322,7 +323,11 @@ function CurrencyWorkspace({ access }: { access: PartnerAccess }) {
     window.requestAnimationFrame(() => toggleRef.current?.focus());
   }
 
-  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded);
+  // Owner 2026-12-15 (flicker): while the next record loads, the current form stays (inert) for SLOW_LOAD_MS; only a
+  // slower load swaps it for the skeleton.
+  const pendingDetail = selectedId !== null && !loaded && !detail.isError;
+  const slowDetail = useSlowFlag(pendingDetail);
+  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded) || (pendingDetail && !slowDetail);
   const recordTitle = loaded && detail.data ? detail.data.code : undefined;
   const printRows = useMemo(() => {
     const data = detail.data;
@@ -375,12 +380,16 @@ function CurrencyWorkspace({ access }: { access: PartnerAccess }) {
           {selectedId !== null && !loaded && detail.isError && (
             <DetailLoadError message={loadErrorMessage(detail.error, "this currency")} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
-          {selectedId !== null && !loaded && !detail.isError && (
+          {slowDetail && (
             <div aria-busy="true" aria-label="Loading currency" className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
             <form
+
+              inert={pendingDetail}
+
+              aria-busy={pendingDetail || undefined}
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}

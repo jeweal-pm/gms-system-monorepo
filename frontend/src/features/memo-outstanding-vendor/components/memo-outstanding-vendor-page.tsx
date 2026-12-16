@@ -43,11 +43,13 @@ import {
 } from "../model";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { CustomizeViewPanel } from "./customize-view-panel";
-import { Filters, SelectionBar, Toolbar } from "./filter-bar";
+import { Filters, PrintExcel, Toolbar } from "./filter-bar";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 import { OutstandingTable, TableSkeleton } from "./outstanding-table";
 import { KpiCards, Pager } from "./parts";
 import { ReportSpecContext } from "./report-context";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -137,8 +139,6 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
   const [selection, setSelection] = useState<{ scope: string; items: ReadonlyMap<string, string> }>({ scope: search, items: new Map() });
   const selected = useMemo(() => (selection.scope === search ? selection.items : new Map<string, string>()), [selection, search]);
   const selectedIds = useMemo(() => new Set(selected.keys()), [selected]);
-  const [selectedOnlyRaw, setSelectedOnly] = useState(false);
-  const selectedOnly = selectedOnlyRaw && selected.size > 0;
 
   const openIds = openDocIds(rows, prefs.subtasks, toggledIds);
   const neededIds = [...new Set([...openIds, ...selected.values()])];
@@ -183,9 +183,17 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
     else next.set(item.id, item.memoReceiveId);
     setSelection({ scope: search, items: next });
   };
+  // Owner 2026-12-16: "Select all" takes every item shown (items of the open documents); once all are ticked it becomes
+  // "Clear selection" so one click undoes it.
+  const selectable = openIds.flatMap((id) => itemsByDoc.get(id) ?? []);
+  const allSelected = selectable.length > 0 && selectable.every((item) => selected.has(item.id));
+  const selectAll = () => {
+    const next = new Map(selected);
+    for (const item of selectable) next.set(item.id, item.memoReceiveId);
+    setSelection({ scope: search, items: next });
+  };
   const clearSelection = () => {
     setSelection({ scope: search, items: new Map() });
-    setSelectedOnly(false);
   };
   const refresh = async () => {
     setRefreshing(true);
@@ -206,31 +214,41 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
 
   const firstLoad = list.isPending;
   const loadFailed = (list.isError && !list.data) || summary.isError;
-  const entries = visibleRows(rows, itemsByDoc, selectedIds, selectedOnly);
+  const entries = visibleRows(rows, itemsByDoc, selectedIds, false);
   const total = list.data?.total ?? 0;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{spec.title}</h1>
+      <div className={REPORT_CARD}>
       <div className="print:hidden">
         <KpiCards summary={summary.data} loading={summary.isPending} />
       </div>
 
       <CustomizeViewLayout panel={<CustomizeViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
-        <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
-          {selected.size > 0 ? (
-            <SelectionBar count={selected.size} selectedOnly={selectedOnly} onSelectedOnly={setSelectedOnly} onClear={clearSelection} />
-          ) : (
-            <Filters
-              query={query}
-              onQuery={setQuery}
-              vendors={{ vendors: options.data?.vendors, loading: options.isPending, selected: state.vendorIds, onChange: (vendorIds) => navigate(withFilters(state, { vendorIds })) }}
-              from={state.from}
-              to={state.to}
-              onFrom={(from) => navigate(withFilters(state, { from }))}
-              onTo={(to) => navigate(withFilters(state, { to }))}
+        {selected.size > 0 ? (
+          <div className="print:hidden">
+            <ItemSelectionBar
+              inline
+              count={selected.size}
+              total={selectable.length}
+              allSelected={allSelected}
+              onSelectAll={selectAll}
+              onClear={clearSelection}
+              actions={<PrintExcel canPrint={access.print} printDisabled={false} onPrint={print} printLabel="Print selected" excel={excel} />}
             />
-          )}
+          </div>
+        ) : (
+        <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+          <Filters
+            query={query}
+            onQuery={setQuery}
+            vendors={{ vendors: options.data?.vendors, loading: options.isPending, selected: state.vendorIds, onChange: (vendorIds) => navigate(withFilters(state, { vendorIds })) }}
+            from={state.from}
+            to={state.to}
+            onFrom={(from) => navigate(withFilters(state, { from }))}
+            onTo={(to) => navigate(withFilters(state, { to }))}
+          />
           <Toolbar
             mode={prefs.subtasks}
             onMode={(subtasks) => {
@@ -248,6 +266,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
             onRefresh={() => void refresh()}
           />
         </div>
+        )}
 
         <div className="print:hidden">
           {loadFailed ? (
@@ -286,6 +305,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
           )}
         </div>
       </CustomizeViewLayout>
+      </div>
       {exporter.element}
     </div>
   );

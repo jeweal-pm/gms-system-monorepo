@@ -6,7 +6,7 @@ import { cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { AmountText, PriceBlock } from "@/features/stock-value/components/value-cells";
-import { headCase, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { headCase, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 import {
   pickerCell,
@@ -77,7 +77,8 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
   const band = useRef<HTMLDivElement>(null);
   useHeadBand(band);
   return (
-    <div ref={band} className={cx(REPORT_TABLE_SCROLL, "rounded-gms-md border border-gms-border")}>
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Aging stock: days each Stock ID has been held since its load or last location change</caption>
         <thead className={pickerHead}>
@@ -163,6 +164,7 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

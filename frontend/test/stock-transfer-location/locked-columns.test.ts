@@ -14,6 +14,7 @@ describe("UT-STL-LOCK transfer table locked columns", () => {
     expect(src).toContain('TEAL_HEAD, LOCK.weight, "z-[2]"');
     expect(src).toContain('<td className={cx("bg-inherit px-6 py-3", LOCK.location)}>');
     expect(src).toContain('<td colSpan={3} className={cx("bg-inherit", LOCK.all)} />');
-    expect(src).toContain("-6px_0_8px_-6px_rgb(28_37_46/0.18)");
+    // Owner 2026-12-16: the shared locked-column edge (inset 1px #C3CCCC, -6px 0 8px -4px rgba(16,40,40,.10)).
+    expect(src).toContain("const LOCK_EDGE = LOCKED_COLUMN_EDGE;");
   });
 });

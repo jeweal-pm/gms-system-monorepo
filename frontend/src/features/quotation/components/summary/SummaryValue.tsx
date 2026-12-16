@@ -84,7 +84,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
                 label={
                   <span className="flex items-center gap-3">
                     Tax
-                    <span className="block w-24">
+                    <span className="block w-32 shrink-0">
                       <NumberInput compact placeholder="0" suffix="%" aria-label="Tax rate (%)" className="h-9" {...register("tax.rate")} />
                     </span>
                   </span>

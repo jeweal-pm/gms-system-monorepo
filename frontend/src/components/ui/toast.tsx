@@ -33,6 +33,8 @@ export const TOAST_VISIBLE = 3;
 /** Collapsed stack: each older toast peeks 10 px below and 5 % smaller; fanned out they sit 8 px apart. */
 export const STACK_PEEK = 10;
 export const STACK_GAP = 8;
+/** Owner 2026-12-15: a one-line toast is 48 px tall (min-h-12); two lines are 64 px (2 × 20 px text + 12 px above and below). */
+export const TOAST_MIN_HEIGHT = 48;
 
 export const toastDuration = (toast: Pick<ToastItem, "tone" | "action" | "durationMs">) =>
   toast.durationMs ?? (toast.action ? TOAST_ACTION_MS : TOAST_DURATION_MS[toast.tone]);
@@ -123,9 +125,9 @@ function ToastStack({ toasts, hovered, onHover, onDismiss }: { toasts: ToastItem
   useEffect(() => {
     if (toasts.length === 0) onHover(false);
   }, [toasts.length, onHover]);
-  const layout = stackLayout(toasts.map((toast) => heights[toast.id] ?? 36), hovered && toasts.length > 1);
-  const front = heights[toasts[0]?.id] ?? 36;
-  const height = hovered && toasts.length > 1 ? layout.at(-1)!.y + (heights[toasts.at(-1)!.id] ?? 36) : front + Math.min(toasts.length - 1, TOAST_VISIBLE - 1) * STACK_PEEK;
+  const layout = stackLayout(toasts.map((toast) => heights[toast.id] ?? TOAST_MIN_HEIGHT), hovered && toasts.length > 1);
+  const front = heights[toasts[0]?.id] ?? TOAST_MIN_HEIGHT;
+  const height = hovered && toasts.length > 1 ? layout.at(-1)!.y + (heights[toasts.at(-1)!.id] ?? TOAST_MIN_HEIGHT) : front + Math.min(toasts.length - 1, TOAST_VISIBLE - 1) * STACK_PEEK;
 
   return (
     <div
@@ -181,7 +183,7 @@ export const TOAST_EXIT_MS = 500;
 const roleOf = (tone: ToastTone) => (tone === "error" || tone === "warning" ? "alert" : "status");
 
 /**
- * The kit's pill: near-black, 8 px radius, 14 px / 20 px white text, icon 20 px, 12 px in from the left; an action sits
+ * The kit's pill: near-black, 8 px radius, 48 px tall on one line and 64 px on two (owner 2026-12-15), 14 px / 20 px white text, icon 20 px, 12 px in from the left; an action sits
  * after a thin divider in bold. `paused` (the stack is hovered) stops the timer; it restarts from the full time after.
  * Motion (owner 2026-12-11, CSS only): slides in from the edge while fading in, slides back out on dismiss.
  */
@@ -222,7 +224,7 @@ export function ToastView({ tone, message, action, durationMs, onDismiss, paused
       data-tone={tone}
       data-state={phase}
       className={cx(
-        "gms-toast pointer-events-auto flex max-w-[min(560px,calc(var(--app-vw)-32px))] items-center gap-2.5 rounded-gms-md bg-gms-toast py-2 text-sm leading-5 font-normal text-gms-toast-text shadow-gms-overlay",
+        "gms-toast pointer-events-auto flex max-w-[min(560px,calc(var(--app-vw)-32px))] items-center gap-2.5 min-h-12 rounded-gms-md bg-gms-toast py-3 text-sm leading-5 font-normal text-gms-toast-text shadow-gms-overlay",
         tone === "text" ? "px-4" : "pr-4 pl-3",
       )}
     >

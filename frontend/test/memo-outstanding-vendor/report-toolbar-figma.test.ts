@@ -21,9 +21,10 @@ describe("UT-RPT-FIGMA report toolbar", () => {
     expect(due).toContain('placeholder="Due to"');
     expect(due).not.toContain('placeholder="Start"');
   });
-  it("Excel uses the green sheet mark", () => {
+  it("Excel uses the one website Excel mark (owner 2026-12-15: the page-header PNG, not a separate vector)", () => {
     const markup = renderToStaticMarkup(createElement(PrintExcel, { canPrint: true, printDisabled: false, onPrint: () => {}, printLabel: "Print", excel: { onExcel: () => {} } }));
-    expect(markup).toContain('fill="#107C41"');
+    expect(markup).toContain('src="/icons/excel.png"');
+    expect(markup).not.toContain("#107C41");
   });
 });
 
@@ -35,7 +36,7 @@ describe("UT-RPT-FIGMA table colours (owner table guide 2026-12-03)", () => {
     expect(src).toContain('const ROW = TABLE_ROW.replace("border-[#EEF0F2]", "border-[#E9EDED]");');
     expect(src).not.toMatch(/border-gms-border(?! bg-gms-surface)/);
     expect(src).toContain("const subHeadBg = COLUMN_TONE.neutral.sub;");
-    expect(src).toContain("<tr className={ROW} {...rowState({ active: open })}>");
+    expect(src).toContain("<tr className={ROW} {...rowState({ active: open })} data-group-head=\"\" data-group-open={open ? \"\" : undefined}>");
     expect(src).toContain("<tr className={ROW} {...rowState({ checked })}>");
     expect(readFileSync("src/app/globals.css", "utf8")).toContain(".gms-row > th { background-image:");
   });

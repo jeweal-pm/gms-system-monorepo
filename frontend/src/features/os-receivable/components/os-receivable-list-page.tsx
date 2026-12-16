@@ -40,11 +40,14 @@ import type { OsReceivableRow } from "../types";
 import { createViewStore, DEFAULT_VIEW, type ViewPrefs } from "../view-prefs";
 import { CustomerFilter, DueDateRange, StatusSelect } from "./filters";
 import { SettleNowButton } from "@/features/settlement/components/settle-now-button";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { PrintExcel } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { RECEIVABLE_HREF } from "@/features/receivable/form";
 import { OsReceivableTable } from "./os-receivable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsReceivableViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -225,10 +228,42 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
     );
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
       <CustomizeViewLayout panel={<OsReceivableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
-        <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+        <div className={`${REPORT_CARD} print:hidden`}>
+          {selected.size > 0 ? (
+            // Owner 2026-12-16: ticked rows turn the filter row into the selection bar — n selected · Select all n matching ⇄
+            // Deselect all n matching · Print · Excel · Receive Now · ✕.
+            <ItemSelectionBar
+              inline
+              count={selected.size}
+              total={rows.length}
+              allSelected={rows.length > 0 && rows.every((row) => selected.has(row.saleId))}
+              onSelectAll={() => togglePage(true)}
+              onClear={() => togglePage(false)}
+              labels={{ selectAll: `Select all ${rows.length} matching`, clear: `Deselect all ${rows.length} matching`, allCount: `${selected.size} selected` }}
+              actions={
+                <>
+                  <PrintExcel canPrint={canPrint} printDisabled={false} onPrint={print} printLabel="Print selected rows" excel={excel} />
+                  <span className="ml-2 inline-flex">
+                    {canOpenReceivable && (
+                      <SettleNowButton
+                        rows={[...selected.values()]}
+                        partyKey="customerId"
+                        partyOf={(row) => row.customerId}
+                        idOf={(row) => row.saleId}
+                        settled={(row) => row.status === "SETTLED"}
+                        noRate={(row) => row.amount === null}
+                        href={RECEIVABLE_HREF}
+                        copy={{ label: "Receive Now", party: "customer", documents: "sales", settledLabel: "Received" }}
+                      />
+                    )}
+                  </span>
+                </>
+              }
+            />
+          ) : (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-wrap items-start gap-2">
               <SearchBox value={query} onChange={setQuery} placeholder={SEARCH_PLACEHOLDER} label={SEARCH_PLACEHOLDER} />
@@ -244,30 +279,13 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
               <DueDateRange dueFrom={state.dueFrom} dueTo={state.dueTo} today={today} serverProblem={rangeFieldError(page.error)} onChange={(patch) => navigate(withFilters(state, patch))} />
             </div>
             <div className="flex items-center gap-3">
-              {selected.size > 0 && (
-                <span className="text-gms-body font-medium" aria-live="polite">
-                  {`${selected.size} selected`}
-                </span>
-              )}
-              {canOpenReceivable && (
-                <SettleNowButton
-                  rows={[...selected.values()]}
-                  partyKey="customerId"
-                  partyOf={(row) => row.customerId}
-                  idOf={(row) => row.saleId}
-                  settled={(row) => row.status === "SETTLED"}
-                  noRate={(row) => row.amount === null}
-                  href={RECEIVABLE_HREF}
-                  copy={{ label: "Receive now", party: "customer", documents: "sales", settledLabel: "Received" }}
-                />
-              )}
               <ToolIcons
                 customizeRef={customizeRef}
                 customizeOpen={customizeOpen}
                 onCustomize={() => setCustomizeOpen(true)}
                 canPrint={canPrint}
                 printDisabled={rows.length === 0}
-                printLabel={selected.size > 0 ? "Print selected rows" : "Print current page"}
+                printLabel="Print current page"
                 onPrint={print}
                 excel={excel}
                 refreshing={refreshing}
@@ -275,6 +293,7 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
               />
             </div>
           </div>
+          )}
           {content}
         </div>
       </CustomizeViewLayout>

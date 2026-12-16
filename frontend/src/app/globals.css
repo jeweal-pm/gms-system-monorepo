@@ -441,16 +441,17 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 /* Owner 2026-12-14: native dropdown lists look like the Vendor / Customer popover — white card, #EDEDED border, grey
    (#F3F3F3) hover instead of the OS blue, chosen option teal — wherever the browser supports customizable selects
    (Chromium); elsewhere the OS list stays. Unlayered on purpose so it beats a field's `appearance-none`; a select that
-   draws its own chevron (`appearance-none`) hides the built-in picker icon. */
+   draws its own chevron (`appearance-none`) hides the built-in picker icon. Owner 2026-12-15: calendar Month / Year lists keep the browser native dropdown
+   (`data-native-picker`). */
 @supports (appearance: base-select) {
-  select,
-  ::picker(select) { appearance: base-select; }
+  select:not([data-native-picker]),
+  select:not([data-native-picker])::picker(select) { appearance: base-select; }
   /* base-select renders the field as a flex box with align-items: normal, pinning the label to the top of tall fields. */
-  select { align-items: center; }
-  select.appearance-none::picker-icon { display: none; }
-  select::picker-icon { color: var(--color-gms-text); transition: rotate 150ms; }
-  select:open::picker-icon { rotate: 180deg; }
-  ::picker(select) {
+  select:not([data-native-picker]) { align-items: center; }
+  select:not([data-native-picker]).appearance-none::picker-icon { display: none; }
+  select:not([data-native-picker])::picker-icon { color: var(--color-gms-text); transition: rotate 150ms; }
+  select:not([data-native-picker]):open::picker-icon { rotate: 180deg; }
+  select:not([data-native-picker])::picker(select) {
     margin-block: 4px;
     padding-block: 8px;
     border: 1px solid var(--color-gms-border);
@@ -458,11 +459,11 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
     background: #fff;
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
-  select option { padding: 6px 12px; font-size: 14px; line-height: 20px; color: var(--color-gms-text); background: transparent; }
-  select option:hover,
-  select option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }
-  select option:checked { font-weight: 500; color: var(--color-gms-primary); }
-  select option::checkmark { display: none; }
+  select:not([data-native-picker]) option { padding: 6px 12px; font-size: 14px; line-height: 20px; color: var(--color-gms-text); background: transparent; }
+  select:not([data-native-picker]) option:hover,
+  select:not([data-native-picker]) option:focus-visible { background: var(--color-gms-surface-sunken); outline: none; }
+  select:not([data-native-picker]) option:checked { font-weight: 500; color: var(--color-gms-primary); }
+  select:not([data-native-picker]) option::checkmark { display: none; }
 }
 
 /* Owner 2026-12-14: the toast stack moves smoothly between collapsed (peeking) and fanned out. */
@@ -509,3 +510,15 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 
 /* Owner 2026-12-14: once a report column is resized (ColumnResizer), the table is fixed-layout; long text ends in "…". */
 table[data-resized] :is(th, td) { overflow: hidden; text-overflow: ellipsis; }
+
+/* Owner 2026-12-15: an open main row of an expandable report table stays under the sticky header while its sub-rows
+   scroll (use-sticky-groups.ts pushes it away at the end of its group). Frozen left cells stay above the others when
+   scrolled sideways; the header (z 4) stays above all. */
+tr[data-group-open] > :is(td, th) {
+  position: sticky;
+  top: calc(var(--gms-sticky-top, 0px) - var(--gms-push, 0px));
+  z-index: 2;
+  background-color: inherit;
+  box-shadow: inset 0 -1px 0 #E9EDED;
+}
+tr[data-group-open] > :is(td, th)[style*="left"] { z-index: 3; }

@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
 import { createElement, createRef, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { isPermissionDenied, LOAD_ERROR, loadErrorMessage, memoOutstandingAccess } from "@/features/memo-outstanding-vendor/api";
 import { CustomizeViewPanel } from "@/features/memo-outstanding-vendor/components/customize-view-panel";
-import { SelectionBar, Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
+import { Toolbar, VendorFilter } from "@/features/memo-outstanding-vendor/components/filter-bar";
 import { EmptyState, filterSummary } from "@/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page";
 import { OutstandingTable } from "@/features/memo-outstanding-vendor/components/outstanding-table";
 import { KpiCards, Pager } from "@/features/memo-outstanding-vendor/components/parts";
@@ -264,15 +265,17 @@ describe("UT-MOV-F2 Customize view", () => {
 });
 
 describe("UT-MOV-F2 selection, Print and Excel", () => {
-  it("selection bar: n selected, Show selected rows only and Clear only — Print / Excel stay on the toolbar (owner 2026-12-14)", () => {
-    const bar = html(SelectionBar, { count: 2, selectedOnly: false, onSelectedOnly: noop, onClear: noop });
-    expect(bar).toContain("2 selected");
-    expect(bar).toContain("Show selected rows only");
-    expect(bar).toContain('aria-checked="false"');
-    expect(bar).toContain("Clear");
-    expect(bar).not.toContain("Print");
-    expect(bar).not.toContain("Excel");
-    expect(html(SelectionBar, { count: 1, selectedOnly: true, onSelectedOnly: noop, onClear: noop })).toContain('aria-checked="true"');
+  // Owner 2026-12-16: the shared selection bar replaces the filter row; Select all turns into Clear selection once every
+  // shown item is ticked, and Print / Excel plus the selected-only switch sit after it.
+  it("selection bar: n selected · Select all ⇄ Clear selection, Print / Excel; no selected-only switch (owner 2026-12-16)", () => {
+    const page = readFileSync("src/features/memo-outstanding-vendor/components/memo-outstanding-vendor-page.tsx", "utf8");
+    expect(page).toContain("<ItemSelectionBar");
+    expect(page).toContain("allSelected={allSelected}");
+    expect(page).toContain("onSelectAll={selectAll}");
+    expect(page).toContain("printLabel=\"Print selected\"");
+    expect(page).not.toContain("onRemove=");
+    expect(page).not.toContain("Show selected rows only");
+    expect(page).not.toContain("SelectedOnly");
   });
 
   it("toolbar hides Print without PRINT and Excel without EXCEL (export-print S-08)", () => {

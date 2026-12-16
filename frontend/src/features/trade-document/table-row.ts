@@ -28,6 +28,12 @@ export function headCase(text: string): string {
  * The header row stays put (sticky top-0 on the thead).
  */
 export const REPORT_TABLE_SCROLL = "gms-head-band max-h-[max(20rem,calc(var(--app-vh)-23rem))] overflow-auto";
+/**
+ * Owner 2026-12-15: the bordered, rounded frame around REPORT_TABLE_SCROLL. It clips the scroll box's vertical
+ * scrollbar gutter (useHeadBand pulls the box out by the gutter width), so tinted rows reach the right edge with no
+ * white strip; the box still scrolls by wheel, touch and keyboard, and the horizontal bar stays.
+ */
+export const REPORT_TABLE_FRAME = "overflow-hidden rounded-gms-md border bg-gms-surface";
 
 export const TABLE_ROW = "gms-row border-b border-[#EEF0F2] bg-white";
 
@@ -67,3 +73,20 @@ export function useStickyEnd(tableRef: RefObject<HTMLTableElement | null>) {
     return () => observer.disconnect();
   }, [tableRef]);
 }
+
+/**
+ * Owner 2026-12-15: every item section heading ("Item 5 rows" + its tools) is the same: an 18 px title and a 36 px tall
+ * row whether or not it has a From Stock / PU button, so switching between pages never moves the table.
+ */
+export const ITEM_SECTION_HEAD = "relative mb-4 flex min-h-9 flex-wrap items-center gap-4";
+export const ITEM_SECTION_TITLE = "text-lg font-medium text-[#1C252E]";
+
+/**
+ * Owner design 2026-12-15 (report layout): the title sits on the grey page; the body (KPI cards, filters, toolbar, table,
+ * pager) is one white card with 24 px padding and rounded corners. Every report page uses these two.
+ */
+export const REPORT_PAGE = "min-h-full space-y-4 bg-gms-page p-4 sm:p-6";
+export const REPORT_CARD = "space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6";
+
+/** Owner 2026-12-16: the left edge of a column locked to the right of a table — a 1 px line plus a soft shadow to the left. */
+export const LOCKED_COLUMN_EDGE = "shadow-[inset_1px_0_0_#C3CCCC,-6px_0_8px_-4px_rgb(16_40_40/0.10)]";

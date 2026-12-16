@@ -204,22 +204,33 @@ export function RowNoteField({ value, readOnly, onChange }: { value: string; rea
 const NOTE_CLASS =
   "block w-full resize-none rounded-gms-md border border-gms-border bg-gms-surface px-3 py-2 text-sm text-gms-text transition-colors placeholder:text-gms-text-placeholder hover:border-gms-text-placeholder outline-none focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:cursor-default read-only:bg-gms-field-disabled read-only:hover:border-gms-border read-only:focus:border-gms-border read-only:focus:ring-0";
 
-/** L-02 photo box beside the Load table: the selected row's first photo, count and note. */
+/**
+ * L-02 photo box beside the Load table: the selected row's first photo, count and note. Owner 2026-12-15: the same box as
+ * the transaction pages (ItemPhotoBox): 272 px, 12 px padding, 10 px radius, #DCE1E2 border, a 4:3 photo area that is
+ * dashed with a circle and "Add up to 5 photos" when empty, 14 px text, Item Note below.
+ */
 export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pick<LoadRowValues, "photoIds" | "itemNote"> | null; index: number | null; photoUrl?: (id: string) => string }) {
   const first = row?.photoIds[0];
   return (
-    <div className="hidden w-[200px] shrink-0 rounded-xl border border-[#E3E6EA] p-2 lg:block">
-      <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-[#F9F9F9] text-center text-xs text-[#6B7480]">
+    <div className="relative hidden w-[272px] shrink-0 lg:block">
+      <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
         {first ? (
-          // eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route
-          <img src={photoUrl(first)} alt={`Row ${(index ?? 0) + 1} photo`} className="size-full object-cover" />
+          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#F8F8F8]">
+            {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}
+            <img src={photoUrl(first)} alt={`Row ${(index ?? 0) + 1} photo`} className="absolute inset-0 size-full object-cover" />
+          </div>
         ) : (
-          <span>{row ? `Row ${(index ?? 0) + 1} · no photos` : `Add up to ${PHOTO_MAX} photos`}</span>
+          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">
+            <span aria-hidden className="size-12 rounded-full border-2 border-dashed border-[#A9B1B9]" />
+            {row ? `Row ${(index ?? 0) + 1} · no photos` : `Add up to ${PHOTO_MAX} photos`}
+          </div>
         )}
+        {row && row.photoIds.length > 1 && <p className="text-xs text-[#6B7480]">{row.photoIds.length} photos</p>}
+        <div>
+          <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
+          <p className="mt-1 text-sm break-words text-[#A9B1B9]">{row?.itemNote || "-"}</p>
+        </div>
       </div>
-      {row && row.photoIds.length > 1 && <p className="mt-1 text-xs text-[#6B7480]">{row.photoIds.length} photos</p>}
-      <p className="mt-3 text-xs font-medium text-[#1C252E]">Item Note</p>
-      <p className="mt-1 text-xs break-words text-[#6B7480]">{row?.itemNote || "-"}</p>
     </div>
   );
 }

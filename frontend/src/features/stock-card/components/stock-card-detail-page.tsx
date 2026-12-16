@@ -33,6 +33,7 @@ import { DateRange, EmptyCard, ErrorBanner, SearchBox, TableSkeleton, ToolIcons 
 import { StockCardHeaderBlock, StockCardHeaderSkeleton } from "./stock-card-header";
 import { StockCardTransactionsTable } from "./stock-card-transactions-table";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
 
@@ -111,7 +112,7 @@ function StockCardDetail({ cardKey, canPrint, canExcel }: { cardKey: string; can
   const txnFailed = txn.isError && !txn.data;
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={REPORT_PAGE}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <BackLink />
@@ -123,7 +124,7 @@ function StockCardDetail({ cardKey, canPrint, canExcel }: { cardKey: string; can
         <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} excel={excel} />
       </div>
 
-      <div className="space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6 print:hidden">
+      <div className={`${REPORT_CARD} print:hidden`}>
         {head ? <StockCardHeaderBlock header={head} /> : headerFailed ? <ErrorBanner message={loadErrorMessage(header.error)} onRetry={retry} /> : <StockCardHeaderSkeleton />}
 
         <div className="flex flex-wrap items-start gap-2.5">

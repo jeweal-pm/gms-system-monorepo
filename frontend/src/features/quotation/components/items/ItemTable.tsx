@@ -16,15 +16,15 @@ type Column = { title: string; sub?: string; align?: "right"; className?: string
 
 /** `stockId`: true = Stock ID column text, false = none (Purchase Order), "lot" = the Lot replaces the Stock ID (lot-based-stock round 1). */
 export const itemColumns = (stoneCode: boolean, location = true, stockId: boolean | "lot" = true, priceTitle = DEFAULT_PRICE_TITLE): Column[] => [
-  stockId === "lot" ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[200px]" },
-  ...(location ? [{ title: "Location", className: "w-[96px]" }] : []),
-  { title: "Stone", sub: "Shape · Size", className: "w-[150px]" },
-  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[150px]" },
-  { title: "Cer Type", sub: "Cer No.", className: "w-[140px]" },
-  { title: "Pcs", align: "right", className: "w-[64px]" },
-  { title: "Weight (ct)", align: "right", className: "w-[100px]" },
-  { title: priceTitle, sub: "Unit", align: "right", className: "w-[130px]" },
-  { title: "Amount", align: "right", className: "gms-end2 w-[120px] bg-[#E9EDED]" },
+  stockId === "lot" ? { title: "Lot", sub: "Stone Code", className: "w-[158px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[158px]" } : { title: "Stock ID", sub: "Lot", className: "w-[158px]" },
+  ...(location ? [{ title: "Location", className: "w-[100px]" }] : []),
+  { title: "Stone", sub: "Shape · Size", className: "w-[120px]" },
+  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[140px]" },
+  { title: "Cer Type", sub: "Cer No.", className: "w-[100px]" },
+  { title: "Pcs", align: "right", className: "w-[56px]" },
+  { title: "Weight (ct)", align: "right", className: "w-[108px]" },
+  { title: priceTitle, sub: "Unit", align: "right", className: "w-[120px]" },
+  { title: "Amount", align: "right", className: "gms-end2 w-[140px] bg-[#E9EDED]" },
 ];
 
 export type RowAction = "edit" | "duplicate" | "clear" | "remove";
@@ -98,14 +98,17 @@ export function ItemTable({
 
   return (
     <div className="min-w-0 flex-1">
-      <div ref={scrollRef} className="overflow-auto rounded-lg">
-        <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]">
+      <div ref={scrollRef} className="overflow-auto rounded-lg [scrollbar-gutter:stable]">
+        {/* Owner 2026-12-15: fixed column widths, so long Color · Clarity / Cutting · Quality text (or removing every row) never
+            moves the columns; text longer than its column ends in "…" (rows stay on one line). The widths above add up to the
+            1210 px minimum. The scrollbar's room is kept, so it disappearing (rows removed) does not widen the columns. */}
+        <table ref={tableRef} className="w-full min-w-[1210px] table-fixed border-collapse text-sm text-[#1C252E] [&_td:not(:has(input,button))]:overflow-hidden [&_td:not(:has(input,button))]:text-ellipsis [&_td>div]:truncate">
           <thead className={cx("sticky top-0 z-10 text-left", TABLE_HEAD)}>
             <tr>
               {/* Owner design 2026-11-30 (View Only): no checkbox / remove columns while viewing. */}
               {!readOnly && (
                 <>
-                  <th className="w-10 px-3 py-3">
+                  <th className="w-11 px-3 py-3">
                     <input
                       type="checkbox"
                       aria-label="Select all rows"
@@ -117,7 +120,7 @@ export function ItemTable({
                   <th className="w-9" />
                 </>
               )}
-              <th className="w-8 px-2 text-center font-normal text-[#6B7480]">#</th>
+              <th className="w-[36px] px-2 text-center font-normal text-[#6B7480]">#</th>
               {COLUMNS.map((c) => (
                 <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>

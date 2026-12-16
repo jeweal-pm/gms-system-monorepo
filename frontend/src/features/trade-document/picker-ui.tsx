@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowRight, MessageSquare, Search, X } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { MessageSquare, Search, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { SortIcon } from "@/components/ui/sort-icon";
-import { DateInput } from "@/components/ui/date-input";
+import { ReportDateRange } from "@/components/ui/report-date-range";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
 import { headCase } from "./table-row";
+import { ItemSelectionBar } from "./item-selection-bar";
+import { useHeadBand } from "./use-head-band";
 
 /**
  * Shared look of every item-picker dialog (owner 2026-11-20, designs 135–148 on the table design system 136): the
@@ -68,9 +70,12 @@ export function PickerDialog({
   dialogRef,
   onKeyDown,
   children,
+  size = "full",
 }: {
   titleId: string;
   title: string;
+  /** Owner 2026-12-16: "compact" = 640 px wide (Load to Stock → From Purchase); both fill the screen height minus equal margins. */
+  size?: "full" | "compact";
   onClose: () => void;
   /** Backdrop click; undefined leaves the dialog open (e.g. while a nested dialog owns the screen). */
   onBackdrop?: (() => void) | undefined;
@@ -86,7 +91,12 @@ export function PickerDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="gms-modal-in flex h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
+        className={cx(
+          "gms-modal-in flex flex-col rounded-gms-lg bg-white shadow-2xl",
+          size === "compact"
+            ? "h-[calc(var(--app-vh)_-_48px)] w-[min(640px,calc(var(--app-vw)_-_32px))]"
+            : "h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))]",
+        )}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">
@@ -97,25 +107,46 @@ export function PickerDialog({
             <X className="size-5" />
           </IconButton>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6 lg:px-14">{children}</div>
+        <div className={cx("flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6", size === "full" && "lg:px-14")}>{children}</div>
       </div>
     </div>
   );
 }
 
-/** Toolbar: optional leading controls (tabs), then search and Start → Due on the right (design: top right). */
+export type PickerSelection = { count: number; total: number; allSelected: boolean; onSelectAll: () => void; onClear: () => void };
+
+/**
+ * Toolbar: optional leading controls (tabs / filters), then search and Start → Due on the right.
+ * Owner 2026-12-16: while rows are ticked the leading controls become the selection bar (n selected · Select all ⇄ Clear
+ * selection · ✕), as on the item tables and reports; search and dates stay so the user can keep looking.
+ */
 export function PickerToolbar({
   lead,
   search,
   dates,
+  selection,
 }: {
+  selection?: PickerSelection;
   lead?: ReactNode;
   search: { value: string; onChange: (text: string) => void; placeholder: string; label: string; maxLength?: number };
   dates?: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void; fromLabel: string; toLabel: string };
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
-      {lead}
+      {selection && selection.count > 0 ? (
+        <div className="min-w-[280px] flex-1">
+          <ItemSelectionBar
+            inline
+            count={selection.count}
+            total={selection.total}
+            allSelected={selection.allSelected}
+            onSelectAll={selection.onSelectAll}
+            onClear={selection.onClear}
+          />
+        </div>
+      ) : (
+        lead
+      )}
       <label className="ml-auto flex h-9 w-full max-w-[360px] items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm">
         <Search aria-hidden className="size-4 shrink-0 text-[#1C252E]" />
         <input
@@ -128,26 +159,44 @@ export function PickerToolbar({
           className="w-full bg-transparent outline-none placeholder:text-gms-text-subtle"
         />
       </label>
-      {dates && <div className="flex h-9 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm text-[#1C252E]">
-        <DateInput aria-label={dates.fromLabel} placeholder="Start" value={dates.from} onChange={dates.onFrom} className="w-[110px] bg-transparent outline-none" />
-        <ArrowRight aria-hidden className="size-4 text-gms-text-muted" />
-        <DateInput aria-label={dates.toLabel} placeholder="Due" value={dates.to} onChange={dates.onTo} className="w-[110px] bg-transparent outline-none" />
-      </div>}
+      {dates && (
+        // Owner 2026-12-15: the same Start → Due box and calendar as the reports.
+        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="bg-white" />
+      )}
     </div>
   );
 }
 
 /** The bordered table area that fills the dialog, scrolling under a sticky header, with the footer at its bottom. */
 export function PickerFrame({ children, footer, minWidth = "min-w-[1200px]" }: { children: ReactNode; footer: ReactNode; minWidth?: string }) {
+  // Owner 2026-12-16: no white strip beside the grey header — the scrollbar gutter is pulled under the frame and painted.
+  const scroll = useRef<HTMLDivElement>(null);
+  useHeadBand(scroll);
+  useSteadyColumns(scroll);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-gms-md border border-gms-border">
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroll} className="gms-head-band min-h-0 flex-1 overflow-auto">
         {/* Owner 2026-11-30: one line per cell; the modal table scrolls sideways. */}
         <table className={cx("w-full border-collapse whitespace-nowrap text-sm text-[#1C252E]", minWidth)}>{children}</table>
       </div>
       {footer}
     </div>
   );
+}
+
+/**
+ * Owner 2026-12-16: filtering or searching the picker must not make the columns jump (e.g. Cer type moved as rows came and
+ * went). When the first rows show, each header cell's width becomes its minimum while the dialog is open (offsetWidth,
+ * so the opening scale animation does not skew it). Columns may still grow for wider content.
+ */
+function useSteadyColumns(ref: { current: HTMLElement | null }) {
+  const frozen = useRef(false);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (frozen.current || !box || !box.querySelector("tbody input[type=checkbox]")) return;
+    frozen.current = true;
+    for (const cell of box.querySelectorAll<HTMLElement>("thead th")) cell.style.minWidth = `${cell.offsetWidth}px`;
+  });
 }
 
 /** The grey sticky header (#E9EDED). */

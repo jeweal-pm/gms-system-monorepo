@@ -21,6 +21,10 @@ describe("UT-NUM-STEP NumberInput arrows", () => {
     expect(html).toContain("peer-disabled:hidden peer-read-only:hidden");
     expect(html).toContain("pr-20");
     expect(html).toContain("right-9");
+    // Owner 2026-12-15: a one-character unit (%) keeps only 56 px on the right, so typed digits stay visible.
+    const percent = renderToStaticMarkup(createElement(NumberInput, { suffix: "%", placeholder: "0" }));
+    expect(percent).toContain("pr-14");
+    expect(percent).not.toContain("pr-20");
     const view = renderToStaticMarkup(createElement(ViewModeProvider, { value: true }, createElement(NumberInput)));
     expect(view).not.toContain("data-number-stepper");
   });

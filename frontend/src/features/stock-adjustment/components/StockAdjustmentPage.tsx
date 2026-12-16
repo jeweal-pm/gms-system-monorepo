@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
 import { ScanIcon } from "@/components/ui/scan-icon";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
@@ -26,6 +25,8 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -231,8 +232,8 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
 
       <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex flex-wrap items-center gap-4">
-            <h2 className="text-lg font-medium text-[#1C252E]">Stock Adjustment</h2>
+          <div className={ITEM_SECTION_HEAD}>
+            <h2 className={ITEM_SECTION_TITLE}>Stock Adjustment</h2>
             <span className="-ml-2 text-xs text-[#6B7480]">{rowCount} row{rowCount === 1 ? "" : "s"}</span>
             <span ref={fromStockRef}><Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>From Stock</Button></span>
             <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}><ScanIcon /></IconButton>
@@ -242,7 +243,15 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
                 <Button size="sm" type="submit" disabled={scanning || !scan.trim()}>{scanning ? "Adding…" : "Add"}</Button>
               </form>
             )}
-            {selected.size > 0 && !readOnly && <Button size="sm" variant="danger-outline" onClick={() => removeLines([...selected])}><Trash2 className="size-4" /> Remove {selected.size} selected</Button>}
+            {!readOnly && (
+              <ItemSelectionBar
+                count={selected.size}
+                total={values.lines.length}
+                onSelectAll={() => setSelected(new Set(values.lines.map((row) => row.key)))}
+                onClear={() => setSelected(new Set())}
+                onRemove={() => removeLines([...selected])}
+              />
+            )}
           </div>
           <AdjustmentTable lines={values.lines} editable={!readOnly} selected={selected} rowErrors={rowErrors} onSelect={toggle} onSelectAll={(all) => setSelected(all ? new Set(values.lines.map((line) => line.key)) : new Set())} onChange={changeLine} onRemove={(key) => removeLines([key])} onPick={openPicker} />
           {values.lines.length > ROW_MAX && <p role="alert" className="mt-2 text-sm text-gms-danger">A document can contain up to 200 stock rows.</p>}

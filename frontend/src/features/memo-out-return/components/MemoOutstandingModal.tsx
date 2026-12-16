@@ -29,6 +29,7 @@ import {
   pickerSub,
 } from "@/features/trade-document/picker-ui";
 import { memoOutstandingLoadError, useMemoOutstanding, type MemoOutstandingItem } from "../api";
+import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
 
 /**
  * Memo Outstanding picker (memo-out-return UI rev 4, SA-MOR-15; look: designs 141 / 142): the customer's approved Memo
@@ -37,6 +38,12 @@ import { memoOutstandingLoadError, useMemoOutstanding, type MemoOutstandingItem 
  * its discount and the amount of the outstanding. Search + Start → Due (Memo Out Doc Date) filter; rows already on the
  * document are left out; 50 a page with Load more. OK adds the checked rows.
  */
+// Owner 2026-12-16: Stone code · Location · Stone · Color · Clarity dropdowns in the picker toolbar.
+// This modal lists by Stock ID (no stone code column), so the first dropdown is Stock ID.
+const LINE_FILTERS = stoneFilterDefs<MemoOutstandingItem>((item) => ({ ...item, stoneCode: item.stockId })).map((def) =>
+  def.key === "stoneCode" ? { ...def, key: "stockId", label: "Stock ID" } : def,
+);
+
 export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pickedIds, onCancel, onConfirm }: {
   customerId: string;
   currency: string;
@@ -68,7 +75,8 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
   const items = (outstanding.data?.pages ?? []).flatMap((page) => page.items).filter((item) => !pickedIds.has(item.memoOutLineId));
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   // Owner 2026-12-07: every column sorts (the rows loaded so far).
-  const { rows: shown, sortProps } = usePickerSort(items, {
+  const filtered = usePickerFilters(items, LINE_FILTERS);
+  const { rows: shown, sortProps } = usePickerSort(filtered.rows, {
     doc: (item) => item.memoOut.docNo,
     stock: (item) => item.stockId,
     location: (item) => item.location,
@@ -80,7 +88,7 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
     price: (item) => num(item.unitPrice),
     amount: (item) => num(item.amount),
   });
-  const allChecked = items.length > 0 && items.every((item) => checked.has(item.memoOutLineId));
+  const allChecked = filtered.rows.length > 0 && filtered.rows.every((item) => checked.has(item.memoOutLineId));
   const columns = 12;
   const green = pickerGroupTone.green;
   const toggle = (id: string) =>
@@ -94,6 +102,8 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
   return (
     <PickerDialog titleId={titleId} title="Memo Outstanding" onClose={onCancel}>
       <PickerToolbar
+        selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.memoOutLineId)])), onClear: () => setChecked(new Set()) }}
+        lead={filtered.lead}
         search={{ value: search, onChange: setSearch, placeholder: "Search Memo Out No., Stock ID, Lot, Stone, Cer No.", label: "Search memo outstanding" }}
         dates={{ from, to, onFrom: setFrom, onTo: setTo, fromLabel: "Memo out from", toLabel: "Memo out to" }}
       />
@@ -108,8 +118,8 @@ export function MemoOutstandingModal({ customerId, currency, excludeReturnId, pi
                 aria-label="Select all"
                 className={pickerCheckbox}
                 checked={allChecked}
-                disabled={items.length === 0}
-                onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.memoOutLineId)))}
+                disabled={filtered.rows.length === 0}
+                onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.memoOutLineId)))}
               />
             </th>
             <th scope="col" rowSpan={2} className="w-8 text-sm font-medium">#</th>

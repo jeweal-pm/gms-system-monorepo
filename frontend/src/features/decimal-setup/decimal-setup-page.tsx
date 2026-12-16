@@ -85,7 +85,7 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-gms-page">
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 pb-6 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
             <h1 className="text-gms-title font-medium text-gms-text-heading">Decimal Setup</h1>
@@ -111,25 +111,25 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
         </div>
 
         {formError && (
-          <div className="mb-4 max-w-[640px]">
+          <div className="mb-4">
             <FormErrorBanner message={formError.message} onReload={formError.conflict ? () => void reloadLatest() : undefined} reloading={reloading} />
           </div>
         )}
         {saved.isError && !setup && <DetailLoadError message={loadErrorMessage(saved.error)} onRetry={() => void saved.refetch()} />}
-        {saved.isPending && <div aria-busy="true" aria-label="Loading decimal setup" className="h-[180px] max-w-[640px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
+        {saved.isPending && <div aria-busy="true" aria-label="Loading decimal setup" className="h-[180px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
 
         {shown && (
-          <Card title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text" className="max-w-[640px]">
+          <Card className="flex-1" title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text">
             <div className="flex flex-col gap-4" aria-live={editing ? "polite" : undefined}>
               <PlacesField id="decimal-weight" label="Weight (ct) decimals" kind="weight" value={shown.weightPlaces} disabled={!editing || saving}
                 onChange={(weightPlaces) => setDraft((current) => (current ? { ...current, weightPlaces } : current))} />
               <PlacesField id="decimal-price" label="Price decimals" kind="price" value={shown.pricePlaces} disabled={!editing || saving}
                 onChange={(pricePlaces) => setDraft((current) => (current ? { ...current, pricePlaces } : current))} />
             </div>
-            <p className="mt-4 text-gms-label text-gms-text-secondary">
+            <p className="mt-4 text-gms-body text-gms-text-secondary">
               Applies to every page. Pieces are always whole numbers; percentages and exchange rates keep their own decimals.
             </p>
-            {updated && <p className="mt-2 text-gms-label text-gms-text-secondary">{updated}</p>}
+            {updated && <p className="mt-2 text-gms-body text-gms-text-secondary">{updated}</p>}
           </Card>
         )}
       </div>
@@ -151,7 +151,7 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
 export function PlacesField({ id, label, kind, value, disabled, onChange }: { id: string; label: string; kind: DecimalKind; value: number; disabled: boolean; onChange: (value: number) => void }) {
   return (
     <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[180px_auto_1fr]">
-      <label htmlFor={id} className="text-gms-label font-medium text-gms-text">{label}</label>
+      <label htmlFor={id} className="text-gms-body font-medium text-gms-text">{label}</label>
       <select
         id={id}
         value={value}
@@ -165,7 +165,7 @@ export function PlacesField({ id, label, kind, value, disabled, onChange }: { id
           </option>
         ))}
       </select>
-      <span className="tabular-nums text-gms-label text-gms-text-secondary">Example {exampleText(kind, value)}</span>
+      <span className="tabular-nums text-gms-body text-gms-text-secondary">Example {exampleText(kind, value)}</span>
     </div>
   );
 }

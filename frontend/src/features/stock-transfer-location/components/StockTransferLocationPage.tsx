@@ -1,6 +1,5 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { ScanIcon } from "@/components/ui/scan-icon";
@@ -59,6 +58,8 @@ import { ViewDetails } from "@/features/trade-document/view-details";
 import { useDocumentExport } from "@/features/export-print/components/document-export";
 import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
+import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -386,8 +387,8 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
 
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
-              <div className="mb-4 flex flex-wrap items-center gap-4">
-                <h2 className="text-lg font-medium text-[#1C252E]">Item</h2>
+              <div className={ITEM_SECTION_HEAD}>
+                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">
                   {rows.length} item{rows.length === 1 ? "" : "s"}
                 </span>
@@ -413,10 +414,14 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                     </Button>
                   </form>
                 )}
-                {checked.size > 0 && !readOnly && (
-                  <Button size="sm" variant="danger-outline" onClick={() => setRows(removeRows(getValues(), checked).rows)}>
-                    <Trash2 className="size-4" /> Remove {checked.size} selected
-                  </Button>
+                {!readOnly && (
+                  <ItemSelectionBar
+                    count={checked.size}
+                    total={rows.length}
+                    onSelectAll={() => setChecked(new Set(rows.map((row) => row.key)))}
+                    onClear={() => setChecked(new Set())}
+                    onRemove={() => setRows(removeRows(getValues(), checked).rows)}
+                  />
                 )}
               </div>
               <TransferTable

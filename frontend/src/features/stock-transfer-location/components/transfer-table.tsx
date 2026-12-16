@@ -6,7 +6,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { cx, NumberInput, SelectMenu } from "@/features/quotation/components/ui";
 import { formatUnitPrice } from "@/features/quotation/lib/format";
 import { emptyRowCount, newLocationOptions, nextSort, sortedRows, unitText, type SortKey, type SortState, type TransferRow } from "../form";
-import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW, LOCKED_COLUMN_EDGE } from "@/features/trade-document/table-row";
 
 export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 
@@ -17,7 +17,7 @@ const TEAL_HEAD = cx(COLUMN_TONE.teal.head, "text-[#0E5E63]");
  * cells need an opaque background (`bg-inherit` takes the row's) and draw their divider and edge shadow as box-shadows,
  * since collapsed borders do not travel with sticky cells.
  */
-const LOCK_EDGE = "shadow-[inset_1px_0_0_#D5DADF,-6px_0_8px_-6px_rgb(28_37_46/0.18)]";
+const LOCK_EDGE = LOCKED_COLUMN_EDGE;
 const LOCK = {
   location: cx("sticky right-[260px] z-[1] w-[260px] min-w-[260px] max-w-[260px]", LOCK_EDGE),
   pcs: "sticky right-[150px] z-[1] w-[110px] min-w-[110px] max-w-[110px]",
@@ -132,9 +132,9 @@ export function TransferTable(props: TransferTableProps) {
                 <td className="px-2 py-4 text-[#6B7480]">{number}</td>
                 <td colSpan={6} className="p-0">
                   {readOnly ? (
-                    <span className="block h-14" />
+                    <span className="block h-10" />
                   ) : (
-                    <button type="button" onClick={onPickEmpty} className="block h-14 w-full px-3 text-left text-sm text-[#95A0A9]">
+                    <button type="button" onClick={onPickEmpty} className="block h-10 w-full px-3 text-left text-sm text-[#95A0A9]">
                       {EMPTY_ROW_TEXT}
                     </button>
                   )}
@@ -200,8 +200,11 @@ function RowView({
           <div className="mt-1 text-xs text-[#6B7480]">{unitText(row.priceUnit)}</div>
         </td>
         <td className={cx("bg-inherit px-6 py-3", LOCK.location)}>
+          {/* Owner 2026-12-15: the list opens on document.body (portal). Inside the sticky (z-1) column every row is its own
+              stacking layer, so the next row painted over the list and it seemed to vanish. */}
           <SelectMenu
             compact
+            portal
             value={row.toLocation}
             placeholder="Select Location"
             options={newLocationOptions(locations, row.fromLocation, row.toLocation)}

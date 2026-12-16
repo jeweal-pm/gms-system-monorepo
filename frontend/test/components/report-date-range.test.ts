@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { dayClasses, dayRole, mondayGrid, RangeCalendar, ReportDateRange } from "@/components/ui/report-date-range";
+import { dayClasses, dayRole, weekGrid, RangeCalendar, ReportDateRange } from "@/components/ui/report-date-range";
 
 /** Owner Figma 2026-12-14: report filter + date range sizes, range calendar (350 px, padding 20) and day states. */
 describe("report date range (Figma 2026-12-14)", () => {
@@ -20,7 +20,7 @@ describe("report date range (Figma 2026-12-14)", () => {
     expect(html).toContain('aria-label="Clear Doc date range to"');
   });
 
-  it("calendar: 350 wide, padding 20, Month / Year selects and To day, 16 below the header, Monday first", () => {
+  it("calendar: 350 wide, padding 20, Month / Year selects and To day, 16 below the header, Sunday first", () => {
     const html = renderToStaticMarkup(createElement(RangeCalendar, { from: "2026-12-08", to: "2026-12-24", side: "from", onPick: () => {} }));
     expect(html).toContain("w-[350px] rounded-2xl border border-[#EDEDED] bg-white p-5");
     expect(html).toContain('class="mb-4 flex items-center gap-2"');
@@ -28,17 +28,17 @@ describe("report date range (Figma 2026-12-14)", () => {
     expect(html).toContain('aria-label="Year"');
     expect(html).toContain(">To day</button>");
     expect(html).toContain('class="grid grid-cols-7 gap-y-[22px]"');
-    expect([...html.matchAll(/<span>(\w)<\/span>/g)].map((m) => m[1]).join("")).toBe("MTWTFSS");
+    expect([...html.matchAll(/<span>(\w{3})<\/span>/g)].map((m) => m[1]).join(" ")).toBe("Sun Mon Tue Wed Thu Fri Sat");
   });
 
-  it("grid starts on Monday and marks weekends", () => {
-    const grid = mondayGrid(2026, 11); // December 2026 starts on a Tuesday
-    expect(grid[0]).toMatchObject({ iso: "2026-11-30", inMonth: false, weekend: false });
-    expect(grid[1]).toMatchObject({ iso: "2026-12-01", inMonth: true });
-    expect(grid[5].weekend && grid[6].weekend).toBe(true);
+  it("grid starts on Sunday (owner 2026-12-15) and marks weekends", () => {
+    const grid = weekGrid(2026, 11); // December 2026 starts on a Tuesday
+    expect(grid[0]).toMatchObject({ iso: "2026-11-29", inMonth: false, weekend: true });
+    expect(grid[2]).toMatchObject({ iso: "2026-12-01", inMonth: true, weekend: false });
+    expect(grid[6].weekend).toBe(true);
     expect(grid).toHaveLength(35); // 5 weeks, no spare trailing week (Figma)
-    expect(mondayGrid(2027, 1)).toHaveLength(28); // Feb 2027 starts on Monday: 4 weeks
-    expect(mondayGrid(2026, 7)).toHaveLength(42); // Aug 2026 needs 6 weeks
+    expect(weekGrid(2026, 1)).toHaveLength(28); // Feb 2026 starts on Sunday: 4 weeks
+    expect(weekGrid(2026, 7)).toHaveLength(42); // Aug 2026 starts on Saturday: 6 weeks
   });
 
   it("range roles: start / middle / end; one end only is single", () => {
@@ -57,9 +57,9 @@ describe("report date range (Figma 2026-12-14)", () => {
     expect(dayClasses("start", plain, false).cell).toContain("to_right,transparent_50%,#E3F0F0_50%");
     expect(dayClasses("end", plain, false).cell).toContain("to_left,transparent_50%,#E3F0F0_50%");
     expect(dayClasses("middle", plain, false).cell).toContain("bg-[#E3F0F0]");
-    expect(dayClasses(null, plain, true).circle).toContain("ring-2 ring-inset ring-[#006A70]");
-    expect(dayClasses(null, plain, true).circle).toContain("text-[#006A70]");
-    expect(dayClasses(null, { inMonth: true, weekend: true }, false).circle).toContain("text-[#637381]");
+    expect(dayClasses(null, plain, true).circle).toContain("bg-[#DF1016] text-white");
+    expect(dayClasses("single", plain, false).circle).toContain("rounded-[10px]");
+    expect(dayClasses(null, { inMonth: true, weekend: true }, false).circle).toContain("text-[#1C252E]");
     expect(dayClasses(null, { inMonth: false, weekend: false }, false).circle).toContain("text-[#A9A9A9]");
     expect(dayClasses(null, plain, false).circle).toContain("group-hover:bg-[#F3F3F3]");
   });

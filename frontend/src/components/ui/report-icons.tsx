@@ -28,14 +28,20 @@ export function CalendarIcon({ className }: IconProps) {
   );
 }
 
-/** Excel export (16 px): the green sheet with the X tile, drawn as vector so it stays sharp. */
-export function ExcelIcon({ className }: IconProps) {
+/**
+ * Owner 2026-12-15: one Excel mark on the whole website — reports use the same PNG as the page headers
+ * (document-actions ExcelIcon, /icons/excel.png) instead of a hand-drawn vector.
+ */
+export { ExcelIcon } from "./document-actions";
+
+/** Owner SVG 2026-12-15: the report toolbar's "Show subtasks" icon (a collapsed row over two sub lines), 16 px artboard. */
+export function SubtasksIcon({ size = 18, className }: { size?: number; className?: string }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={className}>
-      <rect x="4.5" y="1.5" width="10.5" height="13" rx="1" fill="#FFFFFF" stroke="#185C37" strokeWidth="0.8" />
-      <path d="M4.5 4.75H15M4.5 8H15M4.5 11.25H15M9.75 1.5V14.5" stroke="#21A366" strokeWidth="0.7" />
-      <rect x="1" y="3.5" width="8" height="9" rx="1" fill="#107C41" />
-      <path d="M3.1 5.6L6.9 10.4M6.9 5.6L3.1 10.4" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+    <svg aria-hidden width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11.9997 2.6665H3.99967C3.06625 2.6665 2.59954 2.6665 2.24302 2.84816C1.92942 3.00795 1.67445 3.26292 1.51466 3.57652C1.33301 3.93304 1.33301 4.39975 1.33301 5.33317C1.33301 6.26659 1.33301 6.7333 1.51466 7.08984C1.67445 7.40344 1.92942 7.65837 2.24302 7.81817C2.59954 7.99984 3.06625 7.99984 3.99967 7.99984H11.9997C12.9331 7.99984 13.3998 7.99984 13.7563 7.81817C14.0699 7.65837 14.3249 7.40344 14.4847 7.08984C14.6663 6.7333 14.6663 6.26659 14.6663 5.33317C14.6663 4.39975 14.6663 3.93304 14.4847 3.57652C14.3249 3.26292 14.0699 3.00795 13.7563 2.84816C13.3998 2.6665 12.9331 2.6665 11.9997 2.6665Z" />
+      <path d="M11.9997 4.66652C11.9997 4.66652 11.0177 5.99984 10.6663 5.99984C10.3149 5.99984 9.33301 4.6665 9.33301 4.6665" />
+      <path d="M1.33301 10.6665H9.33301" />
+      <path d="M1.33301 13.3335H9.33301" />
     </svg>
   );
 }

@@ -25,6 +25,7 @@ import {
 } from "@/features/trade-document/picker-ui";
 import { mergeSplitLoadError, useOwnStock } from "../api";
 import type { OwnStockRow } from "../types";
+import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
 
 export const OWN_STOCK_EMPTY = "No own stock available";
 export const OWN_STOCK_SEARCH = "Search Stock ID, Stone Code, Lot, Cer No., Location";
@@ -47,6 +48,9 @@ export type OwnStockPickerProps = {
  * (Q-MS-01/02, `GET /merge-split/stock`). Search (250 ms) + Location filter, 50 a page with Load more, OK adds the
  * ticked rows. Rendered through `MemoStockModal` with `source: "merge-split"`; no Memo Stock fallback.
  */
+// Owner 2026-12-16: Stone code · Stone · Color · Clarity dropdowns beside the existing Location filter.
+const STOCK_FILTERS = stoneFilterDefs<OwnStockRow>((item) => ({ ...item.attrs, location: item.location })).filter((def) => def.key !== "location");
+
 export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, locations, excludeDocId, currency, onCancel, onConfirm }: OwnStockPickerProps) {
   const titleId = useId();
   const nf = useNumberFormat();
@@ -68,7 +72,8 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
   const items = (stock.data?.pages ?? []).flatMap((page) => page.items).filter((item) => !pickedIds.has(item.stockUuid) && (item.availPcs > 0 || dec(item.availWeightCt) > ZERO));
   const num = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   // Owner 2026-12-07: every column sorts (the rows loaded so far).
-  const { rows: shown, sortProps } = usePickerSort(items, {
+  const filtered = usePickerFilters(items, STOCK_FILTERS);
+  const { rows: shown, sortProps } = usePickerSort(filtered.rows, {
     code: (item) => item.attrs.stoneCode,
     location: (item) => item.location,
     stone: (item) => item.attrs.stone,
@@ -80,7 +85,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
     salePrice: (item) => num(item.salePrice),
     amount: (item) => num(item.costAmountBase),
   });
-  const allChecked = items.length > 0 && items.every((item) => checked.has(item.stockUuid));
+  const allChecked = filtered.rows.length > 0 && filtered.rows.every((item) => checked.has(item.stockUuid));
   const toggle = (id: string) =>
     setChecked((current) => {
       const next = new Set(current);
@@ -101,12 +106,12 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
   );
   return (
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
-      <PickerToolbar lead={locationFilter} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={<>{locationFilter}{filtered.lead}</>} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
       <PickerFrame minWidth="min-w-[1250px]" footer={<PickerFooter count={checked.size} onCancel={onCancel} onOk={() => onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-14 px-4">
-              <input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={items.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((item) => item.stockUuid)))} />
+              <input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
             <PickerTh title="Stone Code" sub="Stock ID · Lot" plainSub sort={sortProps("code")} />

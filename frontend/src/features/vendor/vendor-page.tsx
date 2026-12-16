@@ -43,6 +43,7 @@ import {
   useVendorTotal,
 } from "./hooks";
 import { VENDOR_ADDRESS_ARRAYS, emptyVendorForm, vendorFormSchema, type VendorFormValues } from "./schema";
+import { useSlowFlag } from "@/components/ui/use-slow-flag";
 
 const FORM_ID = "vendor-form";
 /** Permission menu key `vendor` (FE-VEN-003; existing catalog leaf); wording for the shared Partner Master components. */
@@ -368,7 +369,11 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
 
   const readOnly = mode !== "create" && mode !== "edit";
   // "none" = VIEW only and nothing selected: the empty Add form, read-only (owner 2026-10-17).
-  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded);
+  // Owner 2026-12-15 (flicker): while the next record loads, the current form stays (inert) for SLOW_LOAD_MS; only a
+  // slower load swaps it for the skeleton.
+  const pendingDetail = selectedId !== null && !loaded && !detail.isError;
+  const slowDetail = useSlowFlag(pendingDetail);
+  const showForm = mode === "create" || mode === "none" || ((mode === "edit" || mode === "view") && loaded) || (pendingDetail && !slowDetail);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-gms-page">
@@ -409,10 +414,14 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
             <DetailLoadError message={loadErrorMessage(detail.error, "this vendor")} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
 
-          {selectedId !== null && !loaded && !detail.isError && <FormSkeleton entity={VENDOR} addressCards={1} />}
+          {slowDetail && <FormSkeleton entity={VENDOR} addressCards={1} />}
 
           {showForm && (
             <form
+
+              inert={pendingDetail}
+
+              aria-busy={pendingDetail || undefined}
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
