@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../src/generated/prisma/client";
 import { HttpException } from "@nestjs/common";
 import type { Tx } from "../../src/common/persistence";
-import { formatStockId, issueStockIds, netUnitPrice, STOCK_ID_LOCK_KEY, STOCK_NO_MAX, stockIdYear } from "../../src/trade-document/memo-receive.service";
+import { formatStockId, issueStockIds, netUnitPrice, oversizeNetUnitPrices, STOCK_ID_LOCK_KEY, STOCK_NO_MAX, stockIdYear } from "../../src/trade-document/memo-receive.service";
 import { pendingAmount, totalPerItem } from "../../src/trade-document/memo-stock.service";
 import { createMemoReceiveSchema, updateMemoReceiveSchema } from "../../src/trade-document/memo-schemas";
 
@@ -175,5 +175,22 @@ describe("Memo Stock approval totals (INV-20261031-001)", () => {
       ["a", 5, "2.500", [0, 2]],
       ["b", 1, "0.400", [1]],
     ]);
+  });
+});
+
+describe("INV-20261029-003 net unit price fits memo_stock (DECIMAL(18,4))", () => {
+  const line = (patch: Record<string, unknown>) =>
+    ({ priceUnit: "PER_PCS", pcs: 1, weightCt: "1.000", unitPrice: "100.00", discount: { type: "NONE", value: "0" }, ...patch }) as never;
+
+  it("refuses at save a line whose net unit price cannot be stored, so approve never overflows", () => {
+    expect(oversizeNetUnitPrices([line({ unitPrice: "1000000000000000.00" })])).toEqual([{ path: "lines.0.unitPrice", code: "too_big" }]);
+    // 0.001 ct priced so the per-carat net is above 14 integer digits.
+    expect(oversizeNetUnitPrices([line({}), line({ priceUnit: "PER_CT", weightCt: "0.001", unitPrice: "100000000000000.00" })])).toEqual([{ path: "lines.1.unitPrice", code: "too_big" }]);
+  });
+
+  it("accepts the largest storable net, normal prices, a discount that brings it under, and a zero basis", () => {
+    expect(oversizeNetUnitPrices([line({ unitPrice: "99999999999999.99" })])).toEqual([]);
+    expect(oversizeNetUnitPrices([line({ unitPrice: "150000000000000.00", discount: { type: "PERCENT", value: "50" } })])).toEqual([]);
+    expect(oversizeNetUnitPrices([line({ priceUnit: "PER_CT", weightCt: "0", pcs: 1, unitPrice: "100.00" }), line({ unitPrice: "12500.50" })])).toEqual([]);
   });
 });

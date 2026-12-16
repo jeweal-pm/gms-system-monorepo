@@ -5,6 +5,7 @@ import { prismaCode, type Tx } from "../common/persistence";
 import type { FlowPrincipal } from "../approval-setting/approval-flow";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
+import { lineAmount } from "../quotation/quotation.calculate";
 import { documentErrors } from "./document-errors";
 import { TradeDocumentEngine, type DocumentActor, type DocumentDaybookCountsInput, type DocumentEffects, type LineHook } from "./document-engine";
 import { vendorDocumentOptions, vendorParty, type VendorOut } from "./memo-out-return.service";
@@ -120,6 +121,18 @@ export function netUnitPrice(line: { priceUnit: string; pcs: number; weightCt: D
   return new Decimal(line.amount).dividedBy(qty).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
 }
 
+/** Largest value `memo_stock.net_unit_price` DECIMAL(18,4) holds. */
+export const NET_UNIT_PRICE_MAX = new Decimal("99999999999999.9999");
+
+/** INV-20261029-003: `lines.N.unitPrice` / `too_big` for every line whose net unit price would not fit Memo Stock. */
+export function oversizeNetUnitPrices(lines: readonly MemoReceiveInput["lines"][number][]): FieldError[] {
+  return lines.flatMap((line, index) => {
+    const discount = line.discount ?? { type: "NONE" as const, value: "0" };
+    const net = netUnitPrice({ ...line, amount: lineAmount(line), discountType: discount.type, discountValue: discount.value });
+    return net.greaterThan(NET_UNIT_PRICE_MAX) ? [{ path: `lines.${index}.unitPrice`, code: "too_big" }] : [];
+  });
+}
+
 /**
  * memo-receive SA rev 1 / ADR-0034: Document Setup key `memo-receive`, vendor + address like Memo Out Return,
  * the approval flow of approval-setup ADR-0050 (approval copies each line to Memo Stock), server-issued Stock IDs.
@@ -134,6 +147,9 @@ export class MemoReceiveService {
     assign: async (tx, input, stored) => {
       const kept = new Map((stored ?? []).map((line) => [line.id as string, line.stockId as string]));
       const errors: FieldError[] = input.lines.flatMap((line, index) => (line.id && !kept.has(line.id) ? [{ path: `lines.${index}.id`, code: "unknown_line" }] : []));
+      // INV-20261029-003: approval copies the net unit price to memo_stock.net_unit_price DECIMAL(18,4); refuse at save a
+      // price that column cannot hold, so a saved memo can always be approved.
+      errors.push(...oversizeNetUnitPrices(input.lines));
       if (errors.length > 0) throw validationException(errors);
       await checkLinePhotos(tx, input.lines);
       // ADR-0052 D5: the clock is read after the Stock ID lock (pass the function, not its value).
