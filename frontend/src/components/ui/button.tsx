@@ -70,7 +70,10 @@ export function IconButton({ label, className, children, type = "button", unavai
           aria-label={label}
           aria-disabled="true"
           aria-describedby={tooltipId}
-          className={cx("inline-flex h-9 w-9 cursor-not-allowed items-center justify-center rounded-gms-md text-gms-text opacity-60", focusRing, className)}
+          // Owner 2026-12-17: hover shows the reason in the site's tooltip bubble (fixed, above everything) — an in-place
+          // bubble sank under later rows / sticky cells. The in-place one stays for keyboard focus.
+          title={unavailableReason}
+          className={cx("peer inline-flex h-9 w-9 cursor-not-allowed items-center justify-center rounded-gms-md text-gms-text opacity-60", focusRing, className)}
           {...rest}
           onClick={(event) => event.preventDefault()}
         >
@@ -79,7 +82,7 @@ export function IconButton({ label, className, children, type = "button", unavai
         <span
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none absolute right-0 top-full z-40 mt-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary group-focus-within:block group-hover:block"
+          className="pointer-events-none absolute right-0 top-full z-40 mt-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary peer-focus-visible:block"
         >
           {unavailableReason}
         </span>

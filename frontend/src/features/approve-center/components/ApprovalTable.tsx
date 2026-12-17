@@ -34,9 +34,11 @@ const COLUMNS: { key: string; label: string; sort?: SortKey; className: string; 
   { key: "detail", label: "Detail", sort: "detail", className: "min-w-[200px] w-full" },
   { key: "qty", label: "Qty", sort: "qty", className: "min-w-[120px]", align: "right" },
   { key: "value", label: "Value", sort: "value", className: "min-w-[200px]", align: "right" },
-  { key: "submitted", label: "Submitted", sort: "submitted", className: "min-w-[145px]" },
+  // Owner 2026-12-17: Submitted / Action hold the width they take with rows, so switching to a module with no rows (or
+  // while it loads) leaves the header where it was.
+  { key: "submitted", label: "Submitted", sort: "submitted", className: "min-w-[150px]" },
   { key: "status", label: "Status", className: "min-w-[130px]" },
-  { key: "action", label: "Action", className: `min-w-[320px] sticky right-0 ${LOCKED_COLUMN_EDGE}` },
+  { key: "action", label: "Action", className: `min-w-[328px] sticky right-0 ${LOCKED_COLUMN_EDGE}` },
 ];
 
 const th = "h-[55px] border-b-2 border-gms-border bg-gms-page px-3 text-left text-gms-body font-semibold whitespace-nowrap text-gms-text";
@@ -92,6 +94,9 @@ export function TableHead({ sort, onSort, selectAll, idle }: { sort?: SortState;
 /**
  * C-AP-13 disabled state: #F8F8F8 / #A9A9A9, no border, 14 px info icon (#DF1016) at the top right; `aria-disabled`
  * keeps it focusable so the tooltip is reachable by keyboard (FE-AP-007).
+ * Owner 2026-12-17: on hover the reason shows in the site's one tooltip bubble (`title` → lib/quick-tooltip: fixed on
+ * the page, above every row), so it no longer sinks under the next row's locked Action cell. The in-cell bubble stays
+ * for keyboard focus only, and its cell is lifted above the rows below while focused (ApprovalTable row cell).
  */
 export function UnavailableAction({ label, reason }: { label: string; reason: string }) {
   const tipId = useId();
@@ -101,8 +106,9 @@ export function UnavailableAction({ label, reason }: { label: string; reason: st
         type="button"
         aria-disabled="true"
         aria-describedby={tipId}
+        title={reason}
         onClick={(event) => event.preventDefault()}
-        className={cx("inline-flex h-9 min-w-[95px] cursor-not-allowed items-center justify-center rounded-gms-md bg-gms-field-disabled px-4 text-gms-body font-medium text-gms-checkbox-readonly", focusRing)}
+        className={cx("peer inline-flex h-9 min-w-[95px] cursor-not-allowed items-center justify-center rounded-gms-md bg-gms-field-disabled px-4 text-gms-body font-medium text-gms-checkbox-readonly", focusRing)}
       >
         {label}
       </button>
@@ -110,7 +116,7 @@ export function UnavailableAction({ label, reason }: { label: string; reason: st
       <span
         id={tipId}
         role="tooltip"
-        className="pointer-events-none absolute right-0 top-full z-30 mt-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary group-focus-within:block group-hover:block"
+        className="pointer-events-none absolute right-0 top-full z-30 mt-1 hidden whitespace-nowrap rounded-gms-sm bg-gms-text px-2 py-1 text-gms-label text-gms-on-primary peer-focus-visible:block"
       >
         {reason}
       </span>
@@ -241,7 +247,7 @@ export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow,
               <td className={td}>
                 <span className="inline-flex h-6 min-w-[60px] items-center justify-center rounded-gms-sm bg-gms-warning-subtle px-2 text-gms-label font-medium text-gms-warning-text">Pending</span>
               </td>
-              <td className={cx(td, "sticky right-0 bg-gms-surface", LOCKED_COLUMN_EDGE)}>
+              <td className={cx(td, "sticky right-0 bg-gms-surface focus-within:z-[3]", LOCKED_COLUMN_EDGE)}>
                 <ReviewActions
                   docNo={row.docNo}
                   revisionCount={row.revisionCount}

@@ -66,7 +66,11 @@ export function groupLocationText(group: SplitGroup): string {
 
 export const groupStocksText = (group: SplitGroup) => `${group.rows.length} new stock${group.rows.length === 1 ? "" : "s"}`;
 
-/** R-03 Split group row: one per source stock, "+ Split" adds a child with what is left, trash removes the source. */
+/**
+ * R-03 Split group row: one per source stock, "+ Split" adds a child with what is left, trash removes the source.
+ * Owner 2026-12-17: "+ Split" and the trash sit in the locked Amount / More cells (opaque, the row's grey), so they stay
+ * pinned with the locked columns and the scrolling text no longer shows through.
+ */
 export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, columns, onToggle, onSplit, onRemove }: {
   group: SplitGroup;
   rows: readonly MsRowValues[];
@@ -84,7 +88,7 @@ export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, c
   const sub = [attrs.color, attrs.clarity, attrs.cutting, attrs.quality, source.lot && `Lot ${source.lot}`, [attrs.cerType, attrs.cerNo].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   return (
     <tr className="border-b border-[#EEF0F2] bg-[#F9F9F9] align-top" data-split-group={source.stockId}>
-      <td colSpan={columns} className="px-3 py-3">
+      <td colSpan={columns - 2} className="px-3 py-3">
         <div className="flex flex-wrap items-start gap-3">
           <IconButton label={collapsed ? "Expand group" : "Collapse group"} aria-expanded={!collapsed} onClick={onToggle} className="size-7">
             {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
@@ -102,17 +106,21 @@ export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, c
             <div className="font-medium">{source.availPcs} pcs · {nf.weight(source.availWeightCt)} cts</div>
             <div className="mt-1"><BalanceChip group={group} rows={rows} /></div>
           </div>
-          {!readOnly && (
-            <div className="flex items-center gap-1">
-              <Button size="sm" onClick={onSplit} aria-label={`Split ${source.stockId}`}>
-                <Plus className="size-4" /> Split
-              </Button>
-              <IconButton label={`Remove ${source.stockId}`} onClick={onRemove} className="text-[#EB8487]">
-                <Trash2 className="size-4" />
-              </IconButton>
-            </div>
-          )}
         </div>
+      </td>
+      <td data-group-split className="gms-end2 bg-[#F9F9F9] px-3 py-3 text-right">
+        {!readOnly && (
+          <Button size="sm" onClick={onSplit} aria-label={`Split ${source.stockId}`}>
+            <Plus className="size-4" /> Split
+          </Button>
+        )}
+      </td>
+      <td data-group-remove className="gms-end bg-[#F9F9F9] px-3 py-3">
+        {!readOnly && (
+          <IconButton label={`Remove ${source.stockId}`} onClick={onRemove} className="text-[#EB8487]">
+            <Trash2 className="size-4" />
+          </IconButton>
+        )}
       </td>
     </tr>
   );

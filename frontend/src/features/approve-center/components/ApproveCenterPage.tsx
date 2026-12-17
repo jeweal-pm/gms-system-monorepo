@@ -54,6 +54,7 @@ import { ApproveMenuSelect } from "./ApprovePanel";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 import { ReviewDialog } from "./ReviewDialog";
 import type { PreviewDetail } from "../preview";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
 
 /** `/approve` (Q-AP-04): opens the first visible menu with pending documents, else the first visible menu, in this tab. */
 export function ApproveLanding() {
@@ -443,22 +444,29 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
   return (
     <div ref={containerRef} className="flex min-h-0 flex-1 flex-col">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        {selectedRows.length > 0 || running ? (
+        {running ? (
           <div role="group" aria-label="Selected documents" className="flex flex-wrap items-center gap-3 text-gms-body">
             <span>{selectedRows.length} selected</span>
-            {running ? (
-              <>
-                <span aria-live="polite">{progress}</span>
-                <Button onClick={() => (cancelRef.current = true)}>Cancel</Button>
-              </>
-            ) : (
-              <>
+            <span aria-live="polite">{progress}</span>
+            <Button onClick={() => (cancelRef.current = true)}>Cancel</Button>
+          </div>
+        ) : selectedRows.length > 0 ? (
+          // Owner 2026-12-17: the same selection bar as the pickers' modals — "n selected · Select all (n)", the
+          // Approve selected action, and ✕ to clear on the right.
+          <div className="min-w-[280px] flex-1 sm:mr-6">
+            <ItemSelectionBar
+              inline
+              count={selectedRows.length}
+              total={rows.length}
+              allSelected={selectedRows.length >= rows.length}
+              onSelectAll={() => setSelected(new Set(rows.map((row) => row.id)))}
+              onClear={() => setSelected(new Set())}
+              actions={
                 <Button variant="primary" onClick={() => setConfirm({ kind: "bulk", rows: selectedRows, ...bulkConfirm(selectedRows.length) })}>
                   Approve selected
                 </Button>
-                <Button onClick={() => setSelected(new Set())}>Clear</Button>
-              </>
-            )}
+              }
+            />
           </div>
         ) : (
           <span />
