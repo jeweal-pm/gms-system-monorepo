@@ -1,4 +1,4 @@
-# SA decisions: inventory / stock-value, SA revision 1
+# SA decisions: inventory / stock-value, SA revision 1 (+ revision 2 delta below)
 
 - Feature ID / SA revision / source UI: `stock-value` / **1** / [UI revision 1](../../../frontend/stock-value/ui-spec.md) (approved by direct owner instruction, recorded in the [TODO](../../../../task/todo/stock-value.md))
 - Status: **pending-review**. The owner instruction of 2026-11-23 ("uxui ช่วยทำ ui spec ให้หน่อย sa ทำ adr เสร็จแล้ว frontend ทำ ui และ backend ทำ api", relayed by the parent) authorizes this bundle and the backend work with no approval stop; the defaults below apply. The parent records `sa-approved-revision` and the approval fields in the TODO.
@@ -117,3 +117,80 @@ Defaults apply (the owner instruction lets work proceed); an answer changes only
 ## Reconciliation with the UI spec
 
 The ui-spec bundle was read and then reconciled to this contract by ui-spec (see the "Reconciliation" sections of its data-fetching and the SA handoff). Adopted: the names `price`, `unit`, `priceSource`, `priceRef`, `amount`, `profitLoss`, `totals` and `valuation` on the detail. One addition after that reconciliation: the detail accepts `sort=profitLoss` ([api-contract](api-contract.md#additions-after-the-ui-reconciliation)). Facts the ui-spec could not know: the unit price has 4 decimal places; `priceRef` carries `docId`; the detail needs no `pricesUnavailable`; the error codes are `STOCK_VALUE_*`.
+
+
+## SA revision 2 (pending-review): Price list in the stock's own currency (INV-20261217-004, option 2b)
+
+- Status: **approved** (SA rev 2), approved by the owner 2026-12-17 ("อนุมัติแบบ stock-value rev 2"). Source: owner chose 2b on 2026-12-17 ("2b") in [INV-20261217-004](../../../../task/investigation/INV-20261217-004-stock-value-sale-price-currency.md). Revision 1 stays approved; rev 2 changes only the items below. TODO rows: BE-SV-201...204 in [stock-value](../../../../task/todo/stock-value.md). ADR note: [ADR-0057](../../../../adr/0057-stock-value-report-in-inventory-service.md) "Revision 2".
+- **Correction of rev 1:** `stock.sale_price` is in `stock.currency_code`, which may differ from the company currency (rev 1 assumed company currency). Rev 1's "no master call" no longer holds for Stock Value.
+- **No schema change, no response-shape change, no frontend change.** Price list, `amount`, `profitLoss`, totals and the detail `valuation` are returned in the company currency as before.
+
+### D-R2-1 Master contract: one new internal read (new contract, additive)
+
+No master route returns rates to inventory today (`GET /reference` has only `companyCurrency`; `sale/reference` has currency codes only; the rates live in the public Currency Setup `options`, behind user auth). Minimal addition on `backend-api-master` (existing `InventoryInternalController`, same inventory service token guard, read-only, no lock):
+
+| Item | Contract |
+|---|---|
+| Route | `GET /internal/v1/inventory/currency-rates` (never routed by Nginx, like the rest of `/internal`) |
+| Response 200 | `{ companyCurrency: string \| null, items: { code: string; sellingRate: string }[] }`; `sellingRate` is the Setup > Currency Selling Rate, `numeric(18,4)` as a 4-place string; the company currency and currencies without a selling rate are **not listed**; ordered by code; at most `CURRENCY_OPTIONS_LIMIT` = 500 rows (about 15 KiB) |
+| Source of truth | `currency.selling_rate` (the same column Sale / Quotation use for their rate); two queries (`company_profile`, `currency`), no join, no per-row query |
+| Active flag | ignored: a stock already carries its currency; an inactive currency keeps its last rate |
+| Errors | token errors as the rest of the internal API (inventory maps 401/403 to 500); database failure 503 as the other reads |
+| Compatibility | additive; deploy master first. An older master answers 404: inventory maps it to `503 MASTER_UNAVAILABLE` (not a user 404) |
+
+Inventory side: `MasterApi.currencyRates(options)` in `platform/master-api.ts` (uses `read()`, 5 s total, one retry on transient failure, already in `master-client.ts`).
+
+### D-R2-2 Bounded caching (4 GB RAM / 2 vCPU)
+
+- One in-process copy inside `MasterApi` (`{ value: { companyCurrency, rates: Map<string, string> }, expiresAt }`), **TTL 60 s**, the same pattern as `referenceCache`: at most 500 entries, a few tens of KiB; no Redis, no worker, no timer. Concurrent callers share one in-flight request (single-flight promise) so a burst makes one master call.
+- Fetched **once per report request, before** the report transaction opens (as os-receivable reads `companyCurrency`), so no DB connection or guard slot is held while waiting on master. The rate map is passed to the SQL as bound parameters (two arrays, `codes text[]`, `rates numeric[]`, <= 500 elements).
+- Rates are "current" with a worst-case staleness of 60 s; no persistence, no history.
+
+### D-R2-3 Conversion rule
+
+- Per ACTIVE stock: `sale_price_base = sale_price x r`, `r` = 1 when `stock.currency_code` equals `companyCurrency`, else the Selling Rate of that code. Unrounded (the existing 40-digit weighted average is kept), so a weighted average is rounded once, as today.
+- Applies to both Price-list averages in `valuationCtes` (`value.ts` :121 / :138: column `sale_price` in `sa`, the `pl_price` sum in `v`) which feed the list, header and detail (price, `amount`, `profitLoss`, totals, `valuation`, detail rows). Implementation: `fx` CTE `unnest(:codes, :rates)` plus `:company`; `sa` gets `"fx_rate"` by `LEFT JOIN fx`; `pl_price` uses `sale_price x fx_rate`. The pure `valuate()` gets `StockForValue.currencyCode` / `rate` (UT-SV-01 mirrors SQL).
+- Unit rule (CT / PCS), weights, the cost (`unit_cost_base`, already company currency), Last sale (already converted with the Sale's own rate) are unchanged. Profit/Loss = converted amount - cost, so it is in the company currency.
+- Rounding: unchanged codebase rule: price output `round(.., 4)`, `amount` `round(price x basis, 2)`, half away from zero. Example: 8,000.00 AED x 10.0000 = 80,000.00 per pc.
+- Stocks with `sale_price = 0` stay "no Price list" regardless of rate.
+
+### D-R2-4 Failure behaviour (fail closed, no wrong numbers)
+
+| Case | Outcome |
+|---|---|
+| Master unreachable / 5xx / timeout and no copy younger than 60 s | `503 MASTER_UNAVAILABLE` (existing code, `Retry-After: 5`) from `cards`, `cards/{key}`, `cards/{key}/transactions` and the exports, **before** any transaction or guard slot; `options` does not need rates and is unchanged |
+| Master up but a currency has no selling rate (stock currency not in `items`, not the company currency) | not an error. A card whose positive-priced holding stock has no rate gets **no Price list** (`pl_price` NULL, whole card, so a partial average is never shown); it falls back to Last sale, else `NONE` ("-"; counted in `unpricedCards`). Inventory logs `stock_value.rate_missing` (warn, codes only, once per request) |
+| Company currency unknown (`companyCurrency` null) | every stock is treated as rate 1 (as os-receivable and Sale do); no error |
+
+Frontend: **no change**. Existing 503 handling shows the banner and Retry; `MASTER_UNAVAILABLE` falls to the generic fallback text (an optional one-line text for that code is allowed, not required).
+
+### D-R2-5 Capacity and dependencies
+
+- Master: +1 read route, 2 trivial queries (<= 500 rows), only on a cache miss (<= 1 per 60 s per inventory process). Inventory: +1 HTTP call at most per 60 s, within the existing 4-socket transport; SQL statements per call stay 1 / 1 / 2 (the `fx` CTE is two bound arrays, no extra statement). No container, image, network, secret, volume, Nginx, workflow or package change; no infra / devops handoff. The inventory -> master token and `MASTER_*` variables already exist.
+- Dependency delta: `stock-value` now depends on master (new read contract). Recorded in [dependencies](dependencies.md).
+
+```mermaid
+sequenceDiagram
+  participant UI as Browser
+  participant NG as Nginx
+  participant INV as backend-api-inventory
+  participant MS as backend-api-master (internal)
+  participant DB as PostgreSQL inventory schema
+  UI->>NG: GET /api/inventory/v1/stock-value/cards
+  NG->>INV: forward (cookie auth, stock-value:VIEW)
+  alt rate copy older than 60 s
+    INV->>MS: GET /internal/v1/inventory/currency-rates (service token)
+    MS-->>INV: companyCurrency + selling rates (<= 500)
+  end
+  alt master unavailable and no fresh copy
+    INV-->>UI: 503 MASTER_UNAVAILABLE (no transaction opened)
+  else rates available
+    INV->>DB: ONE statement, rates bound as arrays (sale_price x rate in the price CTE)
+    DB-->>INV: cards in company currency
+    INV-->>UI: 200 (shape unchanged)
+  end
+```
+
+### Rev 2 acceptance and tests
+
+See BE-SV-201...204. Tests: unit (`valuate` with AED), DB integration (AED 8,000 at 10 -> 80,000; mixed THB + AED card; missing rate; list = header = detail), master integration (new route), `MasterApi` cache/single-flight/unavailable. Results are recorded in [testing](testing.md) after implementation, none in advance.

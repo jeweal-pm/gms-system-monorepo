@@ -660,7 +660,10 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         return { list: first.queries, ranged: ranged.queries, header: head.queries, detail: rows.queries, options: options.queries, master: [...first.master, ...ranged.master, ...head.master, ...rows.master, ...options.master] };
       };
       const few = await counts();
-      expect(few).toEqual({ list: 1, ranged: 1, header: 1, detail: 2, options: 1, master: [] });
+      // SA rev 2 (IT-SV-R2-8): still 1 / 1 / 1 / 2 / 1 statements; the only master call is the Selling Rate read, at most once per 60 s.
+      expect(few.master.length).toBeLessThanOrEqual(1);
+      expect(few.master.every((path) => path === "GET /internal/v1/inventory/currency-rates")).toBe(true);
+      expect(few).toEqual({ list: 1, ranged: 1, header: 1, detail: 2, options: 1, master: few.master });
       const load = await h.ownerDb.load_to_stock.findFirstOrThrow({ where: { id: base.loadId } });
       await h.ownerDb.stock.createMany({
         data: Array.from({ length: 310 }, (_, index) => ({
@@ -670,7 +673,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         })),
       });
       const many = await counts();
-      expect(many).toEqual(few);
+      expect(many).toEqual({ ...few, master: [] });
     });
   });
 
