@@ -34,6 +34,8 @@ export const CARD_KINDS: Readonly<Record<string, CardKind>> = {
   MERGE_OUT: { documentType: "merge-split", effect: "MOVEMENT" },
   MERGE_IN: { documentType: "merge-split", effect: "MOVEMENT" },
   MERGE_REVERSAL: { documentType: "merge-split", effect: "MOVEMENT" },
+  // Stock Value Profit/Loss (SA rev 3 D-R3-1): a Sale return / credit note kind does not exist yet. When one is added, classify it here and
+  // give it a negative sales part in the `sl` CTE of `card.ts` (`saleAmountsCte`); UT-SC-02 fails the build until it is classified.
   HOLD_RESERVE: { documentType: "reserve", effect: "NOT_A_MOVEMENT" },
   RELEASE_RESERVE: { documentType: "reserve", effect: "NOT_A_MOVEMENT" },
 };

@@ -95,7 +95,9 @@ describe("UT-SV-04 Profit/Loss tone", () => {
     expect(profitTone("-47120.00")).toBe("negative");
     expect(profitTone("-0.01")).toBe("negative");
     expect(profitTone("-0.00")).toBe("normal");
-    expect(profitTone("120.50")).toBe("normal");
+    expect(profitTone("120.50")).toBe("positive");
+    expect(profitTone("0.00")).toBe("normal");
+    expect(profitTone(null)).toBe("normal");
     expect(profitTone("0.00")).toBe("normal");
     expect(profitTone(null)).toBe("normal");
   });

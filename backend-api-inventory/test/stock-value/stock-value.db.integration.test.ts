@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Decimal, Prisma, type Dec } from "../../src/platform/db";
 import { AppError } from "../../src/platform/errors";
 import { readValueCards } from "../../src/modules/stock/value";
-import { valuate, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { cumulativePl, valuate, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { canRun, startHarness, type Harness } from "../support/harness";
 import { cleanupLoads, internalApi, seedLoad, type Internal } from "../stock-card/support";
@@ -89,6 +89,13 @@ async function bulk(rows: Bulk[]) {
     currency_code: "THB", vendor_id: load.vendor_id, vendor_name_snapshot: row.vendor ?? "V", ref_doc_date: load.doc_date, ref_doc_no: load.doc_no, aging_start_date: load.doc_date, aging_start_kind: "LOAD",
   }));
   await h.ownerDb.stock.createMany({ data });
+  // SA rev 3: every stock has its Load ledger row; the cost is the fact the Profit/Loss reads (unit cost x the quantity of the price unit)
+  await h.ownerDb.stock_movement.createMany({
+    data: data.map((row) => ({
+      id: randomUUID(), stock_uuid: row.id, kind: "LOAD_IN", document_type: "load-to-stock", document_id: load.id, revision: 1, pcs_delta: row.pcs, weight_delta: row.weight_ct,
+      cost_delta_base: new Decimal(row.unit_cost_base).times(row.price_unit === "PER_CT" ? row.weight_ct : row.pcs).toDecimalPlaces(2).toFixed(2), created_by: "test",
+    })),
+  });
   return data;
 }
 
@@ -144,7 +151,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       const code = `${tagOf("P1")}a${uniq()}X`;
       await seed({ stoneCode: code, pcs: 2, weightCt: "1.240", salePrice: "12500", unitCost: "8000" });
       const row = await one(code);
-      expect(row).toMatchObject({ unit: "CT", price: "12500.0000", priceSource: "PRICE_LIST", priceSourceLabel: "Price list", priceRef: null, amount: "15500.00", profitLoss: "5580.00", balancePcs: 2, balanceWeightCt: "1.240" });
+      expect(row).toMatchObject({ unit: "CT", price: "12500.0000", priceSource: "PRICE_LIST", priceSourceLabel: "Price list", priceRef: null, amount: "15500.00", profitLoss: "-9920.00", balancePcs: 2, balanceWeightCt: "1.240" });
       expect(JSON.stringify(row)).not.toMatch(/unit_cost|unitCost|"cost"/i);
     });
 
@@ -160,7 +167,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
     it("0.00 Sale Price is not a price; a per-piece Stock ID next to a per-ct one is converted value-preservingly; an unpriced Stock ID of a priced card is valued at the card price", async () => {
       const none = `${tagOf("P1")}c${uniq()}X`;
       await seed({ stoneCode: none, pcs: 1, weightCt: "1.000", salePrice: "0" });
-      expect(await one(none)).toMatchObject({ priceSource: "NONE", price: null, amount: null, profitLoss: null, unit: "CT" });
+      expect(await one(none)).toMatchObject({ priceSource: "NONE", price: null, amount: null, profitLoss: "0.00", unit: "CT" });
 
       const mixed = `${tagOf("P1")}d${uniq()}X`;
       await seed({ stoneCode: mixed, pcs: 3, weightCt: "0.900", salePrice: "500", priceUnit: "PER_PCS" });
@@ -186,9 +193,9 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect((await list(`?q=${code}`)).total).toBe(0); // nothing left now
       const past = await list(`?q=${code}&from=2026-09-01&to=2026-09-05`);
       expect(past).toMatchObject({ mode: "RANGE", asOf: "2026-09-05", total: 1 });
-      expect(past.items[0]).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.240", price: "12500.0000", amount: "15500.00", profitLoss: "5580.00" });
+      expect(past.items[0]).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.240", price: "12500.0000", amount: "15500.00", profitLoss: "-9920.00" });
       const after = await list(`?q=${code}&from=2026-09-01&to=2026-09-20`);
-      expect(after.items[0]).toMatchObject({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", price: "12500.0000" });
+      expect(after.items[0]).toMatchObject({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "-9920.00", price: "12500.0000" });
     });
   });
 
@@ -207,7 +214,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       await sale({ docDate: "2026-11-26", lines: [{ stoneCode: `${code}-OTHER`, unitPrice: "7777" }] });
       const row = await one(code);
       expect(row).toMatchObject({
-        price: "9800.0000", priceSource: "LAST_SALE", priceSourceLabel: "Last sale", unit: "CT", amount: "19600.00", profitLoss: "9600.00",
+        price: "9800.0000", priceSource: "LAST_SALE", priceSourceLabel: "Last sale", unit: "CT", amount: "19600.00", profitLoss: "-10000.00",
         priceRef: { docType: "sale", docId: winner.id, docNo: winner.docNo, docDate: "2026-11-12" },
       });
       expect(JSON.stringify(row)).not.toContain("Customer");
@@ -265,12 +272,12 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         const touchesSaleLine = (node: any): boolean => node["Relation Name"] === "sale_line" || (node.Plans ?? []).some(touchesSaleLine);
         let saleLineLoops = 0;
         const gated: number[] = [];
-        const walk = (node: any) => {
-          if (node["Relation Name"] === "sale_line") saleLineLoops += node["Actual Loops"] ?? 0;
-          if (String(node["One-Time Filter"] ?? "").includes("IS NULL") && touchesSaleLine(node)) {
-            gated.push((node.Plans ?? []).filter(touchesSaleLine).reduce((sum: number, child: any) => sum + (child["Actual Loops"] ?? 0), 0));
-          }
-          (node.Plans ?? []).forEach(walk);
+        // rev 3: the Sale-amount CTE (`sl`) scans sale_line once, outside the gate; only sale_line nodes under the gate are probe executions
+        const walk = (node: any, underGate = false) => {
+          const gate = String(node["One-Time Filter"] ?? "").includes("IS NULL") && touchesSaleLine(node);
+          if (node["Relation Name"] === "sale_line" && underGate) saleLineLoops += node["Actual Loops"] ?? 0;
+          if (gate) gated.push((node.Plans ?? []).filter(touchesSaleLine).reduce((sum: number, child: any) => sum + (child["Actual Loops"] ?? 0), 0));
+          (node.Plans ?? []).forEach((child: any) => walk(child, underGate || gate));
         };
         walk(plan[0]["QUERY PLAN"][0].Plan);
         return { saleLineLoops, gated };
@@ -288,7 +295,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
   });
 
   describe("IT-SV-S2 no price", () => {
-    it("a card without a price is listed with nulls and counted; a priced card without a cost has no profit/loss (AC-SV-04)", async () => {
+    it("a card without a price is listed with null price / amount and counted; a card without a cost reads 0.00 profit/loss, never null, and is counted in noCostCards (AC-SV-04, rev 3)", async () => {
       const tag = tagOf("S2");
       await seed({ stoneCode: `${tag}-1`, pcs: 3, weightCt: "0.900" }); // no price, no sale
       await seed({ stoneCode: `${tag}-2`, pcs: 1, weightCt: "2.000", salePrice: "1000" }); // priced, no cost
@@ -296,10 +303,10 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       const result = await list(`?q=${tag}-`);
       expect(result.total).toBe(3);
       const by = (suffix: string) => result.items.find((item) => item.stoneCode === `${tag}-${suffix}`);
-      expect(by("1")).toMatchObject({ price: null, priceSource: "NONE", priceSourceLabel: null, amount: null, profitLoss: null, balancePcs: 3, balanceWeightCt: "0.900" });
-      expect(by("2")).toMatchObject({ amount: "2000.00", profitLoss: null });
-      expect(by("3")).toMatchObject({ amount: "2000.00", profitLoss: "1200.00" });
-      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "1200.00", pricedCards: 2, unpricedCards: 1, noCostCards: 1 });
+      expect(by("1")).toMatchObject({ price: null, priceSource: "NONE", priceSourceLabel: null, amount: null, profitLoss: "0.00", balancePcs: 3, balanceWeightCt: "0.900" });
+      expect(by("2")).toMatchObject({ amount: "2000.00", profitLoss: "0.00" });
+      expect(by("3")).toMatchObject({ amount: "2000.00", profitLoss: "-800.00" }); // cost 400 x 2.000 ct came in, nothing sold
+      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "-800.00", pricedCards: 2, unpricedCards: 1, noCostCards: 2 });
       const empty = await list(`?q=${tag}-nothing`);
       expect(empty.totals).toEqual({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 0, noCostCards: 0 });
       const noneOnly = await list(`?q=${tag}-1`);
@@ -355,8 +362,10 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         const book = { pcs: stocks.reduce((sum, s) => sum + s.onHandPcs + s.reservedPcs, 0), weightCt: stocks.reduce((sum, s) => sum.plus(s.onHandWeightCt).plus(s.reservedWeightCt), new Decimal(0)).toFixed(3) };
         const mirror = valuate(stocks, last);
         const value = mirror.value(book);
+        // rev 3: the Load of every stock is one entry of the card; its cost is unit cost x the quantity of the stock's price unit
+        const [pl] = cumulativePl([{ costDeltas: stocks.map((s) => new Decimal(s.unitCostBase).times(s.priceUnit === "PER_CT" ? s.weightCt : s.pcs).toDecimalPlaces(2).toFixed(2)), saleAmounts: [] }]);
         expect({ unit: row.unit, price: row.price, priceSource: row.priceSource, amount: row.amount, profitLoss: row.profitLoss }, `${row.stoneCode} ${JSON.stringify(rows.filter((r) => r.code === row.stoneCode))} ${JSON.stringify(last)}`).toEqual({
-          unit: mirror.unit, price: mirror.price ? mirror.price.toFixed(4) : null, priceSource: mirror.priceSource, amount: value.amount, profitLoss: value.profitLoss,
+          unit: mirror.unit, price: mirror.price ? mirror.price.toFixed(4) : null, priceSource: mirror.priceSource, amount: value.amount, profitLoss: pl,
         });
         checked += 1;
       }
@@ -364,7 +373,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       // the fixture really covers every branch
       expect(new Set(all.map((row) => row.priceSource))).toEqual(new Set(["PRICE_LIST", "LAST_SALE", "NONE"]));
       expect(new Set(all.map((row) => row.unit))).toEqual(new Set(["CT", "PCS"]));
-      expect(all.some((row) => row.profitLoss !== null)).toBe(true);
+      expect(all.some((row) => row.profitLoss !== "0.00")).toBe(true);
       // the totals are the sum of the rounded row amounts
       const sum = (key: "amount" | "profitLoss") => all.reduce((total, row) => (row[key] === null ? total : total.plus(row[key])), new Decimal(0)).toFixed(2);
       expect(result.totals).toMatchObject({ amount: sum("amount"), profitLoss: sum("profitLoss"), pricedCards: all.filter((row) => row.amount !== null).length, unpricedCards: all.filter((row) => row.price === null).length });
@@ -421,11 +430,11 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
           salePrice: group === 2 ? "0" : price.toFixed(2), cost: group === 0 ? cost.toFixed(4) : "0", vendor: index % 2 ? "Siam Stones" : "Bangkok Gem Supply",
         });
         const amount = group === 2 ? null : price.times(weight).toDecimalPlaces(2);
-        const loss = group === 0 && amount ? amount.minus(cost.times(weight).toDecimalPlaces(2)) : null;
+        const loss = new Decimal(group === 0 ? cost.times(weight).toDecimalPlaces(2) : 0).negated(); // rev 3: only the Load cost came in
         expectedAmounts.set(`${tag}-${String(index).padStart(2, "0")}`, { amount, pl: loss });
         sums.pcs += pcs; sums.weight = sums.weight.plus(weight);
         if (amount) sums.amount = sums.amount.plus(amount);
-        if (loss) sums.pl = sums.pl.plus(loss);
+        sums.pl = sums.pl.plus(loss);
       }
       await bulk(rows);
     });
@@ -435,13 +444,13 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(pages.map((page) => page.items.length)).toEqual([25, 25, 10]);
       for (const page of pages) {
         expect(page.total).toBe(60);
-        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 20 });
+        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 40 });
         expect(page.totals.pricedCards + page.totals.unpricedCards).toBe(page.total);
       }
       for (const row of pages.flatMap((page) => page.items)) {
         const want = expectedAmounts.get(row.stoneCode)!;
         expect(row.amount, row.stoneCode).toBe(want.amount ? want.amount.toFixed(2) : null);
-        expect(row.profitLoss, row.stoneCode).toBe(want.pl ? want.pl.toFixed(2) : null);
+        expect(row.profitLoss, row.stoneCode).toBe(want.pl!.isZero() ? "0.00" : want.pl!.toFixed(2));
       }
       const beyond = await list(`?q=${tag}-&pageSize=25&page=4`);
       expect(beyond).toMatchObject({ items: [], total: 60, totals: { pricedCards: 40 } });
@@ -453,7 +462,8 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
           const rows = await allRows(`?q=${tag}-&sort=${sort}&dir=${dir}`);
           expect(rows).toHaveLength(60);
           const values = rows.map((row) => row[sort]);
-          const firstNull = values.findIndex((value) => value === null);
+          const found = values.findIndex((value) => value === null);
+          const firstNull = found === -1 ? values.length : found; // profitLoss is never null since rev 3
           expect(values.slice(firstNull).every((value) => value === null), `${sort} ${dir} nulls last`).toBe(true);
           const present = values.slice(0, firstNull).map((value) => num(value)!);
           for (let index = 1; index < present.length; index += 1) {
@@ -510,7 +520,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       }
     });
 
-    it("detail rows: price, amount = running balance x price, profit/loss = amount - cost; balances equal Stock Card's; opening valued; Memo Out hides the Stock ID (AC-SV-06)", async () => {
+    it("detail rows: price, amount = running balance x price, profit/loss = cumulative sales - cumulative cost (rev 3); balances equal Stock Card's; opening valued; Memo Out hides the Stock ID (AC-SV-06)", async () => {
       const code = `${tagOf("D1")}${uniq()}X`;
       const load = await seed({ stoneCode: code, pcs: 4, weightCt: "2.000", salePrice: "1000", unitCost: "400", docDate: "2026-09-04" });
       await internal.hold("memo-out", doc(), [{ stockUuid: load.id, pcs: 1, weightCt: "0.500" }], { docDate: "2026-09-10", party: party() });
@@ -522,28 +532,28 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(value.items.map((row) => [row.docType, row.docDate, row.inPcs, row.inWeightCt, row.outPcs, row.outWeightCt, row.balancePcs, row.balanceWeightCt, row.stockId]))
         .toEqual(card.items.map((row: any) => [row.docType, row.docDate, row.inPcs, row.inWeightCt, row.outPcs, row.outWeightCt, row.balancePcs, row.balanceWeightCt, row.stockId]));
       expect(value.items.map((row) => [row.amount, row.profitLoss, row.price, row.priceSource])).toEqual([
-        ["2000.00", "1200.00", "1000.0000", "PRICE_LIST"], ["1500.00", "900.00", "1000.0000", "PRICE_LIST"], ["1000.00", "600.00", "1000.0000", "PRICE_LIST"],
+        ["2000.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1500.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1000.00", "-800.00", "1000.0000", "PRICE_LIST"],
       ]);
       expect(value.items[1].stockId).toBeNull();
-      expect(value.totals).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.000", amount: "1000.00", profitLoss: "600.00", inPcs: 4, outPcs: 2 });
+      expect(value.totals).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.000", amount: "1000.00", profitLoss: "-800.00", inPcs: 4, outPcs: 2 });
       expect(value.opening).toEqual({ pcs: 0, weightCt: "0.000", amount: "0.00", profitLoss: "0.00" });
       // a Start after the first document: the opening balance is valued, the rows keep their true value
       const ranged = await detail(key, "?from=2026-09-08&pageSize=50");
-      expect(ranged.opening).toEqual({ pcs: 4, weightCt: "2.000", amount: "2000.00", profitLoss: "1200.00" });
+      expect(ranged.opening).toEqual({ pcs: 4, weightCt: "2.000", amount: "2000.00", profitLoss: "-800.00" }); // the cost that came in before Start
       expect(ranged.items.map((row) => row.amount)).toEqual(["1500.00", "1000.00"]);
       // search, sort and paging do not change a row's value
       const searched = await detail(key, `?q=${encodeURIComponent("Nida")}&pageSize=50`);
       expect(searched.items.map((row) => row.amount)).toEqual(["1500.00", "1000.00"]);
       expect(searched.totals.amount).toBe("1000.00"); // the closing value is independent of q
       const byLoss = (dir: string) => detail(key, `?sort=profitLoss&dir=${dir}&pageSize=50`);
-      expect((await byLoss("asc")).items.map((row) => row.profitLoss)).toEqual(["600.00", "900.00", "1200.00"]);
-      expect((await byLoss("desc")).items.map((row) => row.profitLoss)).toEqual(["1200.00", "900.00", "600.00"]);
+      // equal figures: ties stay chronological in both directions
+      for (const dir of ["asc", "desc"]) expect((await byLoss(dir)).items.map((row) => [row.docType, row.profitLoss])).toEqual([["load-to-stock", "-800.00"], ["memo-out", "-800.00"], ["memo-out", "-800.00"]]);
       const paged = await detail(key, "?pageSize=10&page=2");
       expect(paged.items).toEqual([]);
       expect(paged.total).toBe(3);
     });
 
-    it("an unpriced card: every row and total is null; profitLoss sort falls back to the chronological order in both directions; the 0.00 opening rule", async () => {
+    it("an unpriced card: amount and price are null, profit/loss is 0.00 (no cost, no sale); profitLoss ties stay chronological in both directions; the 0.00 opening rule", async () => {
       const code = `${tagOf("D1")}n${uniq()}X`;
       const load = await seed({ stoneCode: code, pcs: 2, weightCt: "1.000", docDate: "2026-09-04" });
       await internal.hold("memo-out", doc(), [{ stockUuid: load.id, pcs: 1, weightCt: "0.500" }], { docDate: "2026-09-10", party: party() });
@@ -551,11 +561,11 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       for (const dir of ["asc", "desc"]) {
         const page = await detail(key, `?sort=profitLoss&dir=${dir}`);
         expect(page.items.map((row) => row.docType)).toEqual(["load-to-stock", "memo-out"]);
-        expect(page.items.every((row) => row.amount === null && row.profitLoss === null && row.price === null && row.priceSource === "NONE")).toBe(true);
+        expect(page.items.every((row) => row.amount === null && row.profitLoss === "0.00" && row.price === null && row.priceSource === "NONE")).toBe(true);
       }
       const page = await detail(key);
-      expect(page.opening).toEqual({ pcs: 0, weightCt: "0.000", amount: null, profitLoss: null });
-      expect(page.totals).toMatchObject({ amount: null, profitLoss: null });
+      expect(page.opening).toEqual({ pcs: 0, weightCt: "0.000", amount: null, profitLoss: "0.00" });
+      expect(page.totals).toMatchObject({ amount: null, profitLoss: "0.00" });
       expect(page.valuation).toEqual({ unit: "CT", price: null, priceSource: "NONE", priceSourceLabel: null, priceRef: null });
     });
   });

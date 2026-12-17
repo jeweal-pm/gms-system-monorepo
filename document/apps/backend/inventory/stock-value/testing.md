@@ -95,3 +95,68 @@ None yet (design only).
 | IT-SV-R2-6 | `MasterApi.currencyRates`: 60 s TTL, single-flight (10 concurrent calls = 1 transport call), 404 from an older master -> 503 | as stated |
 | IT-SV-R2-7 | master `currency-rates` route (`backend-api-master/test`): excludes the company currency and null rates, <= 500, 401 without token, a changed Setup rate is returned on the next call | as stated |
 | IT-SV-R2-8 | statement counts stay 1 / 1 / 2 | unchanged |
+
+
+## SA revision 3 delta (approved 2026-12-17: cumulative Profit/Loss)
+
+| ID | Test | Expect |
+|---|---|---|
+| UT-SV-R3-1 | pure `cumulativePl(entries)` (`domain.test.ts`): worked example of decisions D-R3-5 (load 7 x 7,650; sale 53,550; sale 1,000 AED x rate 10; memo out; transfer out 7,650) | running values -53,550.00, 0.00, 10,000.00, 10,000.00, 17,650.00; never uses the remaining stock |
+| UT-SV-R3-2 | per kind: Merge/Split in/out, Transfer in/out, Adjust +/-, reversals; Sale and Memo cost 0 | in = minus cost, out = plus cost back, memo neutral, reversal nets to zero |
+| UT-SV-R3-3 | rounding: line 100.00 at share 1/3 x rate 33.3333 | one rounding of the Sale amount to 2 places, half away from zero; `-0` shows `0.00` |
+| UT-SC-02 (existing) | kind registry coverage | a new kind must be classified (sale-return rule registry-ready) |
+| IT-SV-R3-1 | DB integration: seeded card of D-R3-5 | detail rows, closing Total and header `currentProfitLoss` equal the cumulative values; list card P/L = detail Total |
+| IT-SV-R3-2 | Start / Due filter | `opening.profitLoss` = cumulative before Start; row values unchanged by Start, `q`, sort, page; Total at Due; list value ignores Start, honours Due |
+| IT-SV-R3-3 | Sale of a line split across two cards (PER_CT and PER_PCS lines) | amount allocated by weight / pieces share, sums to the line amount |
+| IT-SV-R3-4 | Sale in AED with the Sale's own rate, then Setup rate changed | P/L unchanged (stored rate used) |
+| IT-SV-R3-5 | Sale edited / deleted (reversal) | no residual amount; entry dropped, cumulative returns |
+| IT-SV-R3-6 | Transfer between locations | source +cost, destination -cost; sum of the two cards unchanged |
+| IT-SV-R3-7 | card with no movement in scope; stock with cost 0 | `0.00` (not "-"), `noCostCards` counts the cost-0 holding card |
+| IT-SV-R3-8 | `sort=profitLoss` list and detail, both directions | ordered by the cumulative figure, ties chronological |
+| IT-SV-R3-9 | list `totals.profitLoss` over the whole filtered set | equals the sum of every card's value, not the page |
+| IT-SV-R3-10 | statement counts | 1 / 1 / 2 unchanged; Stock Card output byte-identical (regression, `withPl` is opt-in) |
+| PF-SV-R3 | EXPLAIN / timing of list and detail with P/L at the PF-SV volume | targets of PF-SV-01...06 still met; else raise the BE-SV-101 contingency |
+
+### SA revision 3 results (BE-SV-301...304, 2026-12-17, disposable PostgreSQL 18.6, `sv3-it-pg`, removed afterwards)
+
+| Area | Result |
+|---|---|
+| `domain.test.ts` (UT-SV-R3-1...3 and UT-SV-R3-10 Stock Card text opt-in) | 28 -> 29 tests green (the rev 1 / 2 P/L expectations of `valuate().value()` were removed: it now returns the amount only) |
+| `stock-value-pl.db.integration.test.ts` (new, IT-SV-R3-1...10) | 9 tests green: worked example -53,550 / 0 / 10,000 / 10,000 / 17,650, Start / Due, split line (weight and pieces share), stored rate, reversed / deleted / provisional Sale, Transfer, no-cost card, sorts and whole-set totals, statement counts 1 / 1 / 2 |
+| existing `stock-value*.db.integration` files | updated to the cumulative meaning (the fixtures now write the Load's `cost_delta_base`): 25 + 5 tests green; the IT-SV-S1 probe test counts only sale_line nodes under the Price-list gate (the Sale-amount CTE reads sale_line once) |
+| inventory full run | 44 files, 504 passed, 13 skipped (pre-existing), 0 failed; `tsc --noEmit` and `eslint src test` clean |
+
+Deviations from the design text (recorded, none changes the contract): (1) `opening.profitLoss` without a Start is `"0.00"`, as the rev 1 opening was for a priced card (decisions D-R3-3 said null); the frontend only shows the opening with a Start. (2) `noCostCards` = holding cards whose ACTIVE stocks all have unit cost 0 (a new boolean `no_cost` in `v` replaces `avg_cost`). (3) CURRENT mode nets the cost per card and document (`pdoc`, zero-net documents dropped) instead of a plain linear sum, so the list value equals the detail Total even for a document whose net quantity is zero.
+
+**PF-SV-R3 (synthetic, 20,000 cards / 20,000 stocks / 40,000 movements / 20,000 Sale line allocations, half the cards unpriced, one run of 5, `runReport` + the real statements, 512 MiB container)**:
+
+| Statement | rev 2 baseline (median) | rev 3 (median) |
+|---|---|---|
+| CURRENT list (amount sort) | 706 ms | 1,037 ms |
+| CURRENT list (profitLoss sort) | 656 ms | 1,047 ms |
+| RANGE list with Due | 1,009 ms | 1,352 ms |
+| header | 11 ms | 16 ms |
+| detail (page 1) | 27 ms | 33 ms |
+
+The P/L adds about 340 ms to each list statement at this volume (the Sale-amount aggregate and the per-document cost netting hash / sort spill to disk at the default `work_mem`). The list baseline already exceeds PF-SV-01 (600 ms) on this synthetic set, and the larger PF-SV volumes (50,000 stocks / 200,000 movements) were not seeded. **Not closed:** PF-SV-01 / 02 are unmet at this volume; the BE-SV-101 contingency (and a relaxed target decision, as for Stock Card's own CURRENT target) is raised to the parent / SA. Header and detail are within PF-SV-03.
+
+## sec-auditor review (2026-12-17, stock-value rev 3)
+
+Focused read-only review of the uncommitted rev 3 diff (backend `card.ts` `saleAmountsCte` / `withPl`, `value.ts` `currentPlCtes` / `calcCtes`, `card-kinds.ts`; frontend P/L colour, tooltip, NumberInput padding, load-table widths). Outcome: **clear**, no actionable finding, no investigation ticket.
+
+- SQL: every new CTE is built with `Prisma.sql` and bound parameters (`cardFilter`, kinds array, dates, `cardKey`). `Prisma.raw` is used only for fixed internal expressions (`amountOf` / `basisOf` on column names), never for request values; `stats.price_exact` re-enters as a bound `::numeric` parameter.
+- Scope / exposure: `sl` is restricted to the selected cards (`card_key` filter) and to `APPROVED`, `deleted_at IS NULL`, `NOT provisional` Sales; it is used only by the stock-value path (`withPl` opt-in, Stock Card never sets it). The Sale amount is returned only as an aggregated cumulative P/L inside the existing stock-value route and grant (no per-sale ids or customers added to the response).
+- Resource bounds: one aggregate pass per statement, no per-card query; list stays paged, detail keeps `CARD_MAX_ENTRIES`. Advisory: the already recorded PF-SV-01/02 miss (about +340 ms, spills at default `work_mem`) is a performance item for the parent / SA, not a security finding; it stays within the 4 GB / 2 vCPU budget at the measured volume.
+- Frontend: no `dangerouslySetInnerHTML` / raw HTML / `href` additions; tooltip `title` and colours render values as React text. Limit: tests were not re-run by this review.
+
+## security-auditor review (2026-12-17, stock-value rev 3)
+
+Scope: uncommitted diff on `test/17-12-26-manual-test` (card.ts `saleAmountsCte` / `entriesSql withPl`, value.ts `currentPlCtes` / `calcCtes`, card-kinds.ts, frontend P/L colour + tooltip, NumberInput read-only padding, load-table min widths, tests). Read-only static review; no code run, no live service.
+
+- SQL: every new fragment is `Prisma.sql` with bound values (`cardFilter`, kinds array, dates, card key); the only `Prisma.raw` use is the pre-existing constant-expression helpers (`amountOf`); the removed `profitOf` is gone. No injection path.
+- Authorization / data scope: `sl` reads only `sale.status = 'APPROVED' AND deleted_at IS NULL AND NOT provisional`, joined to the already-selected cards; it adds an aggregate amount per card, behind the same report guard and route as the existing list/header/detail. No per-user or cross-tenant data is added (service is single-tenant like the existing Stock Card / Last-sale reads). Document-level discount/tax are not allocated (Q-SV-29), so no unrelated sale data leaks.
+- Money: NULLIF guards division by zero; one rounding, `COALESCE(rate, 1)`; sale return kind absent is documented in card-kinds.ts with UT-SC-02 as a build guard. No security-relevant mismatch found.
+- Resources: bounded by the page/card set (`card_key IN (SELECT ... FROM g)`), fixed statement count (list 1, header 1, detail 2); PF-SV-R3 list 1.0-1.35 s on the 4 GB / 2 vCPU budget is accepted, with a work_mem spill noted; advisory: re-measure if sale_line_alloc grows by an order of magnitude.
+- Frontend: no `dangerouslySetInnerHTML` / raw HTML / new link or storage sinks in the diff; tooltip text is rendered by React (escaped). Errors unchanged (AppError codes, no SQL text).
+
+Outcome: clear. 0 confirmed or needs_validation findings; no investigation ticket created. Hardening (non-vulnerability): none required.
