@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PickerDialog, PickerToolbar } from "@/features/trade-document/picker-ui";
-import { filterPickerRows, PickerFilterMenu, pickerFilterOptions, stoneFilterDefs } from "@/features/trade-document/picker-filters";
+import { activeFilterCount, AddFilterMenu, chipValueText, filterPickerRows, PickerFilterChips, pickerFilterOptions, stoneFilterDefs } from "@/features/trade-document/picker-filters";
 
 const search = { value: "", onChange: vi.fn(), placeholder: "Search…", label: "Search" };
 const toolbar = (props: Partial<Parameters<typeof PickerToolbar>[0]>) =>
@@ -40,18 +40,13 @@ describe("picker modal action bar", () => {
   });
 });
 
-// Owner 2026-12-16: Load to Stock → From Purchase is 640 px wide, full height minus equal margins, centred.
-describe("compact picker dialog", () => {
-  it("is 640 px wide and fills the height minus 24 px top and bottom", () => {
-    const out = renderToStaticMarkup(createElement(PickerDialog, { titleId: "t", title: "Add From Purchase", onClose: vi.fn(), size: "compact" }));
-    expect(out).toContain("w-[min(640px,calc(var(--app-vw)_-_32px))]");
-    expect(out).toContain("h-[calc(var(--app-vh)_-_48px)]");
-    expect(out).toContain("items-center justify-center");
-    expect(out).not.toContain("lg:px-14");
-  });
-
-  it("From Purchase uses it", () => {
-    expect(readFileSync("src/features/load-to-stock/components/purchase-line-picker.tsx", "utf8")).toContain('<PickerDialog size="compact"');
+// Owner 2026-12-16: the 640 px From Purchase modal was dropped; it is the same size as the other pickers again.
+describe("From Purchase picker size", () => {
+  it("uses the standard picker dialog size", () => {
+    expect(readFileSync("src/features/load-to-stock/components/purchase-line-picker.tsx", "utf8")).toContain("<PickerDialog titleId={titleId}");
+    const out = renderToStaticMarkup(createElement(PickerDialog, { titleId: "t", title: "Add From Purchase", onClose: vi.fn() }));
+    expect(out).toContain("w-[min(1632px,calc(var(--app-vw)_-_48px))]");
+    expect(out).not.toContain("640px");
   });
 });
 
@@ -81,10 +76,43 @@ describe("picker filter dropdowns", () => {
     expect(filterPickerRows(rows, defs, { color: ["Red", "Blue"] }).map((row) => row.stoneCode)).toEqual(["A1", "B2"]);
   });
 
-  it("shows the label, or Label · n once values are ticked", () => {
-    const menu = (selected: string[]) => renderToStaticMarkup(createElement(PickerFilterMenu, { label: "Stone", options: ["Ruby"], selected, onChange: vi.fn() }));
-    expect(menu([])).toContain(">Stone<");
-    expect(menu(["Ruby"])).toContain("Stone · 1");
+  // Owner 2026-12-16 (reui filters reference): one Add Filter button; each active filter is a chip.
+  const fields = [{ key: "stone", label: "Stone", options: ["Ruby", "Sapphire"] }, { key: "color", label: "Color", options: ["Red"] }];
+
+  it("the filter button is icon-only; with filters on it turns active with a count badge", () => {
+    const button = (picked: Record<string, string[]>) => renderToStaticMarkup(createElement(AddFilterMenu, { fields, picked, onChange: vi.fn() }));
+    expect(button({})).toContain('aria-label="Add filter"');
+    expect(button({})).not.toContain(">Add Filter<");
+    expect(button({})).not.toContain("data-active");
+    const on = button({ stone: ["Ruby"], color: ["Red"] });
+    expect(on).toContain('aria-label="Filter, 2 active"');
+    expect(on).toContain("data-active");
+    expect(on).toContain(">2</span>");
+    // Owner 2026-12-16: the count sits centred in the badge (the Thai font has tall ascent/descent).
+    expect(on).toContain("[text-box:trim-both_cap_alphabetic]");
+    expect(activeFilterCount(fields, { stone: [], color: ["Red"] })).toBe(1);
+  });
+
+  it("shows a chip per active filter: field · is any of · values · remove", () => {
+    const html = (picked: Record<string, string[]>) => renderToStaticMarkup(createElement(PickerFilterChips, { fields, picked, onChange: vi.fn() }));
+    expect(html({})).not.toContain("is any of");
+    const chips = html({ stone: ["Ruby", "Sapphire"] });
+    expect(chips).toContain("is any of");
+    expect(chips).toContain("2 selected");
+    expect(chips).toContain('aria-label="Remove Stone filter"');
+    expect(chips).not.toContain("Remove Color filter");
+    expect(html({ color: ["Red"] })).toContain(">is<");
+  });
+
+  it("names a single picked value, else counts them", () => {
+    expect(chipValueText(["Ruby"])).toBe("Ruby");
+    expect(chipValueText(["Ruby", "Pink"])).toBe("2 selected");
+  });
+
+  it("puts the filter button at the right end and the chips on a row under the search", () => {
+    const src = readFileSync("src/features/trade-document/picker-ui.tsx", "utf8");
+    expect(src.indexOf("{filter.button}")).toBeGreaterThan(src.indexOf("<ReportDateRange"));
+    expect(src).toContain('{filter?.chips && <div className="mt-3">{filter.chips}</div>}');
   });
 
   it.each([
@@ -112,5 +140,30 @@ describe("picker columns stay put while filtering", () => {
     expect(src).toContain("useSteadyColumns(scroll)");
     expect(src).toContain('if (frozen.current || !box || !box.querySelector("tbody input[type=checkbox]")) return;');
     expect(src).toContain("cell.style.minWidth = `${cell.offsetWidth}px`");
+  });
+});
+
+/** Owner 2026-12-16: Clear All in every picker toolbar clears search, dates, filters and ticked rows in one click. */
+describe("picker Clear All", () => {
+  it("is enabled only when there is something to clear", async () => {
+    const { pickerToolbarDirty } = await import("@/features/trade-document/picker-ui");
+    expect(pickerToolbarDirty({})).toBe(false);
+    expect(pickerToolbarDirty({ search: "  " })).toBe(false);
+    expect(pickerToolbarDirty({ search: "ruby" })).toBe(true);
+    expect(pickerToolbarDirty({ from: "2026-12-01" })).toBe(true);
+    expect(pickerToolbarDirty({ filters: 1 })).toBe(true);
+    expect(pickerToolbarDirty({ selected: 2 })).toBe(true);
+  });
+
+  it("renders in the toolbar, disabled when clean, and resets every part", async () => {
+    const { PickerToolbar } = await import("@/features/trade-document/picker-ui");
+    const search = { value: "", onChange: vi.fn(), placeholder: "Search", label: "Search" };
+    const clean = renderToStaticMarkup(createElement(PickerToolbar, { search }));
+    expect(clean).toMatch(/<button type="button" disabled=""[^>]*>Clear All<\/button>/);
+    const dirty = renderToStaticMarkup(createElement(PickerToolbar, { search: { ...search, value: "ruby" } }));
+    expect(dirty).not.toMatch(/disabled=""[^>]*>Clear All</);
+    const src = readFileSync("src/features/trade-document/picker-ui.tsx", "utf8");
+    for (const call of ['search.onChange("")', 'dates?.onFrom("")', 'dates?.onTo("")', "filter?.clear()", "selection?.onClear()"]) expect(src).toContain(call);
+    expect(readFileSync("src/features/trade-document/picker-filters.tsx", "utf8")).toContain("clear: () => setPicked({})");
   });
 });

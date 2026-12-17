@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
@@ -259,5 +260,21 @@ describe("IT-PA-06 writes through the real link (create / update / submit / dele
     await invalidateAfterPayableWrite(utils);
     const keys = spy.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
     for (const name of ["payable", "purchase", "approval", "approvalSetting"]) expect(keys.some((k) => k?.includes(`"${name}"`))).toBe(true);
+  });
+});
+
+/** Owner 2026-12-16 (design "Item workspace"): 24 px card padding, Payment Methods behind a divider, Daybook icon in the heading row. */
+describe("Payable Payment Methods column", () => {
+  it("keeps the column inside the card padding and puts the Daybook icon at the end of the Payable heading row", () => {
+    const src = readFileSync("src/features/payable/components/PayablePage.tsx", "utf8");
+    expect(src).toContain('className="relative mx-6 mt-4 flex gap-6 rounded-gms-md bg-gms-surface p-6"');
+    expect(src).toContain('<div data-payment-area="" className="relative w-[401px] shrink-0">');
+    expect(src).toContain('className={cx("h-full border-l border-[#E3E6EA] pl-6", daybookOpen && "invisible")}');
+    expect(src).toContain("inert={daybookOpen}");
+    expect(src).not.toContain("<RailButtons");
+    const icon = src.indexOf('label="Daybook"');
+    expect(icon).toBeGreaterThan(src.indexOf("Scan to add"));
+    expect(icon).toBeLessThan(src.indexOf("<PayableTable"));
+    expect(readFileSync("src/features/settlement/components/payment-methods-panel.tsx", "utf8")).toContain('className="flex h-9 items-center text-base font-medium');
   });
 });

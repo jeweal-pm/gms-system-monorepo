@@ -1,13 +1,67 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { CrownIcon } from "@/components/ui/crown-icon";
 import { useLinePhotoTarget } from "../../options-context";
 import type { PhotoRef, QuotationFormValues } from "../../schema";
-import { IconButton } from "../ui";
-import { pageZoom } from "@/lib/viewport";
+import { cx, IconButton } from "../ui";
+
+/** Grey behind a contained photo (letterbox bands, transparent PNG). Shared with the Load to Stock photo box. */
+export const PHOTO_FRAME_BG = "bg-[#EEF1F1]";
+
+/** Height of the viewer's one-line header. */
+export const VIEWER_HEADER = 56;
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * Owner 2026-12-16 (photo viewer spec): a square image area, sized and placed from the screen, never from the photo.
+ * - Wide: when at least 260 px fit right of the card, it opens 12 px right of the card; size = min(520, screen height − 82,
+ *   room on the right − 28); its top follows the card, kept on screen.
+ * - Narrow: it moves under the card (8 px below), centred on the screen, at most 420 px wide, at least 16 px above the
+ *   screen's bottom edge.
+ * `size` is the panel width and the image area's side; the header (VIEWER_HEADER) sits above it.
+ */
+export function photoViewerBox(card: Box, screen: { width: number; height: number }) {
+  const wide = Math.min(520, screen.height - 82, screen.width - card.right - 28);
+  const fit = (top: number, size: number) => Math.max(16, Math.min(top, screen.height - 16 - VIEWER_HEADER - size));
+  if (wide >= 260) return { mode: "beside" as const, size: Math.floor(wide), left: card.right + 12, top: fit(card.top, wide) };
+  const size = Math.floor(Math.max(0, Math.min(420, screen.width - 32, screen.height - 82)));
+  return { mode: "below" as const, size, left: (screen.width - size) / 2, top: fit(card.bottom + 8, size) };
+}
+
+/** Places the viewer from the card and the screen, again on every resize and scroll (top layer, page CSS pixels). */
+function useViewerPlacement(panelRef: RefObject<HTMLDivElement | null>, anchorRef: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return undefined;
+    try {
+      if (typeof panel.showPopover === "function" && !panel.matches(":popover-open")) panel.showPopover();
+    } catch {
+      // Not supported: it still shows in place.
+    }
+    const place = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const zoom = pageZoom(anchor);
+      const box = photoViewerBox(cssRect(anchor.getBoundingClientRect(), zoom), { width: window.innerWidth / zoom, height: viewportHeight(zoom) });
+      panel.style.left = `${box.left}px`;
+      panel.style.top = `${box.top}px`;
+      panel.style.width = `${box.size}px`;
+      panel.dataset.mode = box.mode;
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [panelRef, anchorRef]);
+}
+import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
 
 /**
  * Photos of the selected row, view only (owner 2026-10-26): browse one by one and open a larger view. Adding, removing
@@ -31,14 +85,15 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
   const photo = photos[shown];
   const title = line?.stoneCode || line?.stockId || line?.lot || "New item";
   const go = (step: number) => setView({ key: line?.key ?? "", index: (shown + step + photos.length) % photos.length });
+  const card = useRef<HTMLDivElement>(null);
 
   return (
     // Owner design 2026-12-12: 181.33 wide at 1280 (× 2/3) = 272 here; padding 8 → 12, gap 5.33 → 8, radius 6.67 → 10,
     // border 0.67 → 1 px #DCE1E2, white, vertical.
     <div className="relative w-[272px] shrink-0">
-      <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
+      <div ref={card} className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
         {photo ? (
-          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] w-full bg-[#F8F8F8]">
+          <div className={cx("relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2]", PHOTO_FRAME_BG)}>
             {/* Owner 2026-10-26 (Figma): the whole photo opens the larger view; a magnifier follows the pointer, drawn
                 behind the crown and the < > buttons so those stay clickable. It replaces the system pointer (owner
                 2026-10-31: no second, Windows zoom cursor on top of it), so the photo hides the cursor. */}
@@ -54,8 +109,9 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
               onMouseLeave={() => setLens(null)}
               className="absolute inset-0 z-0 flex cursor-none items-center justify-center px-10 py-6"
             >
+              {/* Owner 2026-12-16: the whole photo shows (contain) on the frame's grey; small photos scale up to fit. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} alt={photo.name} className="absolute inset-0 size-full object-cover" />
+              <img src={photo.url} alt={photo.name} className="absolute inset-0 size-full object-contain" />
               {lens && (
                 <span
                   aria-hidden
@@ -86,7 +142,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
       </div>
 
       {zoomed && photo && (
-        <PhotoViewer title={title} photos={photos} index={shown} onIndexChange={(i) => setView({ key: line?.key ?? "", index: i })} onClose={() => setZoomed(false)} />
+        <PhotoViewer anchorRef={card} title={title} photos={photos} index={shown} onIndexChange={(i) => setView({ key: line?.key ?? "", index: i })} onClose={() => setZoomed(false)} />
       )}
     </div>
   );
@@ -110,9 +166,24 @@ function ArrowButtons({ onPrev, onNext, large = false }: { onPrev: () => void; o
  * Larger view (design: "AL-LBUDEXVS1AAA · Side view · 1 / 3"). It opens as a panel beside the photo card, over the
  * table, without dimming the page. Escape, the close button or a click outside closes it; arrow keys browse.
  */
-function PhotoViewer({ title, photos, index, onIndexChange, onClose }: { title: string; photos: PhotoRef[]; index: number; onIndexChange: (index: number) => void; onClose: () => void }) {
+function PhotoViewer({
+  anchorRef,
+  title,
+  photos,
+  index,
+  onIndexChange,
+  onClose,
+}: {
+  anchorRef: RefObject<HTMLElement | null>;
+  title: string;
+  photos: PhotoRef[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  onClose: () => void;
+}) {
   const photo = photos[index];
   const panelRef = useRef<HTMLDivElement>(null);
+  useViewerPlacement(panelRef, anchorRef);
   const go = (step: number) => onIndexChange((index + step + photos.length) % photos.length);
 
   useEffect(() => {
@@ -137,21 +208,24 @@ function PhotoViewer({ title, photos, index, onIndexChange, onClose }: { title: 
       ref={panelRef}
       role="dialog"
       aria-label={`${title} photos`}
-      className="absolute -top-11 left-full z-40 ml-4 flex w-[560px] flex-col overflow-hidden rounded-xl border border-[#E3E6EA] bg-white shadow-xl"
+      popover="manual"
+      // Owner 2026-12-16: placed by useViewerPlacement (top layer); the 520 px width is only the first paint.
+      className="fixed inset-auto z-40 m-0 flex w-[520px] flex-col overflow-hidden rounded-xl border border-[#E3E6EA] bg-white p-0 shadow-xl"
     >
-      <header className="flex items-start justify-between gap-4 border-b border-[#EEF0F2] px-6 py-4">
-        <div className="min-w-0">
-          <p className="truncate font-medium text-[#1C252E]">{title}</p>
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#EEF0F2] pr-3 pl-4">
+        <p className="min-w-0 truncate text-sm text-[#1C252E]">
+          <span className="font-semibold">{title}</span>
           {/* Owner 2026-10-31: the design's wording, "Side view · 2 / 3". */}
-          <p className="mt-0.5 text-sm text-[#6B7480]">Side view · {index + 1} / {photos.length}</p>
-        </div>
+          <span className="text-[#6B7480]"> · Side view · {index + 1} / {photos.length}</span>
+        </p>
         <IconButton label="Close" onClick={onClose}>
-          <X className="size-5" />
+          <X className="size-4" />
         </IconButton>
       </header>
-      <div className="relative flex aspect-square items-center justify-center bg-[#F8F8F8] px-14 py-10">
+      <div className={cx("relative aspect-square w-full", PHOTO_FRAME_BG)}>
+        {/* Owner 2026-12-16: square 1:1 area, the whole photo (contain), scaled up when small. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {photo && <img src={photo.url} alt={photo.name} className="max-h-full max-w-full object-contain" />}
+        {photo && <img src={photo.url} alt={photo.name} className="absolute inset-0 size-full object-contain" />}
         {index === 0 && <CrownIcon aria-label="Main photo" className="absolute top-4 right-4 size-6 text-[#FFAB00]" />}
         {photos.length > 1 && <ArrowButtons onPrev={() => go(-1)} onNext={() => go(1)} large />}
       </div>

@@ -106,7 +106,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
   );
   return (
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
-      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={<>{locationFilter}{filtered.lead}</>} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={locationFilter} filter={filtered.filter} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
       <PickerFrame minWidth="min-w-[1250px]" footer={<PickerFooter count={checked.size} onCancel={onCancel} onOk={() => onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">

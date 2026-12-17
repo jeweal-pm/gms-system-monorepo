@@ -7,11 +7,11 @@ import { ScanIcon } from "@/components/ui/scan-icon";
 import { useTabDirty, useTabDocument, useTabReplace } from "@/features/home/tabs/tab-host";
 import { QuotationHeader } from "@/features/quotation/components/header/QuotationHeader";
 import { DocumentNote } from "@/features/quotation/components/note/DocumentNote";
-import { Button, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
+import { Button, cx, Field, FormDateInput, IconButton, ReadonlyBox, SelectMenu, TextInput, Toast } from "@/features/quotation/components/ui";
 import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { showStoredCopy, useDocumentToast } from "@/features/trade-document/refusal";
-import { RailButtons } from "@/features/quotation/components/rail/RightRail";
+import { DaybookIcon } from "@/components/ui/rail-icons";
 import { DAYBOOK } from "@/features/trade-document/daybook/model";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
@@ -137,6 +137,8 @@ export function PayableForm({
   const { toast, setToast, refuse } = useDocumentToast(() => peekNotice(initial?.id));
   const [balanceFailed, setBalanceFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Owner 2026-12-16 (design): Payment Methods is a column beside the table, full card height like the docked row editor,
+  // with the Daybook icon docked in front of it. Opening the Daybook swaps the column for the Daybook panel.
   const [daybookOpen, setDaybookOpen] = useState(false);
   const pickerButton = useRef<HTMLSpanElement>(null);
   const focusPicker = () => pickerButton.current?.querySelector("button")?.focus();
@@ -235,11 +237,12 @@ export function PayableForm({
       );
     }
     for (const field of outcome.fieldErrors) setError(field.name as never, { type: "server", message: field.message });
+    if (outcome.balance || outcome.fieldErrors.some((field) => field.name.startsWith("payments"))) setDaybookOpen(false);
     if (outcome.balance) setBalanceFailed(true);
     if (outcome.bankAccount) void options.refetch();
     if (outcome.deleted) refuse(outcome.message);
     else setToast(outcome.message);
-    focusField(outcome.fieldErrors[0]?.name);
+    requestAnimationFrame(() => focusField(outcome.fieldErrors[0]?.name));
     if (outcome.deleted && saved?.id) {
       handOverNotice(saved.id, outcome.message);
       showStored();
@@ -278,7 +281,10 @@ export function PayableForm({
       const result = validatePayable(getValues(), bankChoices.ids);
       setBalanceFailed(Boolean(result.balance));
       setToast(invalidToast(result));
-      focusField(result.issues[0]?.name ?? (result.balance ? "payments" : undefined));
+      const first = result.issues[0]?.name ?? (result.balance ? "payments" : undefined);
+      // A payment problem opens the Payment Methods window first, so the field can take focus.
+      if (result.balance || result.issues.some((issue) => issue.name.startsWith("payments"))) setDaybookOpen(false);
+      requestAnimationFrame(() => focusField(first));
     },
   );
 
@@ -383,9 +389,9 @@ export function PayableForm({
           </ViewDetails>
         </fieldset>
 
-        {/* daybook-filters FE-DB-003: the 40 px rail column (Daybook only) at the card's right edge; the panel opens inline. */}
-        <div className="relative mx-6 mt-4 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-6 xl:flex-row">
+        {/* Owner 2026-12-16 (design "Item workspace"): 24 px card padding; the table, then the Payment Methods column behind a
+            divider inside that padding. The Daybook icon ends the Payable heading row, in line with its other icons. */}
+        <div className="relative mx-6 mt-4 flex gap-6 rounded-gms-md bg-gms-surface p-6">
           <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center gap-4">
               <h2 className="text-base font-medium text-[#1C252E]">Payable</h2>
@@ -412,6 +418,16 @@ export function PayableForm({
                 </>
               )}
               {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+              <IconButton
+                label="Daybook"
+                data-rail="daybook"
+                data-tip-side="left"
+                aria-pressed={daybookOpen}
+                onClick={() => setDaybookOpen((open) => !open)}
+                className={cx("ml-auto", daybookOpen && "bg-[#E6F1F1] text-[#0E5E63]")}
+              >
+                <DaybookIcon className="size-4" />
+              </IconButton>
             </div>
             <PayableTable
               rows={lines}
@@ -436,27 +452,34 @@ export function PayableForm({
               )}
             </fieldset>
           </div>
-          <div className="w-full shrink-0 border-t border-[#E3E6EA] pt-6 xl:w-[376px] xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
-            <PaymentMethodsPanel
-              payments={payments}
-              grandTotal={grandTotal}
-              currency={companyCurrency}
-              readOnly={readOnly}
-              failed={balanceFailed}
-              errors={paymentErrors}
-              onChange={setPayments}
-              onToast={setToast}
-              bankAccounts={bankChoices.choices}
-              uploadSlip={uploadSlip}
-            />
+          {/* Owner 2026-12-16: the Daybook covers the Payment Methods column, so it is exactly as tall; the column stays laid out
+              (hidden, inert) underneath. */}
+          <div data-payment-area="" className="relative w-[401px] shrink-0">
+            <aside
+              data-payment-column=""
+              inert={daybookOpen}
+              aria-hidden={daybookOpen || undefined}
+              className={cx("h-full border-l border-[#E3E6EA] pl-6", daybookOpen && "invisible")}
+            >
+              <PaymentMethodsPanel
+                payments={payments}
+                grandTotal={grandTotal}
+                currency={companyCurrency}
+                readOnly={readOnly}
+                failed={balanceFailed}
+                errors={paymentErrors}
+                onChange={setPayments}
+                onToast={setToast}
+                bankAccounts={bankChoices.choices}
+                uploadSlip={uploadSlip}
+              />
+            </aside>
+            {daybookOpen && (
+              <RailPanelSlot fill onClose={() => setDaybookOpen(false)} partySource={options.data}>
+                <PayableDaybook />
+              </RailPanelSlot>
+            )}
           </div>
-        </div>
-          {daybookOpen && (
-            <RailPanelSlot onClose={() => setDaybookOpen(false)} partySource={options.data}>
-              <PayableDaybook />
-            </RailPanelSlot>
-          )}
-          <RailButtons active={daybookOpen ? "daybook" : null} onChange={(panel) => setDaybookOpen(panel === "daybook")} panels={["daybook"]} />
         </div>
       </div>
       {pickerOpen && values.vendorId && (

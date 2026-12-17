@@ -29,14 +29,19 @@ type PanelProps = {
   menus: readonly ApproveMenu[];
   active: ApproveMenuSlug | null;
   countOf: (menu: ApproveMenu) => CountState | undefined;
+  /** Menus are still loading: bone rows stand in for them (owner 2026-12-16). */
+  loading?: boolean;
 };
+
+/** Bone rows of the panel while its menus load, sized like the 36 px menu items. */
+export const PANEL_BONE_ROWS = 8;
 
 /**
  * C-AP-02 (sources 01/02, second column): 236 px, #FCFCFC, 1 px #EDEDED right border, title "Approve", items
  * 36 px high inset 8 px, radius 8 px, icon 18 px + label + right badge; active #F3F3F3. Shown from `lg`; below it
  * the page shows `ApproveMenuSelect` instead (Q-AP-10).
  */
-export function ApprovePanel({ menus, active, countOf }: PanelProps) {
+export function ApprovePanel({ menus, active, countOf, loading = false }: PanelProps) {
   const titleId = useId();
   return (
     <nav aria-labelledby={titleId} className="hidden h-full w-gms-sidebar shrink-0 flex-col border-r border-gms-border bg-gms-surface-muted px-2 py-4 lg:flex">
@@ -44,6 +49,13 @@ export function ApprovePanel({ menus, active, countOf }: PanelProps) {
         Approve
       </h2>
       <ul className="scrollbar-none mt-[26px] flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        {loading && menus.length === 0 &&
+          Array.from({ length: PANEL_BONE_ROWS }, (_, index) => (
+            <li key={index} aria-hidden className="flex h-9 items-center gap-2 px-2" data-panel-bone="">
+              <span className="gms-bone size-[18px] shrink-0 rounded" />
+              <span className="gms-bone h-3 flex-1 rounded" style={{ maxWidth: `${60 + ((index * 23) % 35)}%` }} />
+            </li>
+          ))}
         {menus.map((menu) => {
           const Icon = menu.icon;
           const current = menu.slug === active;
@@ -106,8 +118,8 @@ export function ApproveMenuSelect({ menus, active, countOf }: PanelProps) {
  * breadcrumbs sit to its right. Counts and menus come from the same cached queries as the page.
  */
 export function ShellApprovePanel({ pathname }: { pathname: string }) {
-  const { menus, mine } = useVisibleMenus();
+  const { menus, mine, isPending } = useVisibleMenus();
   const { countOf } = useApprovalCounts(mine);
   const menu = approveMenuFor(pathname.slice(APPROVE_HREF.length + 1).split("/")[0] ?? "");
-  return <ApprovePanel menus={menus} active={menu && menus.includes(menu) ? menu.slug : null} countOf={countOf} />;
+  return <ApprovePanel menus={menus} active={menu && menus.includes(menu) ? menu.slug : null} countOf={countOf} loading={isPending} />;
 }

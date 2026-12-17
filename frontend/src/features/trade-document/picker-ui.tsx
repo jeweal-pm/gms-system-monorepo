@@ -8,6 +8,7 @@ import { Button, cx, IconButton } from "@/features/quotation/components/ui";
 import { headCase } from "./table-row";
 import { ItemSelectionBar } from "./item-selection-bar";
 import { useHeadBand } from "./use-head-band";
+import type { PickerFilterSlot } from "./picker-filters";
 
 /**
  * Shared look of every item-picker dialog (owner 2026-11-20, designs 135–148 on the table design system 136): the
@@ -70,12 +71,9 @@ export function PickerDialog({
   dialogRef,
   onKeyDown,
   children,
-  size = "full",
 }: {
   titleId: string;
   title: string;
-  /** Owner 2026-12-16: "compact" = 640 px wide (Load to Stock → From Purchase); both fill the screen height minus equal margins. */
-  size?: "full" | "compact";
   onClose: () => void;
   /** Backdrop click; undefined leaves the dialog open (e.g. while a nested dialog owns the screen). */
   onBackdrop?: (() => void) | undefined;
@@ -91,12 +89,7 @@ export function PickerDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className={cx(
-          "gms-modal-in flex flex-col rounded-gms-lg bg-white shadow-2xl",
-          size === "compact"
-            ? "h-[calc(var(--app-vh)_-_48px)] w-[min(640px,calc(var(--app-vw)_-_32px))]"
-            : "h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))]",
-        )}
+        className="gms-modal-in flex h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">
@@ -104,10 +97,10 @@ export function PickerDialog({
             {title}
           </h2>
           <IconButton label="Close" onClick={onClose}>
-            <X className="size-5" />
+            <X className="size-4" />
           </IconButton>
         </header>
-        <div className={cx("flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6", size === "full" && "lg:px-14")}>{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6 lg:px-14">{children}</div>
       </div>
     </div>
   );
@@ -115,8 +108,14 @@ export function PickerDialog({
 
 export type PickerSelection = { count: number; total: number; allSelected: boolean; onSelectAll: () => void; onClear: () => void };
 
+/** Something the Clear All button would clear: search text, a date, a filter or a ticked row. */
+export function pickerToolbarDirty(state: { search?: string; from?: string; to?: string; filters?: number; selected?: number }) {
+  return Boolean(state.search?.trim() || state.from || state.to || (state.filters ?? 0) > 0 || (state.selected ?? 0) > 0);
+}
+
 /**
- * Toolbar: optional leading controls (tabs / filters), then search and Start → Due on the right.
+ * Toolbar: optional leading controls (tabs), search, Start → Due and the filter icon button on the right; active filter
+ * chips on their own row under the search (owner 2026-12-16).
  * Owner 2026-12-16: while rows are ticked the leading controls become the selection bar (n selected · Select all ⇄ Clear
  * selection · ✕), as on the item tables and reports; search and dates stay so the user can keep looking.
  */
@@ -125,14 +124,26 @@ export function PickerToolbar({
   search,
   dates,
   selection,
+  filter,
 }: {
   selection?: PickerSelection;
   lead?: ReactNode;
+  /** Filter icon button + active chips (usePickerFilters). */
+  filter?: PickerFilterSlot;
   search: { value: string; onChange: (text: string) => void; placeholder: string; label: string; maxLength?: number };
   dates?: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void; fromLabel: string; toLabel: string };
 }) {
+  const dirty = pickerToolbarDirty({ search: search.value, from: dates?.from, to: dates?.to, filters: filter?.active, selected: selection?.count });
+  const clearAll = () => {
+    search.onChange("");
+    dates?.onFrom("");
+    dates?.onTo("");
+    filter?.clear();
+    selection?.onClear();
+  };
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-3">
+    <div className="mb-5">
+    <div className="flex flex-wrap items-center gap-3">
       {selection && selection.count > 0 ? (
         <div className="min-w-[280px] flex-1">
           <ItemSelectionBar
@@ -147,7 +158,7 @@ export function PickerToolbar({
       ) : (
         lead
       )}
-      <label className="ml-auto flex h-9 w-full max-w-[360px] items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm">
+      <label className="flex h-9 min-w-[200px] max-w-[360px] flex-1 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm">
         <Search aria-hidden className="size-4 shrink-0 text-[#1C252E]" />
         <input
           autoFocus
@@ -161,8 +172,21 @@ export function PickerToolbar({
       </label>
       {dates && (
         // Owner 2026-12-15: the same Start → Due box and calendar as the reports.
-        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="bg-white" />
+        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="ml-auto bg-white" />
       )}
+      {filter && <div className={dates ? undefined : "ml-auto"}>{filter.button}</div>}
+      {/* Owner 2026-12-16: one click clears the search, dates, filters and ticked rows; always there (no layout jump),
+          disabled while there is nothing to clear. */}
+      <button
+        type="button"
+        disabled={!dirty}
+        onClick={clearAll}
+        className={cx("h-9 shrink-0 rounded-gms-md px-2 text-sm font-medium text-gms-primary hover:underline disabled:cursor-not-allowed disabled:text-gms-text-subtle disabled:no-underline", !dates && !filter && "ml-auto")}
+      >
+        Clear All
+      </button>
+    </div>
+    {filter?.chips && <div className="mt-3">{filter.chips}</div>}
     </div>
   );
 }
@@ -400,7 +424,7 @@ export function PickerNote({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
     <div className={cx(pickerSub, "flex items-center gap-1.5")}>
-      <MessageSquare className="size-3 shrink-0" aria-hidden /> {text}
+      <MessageSquare className="size-4 shrink-0" aria-hidden /> {text}
     </div>
   );
 }

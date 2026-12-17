@@ -281,7 +281,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
       <PickerToolbar
         selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map(keyOf)])), onClear: () => setChecked(new Set()) }}
-        lead={filtered.lead}
+        filter={filtered.filter}
         search={
           transfer
             ? { value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code, Ref. No., Location", label: "Search stock", maxLength: 100 }
@@ -441,7 +441,7 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
   });
   return (
     <PickerDialog titleId={titleId} title={`${props.title} · ${props.location}`} onClose={props.onCancel}>
-      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={filtered.lead} search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} filter={filtered.filter} search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
       <PickerFrame minWidth="min-w-[1100px]" footer={<PickerFooter count={checked.size} onCancel={props.onCancel} onOk={() => props.onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">

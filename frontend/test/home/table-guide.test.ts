@@ -46,6 +46,13 @@ describe("item table headers never wrap", () => {
 /** UT-TBL-03 (owner 2026-11-30): Amount and More stay pinned on the right while the table scrolls sideways. */
 describe("pinned Amount / More columns", () => {
   const css = readFileSync("src/app/globals.css", "utf8");
+  it("the pinned group's left edge carries the locked-column shadow in body and header (owner 2026-12-16)", () => {
+    const edge = "inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10)";
+    expect(css).toContain(`.gms-end2 { right: var(--gms-end-w, 56px); box-shadow: ${edge}; }`);
+    expect(css).toContain(`.gms-end-solo { box-shadow: ${edge}; }`);
+    expect(css).toContain(`.gms-head th.gms-end2, .gms-head th.gms-end-solo { --gms-th-start: ${edge}; }`);
+  });
+
   it("gms-end sticks at the right edge, gms-end2 (Amount) just left of the measured More width", () => {
     expect(css).toContain(".gms-end, .gms-end2 { position: sticky; z-index: 2; background-color: #fff; }");
     expect(css).toContain(".gms-end { right: 0; }");

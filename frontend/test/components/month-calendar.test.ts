@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MonthCalendar } from "@/components/ui/month-calendar";
+import { calendarLeft, MonthCalendar } from "@/components/ui/month-calendar";
 import { RangeCalendar } from "@/components/ui/report-date-range";
 
 // Owner 2026-12-15: one calendar card for every date field; Month / Year open the native dropdown.
@@ -54,5 +54,32 @@ describe("floating calendar and hover clear (design 2026-12-15)", () => {
     expect(source).toContain("opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100");
     expect(source).toContain("anchorRef={box}");
     expect(readFileSync("src/components/ui/date-input.tsx", "utf8")).toContain("anchorRef={boxRef}");
+  });
+});
+
+/** Owner 2026-12-16: a calendar opened from a modal stays inside the modal. */
+describe("calendarLeft", () => {
+  const modal = { left: 480, right: 1120 };
+  it("starts under the anchor when it fits", () => {
+    expect(calendarLeft({ left: 600, right: 900 }, 350, modal)).toBe(600);
+  });
+  it("lines up with the anchor's right edge when the left edge would overflow", () => {
+    expect(calendarLeft({ left: 900, right: 1100 }, 350, modal)).toBe(750);
+  });
+  it("stays 8 px inside the bounds", () => {
+    expect(calendarLeft({ left: 400, right: 450 }, 350, modal)).toBe(488);
+    expect(calendarLeft({ left: 1000, right: 1300 }, 350, modal)).toBe(1120 - 8 - 350);
+  });
+});
+
+/** Owner 2026-12-16 (Add Memo Stock reference): in a modal the card's right edge lines up with the open half. */
+describe("calendarLeft in a modal", () => {
+  const modal = { left: 100, right: 1500 };
+  it("ends under Start while Start is open, under Due while Due is open", () => {
+    expect(calendarLeft({ left: 1200, right: 1400 }, 350, modal, 1300)).toBe(950);
+    expect(calendarLeft({ left: 1200, right: 1400 }, 350, modal, 1400)).toBe(1050);
+  });
+  it("still stays inside the modal", () => {
+    expect(calendarLeft({ left: 120, right: 300 }, 350, modal, 200)).toBe(108);
   });
 });
