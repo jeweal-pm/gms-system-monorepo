@@ -13,6 +13,7 @@ import { useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import { draftFrom, lastUpdatedText, loadErrorMessage, mapSaveError, toSaveInput, type SaveOutcome } from "./api";
 import { useDecimalSetupQuery, useSaveDecimalSetup } from "./number-format-provider";
 import { choicesFor, exampleText, type DecimalDraft, type DecimalKind } from "./pages";
+import { SelectPopup } from "@/components/ui/select-popup";
 
 /** Gate (FE-DEC-103, Q-DEC-14): its own `decimal-setup` leaf — VIEW to open, EDIT to change. */
 export const DECIMAL_SETUP_ENTITY = { key: "decimal-setup", singular: "Decimal Setup", plural: "Decimal Setups" };
@@ -165,6 +166,7 @@ export function PlacesField({ id, label, kind, value, disabled, onChange }: { id
           </option>
         ))}
       </select>
+      <SelectPopup />
       <span className="tabular-nums text-gms-body text-gms-text-secondary">Example {exampleText(kind, value)}</span>
     </div>
   );

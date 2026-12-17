@@ -14,9 +14,11 @@ describe("item editor dock", () => {
     expect(html).toContain("data-item-editor-dock");
     // The dock doesn't clip (the resize grip sits half outside the border); the editor keeps the rounded corner.
     // Owner design 2026-12-11: 24 px of white card before the editor (flex gap + ml-2), no grey strip.
-    expect(html).toContain('class="sticky top-0 -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"');
+    expect(html).toContain('class="sticky top-0 z-[3] -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"');
     expect(html).not.toContain("border-l-gms-page");
     expect(readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8")).toContain("flex-col overflow-hidden rounded-r-gms-md border-l");
+    // Owner 2026-12-17: a soft shadow on its left edge, above the table's sticky columns (z-[3] on the dock).
+    expect(readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8")).toContain("bg-white shadow-[-8px_0_16px_-8px_rgb(16_40_40/0.18)]");
     expect(html).toContain("<aside>editor</aside>");
   });
 

@@ -89,9 +89,9 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
 
   return (
     // Owner design 2026-12-12: 181.33 wide at 1280 (× 2/3) = 272 here; padding 8 → 12, gap 5.33 → 8, radius 6.67 → 10,
-    // border 0.67 → 1 px #DCE1E2, white, vertical.
+    // border 0.67 → 1 px #EDEDED (owner 2026-12-17), white, vertical.
     <div className="relative w-[272px] shrink-0">
-      <div ref={card} className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
+      <div ref={card} className="flex flex-col items-start gap-2 rounded-[10px] border border-[#EDEDED] bg-white p-3">
         {photo ? (
           <div className={cx("relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2]", PHOTO_FRAME_BG)}>
             {/* Owner 2026-10-26 (Figma): the whole photo opens the larger view; a magnifier follows the pointer, drawn
