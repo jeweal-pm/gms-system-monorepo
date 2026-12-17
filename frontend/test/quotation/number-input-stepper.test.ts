@@ -19,12 +19,12 @@ describe("UT-NUM-STEP NumberInput arrows", () => {
     expect(html).toContain('aria-label="Increase"');
     expect(html).toContain('aria-label="Decrease"');
     expect(html).toContain("peer-disabled:hidden peer-read-only:hidden");
-    expect(html).toContain("pr-20");
+    expect(html).toContain("pr-[68px]"); // owner 2026-12-17: a 3-letter code needs 68 px, not 80
     expect(html).toContain("right-9");
     // Owner 2026-12-15: a one-character unit (%) keeps only 56 px on the right, so typed digits stay visible.
     const percent = renderToStaticMarkup(createElement(NumberInput, { suffix: "%", placeholder: "0" }));
     expect(percent).toContain("pr-14");
-    expect(percent).not.toContain("pr-20");
+    expect(percent).not.toContain("pr-[68px]");
     const view = renderToStaticMarkup(createElement(ViewModeProvider, { value: true }, createElement(NumberInput)));
     expect(view).not.toContain("data-number-stepper");
   });
@@ -41,7 +41,7 @@ describe("NumberInput padding without arrows", () => {
     const view = cls(renderToStaticMarkup(createElement(ViewModeProvider, { value: true }, createElement(NumberInput, { value: "3", readOnly: true }))));
     expect(view).not.toContain("pr-9");
     // A unit keeps its own room either way.
-    expect(cls(renderToStaticMarkup(createElement(NumberInput, { readOnly: true, suffix: "THB" })))).toContain("pr-20");
+    expect(cls(renderToStaticMarkup(createElement(NumberInput, { readOnly: true, suffix: "THB" })))).toContain("pr-[68px]");
   });
 });
 
