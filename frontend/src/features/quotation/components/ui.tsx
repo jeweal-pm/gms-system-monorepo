@@ -183,9 +183,7 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
       if (!el || el.disabled || el.readOnly) return;
       const next = stepNumber(el.value, direction, { decimals, step: props.step, min: props.min, max: props.max });
       if (next === el.value) return;
-      // Through the native setter so React (and react-hook-form) see a normal input change.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, next);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
+      setValue(el, next);
     };
     return (
       <div className="group/number relative w-full">
@@ -211,7 +209,8 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
           }}
           {...props}
         />
-        {/* Owner 2026-10-27: the unit (%, currency code) sits inside the box, left of the arrows. */}
+        {/* Owner 2026-10-27: the unit (%, currency code) sits inside the box, left of the arrows. Owner 2026-12-17: no clear
+            button (ⓧ) — the arrows are the field's only actions. */}
         {suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm text-[#6B7480]">{suffix}</span>}
         {/* Owner 2026-12-16 (item 16): the arrows show only while the user works with the field — hovering or focused. */}
         {!view && (
@@ -231,6 +230,12 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
     );
   },
 );
+
+/** Sets an input's value through the native setter so React (and react-hook-form) see a normal input change. */
+function setValue(el: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 const places = (text: string) => (text.includes(".") ? text.split(".")[1].length : 0);
 const asNumber = (value: unknown) => (value === undefined || value === "" || value === "any" ? undefined : Number(value));

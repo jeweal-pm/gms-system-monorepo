@@ -30,7 +30,7 @@ describe("item section heading and photo box", () => {
   it("the Load to Stock / Merge-Split photo box is the transaction box (272 px, 4:3, dashed, 14 px)", () => {
     const box = read("src/features/load-to-stock/components/load-row-panel.tsx");
     expect(box).toContain('className="relative hidden w-[272px] shrink-0 lg:block"');
-    expect(box).toContain("rounded-[10px] border border-[#DCE1E2] bg-white p-3");
+    expect(box).toContain("rounded-[10px] border border-[#EDEDED] bg-white p-3");
     expect(box).toContain("aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed");
     expect(box).not.toContain("w-[200px]");
   });
@@ -49,12 +49,12 @@ describe("item section heading and photo box", () => {
   });
 });
 
-// Owner 2026-12-16: columns locked to the right have a 1 px #C3CCCC line and a soft shadow on their left edge.
+// Owner 2026-12-16: columns locked to the right have a 1 px #EDEDED line (owner 2026-12-17) and a soft shadow on their left edge.
 describe("locked column edge", () => {
   it("one shadow for every right-locked column", async () => {
     const { LOCKED_COLUMN_EDGE } = await import("@/features/trade-document/table-row");
     const { readFileSync: read } = await import("node:fs");
-    expect(LOCKED_COLUMN_EDGE).toBe("shadow-[inset_1px_0_0_#C3CCCC,-6px_0_8px_-4px_rgb(16_40_40/0.10)]");
+    expect(LOCKED_COLUMN_EDGE).toBe("gms-lock-edge");
     expect(read("src/features/stock-transfer-location/components/transfer-table.tsx", "utf8")).toContain("const LOCK_EDGE = LOCKED_COLUMN_EDGE;");
     const approve = read("src/features/approve-center/components/ApprovalTable.tsx", "utf8");
     expect(approve.match(/LOCKED_COLUMN_EDGE/g)?.length).toBeGreaterThanOrEqual(3);

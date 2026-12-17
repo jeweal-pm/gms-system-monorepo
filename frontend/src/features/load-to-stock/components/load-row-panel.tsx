@@ -206,14 +206,14 @@ const NOTE_CLASS =
 
 /**
  * L-02 photo box beside the Load table: the selected row's first photo, count and note. Owner 2026-12-15: the same box as
- * the transaction pages (ItemPhotoBox): 272 px, 12 px padding, 10 px radius, #DCE1E2 border, a 4:3 photo area that is
+ * the transaction pages (ItemPhotoBox): 272 px, 12 px padding, 10 px radius, #EDEDED border, a 4:3 photo area that is
  * dashed with a circle and "Add up to 5 photos" when empty, 14 px text, Item Note below.
  */
 export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pick<LoadRowValues, "photoIds" | "itemNote"> | null; index: number | null; photoUrl?: (id: string) => string }) {
   const first = row?.photoIds[0];
   return (
     <div className="relative hidden w-[272px] shrink-0 lg:block">
-      <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3">
+      <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#EDEDED] bg-white p-3">
         {first ? (
           <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#EEF1F1]">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}

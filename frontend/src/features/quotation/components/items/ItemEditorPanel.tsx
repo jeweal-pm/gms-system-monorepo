@@ -86,7 +86,7 @@ export function ItemEditorDock({ children }: Readonly<{ children: ReactNode }>) 
       style={{ ...(height === null ? {} : { height }), ["--item-editor-width" as string]: `${width.value}px` }}
       // Owner design 2026-12-11: 24 px of the white card between the docked rail icons and the editor's border (the 16 px
       // flex gap + ml-2); a margin, so the resize grip stays on the editor's border. No grey strip.
-      className="sticky top-0 -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"
+      className="sticky top-0 z-[3] -mt-4 -mb-6 -mr-6 ml-2 h-[calc(var(--app-vh)-84px)] shrink-0 self-start"
     >
       <EditorResizeHandle width={width} />
       {children}
@@ -265,7 +265,7 @@ export function ItemEditorShell({
   children: ReactNode;
 }) {
   return (
-    <aside className="flex h-full w-[var(--item-editor-width,460px)] shrink-0 flex-col overflow-hidden rounded-r-gms-md border-l border-[#E3E6EA] bg-white">
+    <aside className="flex h-full w-[var(--item-editor-width,460px)] shrink-0 flex-col overflow-hidden rounded-r-gms-md border-l border-[#E3E6EA] bg-white shadow-[-8px_0_16px_-8px_rgb(16_40_40/0.18)]">
       <header className="border-b border-[#E3E6EA] px-5 pt-4 pb-5">
         <div className="flex items-center justify-between">
           <span className="text-xs text-[#6B7480]">

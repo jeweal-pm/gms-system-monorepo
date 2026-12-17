@@ -7,6 +7,7 @@ import { cx, focusRing } from "@/components/ui/button";
 import { useApprovalCounts, useVisibleMenus } from "../api";
 import { APPROVE_HREF, approveMenuFor, approveMenuHref, type ApproveMenu, type ApproveMenuSlug } from "../menus";
 import { menuBadge, type CountState, type MenuBadge } from "../model";
+import { SelectPopup } from "@/components/ui/select-popup";
 
 /** C-AP-03: count circle 20 × 20 (#E2F0F0 / #1C7B80), "off" pill, or nothing. */
 export function PanelBadge({ badge }: { badge: MenuBadge }) {
@@ -109,6 +110,7 @@ export function ApproveMenuSelect({ menus, active, countOf }: PanelProps) {
           );
         })}
       </select>
+      <SelectPopup />
     </div>
   );
 }
