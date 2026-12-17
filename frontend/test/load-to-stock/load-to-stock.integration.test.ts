@@ -242,6 +242,21 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
     expect(html).not.toContain("+ Split");
   });
 
+  it("Pcs / Weight columns keep a minimum width so the number is never squeezed out of its input (owner 2026-12-17)", () => {
+    const html = table(applyPick(base, LINES, "NONE"));
+    expect(html).toMatch(/<th[^>]*min-w-\[90px\][^>]*>[\s\S]*?Pcs/);
+    expect(html).toMatch(/<th[^>]*min-w-\[120px\][^>]*>[\s\S]*?Weight \(ct\)/);
+    expect(html.match(/<td class="min-w-\[90px\][^"]*"/g)).toHaveLength(3);
+    expect(html.match(/<td class="min-w-\[120px\][^"]*"/g)).toHaveLength(3);
+    // Read-only: the boxes drop the arrow padding (NumberInput pr-3), so the columns keep their original width and Price
+    // stays clear of the sticky Amount column.
+    const view = table(applyPick(base, LINES, "NONE"), { readOnly: true });
+    expect(view).not.toContain("min-w-[90px]");
+    expect(view.match(/<td class="min-w-\[72px\][^"]*"/g)).toHaveLength(3);
+    expect(view).not.toContain("min-w-[120px]");
+    expect(inputTag(view, "Pcs of load row 1")).toContain("pr-3");
+  });
+
   it("Split: a group row per line with '→ No location yet', '1 load row', the line's remaining and + Split", () => {
     const html = table(applyPick(base, [LINE1, LINE2], "SPLIT"));
     expect(html.match(/data-split-group=/g)).toHaveLength(2);

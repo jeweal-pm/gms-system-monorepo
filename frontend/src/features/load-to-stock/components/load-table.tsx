@@ -162,8 +162,8 @@ export function LoadTable(props: LoadTableProps) {
             <HeaderCell title="Stone" sub="Shape · Size" />
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right className="w-[90px]" />
-            <HeaderCell title="Weight (ct)" right className="w-[120px]" />
+            <HeaderCell title="Pcs" right className={cx("w-[90px]", readOnly ? "min-w-[72px]" : "min-w-[90px]")} />
+            <HeaderCell title="Weight (ct)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
             <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
@@ -235,10 +235,12 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         <td className="px-3 py-4"><StoneCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><GradeCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><CerCell attrs={row.attrs} /></td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+        {/* Editable: a minimum width so the Pcs number keeps room beside the arrows (same cause as INV-20261217-001). A
+            read-only box has no arrows and drops their padding, so 72 px (the width before the arrows) shows three digits. */}
+        <td className={cx(locked ? "min-w-[72px]" : "min-w-[90px]", "px-3 py-3 text-right")} onClick={(event) => event.stopPropagation()}>
           <NumberInput compact decimals={0} aria-label={`Pcs of load row ${index + 1}`} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
         </td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+        <td className={cx(!locked && "min-w-[120px]", "px-3 py-3 text-right")} onClick={(event) => event.stopPropagation()}>
           <NumberInput compact decimals={nf.weightInputDecimals} aria-label={`Weight of load row ${index + 1}`} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
         </td>
         <td className="px-3 py-4 text-right tabular-nums">

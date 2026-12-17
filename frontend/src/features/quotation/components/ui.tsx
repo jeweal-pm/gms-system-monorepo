@@ -195,7 +195,9 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
           autoComplete="off"
           // Owner 2026-12-15: a one-character unit (%) needs only 56 px on the right (arrows + unit); the 80 px kept for a
           // currency code left no room for the typed digits in the narrow Tax % box.
-          className={cx("peer text-right tabular-nums", suffix ? (suffix.length <= 1 ? "pr-14" : "pr-20") : "pr-9", className)}
+          // Owner 2026-12-17: a read-only / view box never shows the arrows, so it keeps only the normal padding and a narrow
+          // table cell still has room for the number (Load / Merge result Pcs).
+          className={cx("peer text-right tabular-nums", suffix ? (suffix.length <= 1 ? "pr-14" : "pr-20") : props.readOnly || view ? "pr-3" : "pr-9", className)}
           onChange={(e) => {
             const clean = sanitizeDecimal(e.target.value, decimals);
             if (clean !== e.target.value) e.target.value = clean;

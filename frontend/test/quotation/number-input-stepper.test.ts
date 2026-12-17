@@ -30,6 +30,21 @@ describe("UT-NUM-STEP NumberInput arrows", () => {
   });
 });
 
+/** Owner 2026-12-17: a read-only or view box has no arrows, so it drops the 36 px kept for them (narrow table cells). */
+describe("NumberInput padding without arrows", () => {
+  it("editable: pr-9 for the arrows; read-only or view: pr-3", () => {
+    const cls = (html: string) => html.match(/<input[^>]*class="([^"]*)"/)![1].split(" ");
+    expect(cls(renderToStaticMarkup(createElement(NumberInput, { placeholder: "0" })))).toContain("pr-9");
+    const readOnly = cls(renderToStaticMarkup(createElement(NumberInput, { readOnly: true, value: "3" })));
+    expect(readOnly).toContain("pr-3");
+    expect(readOnly).not.toContain("pr-9");
+    const view = cls(renderToStaticMarkup(createElement(ViewModeProvider, { value: true }, createElement(NumberInput, { value: "3", readOnly: true }))));
+    expect(view).not.toContain("pr-9");
+    // A unit keeps its own room either way.
+    expect(cls(renderToStaticMarkup(createElement(NumberInput, { readOnly: true, suffix: "THB" })))).toContain("pr-20");
+  });
+});
+
 /** Owner 2026-12-16 (item 16): the arrows show only while the field is hovered or focused. */
 describe("NumberInput arrows show only while in use", () => {
   it("hides the arrows until the field is hovered or focused", () => {
