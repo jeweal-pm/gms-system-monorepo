@@ -7,8 +7,9 @@ import { AppError, errorBody } from "../../src/platform/errors";
 import { type AppEnv, errorResponse } from "../../src/platform/http";
 import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
-import { groupedCardsSql } from "../../src/modules/stock/card";
-import { lastSalePrice, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { Prisma } from "../../src/platform/db";
+import { entriesSql, groupedCardsSql } from "../../src/modules/stock/card";
+import { cumulativePl, lastSalePrice, saleAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { ReportGuard as ReExportedGuard } from "../../src/modules/reports/stock-card/guard";
 import { cardsQuerySchema, transactionsQuerySchema } from "../../src/modules/reports/stock-card/schemas";
@@ -28,7 +29,7 @@ describe("UT-SV-01 valuation rules", () => {
     const result = valuate([stock({ salePrice: "12500", unitCostBase: "8000" })], null);
     expect(result).toMatchObject({ unit: "CT", priceSource: "PRICE_LIST" });
     expect(result.price?.toFixed(4)).toBe("12500.0000");
-    expect(result.value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: "15500.00", profitLoss: "5580.00" });
+    expect(result.value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: "15500.00" });
   });
 
   it("two Stock IDs of one card: the price is the quantity-weighted average; the weights follow the book balance", () => {
@@ -71,14 +72,14 @@ describe("UT-SV-01 valuation rules", () => {
     expect(valuate([perPiece, empty], null).unit).toBe("PCS");
   });
 
-  it("cost: weighted average of the Stock IDs with a cost; profit/loss null without price or without cost", () => {
+  it("cost: weighted average of the Stock IDs with a cost (Profit/Loss is cumulative since SA rev 3); amount null without price", () => {
     const a = stock({ salePrice: "10000", unitCostBase: "6000", pcs: 1, weightCt: "1", onHandPcs: 1, onHandWeightCt: "1" });
     const b = stock({ salePrice: "10000", unitCostBase: "0", pcs: 1, weightCt: "3", onHandPcs: 1, onHandWeightCt: "3" });
     const result = valuate([a, b], null);
     expect(result.avgCost?.toFixed(4)).toBe("6000.0000");
-    expect(result.value({ pcs: 2, weightCt: "4" })).toEqual({ amount: "40000.00", profitLoss: "16000.00" });
-    expect(valuate([stock({ salePrice: "10000" })], null).value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: "12400.00", profitLoss: null });
-    expect(valuate([stock({ unitCostBase: "8000" })], null).value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: null, profitLoss: null });
+    expect(result.value({ pcs: 2, weightCt: "4" })).toEqual({ amount: "40000.00" });
+    expect(valuate([stock({ salePrice: "10000" })], null).value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: "12400.00" });
+    expect(valuate([stock({ unitCostBase: "8000" })], null).value({ pcs: 2, weightCt: "1.240" })).toEqual({ amount: null });
   });
 
   it("rounding is half away from zero, also for a negative balance; a zero weight in a CT card is 0.00", () => {
@@ -104,6 +105,55 @@ describe("UT-SV-01 valuation rules", () => {
   });
 });
 
+describe("UT-SV-R3 cumulative Profit/Loss (decisions D-R3-1 / D-R3-2)", () => {
+  it("UT-SV-R3-1: the worked example gives -53,550.00, 0.00, 10,000.00, 10,000.00, 17,650.00 and never uses the remaining stock", () => {
+    const aedSale = saleAmount([{ amount: "1000.00", allocated: "1", total: "1" }], "10");
+    expect(aedSale).toBe("10000.00");
+    expect(cumulativePl([
+      { costDeltas: ["53550.00"], saleAmounts: [] }, // load 7 x 7,650
+      { costDeltas: ["0.00"], saleAmounts: ["53550.00"] }, // sale 1 pc at 53,550
+      { costDeltas: ["0.00"], saleAmounts: [aedSale] }, // sale in AED at the Sale's own rate
+      { costDeltas: ["0.00"], saleAmounts: [] }, // memo out: cost 0, neutral
+      { costDeltas: ["-7650.00"], saleAmounts: [] }, // transfer out: the cost goes with the goods
+    ])).toEqual(["-53550.00", "0.00", "10000.00", "10000.00", "17650.00"]);
+  });
+
+  it("UT-SV-R3-2: per kind, in = minus cost, out = plus cost back, memo / sale cost 0 is neutral, a reversal nets to zero", () => {
+    const rows = (...deltas: string[][]) => cumulativePl(deltas.map((d) => ({ costDeltas: d, saleAmounts: [] })));
+    expect(rows(["100.00"], ["-40.00"], ["0.00"], ["-60.00"])).toEqual(["-100.00", "-60.00", "-60.00", "0.00"]); // Merge/Split or Transfer in, out, memo, out
+    expect(rows(["-25.00"], ["25.00"])).toEqual(["25.00", "0.00"]); // an adjustment down then its reversal
+    expect(rows(["100.00", "-100.00"])).toEqual(["0.00"]); // load + reversal in one entry
+    expect(cumulativePl([{ costDeltas: ["0.00"], saleAmounts: ["80.00"] }, { costDeltas: [], saleAmounts: ["-80.00"] }])).toEqual(["80.00", "0.00"]);
+  });
+
+  it("UT-SV-R3-3: one rounding of the Sale amount (half away from zero); a split line sums to the line amount; -0 shows 0.00", () => {
+    expect(saleAmount([{ amount: "100.00", allocated: "1", total: "3" }], "33.3333")).toBe("1111.11"); // 100 / 3 x 33.3333 = 1111.1100
+    expect(saleAmount([{ amount: "0.05", allocated: "1", total: "1" }], "0.1")).toBe("0.01"); // 0.005 ties away from zero
+    expect(saleAmount([{ amount: "-0.05", allocated: "1", total: "1" }], "0.1")).toBe("-0.01");
+    const split = [saleAmount([{ amount: "100.00", allocated: "2", total: "5" }]), saleAmount([{ amount: "100.00", allocated: "3", total: "5" }])];
+    expect(split).toEqual(["40.00", "60.00"]);
+    expect(saleAmount([{ amount: "100.00", allocated: "1", total: "0" }])).toBe("0.00"); // no quantity, no share
+    expect(cumulativePl([{ costDeltas: [], saleAmounts: ["-0.00"] }, { costDeltas: ["-0.00"], saleAmounts: [] }])).toEqual(["0.00", "0.00"]);
+  });
+});
+
+describe("UT-SV-R3-10 Stock Card text is opt-in", () => {
+  it("entriesSql without withPl carries no cost / Sale-amount columns (Stock Card and the shared list fragments are byte-identical to before); with withPl it adds them", () => {
+    const filter = Prisma.sql`s."card_key" = ${"SC1"}`;
+    for (const options of [{}, { reserveOut: true }]) {
+      const text = entriesSql(filter, null, options).sql;
+      expect(text).not.toContain("cost_delta_base");
+      expect(text).not.toContain("pl_delta");
+    }
+    const withPl = entriesSql(filter, null, { withPl: true }).sql;
+    expect(withPl).toContain("pl_delta");
+    expect(withPl).toContain('m."cost_delta_base"');
+    expect(withPl).toContain("round(sum(x.\"part\")");
+    expect(groupedCardsSql({ from: "2026-01-01" }).sql.sql).not.toContain("pl_delta");
+    expect(groupedCardsSql({ from: "2026-01-01" }, { withPl: true }).sql.sql).toContain('a."pl"');
+  });
+});
+
 describe("UT-SV-R2 Price list in company currency (INV-20261217-004)", () => {
   const aed = (patch: Partial<StockForValue> = {}) => stock({ salePrice: "8000", unitCostBase: "7650", priceUnit: "PER_PCS", pcs: 4, weightCt: "2.000", onHandPcs: 4, onHandWeightCt: "2.000", rate: "10.0000", ...patch });
 
@@ -111,7 +161,7 @@ describe("UT-SV-R2 Price list in company currency (INV-20261217-004)", () => {
     const result = valuate([aed()], null);
     expect(result).toMatchObject({ unit: "PCS", priceSource: "PRICE_LIST" });
     expect(result.price?.toFixed(4)).toBe("80000.0000");
-    expect(result.value({ pcs: 4, weightCt: "2.000" })).toEqual({ amount: "320000.00", profitLoss: "289400.00" });
+    expect(result.value({ pcs: 4, weightCt: "2.000" })).toEqual({ amount: "320000.00" });
   });
 
   it("UT-SV-R2-2: a mixed THB + AED card averages the converted prices; rate 1 / absent is the company currency", () => {

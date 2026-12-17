@@ -22,6 +22,7 @@ export function SortTh<K extends string>({
   align = "left",
   iconEnd,
   resizable,
+  title,
 }: {
   label: string;
   /** Omit for a column the server cannot sort. */
@@ -35,12 +36,15 @@ export function SortTh<K extends string>({
   iconEnd?: boolean;
   /** Owner 2026-12-14: a drag handle on the right edge resizes the column (outstanding reports). */
   resizable?: boolean;
+  /** Optional hover explanation of the column (stock-value rev 3 P/L). */
+  title?: string;
 }) {
   const active = sortKey !== undefined && sort.key === sortKey;
   return (
     <th
       scope="col"
       rowSpan={rowSpan}
+      title={title}
       aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
       className={cx("px-3 py-2 align-middle text-sm font-medium whitespace-nowrap", align === "right" ? "text-right" : "text-left", resizable && "relative", className)}
     >

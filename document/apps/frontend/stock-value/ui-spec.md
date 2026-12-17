@@ -149,7 +149,7 @@ Scroll and sticky (**A**, as Stock Card): the page scrolls vertically; the table
 | BALANCE **Price** | current unit price with `pricePlaces`; **source caption under the number** (below) | right | none | V1, owner rule |
 | BALANCE **Unit** | "Cts" (price per carat, amount by weight); "Pcs" when every priced stock is per piece | left | none | V1 |
 | BALANCE **Amount** | balance x price, bold, `pricePlaces` | right | none | V1 |
-| Profit/Loss | `pricePlaces`, negative red, "—" when there is no value; header "Profit/Loss" with the sort icon before the label | right | `profitLoss` | V1 |
+| Profit/Loss | `pricePlaces`, negative red, positive green, "—" when there is no value; header "Profit/Loss" with the sort icon before the label | right | `profitLoss` | V1 |
 
 Default sort **A**: Stone Code ascending, then Location, then Lot (server-side, as Stock Card). Sorting is server-side (the list is paged). `profitLoss` sort puts "—" rows last in both directions.
 
@@ -167,7 +167,7 @@ Default sort **A**: Stone Code ascending, then Location, then Lot (server-side, 
 | BALANCE (purple) Pcs / Weight | running balance after the line, Weight bold | right | none | V2 |
 | **Current value (blue)** Price | the card's current unit price with the source caption | right | none | V2 |
 | **Current value** Amount | running BALANCE weight x current price, bold | right | none | V2 |
-| PROFIT & LOSS | `pricePlaces`, negative red, "—" when there is no value; the sort icon is drawn before the label but **not built** (the SA detail sorts are `date docNo stockId account`, Q-SV-14) | right | none (drawn `profitLoss`, pending SA) | V2 |
+| PROFIT & LOSS | `pricePlaces`, negative red, positive green, "—" when there is no value; the sort icon is drawn before the label but **not built** (the SA detail sorts are `date docNo stockId account`, Q-SV-14) | right | none (drawn `profitLoss`, pending SA) | V2 |
 
 Default order **A**: Date ascending then approval time (as Stock Card). Sorting another header reorders the rows; each row keeps its true running balance and its own value figures.
 
@@ -220,9 +220,9 @@ The caption text is the server's `priceSourceLabel` ("Price list" / "Last sale")
 - **Price** arrives with 4 places (`UnitPrice`) and is displayed with the Decimal Setup `pricePlaces` (default 2, display maximum 4). A weighted-average price of a card with several Stock IDs is therefore rounded for display only.
 - **Amount** is rounded half away from zero to 2 places by the server from the unrounded `weight x price`. The UI shows the decimal string with `pricePlaces`; it never recomputes from the displayed price and weight (so `Price x Weight` may differ from `Amount` by a rounding step; this is expected and stated in the tooltip of the Amount header: "Balance weight x price, rounded by the system").
 - **Total Amount** is the **sum of the cards' rounded Amounts** over the whole filtered set (not the page), so the Total reconciles with the rows when everything fits on one page.
-- **Profit/Loss** uses the same rounding; formula in Q-SV-07 (default `Amount − cost of the remaining balance`, "—" when it cannot be computed).
+- **Profit/Loss (SA revision 3, owner concept approval 2026-12-17)** is a **cumulative** figure: cumulative actual sales minus cumulative cost of goods received (Q-SV-07 / Q-SV-10). On the detail each row shows the cumulative value down to that row (opening row = before Start, Total = at Due); on the list each card shows the same value as its detail Total. Remaining stock is not counted. Always a number (0.00 when nothing happened), 2 places from the server, negative red, positive green, zero normal. Header tooltip: "Cumulative sales minus cost of goods received (0 = break-even)".
 - **Currency:** all money is in the company base currency (THB); a Last-sale price from a foreign-currency Sale is converted by the server with that document's exchange rate (Q-SV-03). No currency symbol is printed in cells (as the other reports).
-- **Sign:** negative values show a minus sign; only **Profit/Loss** is coloured (negative `text-gms-danger` `#DF1016`, M V1). Positive and zero Profit/Loss use the normal text colour (the design shows no positive case, Q-SV-08). A negative Amount (negative balance, a data error) is shown as is.
+- **Sign:** negative values show a minus sign; only **Profit/Loss** is coloured (negative `text-gms-danger` `#DF1016`, M V1). Positive Profit/Loss is green (`text-gms-success-text`, owner instruction 2026-12-17, Q-SV-08 updated); zero uses the normal text colour. A negative Amount (negative balance, a data error) is shown as is.
 
 ### Total rows
 
