@@ -26,6 +26,7 @@ import {
 import { mergeSplitLoadError, useOwnStock } from "../api";
 import type { OwnStockRow } from "../types";
 import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
+import { SelectPopup } from "@/components/ui/select-popup";
 
 export const OWN_STOCK_EMPTY = "No own stock available";
 export const OWN_STOCK_SEARCH = "Search Stock ID, Stone Code, Lot, Cer No., Location";
@@ -102,6 +103,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
           <option key={name} value={name}>{name}</option>
         ))}
       </select>
+      <SelectPopup />
     </label>
   );
   return (

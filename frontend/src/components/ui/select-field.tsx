@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import type { Ref, SelectHTMLAttributes } from "react";
 import { cx } from "./button";
 import { FieldShell, fieldBoxClass, fieldFocusClass, type LabelPosition } from "./outlined-field";
+import { SelectPopup } from "./select-popup";
 
 export type SelectOption = { value: string; label: string };
 
@@ -91,6 +92,7 @@ export function SelectField({
             </>
           )}
         </select>
+        <SelectPopup />
         {!readOnly && (
           <ChevronDown
             size={20}

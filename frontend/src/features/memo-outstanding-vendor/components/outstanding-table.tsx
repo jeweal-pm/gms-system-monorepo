@@ -52,11 +52,12 @@ type TableProps = {
 // Frozen left part (expand · Doc · Due · Vendor); the bucket groups scroll sideways on narrow screens.
 // Their left offsets follow the column widths (`stickyOffsets`).
 // z-index keeps the frozen cells above the cells scrolling under them (owner 2026-12-01: headers showed through).
-const frozen = ["sticky", "sticky", "sticky", "sticky border-r border-[#E9EDED]"];
+// Owner 2026-12-17: the last frozen column carries the locked-column edge (gms-lock-start: line + shadow to the right).
+const frozen = ["sticky", "sticky", "sticky", "sticky gms-lock-start"];
 const sticky = frozen.map((c) => `${c} z-[1]`);
 /** Frozen header cells sit above the frozen body cells and the scrolling header cells. */
 // Header lines are drawn by globals.css (`.gms-head` shadows) so they stay with the sticky header (owner 2026-12-14).
-const stickyTh = frozen.map((c, index) => cx(c.replace(" border-r border-[#E9EDED]", ""), "z-[3]", index === frozen.length - 1 && "gms-th-end"));
+const stickyTh = frozen.map((c) => cx(c, "z-[3]"));
 /** Header cells (design 2026-10-31): 14 px semibold labels, grey 12 px sub-labels; each cell sets its own alignment. */
 const headCell = "overflow-hidden px-3 py-3 text-gms-body font-semibold text-gms-text";
 /**
@@ -127,7 +128,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
       {/* Owner 2026-12-14: an item sits under its document — the expand column stays empty and the checkbox starts under the
           Doc Number, so sub rows read as indented (Figma Purchase Outstanding). */}
       <td style={left[0]} className={cx(sticky[0], "bg-inherit px-2 py-2.5")} />
-      <th scope="row" colSpan={3} style={left[1]} className={cx(sticky[1], "overflow-hidden bg-inherit py-2.5 pr-3 pl-1 text-left align-middle font-normal break-words")}>
+      <th scope="row" colSpan={3} style={left[1]} className={cx(sticky[1], "gms-lock-start overflow-hidden bg-inherit py-2.5 pr-3 pl-1 text-left align-middle font-normal break-words")}>
         <div className="flex items-center gap-3">
           <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" data-item-check>
             <input

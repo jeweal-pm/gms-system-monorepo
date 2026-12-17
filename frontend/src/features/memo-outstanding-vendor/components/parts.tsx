@@ -5,6 +5,7 @@ import { useEffect, type KeyboardEvent, type RefObject } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { dueLabel, formatMoney, pageNumbers, PAGE_SIZES, showingText, totalPages, type PageSize, type VendorSummary } from "../model";
+import { SelectPopup } from "@/components/ui/select-popup";
 
 /** Keeps Tab inside `container` (popover / panel focus trap, ui-spec Accessibility). */
 export function trapTab(event: KeyboardEvent, container: HTMLElement | null) {
@@ -108,6 +109,7 @@ export function Pager({ page, pageSize, total, onPage, onPageSize }: PagerProps)
           >
             {PAGE_SIZES.map((size) => <option key={size} value={size}>{`${size} / page`}</option>)}
           </select>
+          <SelectPopup />
           <ChevronDown size={16} strokeWidth={2} aria-hidden className="pointer-events-none absolute top-1/2 right-[9px] -translate-y-1/2 text-[#1C252E]" />
         </span>
         <button type="button" aria-label="Previous page" className={cx(step, "bg-gms-surface text-[#1C252E]", focusRing)} disabled={page <= 1} onClick={() => onPage(page - 1)}>

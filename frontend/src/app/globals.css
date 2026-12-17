@@ -388,8 +388,49 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 @layer components {
   .gms-end, .gms-end2 { position: sticky; z-index: 2; background-color: #fff; }
   .gms-end { right: 0; }
-  .gms-end2 { right: var(--gms-end-w, 56px); box-shadow: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
-  .gms-end-solo { box-shadow: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
+  .gms-end2 { right: var(--gms-end-w, 56px); }
+  /* Owner 2026-12-17: the locked column's left edge (1 px line + soft shadow) shows only while there is more table to
+     scroll to; once the table is scrolled fully right (or does not overflow) the edge disappears. A scroll-driven
+     animation flips --gms-lock-shadow off at 100 % scroll; browsers without scroll timelines keep the edge always.
+     Drawn on a ::before over the (sticky, so positioned) cell: Chrome paints no box-shadow on the cells of a
+     border-collapse table, which most item tables are. */
+  .gms-end2, .gms-end-solo, .gms-lock-edge { --gms-lock-shadow: inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14); }
+  .gms-end2::before, .gms-end-solo::before, .gms-lock-edge::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);
+  }
+  @supports (animation-timeline: scroll()) {
+    .gms-end2, .gms-end-solo, .gms-lock-edge {
+      --gms-lock-shadow: 0 0 #0000;
+      animation: gms-lock-edge steps(1, end) both;
+      animation-timeline: scroll(nearest inline);
+    }
+  }
+}
+/* Owner 2026-12-17: a locked cell lets its edge shadow out (item tables clip their cells). Unlayered, so it wins over
+   the tables' overflow-hidden utilities; the cells' own text keeps truncating on its inner block. */
+.gms-end2, .gms-end-solo, .gms-lock-edge, .gms-lock-start { overflow: visible; }
+/* Owner 2026-12-17: the mirror for columns locked to the LEFT (Memo Outstanding report): a line on the right edge and a
+   shadow to the right, shown only once the table has scrolled away from its start. */
+@layer components {
+  .gms-lock-start { --gms-lock-start-shadow: inset -1px 0 0 #EDEDED, 6px 0 12px -2px rgba(16, 40, 40, 0.14); }
+  .gms-lock-start::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: var(--gms-lock-start-shadow);
+  }
+  @supports (animation-timeline: scroll()) {
+    .gms-lock-start {
+      --gms-lock-start-shadow: 0 0 #0000;
+      animation: gms-lock-start linear both;
+      animation-timeline: scroll(nearest inline);
+    }
+  }
+}
+@keyframes gms-lock-start {
+  0% { --gms-lock-start-shadow: 0 0 #0000; }
+  0.1%, 100% { --gms-lock-start-shadow: inset -1px 0 0 #EDEDED, 6px 0 12px -2px rgba(16, 40, 40, 0.14); }
+}
+@keyframes gms-lock-edge {
+  from { --gms-lock-shadow: inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14); }
+  to { --gms-lock-shadow: 0 0 #0000; }
 }
 
 /*
@@ -489,7 +530,6 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
   box-shadow: var(--gms-th-start, 0 0 #0000), var(--gms-th-end, 0 0 #0000), var(--gms-th-bottom, 0 0 #0000), var(--gms-th-drop, 0 0 #0000);
 }
 .gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }
-.gms-head th.gms-end2, .gms-head th.gms-end-solo { --gms-th-start: inset 1px 0 0 #C3CCCC, -6px 0 8px -4px rgba(16, 40, 40, 0.10); }
 .gms-head th.gms-th-end { --gms-th-end: inset -1px 0 0 #E9EDED; }
 .gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }
 .gms-head > tr:last-child > th,

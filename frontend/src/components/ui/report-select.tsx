@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode, SelectHTMLAttributes } from "react";
 import { cx, focusRing } from "./button";
+import { SelectPopup } from "./select-popup";
 
 /**
  * Report toolbar dropdown (owner 2026-12-14): a native select styled like the Vendor / Customer button — 36 px, padding 8,
@@ -20,6 +21,7 @@ export function ReportSelect({ active, className, children, ...props }: Omit<Sel
       >
         {children}
       </select>
+      <SelectPopup />
       <ChevronDown size={16} aria-hidden className={cx("pointer-events-none absolute top-1/2 right-2 -translate-y-1/2", active ? "text-gms-primary" : "text-gms-text")} />
     </span>
   );

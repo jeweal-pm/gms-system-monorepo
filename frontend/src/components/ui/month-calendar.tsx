@@ -3,11 +3,12 @@
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
+import { SelectPopup } from "./select-popup";
 
 /*
  * The one calendar card of the app (owner Figma "date-range-picker" 2026-12-03, made the standard for every date field
- * 2026-12-15): 350 px wide, padding 20; Month and Year are two separate native <select> lists (the OS dropdown, not the
- * styled picker — `data-native-picker`) with "To day" on the right, 16 below; Sunday first (owner 2026-12-15: Sun–Sat); 36 px day circles per Figma
+ * 2026-12-15): 350 px wide, padding 20; Month and Year are two separate selects (owner 2026-12-17: they open the
+ * website's own list, SelectPopup, not the OS dropdown) with "To day" on the right, 16 below; Sunday first (owner 2026-12-15: Sun–Sat); 36 px day circles per Figma
  * "Date range days". Report ranges (ReportDateRange), single date fields (DateInput) and pickers in modals all use it.
  */
 
@@ -203,6 +204,7 @@ export function MonthCalendar({
               </option>
             ))}
           </select>
+          <SelectPopup />
           <ChevronDown size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" />
         </span>
         <span className="relative">
@@ -221,6 +223,7 @@ export function MonthCalendar({
                 </option>
               ))}
           </select>
+          <SelectPopup />
           <ChevronDown size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" />
         </span>
         <button

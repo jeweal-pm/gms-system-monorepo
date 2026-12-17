@@ -2,6 +2,7 @@
 
 import { bankAccountLabel, type PaymentBankAccountOption } from "@/features/company-profile/bank-accounts";
 import { cx } from "@/features/quotation/components/ui";
+import { SelectPopup } from "@/components/ui/select-popup";
 
 /** Company Profile route (opened in a new tab so the draft is kept, Q-CBA-11). */
 export const COMPANY_PROFILE_HREF = "/setup/company-profile";
@@ -85,6 +86,7 @@ export function BankAccountSelect({
           </>
         )}
       </select>
+      <SelectPopup />
       <div id={detailId} className="font-normal text-gms-text-secondary">
         {selected && <p className="mt-1 text-xs leading-4 break-words">{bankAccountLabel(selected)}</p>}
         {previous && <p className="mt-1 text-xs leading-4 break-words">Previously entered: {previous}</p>}
