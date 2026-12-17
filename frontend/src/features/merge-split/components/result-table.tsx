@@ -233,8 +233,8 @@ export function MergeSplitResultTable(props: ResultTableProps) {
             <HeaderCell title="Stone" sub="Shape · Size" />
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right className="w-[90px]" />
-            <HeaderCell title="Weight (ct)" right className="w-[120px]" />
+            <HeaderCell title="Pcs" right className="w-[90px] min-w-[90px]" />
+            <HeaderCell title="Weight (ct)" right className="w-[120px] min-w-[120px]" />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
             <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
@@ -306,14 +306,15 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
         <td className="px-3 py-4"><StoneCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><GradeCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><CerCell attrs={row.attrs} /></td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+        {/* INV-20261217-001: a minimum width so the Merge sub-line of Price cannot squeeze the number out of sight. */}
+        <td className="min-w-[90px] px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
           <NumberInput compact decimals={0} aria-label={`Pcs of result row ${index + 1}`} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
         </td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+        <td className="min-w-[120px] px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
           <NumberInput compact decimals={nf.weightInputDecimals} aria-label={`Weight of result row ${index + 1}`} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
         </td>
-        <td className="px-3 py-4 text-right tabular-nums">
-          {nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}
+        <td className="min-w-[140px] px-3 py-4 text-right tabular-nums">
+          <span className="whitespace-nowrap">{nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}</span>
           <div className="mt-1 text-xs text-[#6B7480]">{merge ? `average of ${values.sources.length} stocks · ${unitLabel(cost.unit)}` : unitLabel(cost.unit)}</div>
         </td>
         <td className="gms-end2 px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
