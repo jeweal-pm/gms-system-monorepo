@@ -28,11 +28,11 @@ describe("Stock Adjustment Approve Center adapter (FE-SAJ-007)", () => {
   });
 
   it("maps pending signed totals and revision count for the review action limit", () => {
-    expect(toPendingItem({ id: detail.id, docNo: detail.docNo!, docDate: detail.docDate, partyName: detail.location, submittedAt: "2026-11-24T00:00:00Z", submittedByName: "Maker", revisionCount: 1, lineCount: 1, totalDiffPcs: -2, totalDiffWeightCt: "-0.500" }, "THB", "stock-adjustment"))
-      .toMatchObject({ type: "stock-adjustment", party: { name: "BKK-01" }, revisionCount: 1, lineCount: 1, totalPcs: -2, totalWeightCt: "-0.500" });
+    expect(toPendingItem({ id: detail.id, docNo: detail.docNo!, docDate: detail.docDate, partyName: detail.location, submittedAt: "2026-11-24T00:00:00Z", submittedByName: "Maker", revisionCount: 1, lineCount: 1, totalDiffPcs: -2, totalDiffWeightCt: "-0.500", version: 4 }, "THB", "stock-adjustment"))
+      .toMatchObject({ type: "stock-adjustment", version: 4, party: { name: "BKK-01" }, revisionCount: 1, lineCount: 1, totalPcs: -2, totalWeightCt: "-0.500" });
   });
 
-  it("reads the current version before review and forwards the expected version", async () => {
+  it("sends the pending row's version as expectedVersion with no extra read (INV-20261120-001 F1)", async () => {
     const calls: unknown[][] = [];
     const client = stockAdjustmentDocumentClient({
       get: async () => { calls.push(["get"]); return detail; },
@@ -40,15 +40,15 @@ describe("Stock Adjustment Approve Center adapter (FE-SAJ-007)", () => {
       reject: async (id, version, reason) => { calls.push(["reject", id, version, reason]); return { id, version }; },
       requestRevision: async (id, version, note) => { calls.push(["revise", id, version, note]); return { id, version }; },
     });
-    await client.approve.mutate({ id: detail.id, expectedVersion: 0 });
-    expect(calls).toEqual([["get"], ["approve", detail.id, 2]]);
+    await client.approve.mutate({ id: detail.id, expectedVersion: 2 });
+    expect(calls).toEqual([["approve", detail.id, 2]]);
   });
 
   it("does not send unsupported sort parameters to the strict stock-adjustment pending endpoint", async () => {
     let requested = "";
     const api = inventoryApprovalCalls({ fetch: async (input) => {
       requested = String(input);
-      return Response.json({ items: [{ id: detail.id, docNo: "SA2611001", docDate: detail.docDate, partyName: "BKK-01", submittedAt: "2026-11-24T00:00:00Z", submittedByName: null, totalPcs: 0, revisionCount: 0, lineCount: 1, totalDiffPcs: 1, totalDiffWeightCt: "0.500" }], nextCursor: null });
+      return Response.json({ items: [{ id: detail.id, docNo: "SA2611001", docDate: detail.docDate, partyName: "BKK-01", submittedAt: "2026-11-24T00:00:00Z", submittedByName: null, totalPcs: 0, revisionCount: 0, lineCount: 1, totalDiffPcs: 1, totalDiffWeightCt: "0.500", version: 2 }], nextCursor: null });
     } });
     const page = await api.pending({ type: "stock-adjustment", sort: "docNo", dir: "desc", limit: 50 }, null);
     expect(requested).toContain("type=stock-adjustment");

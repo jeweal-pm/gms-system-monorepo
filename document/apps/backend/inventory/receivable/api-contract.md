@@ -120,7 +120,7 @@ Base set SA-RC-04 on `sale_receivable_open_idx` and `sync_state = 'IDLE'`; with 
 
 - `GET /approval-settings` lists `receivable` (6 inventory items); `PUT /approval-settings/receivable` (approval-setup EDIT) as the others; OFF refused while pending / revision receivables exist (`APPROVAL_SETTING_HAS_WAITING`).
 - `GET /approval/summary` items add `{type: "receivable", count}` for approvers while ON.
-- `GET /approval/pending?type=receivable&q&sort&dir&cursor&limit` → `{items: {id, docNo, docDate, partyName, submittedAt, submittedByName, totalPcs: 0, totalWeightCt: "0.000", value, currency, revisionCount, lineCount, dueDate: null}[], nextCursor}` (`lineCount` and `dueDate: null` are receivable-only additions, as the Payable payment row shape); `qty` sorts by line count; `q` matches doc no, customer name, ref and sale doc nos.
+- `GET /approval/pending?type=receivable&q&sort&dir&cursor&limit` → `{items: {id, docNo, version, docDate, partyName, submittedAt, submittedByName, totalPcs: 0, totalWeightCt: "0.000", value, currency, revisionCount, lineCount, dueDate: null}[], nextCursor}` (`lineCount` and `dueDate: null` are receivable-only additions, as the Payable payment row shape); `qty` sorts by line count; `q` matches doc no, customer name, ref and sale doc nos.
 - Notifications: `documentType: "receivable"` for `approval.pending`, `document.approved`, `document.rejected`, `document.revision_requested`; summary `{partyName: customer, amount: grandTotal, currency}`; existing inventory feed and SSE stream (ids only).
 
 ## Sale contract changes (additive)
@@ -140,3 +140,7 @@ Base set SA-RC-04 on `sale_receivable_open_idx` and `sync_state = 'IDLE'`; with 
 ## Compatibility
 
 All changes are additive: new routes, new optional Sale output fields, a new `SALE_IN_USE` detail variant, one more approval type / notification document type. Existing clients ignore unknown fields; the frontend Approval Setup / Approve Center registries need the `receivable` entry (FE items).
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.

@@ -6,7 +6,7 @@ Canonical security record for feature `sale` (SA rev 1, ADR-0054) on this source
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: resolved
 - Owner: frontend (F1); sa only if the pending-row shape gains `version` (see Proposed work)
 - Priority: awaiting user review
 - Auditor / mode / run ID: sec-auditor / focused pre-handoff review (guidance mode, static, read-only) / none
@@ -69,10 +69,12 @@ Boundaries checked and clear:
 
 ## User selection and approval
 
-- Approved ticket revision:
-- Actual user instruction / approval evidence:
-- Approval date:
-- Separate approved SA bundle/revision, if required:
+- Approved ticket revision: 1. F1 option 2 (additive `version` on pending rows of all 6 inventory documents) and the H2 hardening.
+- Actual user instruction / approval evidence (2026-12-16):
+  - The user directly instructed the fix: "ได้ตามนั้น INV-20261021-012 (login) INV-20261120-001 INV-20261029-003".
+  - For F1 the user approved "อนุมัติให้ backend ส่ง version มากับรายการรออนุมัติของ 6 เอกสารฝั่ง inventory เหมือน master".
+- Approval date: 2026-12-16
+- Separate approved SA bundle/revision, if required: the additive response field was approved by the owner in the same instruction. A revision note is added to each inventory module's `api-contract.md`.
 
 Do not infer approval from creation of this ticket or approval of a different revision.
 
@@ -83,22 +85,41 @@ revisions, and sessions for the same cause. Do not allocate a fresh budget on ha
 
 - Selected work ID / root-cause fingerprint: `approve-center:inventory-pending-version-0-fresh-get`
 - Corrective pass limit: 3 (initial fix included)
-- Passes allocated: 0
-- Active pass: none
+- Passes allocated: 1
+- Active pass: none (pass 1 succeeded)
 - User-authorized extension and new limit: none
-- Stop reason / missing prerequisite: none
+- Stop reason / missing prerequisite: success on pass 1
 - Reopen evidence and explicit selection: none
 
 | Pass | Owner(s) / input revision or hash | Causal hypothesis / new evidence | Meaningful change | Authorized verification / result / failure signature | Next fact or terminal decision |
 |---|---|---|---|---|---|
+| 1 | backend + frontend / after 36a5041 | F1: pending rows lacked `version`, so the client re-read it. H2: cursor decoders accepted non-dates and an unbounded `p` | Pending rows carry `version`; the client sends it and has no fresh `get`; the decoders validate calendar dates and `p` 1–200 | unit + DB integration + frontend suites: pass | resolved |
 
-- Assigned owner and start date:
-- Changed files / implementation revision:
-- Checks performed, results, and limitations: review was static source inspection only; no tests or live endpoints were run by the auditor.
-- Follow-up auditor and verification evidence:
-- Remaining risk or reopened validation gap:
-- Completion report under document/task/done/:
-- Final status / date:
+- Assigned owner and start date: backend + frontend, 2026-12-16
+- Changed files / implementation revision (uncommitted on `test/16-12-26-manual-test-inv`):
+  - F1 backend: `backend-api-inventory/src/modules/{load-to-stock,merge-split,receivable,sale,stock-adjustment,stock-transfer-location}/read.ts` (`approvalPending` selects `h."version"` and returns `version`).
+  - F1 frontend:
+    - `frontend/src/features/load-to-stock/types.ts`: `pendingItemSchema.version` is now required.
+    - `frontend/src/features/approve-center/inventory.ts`: `toPendingItem` uses `item.version`, and the 6 `withVersion` fresh-get fallbacks are removed, so approve, reject and revise send the listed `expectedVersion`. A document changed after the list was read now gets `409 VERSION_CONFLICT`.
+  - H2:
+    - `backend-api-inventory/src/platform/daybook.ts`: `isCalendarDate`, used by `decodeDaybookCursor`.
+    - `backend-api-master/src/inventory-internal/sale-reads.ts`: `decodeReserveLineCursor` requires a real date and an integer `p` from 1 to 200.
+  - Tests:
+    - Inventory DB integrations for sale, stock-adjustment, stock-transfer-location and receivable assert `version`.
+    - `backend-api-inventory/test/platform/daybook.test.ts`: month-13 and Feb-30 cursors.
+    - New `backend-api-master/test/inventory-internal/sale-reserve-cursor.test.ts`.
+    - Frontend approve-center, merge-split, receivable, sale, stock-transfer-location and load-to-stock tests now expect no `GET` before the review call.
+  - Contracts: the revision note in the 6 inventory `api-contract.md` files.
+- Checks performed, results, and limitations:
+  - Inventory: tsc is clean; the unit suite passes 230.
+  - Inventory DB integrations (sale, stock-adjustment, stock-transfer-location, load-to-stock, merge-split, receivable, platform) pass 189/189 on a disposable PostgreSQL (127.0.0.1:55443, removed).
+  - Master: tsc is clean; the trade-document and inventory-internal suites pass.
+  - Frontend: 2231/2232 pass. The failure is the pre-existing CRLF `toast.test.ts`. tsc and ESLint are clean.
+  - Dev stack: after a container restart, all 6 `GET /approval/pending` types answer 200. No inventory document was pending in dev, so a live row with `version` was not observed; the DB integrations cover it.
+- Follow-up auditor and verification evidence: one sec-auditor and security-auditor pre-handoff review of the combined diff (outcome appended below).
+- Remaining risk or reopened validation gap: none known.
+- Completion report under document/task/done/: none
+- Final status / date: resolved / 2026-12-16
 
 ## security-auditor outcome (append below)
 
@@ -119,3 +140,16 @@ revisions, and sessions for the same cause. Do not allocate a fresh budget on ha
   - Prerequisite: authenticated `sale:VIEW` user sending a hand-built cursor. Impact: wrong status and error-log noise only; responses stay generic, no data exposure, no amplification (one query per request, no circuit breaker).
   - Suggested work (owner backend; no contract change): validate cursor dates as real calendar dates (round-trip check) and bound `p` to the `position` range (1–200 / smallint) in the decoders, returning `VALIDATION_ERROR` `cursor invalid`. Acceptance: tests showing month-13 / out-of-range cursors answer 422 on `GET /sale` and `GET /sale/reserve-lines`.
 - Not separately ticketed (pre-existing or accepted by design): `sale:VIEW` sees any customer's open Reserve lines and any linked Sale photo (`authorization.md` Data exposure); unlinked photo uploads are bounded by concurrency (≤ 3) but not by per-user quota, the same as Load to Stock under ADR-0030 permanent retention; `GET /sale/{id}` may re-drive a stale op for a VIEW-only caller (design "re-drive on access").
+
+## sec-auditor — pre-handoff review, 2026-12-16
+
+Clear. Focused read-only review of the working-tree diff (base 36a5041) covers INV-20261021-012 (login form method=post, hydrated submit still preventDefault via handleSubmit), INV-20261029-003 (save-time too_big on lines.N.unitPrice, same netUnitPrice/lineAmount used at approve) and INV-20261120-001 F1/H2 (version returned by all six approvalPending reads and sent as expectedVersion; cursor dates round-trip checked, p bounded 1-200; queries stay parameterised). No new finding.
+
+## security-auditor — pre-handoff review, 2026-12-16
+
+- Source revision: base `36a5041` + uncommitted working tree on `test/16-12-26-manual-test-inv` (incl. untracked `backend-api-master/test/inventory-internal/sale-reserve-cursor.test.ts`). Static read-only inspection; no tests, DBs, containers or live endpoints touched. Covers INV-20261021-012, INV-20261029-003 and INV-20261120-001 (F1, H2).
+- Result: `clear`. No new finding; no new ticket.
+- INV-20261021-012: `frontend/src/features/auth/login-form.tsx:100` form has `method="post" action="/login"`; hydrated submit still goes through `onSubmit`, a pre-hydration submit no longer puts credentials in the URL. Clear. (Not verified: that the `/login` route accepts a POST gracefully; functional, not security.)
+- INV-20261029-003: `memo-receive.service.ts:124-134,150-153` `oversizeNetUnitPrices` computes `netUnitPrice` with `amount = lineAmount(line)` and the line discount, the same function and inputs approve uses at `:219` (`netUnitPrice(line)` with the stored amount); PER_PCS and PER_CT covered via `basis()`, basis 0 uses the unit-price branch identically. Limit `99999999999999.9999` equals DECIMAL(18,4); compared after 4 dp rounding. Error is `lines.N.unitPrice` / `too_big` via `validationException`. Clear. Residual (non-security): if the saved `amount` ever differs from `lineAmount()` recomputation, parity would break; not evidenced.
+- INV-20261120-001 F1: all six inventory `approvalPending` queries select `h."version"` from the single `FROM "inventory".<table> h` alias (no join), and map it to `version`. `frontend/src/features/approve-center/inventory.ts` removed every `withVersion` (`grep withVersion|version ?? 0|expectedVersion > 0` in `frontend/src` returns nothing); approve/reject/revise now send the listed version and `pendingItemSchema.version` is required. No remaining fresh-read version path found. Clear.
+- INV-20261120-001 H2: `isCalendarDate` (`daybook.ts:20-25`, used at `:104` and in `isoDate`) and `decodeReserveLineCursor` (`sale-reads.ts:65-79`, calendar round-trip, `p` integer 1-200) close the 500-on-crafted-cursor path; the `r`/`i` UUID checks and SQL parameter binding are unchanged. Tests present for both. Clear. Note: `sale-reads.ts` duplicates the date helper locally (maintainability only).

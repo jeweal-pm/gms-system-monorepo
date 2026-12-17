@@ -27,7 +27,7 @@ describe("Approve Center document clients", () => {
     const { documentClients } = await import("@/features/approve-center/api");
     const clients = documentClients({} as never);
     expect(clients.mergeSplit).not.toBe(clients.stockAdjustment);
-    await clients.mergeSplit.approve.mutate({ id: "ms-1", expectedVersion: 0 } as never).catch(() => undefined);
+    await clients.mergeSplit.approve.mutate({ id: "ms-1", expectedVersion: 3 } as never).catch(() => undefined);
     expect(calls.sa).toEqual([]);
     expect(calls.ms[0]).toEqual(["approve", "ms-1", 3]);
   });

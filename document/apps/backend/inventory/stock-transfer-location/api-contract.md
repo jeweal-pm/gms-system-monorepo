@@ -65,7 +65,7 @@ type TransferOut = { id: string; docNo: string | null; docDate: string; ref: str
 |---|---|
 | `GET/PUT /approval-settings[/{type}]` | type `stock-transfer-location` usable (turn-OFF refused while documents wait) |
 | `GET /approval/summary` | `{ type: "stock-transfer-location", count }` for APPROVE + VIEW |
-| `GET /approval/pending?type=stock-transfer-location…` | items `{ id, docNo, docDate, partyName /* ref or "" */, submittedAt, submittedByName, totalPcs, totalWeightCt, lineCount, revisionCount }` |
+| `GET /approval/pending?type=stock-transfer-location…` | items `{ id, docNo, version, docDate, partyName /* ref or "" */, submittedAt, submittedByName, totalPcs, totalWeightCt, lineCount, revisionCount }` |
 | Stock Card list/detail | kinds `TRANSFER_OUT`/`TRANSFER_IN`(+`_REVERSAL`), doc type `stock-transfer-location`, caption "Stock Transfer Location", Account `→ <to>` on OUT / `← <from>` on IN; DOC NO opens `/inventory/stock-transfer-location/{id}` |
 
 ## Errors (envelope `{ error: { code, message, details? } }`)
@@ -105,3 +105,7 @@ Deviations / precisions found while implementing; the frontend alignment notes o
 |---|---|---|
 | `POST /document-numbering/resolve` | `transactionKey` allow-list adds `"stock-transfer-location"` | unchanged |
 | `PUT /stock-id-issues/{documentType}/{documentId}` | `{ revision: int ≥ 1, count: int 1–200 }` | `{ revision, stockIds: string[], replayed: boolean }`. Idempotent per (documentType, documentId, revision): the same revision returns the first `count` stored ids (`replayed: true`); asking for more than stored appends only the missing ids. A lower revision → `409 STOCK_ID_ISSUE_STALE {appliedRevision}` (inventory maps it to `409 VERSION_CONFLICT`). Unknown `documentType` → 404. Reuses `issueStockIds`; table `partner.stock_id_issue` |
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.

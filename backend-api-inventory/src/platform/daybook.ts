@@ -17,10 +17,14 @@ export const DAYBOOK_RANGE_DAYS_MAX = 366;
 
 const issue = (ctx: z.RefinementCtx, path: string[], code: string) => ctx.addIssue({ code: "custom", path, message: code, params: { code } });
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+/** A real calendar day `YYYY-MM-DD` (2026-13-01 and 2026-02-30 are not). */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, { params: { code: "invalid_date" } });
+}
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDate, { params: { code: "invalid_date" } });
 
 /**
  * `statuses` (SA-DBK-03): one comma-separated parameter (`queryObject` refuses repeated keys), 1…5 unique Daybook
@@ -96,7 +100,8 @@ export function decodeDaybookCursor(value: string, sort: DaybookSort, options: {
   }
   const allowed = new Set(["d", "i", "o", "v", ...(options.createdAt ? ["c"] : [])]);
   if (Object.keys(body).some((key) => !allowed.has(key))) throw invalid();
-  if (typeof body.d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.d) || typeof body.i !== "string" || !UUID.test(body.i)) throw invalid();
+  // INV-20261120-001 H2: a real calendar date, or the `::date` cast fails as a 500.
+  if (typeof body.d !== "string" || !isCalendarDate(body.d) || typeof body.i !== "string" || !UUID.test(body.i)) throw invalid();
   if (options.createdAt && (typeof body.c !== "string" || !/^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(body.c) || Number.isNaN(Date.parse(body.c)))) throw invalid();
   if (body.v !== undefined && body.v !== 1) throw invalid();
   if (body.o !== undefined && body.o !== "a") throw invalid();

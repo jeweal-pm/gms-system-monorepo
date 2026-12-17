@@ -147,7 +147,7 @@ Duplicate (Q-LS-17) and Restore (owner Q-LS-33) are not offered. Row rules: `pcs
 | Method / path | Permission | Input | Output |
 |---|---|---|---|
 | `GET /approval/summary` | signed in + licensed | — | `{ items: {type: "load-to-stock", count}[], countCap: 100 }` — only types with APPROVE + VIEW |
-| `GET /approval/pending?type=load-to-stock&q=&sort=&dir=&cursor=&limit=` | APPROVE + VIEW | as master `approval.pending` (sort `submittedAt` / `docNo` / `party` / `qty` / `value`) | `{ items: {id, docNo, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, valueBase, revisionCount}[], nextCursor }` |
+| `GET /approval/pending?type=load-to-stock&q=&sort=&dir=&cursor=&limit=` | APPROVE + VIEW | as master `approval.pending` (sort `submittedAt` / `docNo` / `party` / `qty` / `value`) | `{ items: {id, docNo, version, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, valueBase, revisionCount}[], nextCursor }` |
 
 Preview opens `GET /load-to-stock/{id}` read-only.
 
@@ -272,3 +272,7 @@ PUT errors: `409 STOCK_HOLD_STALE` `{appliedRevision}`; `409 STOCK_HOLD_EXCEEDS_
 - `LOAD_TO_STOCK_IN_USE` details: `{ stockIds, holders }`.
 
 Compatibility: additive. `memoStock.list` and every existing procedure keep their contracts; Memo Out's "line must name `memoStockId`" rule becomes "exactly one of `memoStockId` / `ownStockId`".
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.
