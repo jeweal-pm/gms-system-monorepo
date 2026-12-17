@@ -380,7 +380,7 @@ export function createApp(deps: AppDeps) {
   // stock-value ADR-0057 (BE-SV-004): second report module; ONE guard for both reports (at most 2 report queries in flight in total).
   const reportGuard = deps.stockCard?.guard ?? new ReportGuard();
   registerStockCardRoutes(api, { db: deps.db, ...deps.stockCard, guard: reportGuard });
-  registerStockValueRoutes(api, { db: deps.db, ...deps.stockValue, guard: reportGuard });
+  registerStockValueRoutes(api, { db: deps.db, master: deps.master, logger: deps.logger, ...deps.stockValue, guard: reportGuard });
   // aging-stock ADR-0061 D8 (BE-AG-003): third report module on the SAME guard.
   registerAgingStockRoutes(api, { db: deps.db, ...deps.agingStock, guard: reportGuard });
   // os-receivable ADR-0063 (BE-OR-004): fourth report module on the SAME guard (2 report queries in flight across all four).

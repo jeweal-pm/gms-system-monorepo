@@ -241,6 +241,18 @@ describe("IT-MS-04 result table and row panel (FE-MS-005)", () => {
     expect(html).toContain("From 260001 + 260002");
   });
 
+  it("INV-20261217-001: Pcs / Weight columns keep a minimum width so the merged count stays visible beside the Price sub-line", () => {
+    const values = applyPick(emptyMergeSplit("2026-11-27"), [OWN_A, OWN_B], "MERGE");
+    const html = render(seeded(ALL), createElement(MergeSplitResultTable, props(values, true)));
+    const th = (title: string) => new RegExp(`<th[^>]*class="[^"]*min-w-\\[${title === "Pcs" ? 90 : 120}px\\][^"]*"[^>]*>(?:(?!</th>).)*${title}`, "s");
+    expect(html).toMatch(th("Pcs"));
+    expect(html).toMatch(th("Weight"));
+    const cell = (label: string) => new RegExp(`<td class="[^"]*min-w-\\[\\d+px\\][^"]*"[^>]*>(?:(?!</td>).)*aria-label="${label} of result row 1"`, "s");
+    expect(html).toMatch(cell("Pcs"));
+    expect(html).toMatch(cell("Weight"));
+    expect(html).toMatch(/<td class="min-w-\[140px\][^"]*"[^>]*><span class="whitespace-nowrap">/);
+  });
+
   it("row panel: Stock ID Auto, Lot, Location *, prefilled prices, Pcs / Weight locked in Merge", () => {
     const values = applyPick(emptyMergeSplit("2026-11-27"), [OWN_A, OWN_B], "MERGE");
     const html = render(seeded(ALL), createElement(MergeSplitRowPanel, { row: values.rows[0]!, index: 0, total: 1, values, locations: ["Safe A"], currency: "THB", readOnly: false, errors: {}, onChange: vi.fn(), onPrev: vi.fn(), onNext: vi.fn(), onRemove: vi.fn(), onClose: vi.fn() }));

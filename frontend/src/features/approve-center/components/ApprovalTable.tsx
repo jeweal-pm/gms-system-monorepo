@@ -11,6 +11,7 @@ import {
   ariaSort,
   canRevise,
   detailSubLine,
+  DASH,
   documentsText,
   isPaymentMenu,
   headerCheckState,
@@ -230,7 +231,7 @@ export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow,
                 )}
               </td>
               <td className={cx(td, "text-right whitespace-nowrap tabular-nums")}>
-                {format.money(row.grandTotal)} {row.currency}
+                {row.grandTotal === "" ? DASH : `${format.money(row.grandTotal)} ${row.currency}`}
               </td>
               <td className={td}>
                 <span className="block whitespace-nowrap">{submitterText(row)}</span>

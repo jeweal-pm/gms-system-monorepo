@@ -98,3 +98,10 @@ SQ-SV-01...18 with recommended defaults are in [decisions](../apps/backend/inven
 **Covers:** this ADR; the SA revision 1 bundle `document/apps/backend/inventory/stock-value/**` (decisions, architecture, api-contract, authorization, database-diagram, sequence-diagram, error-handling, dependencies, testing); the BE-SV rows in [task/todo/stock-value.md](../task/todo/stock-value.md); the handoff [stock-value-sa](../coordination/handoffs/stock-value-sa.md) and [stock-value-backend](../coordination/handoffs/stock-value-backend.md). No packages.
 
 **Order:** BE-SV-001 (migration) and BE-SV-002 (shared guard, codes) in parallel -> BE-SV-003 (value functions) -> BE-SV-004 (module, registration) -> BE-SV-005 (tests, measurements) -> BE-SV-006 (reviews, handoff); then the frontend integrates the live contract.
+
+
+## Revision 2 (Proposed, 2026-12-17, INV-20261217-004 option 2b)
+
+- Revision 2 approved by the owner 2026-12-17 ("อนุมัติแบบ stock-value rev 2").
+
+`stock.sale_price` is in `stock.currency_code`, not always the company currency. Decision: Stock Value converts each stock's Price list to the company currency with the **current** Setup > Currency Selling Rate, read from master through one new additive internal read (`GET /internal/v1/inventory/currency-rates`), cached 60 s in process, fetched before the report transaction; master down -> `503 MASTER_UNAVAILABLE`; a currency without a rate -> the card has no Price list (falls back to Last sale, else none). This supersedes "no master call" of revision 1 for the Stock Value report only. No schema, response-shape, frontend, infra or package change. Rejected: a rate snapshot column on `stock` (option 2a: schema + backfill + merge rule), converting in the frontend, using the load rate (wrong currency). Details: [decisions](../apps/backend/inventory/stock-value/decisions.md). **Covers (rev 2):** this section, the rev 2 sections of decisions / dependencies / error-handling / testing, TODO rows BE-SV-201...204.

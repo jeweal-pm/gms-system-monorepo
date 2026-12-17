@@ -336,6 +336,13 @@ const DONE: Record<ReviewAction, string> = { approve: "approved", reject: "rejec
  */
 export type ApproveFailure = { toast: string; inline: string | null; refetch: boolean; link: boolean; refetchAccess: boolean; off: boolean };
 
+/**
+ * Inventory approve refusals meaning a source stock or line no longer has the quantity the document needs
+ * (stock-transfer-location / merge-split / sale / load-to-stock / stock-adjustment error-handling).
+ */
+export const STOCK_SHORT_CODE = /_(EXCEEDS_ON_HAND|EXCEEDS_REMAINING|EXCEEDS_AVAILABLE|SOURCE_SHORT|SOURCE_UNAVAILABLE|SOURCE_PENDING|LINE_UNAVAILABLE|STOCK_CHANGED)$/;
+export const STOCK_SHORT_TEXT = "Some stocks are no longer available in these quantities. Open the document to send it back or reject it.";
+
 export function actionFailure(error: unknown, menu: ApproveMenu, docNo: string, action: ReviewAction): ApproveFailure {
   const { domainCode } = readDomainError(error);
   const code = domainCode ?? "";
@@ -345,6 +352,11 @@ export function actionFailure(error: unknown, menu: ApproveMenu, docNo: string, 
   if (code.endsWith("_PENDING_SHORT") || code.endsWith("_OUTSTANDING_SHORT")) {
     const inline = "Some stock items no longer have enough pending. Open the document to fix it.";
     return { ...base, toast: `Couldn't approve ${docNo}. ${inline}`, inline, link: true };
+  }
+  // INV-20261217-003: inventory refuses because its stock is no longer there in these quantities (used or moved by another
+  // document). Retrying never helps, so say why and offer the document; checked before the generic `_CHANGED` rule.
+  if (STOCK_SHORT_CODE.test(code)) {
+    return { ...base, toast: `Couldn't ${verb} ${docNo}. ${STOCK_SHORT_TEXT}`, inline: STOCK_SHORT_TEXT, link: true };
   }
   // load-to-stock phase 2 (reserve Revision 2): inventory down or the hold still syncing; the document stays as it was.
   if (code === "INVENTORY_UNAVAILABLE") return { ...base, toast: `Couldn't ${verb} ${docNo}. ${INVENTORY_UNAVAILABLE_TEXT}.`, inline: `${INVENTORY_UNAVAILABLE_TEXT}.` };

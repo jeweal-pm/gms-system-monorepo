@@ -78,3 +78,20 @@ Follow [security review](../../../../workflow/security-review.md) after tests pa
 ## Results
 
 None yet (design only).
+
+
+## SA revision 2 delta (pending-review, INV-20261217-004)
+
+| ID | Test | Expect |
+|---|---|---|
+| UT-SV-R2-1 | `valuate()` unit (`domain.test.ts`): AED stock 8,000 per pc, rate 10, company THB | price 80,000.0000, amount for 4 pcs 320,000.00, P/L = amount - cost |
+| UT-SV-R2-2 | mixed card THB 1,000 x 2 pcs + AED 8,000 x 2 pcs, rate 10 | weighted price (2,000 + 160,000) / 4 = 40,500 |
+| UT-SV-R2-3 | stock in an unknown currency (no rate) | card has no Price list: Last sale, else NONE; never a partial average |
+| IT-SV-R2-1 | DB integration (`stock-value.db.integration.test.ts`, stub rates map): AED stock 8,000, rate 10 | list price / amount / P/L = 80,000 / 320,000 / 289,400 (cost 30,600); header `currentAmount` and the last detail row equal the list amount |
+| IT-SV-R2-2 | mixed THB + AED card | converted weighted average; totals sum converted amounts |
+| IT-SV-R2-3 | company-currency stock | rate 1, results identical to revision 1 (regression) |
+| IT-SV-R2-4 | missing rate | `unpricedCards` counts the card, warn log once |
+| IT-SV-R2-5 | master down / timeout, no fresh copy | `503 MASTER_UNAVAILABLE`, no transaction opened, no guard slot taken; a fresh copy (<= 60 s) still serves |
+| IT-SV-R2-6 | `MasterApi.currencyRates`: 60 s TTL, single-flight (10 concurrent calls = 1 transport call), 404 from an older master -> 503 | as stated |
+| IT-SV-R2-7 | master `currency-rates` route (`backend-api-master/test`): excludes the company currency and null rates, <= 500, 401 without token, a changed Setup rate is returned on the next call | as stated |
+| IT-SV-R2-8 | statement counts stay 1 / 1 / 2 | unchanged |

@@ -87,6 +87,46 @@ describe("UT-LS-B05 master client", () => {
   });
 });
 
+describe("IT-SV-R2-6 MasterApi.currencyRates (stock-value SA rev 2)", () => {
+  const body = { companyCurrency: "THB", items: [{ code: "AED", sellingRate: "10.0000" }, { code: "USD", sellingRate: "35.5000" }] };
+
+  it("60 s copy and single-flight: 10 concurrent calls make one master call; the copy expires; a failure is not cached", async () => {
+    let clock = 1_000_000;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let up = true;
+    const master = await server((_method, url) => (url === "/internal/v1/inventory/currency-rates" && up ? { status: 200, body } : { status: 503 }));
+    const slowTransport = createMasterTransport(master.url, TOKEN, logger);
+    const original = slowTransport.json.bind(slowTransport);
+    slowTransport.json = (async (...args: Parameters<typeof original>) => { await gate; return original(...args); }) as typeof slowTransport.json;
+    const api = new MasterApi(slowTransport, () => clock);
+    const burst = Array.from({ length: 10 }, () => api.currencyRates({ requestId: "req-12345678" }));
+    release();
+    const results = await Promise.all(burst);
+    expect(master.calls).toHaveLength(1);
+    expect(master.calls[0]).toBe("GET /internal/v1/inventory/currency-rates auth req-12345678");
+    expect(new Set(results).size).toBe(1);
+    expect(results[0].companyCurrency).toBe("THB");
+    expect([...results[0].rates]).toEqual([["AED", "10.0000"], ["USD", "35.5000"]]);
+    clock += 59_000;
+    await api.currencyRates();
+    expect(master.calls).toHaveLength(1);
+    clock += 2_000; // past 60 s: a fresh call
+    up = false;
+    await expect(api.currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    up = true;
+    expect((await api.currencyRates()).rates.get("AED")).toBe("10.0000"); // the failure did not poison the next call
+  });
+
+  it("an older master (404) and a closed port are 503 MASTER_UNAVAILABLE, never a user 404; a 401 is a configuration fault (500)", async () => {
+    const old = await server(() => ({ status: 404, body: { error: { code: "NOT_FOUND" } } }));
+    await expect(new MasterApi(createMasterTransport(old.url, TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    await expect(new MasterApi(createMasterTransport("http://127.0.0.1:1", TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    const refused = await server(() => ({ status: 401, body: {} }));
+    await expect(new MasterApi(createMasterTransport(refused.url, TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 500 });
+  });
+});
+
 describe("UT-LS-B04 saga", () => {
   it("backoff min(2^n, 60) s; STUCK after 10 attempts; only 409 EXCEEDS / 422 UNAVAILABLE are business refusals", () => {
     expect([0, 1, 5, 6, 9].map(backoffSeconds)).toEqual([1, 2, 32, 60, 60]);
