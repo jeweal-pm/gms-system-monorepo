@@ -57,6 +57,11 @@ const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 type Num = InstanceType<typeof D>;
 
 export type StockForValue = {
+  /**
+   * stock-value SA rev 2 (INV-20261217-004): `salePrice` is in the stock's own currency; `rate` converts it to the company
+   * currency (absent = 1: company currency or rev 1 callers; `null` = the currency has no Selling Rate).
+   */
+  rate?: string | null;
   priceUnit: "PER_CT" | "PER_PCS"; salePrice: string; unitCostBase: string; pcs: number; weightCt: string;
   onHandPcs: number; reservedPcs: number; onHandWeightCt: string; reservedWeightCt: string;
 };
@@ -92,7 +97,9 @@ export function valuate(stocks: StockForValue[], lastSale: LastSaleLine | null):
     const basis = set.reduce((sum, x) => sum.plus(x.basis), new D(0));
     return basis.isZero() ? null : set.reduce((sum, x) => sum.plus(new D(pick(x.s)).times(x.own)), new D(0)).div(basis);
   };
-  const listPrice = average((s) => s.salePrice);
+  // rev 2 D-R2-4: a priced holding stock without a rate removes the whole Price list (never a partial average).
+  const rateGap = rows.some((x) => new D(x.s.salePrice).gt(0) && x.basis.gt(0) && x.s.rate === null);
+  const listPrice = rateGap ? null : average((s) => new D(s.salePrice).times(s.rate ?? 1).toString());
   const avgCost = average((s) => s.unitCostBase);
   const sale = listPrice === null && lastSale ? lastSalePrice(lastSale, unit) : null;
   const price = listPrice ?? sale;
@@ -108,6 +115,22 @@ export function valuate(stocks: StockForValue[], lastSale: LastSaleLine | null):
   };
 }
 
+// ---------- currency conversion (SA rev 2) ----------
+
+/** Selling Rates read from master before the report transaction (`MasterApi.currencyRates`); `company` null = every stock is rate 1. */
+export type FxRates = { company: string | null; rates: ReadonlyMap<string, string> };
+export const NO_FX: FxRates = { company: null, rates: new Map() };
+/** Called once per statement result with the stock currency codes that had no rate (the route logs it once per request). */
+export type RateMissing = (codes: string[]) => void;
+
+function fxCte(fx: FxRates): Prisma.Sql {
+  return Prisma.sql`fx AS (SELECT f."code", f."rate" FROM unnest(${[...fx.rates.keys()]}::text[], ${[...fx.rates.values()]}::numeric[]) AS f("code", "rate"))`;
+}
+const reportGaps = (rows: { rate_gap: string | null }[], onMissing?: RateMissing) => {
+  const codes = [...new Set(rows.flatMap((row) => (row.rate_gap ? row.rate_gap.split(",") : [])))].sort();
+  if (codes.length > 0) onMissing?.(codes);
+};
+
 // ---------- shared SQL ----------
 
 /**
@@ -115,14 +138,17 @@ export function valuate(stocks: StockForValue[], lastSale: LastSaleLine | null):
  * `pl_price` = Price list, `avg_cost`). `stockFilter` is a condition on the stock alias `s` that selects the cards.
  * Window sums see the whole card because the filter selects whole cards (`card_key IN (...)` / `card_key = ...`).
  */
-function valuationCtes(stockFilter: Prisma.Sql): Prisma.Sql {
+function valuationCtes(stockFilter: Prisma.Sql, fx: FxRates): Prisma.Sql {
   return Prisma.sql`
+  ${fxCte(fx)},
   sa AS (
     SELECT s."card_key", s."item_key", s."price_unit", s."sale_price", s."unit_cost_base", s."pcs", s."weight_ct",
+      CASE WHEN ${fx.company}::text IS NULL OR s."currency_code" = ${fx.company}::text THEN 1::numeric ELSE fx."rate" END AS "fx_rate",
+      s."currency_code" AS "cur",
       s."on_hand_pcs" + s."reserved_pcs" AS "bp", s."on_hand_weight_ct" + s."reserved_weight_ct" AS "bw",
       sum(s."on_hand_pcs" + s."reserved_pcs") OVER (PARTITION BY s."card_key") AS "cbp",
       sum(s."on_hand_weight_ct" + s."reserved_weight_ct") OVER (PARTITION BY s."card_key") AS "cbw"
-    FROM "inventory"."stock" s WHERE s."status" = 'ACTIVE' AND ${stockFilter}
+    FROM "inventory"."stock" s LEFT JOIN fx ON fx."code" = s."currency_code" WHERE s."status" = 'ACTIVE' AND ${stockFilter}
   ),
   sb AS (
     SELECT sa.*, CASE WHEN "cbp" = 0 AND "cbw" = 0 THEN "pcs" ELSE "bp" END AS "wp", CASE WHEN "cbp" = 0 AND "cbw" = 0 THEN "weight_ct" ELSE "bw" END AS "ww" FROM sa
@@ -135,7 +161,9 @@ function valuationCtes(stockFilter: Prisma.Sql): Prisma.Sql {
   ),
   v AS (
     SELECT "card_key", min("item_key") AS "item_key", bool_or("is_pcs") AS "is_pcs",
-      sum("sale_price" * "own") FILTER (WHERE "sale_price" > 0 AND "basis" > 0) / NULLIF(sum("basis") FILTER (WHERE "sale_price" > 0 AND "basis" > 0), 0) AS "pl_price",
+      CASE WHEN bool_or("sale_price" > 0 AND "basis" > 0 AND "fx_rate" IS NULL) THEN NULL
+        ELSE sum("sale_price" * "fx_rate" * "own") FILTER (WHERE "sale_price" > 0 AND "basis" > 0) / NULLIF(sum("basis") FILTER (WHERE "sale_price" > 0 AND "basis" > 0), 0) END AS "pl_price",
+      string_agg(DISTINCT "cur", ',' ORDER BY "cur") FILTER (WHERE "sale_price" > 0 AND "basis" > 0 AND "fx_rate" IS NULL) AS "rate_gap",
       sum("unit_cost_base" * "own") FILTER (WHERE "unit_cost_base" > 0 AND "basis" > 0) / NULLIF(sum("basis") FILTER (WHERE "unit_cost_base" > 0 AND "basis" > 0), 0) AS "avg_cost"
     FROM sd GROUP BY "card_key"
   )`;
@@ -176,7 +204,7 @@ const profitOf = (price: string, cost: string, basis: string) => `(CASE WHEN ${p
 /** CTEs `valued` and `calc` over the cards of `g`: price, source, last-sale reference, balance value (list and header). */
 const CALC_CTES = Prisma.sql`
   valued AS (
-    SELECT g."card_key", g."bal_pcs", g."bal_w", g."newest_id", g."vendor_count", v."is_pcs", v."avg_cost",
+    SELECT g."card_key", g."bal_pcs", g."bal_w", g."newest_id", g."vendor_count", v."is_pcs", v."avg_cost", v."rate_gap",
       COALESCE(v."pl_price", ls."price") AS "price",
       CASE WHEN v."pl_price" IS NOT NULL THEN 'PRICE_LIST' WHEN ls."price" IS NOT NULL THEN 'LAST_SALE' ELSE 'NONE' END AS "source",
       ls."sale_id", ls."doc_no" AS "ref_no", ls."doc_date" AS "ref_date",
@@ -206,7 +234,7 @@ function valuationOf(row: ValueFields): Valuation {
 // ---------- list ----------
 
 type ValueListRow = ListRow & ValueFields & {
-  t_pcs: number; t_w: string; t_amount: string; t_pl: string; priced: number; unpriced: number; no_cost: number;
+  t_pcs: number; t_w: string; t_amount: string; t_pl: string; priced: number; unpriced: number; no_cost: number; gap_codes: string | null;
 };
 
 const VALUE_ORDER = { price: '"price"', amount: '"amount"', profitLoss: '"profit_loss"' } as const;
@@ -220,19 +248,20 @@ export function valueOrderBy(sort: ValueListSort, dir: Dir): Prisma.Sql {
   return Prisma.raw(`${first} ${DIRECTION[dir]}, ${rest.join(", ")}`);
 }
 
-export async function readValueCards(client: Client, params: ValueCardsParams): Promise<ValueCardsPage> {
+export async function readValueCards(client: Client, params: ValueCardsParams, fx: FxRates = NO_FX, onMissing?: RateMissing): Promise<ValueCardsPage> {
   const offset = (params.page - 1) * params.pageSize;
   const { sql: grouped, ranged } = groupedCardsSql(params);
   // One statement: cards + balance (`g`, Stock Card's), valuation of those cards (`v`), probe for cards without a Price list,
   // totals over the whole set (`t`) and the page (lateral). The page alias `g` shadows the CTE only inside the lateral.
   const rows = await client.$queryRaw<ValueListRow[]>(Prisma.sql`
     WITH ${grouped},
-    ${valuationCtes(Prisma.sql`s."card_key" IN (SELECT "card_key" FROM g)`)},
+    ${valuationCtes(Prisma.sql`s."card_key" IN (SELECT "card_key" FROM g)`, fx)},
     ${CALC_CTES},
     t AS (
       SELECT count(*)::int AS "total", COALESCE(sum("bal_pcs"), 0)::int AS "t_pcs", COALESCE(sum("bal_w"), 0)::text AS "t_w",
         COALESCE(sum("amount"), 0)::text AS "t_amount", COALESCE(sum("profit_loss"), 0)::text AS "t_pl", count("amount")::int AS "priced",
-        (count(*) FILTER (WHERE "price" IS NULL))::int AS "unpriced", (count(*) FILTER (WHERE "amount" IS NOT NULL AND "profit_loss" IS NULL))::int AS "no_cost"
+        (count(*) FILTER (WHERE "price" IS NULL))::int AS "unpriced", (count(*) FILTER (WHERE "amount" IS NOT NULL AND "profit_loss" IS NULL))::int AS "no_cost",
+        string_agg(DISTINCT "rate_gap", ',') FILTER (WHERE "rate_gap" IS NOT NULL) AS "gap_codes"
       FROM calc
     )
     SELECT t.*, p.*
@@ -243,6 +272,7 @@ export async function readValueCards(client: Client, params: ValueCardsParams): 
       LIMIT ${params.pageSize} OFFSET ${offset}
     ) p ON true`);
   const head = rows[0];
+  reportGaps([{ rate_gap: head?.gap_codes ?? null }], onMissing);
   const items = rows.filter((row): row is ValueListRow & { card_key: string } => row.card_key !== null).map((row): ValueRow => ({
     ...mapCard(row), ...valuationOf(row), amount: m2(row.amount_t), profitLoss: m2(row.profit_loss_t),
   }));
@@ -257,14 +287,15 @@ export async function readValueCards(client: Client, params: ValueCardsParams): 
 
 // ---------- header ----------
 
-export async function readValueHeader(client: Client, cardKey: string): Promise<ValueHeader> {
-  const [row] = await client.$queryRaw<(ListRow & ValueFields & { card_key: string })[]>(Prisma.sql`
+export async function readValueHeader(client: Client, cardKey: string, fx: FxRates = NO_FX, onMissing?: RateMissing): Promise<ValueHeader> {
+  const [row] = await client.$queryRaw<(ListRow & ValueFields & { card_key: string; rate_gap: string | null })[]>(Prisma.sql`
     WITH ${headerGroupSql(cardKey)},
-    ${valuationCtes(Prisma.sql`s."card_key" = ${cardKey}`)},
+    ${valuationCtes(Prisma.sql`s."card_key" = ${cardKey}`, fx)},
     ${CALC_CTES}
-    SELECT ${CARD_COLUMNS}, ${VALUE_COLUMNS}
+    SELECT ${CARD_COLUMNS}, ${VALUE_COLUMNS}, g."rate_gap"
     FROM calc g JOIN "inventory"."stock" n ON n."id" = g."newest_id"`);
   if (!row) throw new AppError(404, "STOCK_VALUE_NOT_FOUND");
+  reportGaps([row], onMissing);
   const { balancePcs, balanceWeightCt, ...rest } = mapCard(row);
   return { ...rest, currentBalancePcs: balancePcs, currentBalanceWeightCt: balanceWeightCt, ...valuationOf(row), currentAmount: m2(row.amount_t), currentProfitLoss: m2(row.profit_loss_t) };
 }
@@ -286,7 +317,7 @@ export function valueTxnOrderBy(sort: ValueTransactionSort, dir: Dir): Prisma.Sq
  * (B) the page rows with the TRUE running balance; `amount` / `profit_loss` are computed in SQL from the exact price and cost of (A)
  *     bound as parameters, so the page can be sorted by `profitLoss` and every row keeps its own value.
  */
-export async function readValueTransactions(client: Client, cardKey: string, params: ValueTransactionsParams): Promise<ValueTransactionsPage> {
+export async function readValueTransactions(client: Client, cardKey: string, params: ValueTransactionsParams, fx: FxRates = NO_FX, onMissing?: RateMissing): Promise<ValueTransactionsPage> {
   const pattern = params.q ? likePattern(params.q) : null;
   const start = params.from ?? null;
   const due = params.to ?? null;
@@ -298,13 +329,13 @@ export async function readValueTransactions(client: Client, cardKey: string, par
   const [stats] = await client.$queryRaw<(ValueFields & {
     card_exists: boolean; entries: number; movements: number; total: number; opening_pcs: number; opening_w: string;
     in_pcs: number; in_w: string; out_pcs: number; out_w: string; bal_pcs: number; bal_w: string;
-    price_exact: string | null; cost_exact: string | null; open_amount: string | null; open_pl: string | null;
+    price_exact: string | null; cost_exact: string | null; open_amount: string | null; open_pl: string | null; rate_gap: string | null;
   })[]>(Prisma.sql`
     WITH ${entries},
-    ${valuationCtes(Prisma.sql`s."card_key" = ${cardKey}`)},
+    ${valuationCtes(Prisma.sql`s."card_key" = ${cardKey}`, fx)},
     st AS (SELECT ${transactionStatsColumns(cardKey, start, due, filter)}),
     vl AS (
-      SELECT v."is_pcs", v."avg_cost", COALESCE(v."pl_price", ls."price") AS "price",
+      SELECT v."is_pcs", v."avg_cost", v."rate_gap", COALESCE(v."pl_price", ls."price") AS "price",
         CASE WHEN v."pl_price" IS NOT NULL THEN 'PRICE_LIST' WHEN ls."price" IS NOT NULL THEN 'LAST_SALE' ELSE 'NONE' END AS "source",
         ls."sale_id", ls."doc_no" AS "ref_no", ls."doc_date" AS "ref_date"
       FROM v ${LAST_SALE_JOIN}
@@ -312,7 +343,7 @@ export async function readValueTransactions(client: Client, cardKey: string, par
     x AS (SELECT st.*, vl.* FROM st LEFT JOIN vl ON true)
     SELECT x."card_exists", x."entries", x."movements", x."total", x."opening_pcs", x."opening_w", x."in_pcs", x."in_w", x."out_pcs", x."out_w", x."bal_pcs", x."bal_w",
       COALESCE(x."is_pcs", false) AS "is_pcs", round(x."price", 4)::text AS "price_t", x."price"::text AS "price_exact", x."avg_cost"::text AS "cost_exact", COALESCE(x."source", 'NONE') AS "source",
-      x."sale_id", x."ref_no", x."ref_date",
+      x."sale_id", x."ref_no", x."ref_date", x."rate_gap",
       ${raw(amountOf('x."price"', closing))}::text AS "amount_t", ${raw(profitOf('x."price"', 'x."avg_cost"', closing))}::text AS "profit_loss_t",
       ${raw(amountOf('x."price"', opening))}::text AS "open_amount", ${raw(profitOf('x."price"', 'x."avg_cost"', opening))}::text AS "open_pl"
     FROM x`);
@@ -320,6 +351,7 @@ export async function readValueTransactions(client: Client, cardKey: string, par
   if (stats.entries > CARD_MAX_ENTRIES || stats.movements > CARD_MAX_MOVEMENTS) {
     throw new AppError(422, "STOCK_VALUE_TOO_LARGE", { entries: stats.entries, movements: stats.movements, limit: CARD_MAX_ENTRIES });
   }
+  reportGaps([stats], onMissing);
   const valuation = valuationOf(stats);
 
   const offset = (params.page - 1) * params.pageSize;

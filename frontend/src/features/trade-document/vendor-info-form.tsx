@@ -7,6 +7,8 @@ import { quotationCurrencyOptions, quotationExchangeRate } from "@/features/quot
 import { exchangeRateLabel, formatDate } from "@/features/quotation/lib/format";
 import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
+import type { CurrencyBoundRows, DocumentMoney } from "./document-currency";
+import { useCurrencyChange } from "./use-currency-change";
 
 /** Header fields every vendor document form has (memo out return, memo return). */
 export type VendorHeaderValues = { docDate: string; dueDate: string; vendorId: string; addressId: string; currency: string; exchangeRate: string; ref: string };
@@ -23,14 +25,17 @@ export type VendorOptions = {
  * INV-20261107-002: choosing the vendor that is already chosen changes nothing, and `confirmVendorChange` may ask before
  * a real change (No keeps the old vendor and everything that depends on it).
  */
-export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorChange, confirmVendorChange, showDueDate = true }: {
+export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorChange, confirmVendorChange, showDueDate = true, currencyBound }: {
   options: VendorOptions | undefined;
+  /** Rows a currency change removes (picked from a source in the old currency); the rest of the money is recalculated. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each document has its own line type
+  currencyBound?: CurrencyBoundRows<any>;
   onVendorChange?: (vendorId: string) => void;
   confirmVendorChange?: (vendorId: string) => Promise<boolean>;
   /** Owner 2026-11-16: Memo Return has no Due Date field (it follows the Doc Date, see memo-return api). */
   showDueDate?: boolean;
 }) {
-  const { register, control, setValue, resetField, formState: { errors, isSubmitted } } = useFormContext<VendorHeaderValues>();
+  const { register, control, setValue, getValues, resetField, formState: { errors, isSubmitted } } = useFormContext<VendorHeaderValues & DocumentMoney>();
   const vendorId = useWatch({ control, name: "vendorId" });
   // The vendor the document is on; it follows loads and resets, but not a choice that is still being confirmed.
   const committedVendor = useRef(vendorId);
@@ -47,8 +52,21 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
   const vendorOptions = vendors.map((v) => ({ value: v.id, label: `${v.code} · ${v.name}${v.active ? "" : " (inactive)"}` }));
   const addressOptions = (vendors.find((v) => v.id === vendorId)?.addresses ?? []).map((a) => ({ value: a.id, label: a.label }));
 
-  // Owner 2026-10-27: one Exchange Rate per currency, read-only here.
-  const onCurrencyChange = (code: string) => setValue("exchangeRate", quotationExchangeRate(items, baseCode, code), { shouldDirty: true });
+  const { changed, dialog } = useCurrencyChange({
+    getValues: () => getValues(),
+    setValue: (name, value, opts) => setValue(name as "currency", value, opts),
+    book: currencyOptions.data ? { baseCode, items } : undefined,
+    bound: currencyBound,
+  });
+
+  // Owner 2026-10-27: one Exchange Rate per currency, read-only here. INV-20261214-002 (owner 2026-12-16): money already on
+  // the document asks Recalculate / Cancel. `currency` / `exchangeRate` are still this render's (the values before the change).
+  const onCurrencyChange = (code: string) => {
+    const previous = { currency, exchangeRate };
+    const nextRate = quotationExchangeRate(items, baseCode, code);
+    setValue("exchangeRate", nextRate, { shouldDirty: true });
+    changed(previous, { currency: code, exchangeRate: nextRate });
+  };
   const onVendorChange = async (id: string) => {
     const previous = committedVendor.current;
     if (id === previous) return;
@@ -108,6 +126,7 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
           <TextInput maxLength={100} {...register("ref")} />
         </Field>
       </div>
+      {dialog}
     </div>
   );
 }

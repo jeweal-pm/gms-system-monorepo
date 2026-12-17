@@ -119,11 +119,11 @@ describe("takeForPurchase (UT-PU-B03)", () => {
     expect(updates).toHaveLength(0);
   });
 
-  it("a missing item, or a PO that is no longer approved / of another vendor or currency, is short too", async () => {
+  it("a missing item, or a PO that is no longer approved / of another vendor, is short too; another currency is fine (SA-PU-29)", async () => {
     const missing = fakeTx([]);
     expect((await shortFields(takeForPurchase(missing.tx, scope, [take({ index: 0 })], purchasePendingShort, now))).fieldErrors)
       .toEqual([{ path: "lines.0.pcs", code: "exceeds_available" }, { path: "lines.0.weightCt", code: "exceeds_available" }]);
-    for (const patch of [{ status: "PENDING_APPROVAL" }, { vendor_id: "00000000-0000-4000-8000-000000000002" }, { currency_code: "USD" }]) {
+    for (const patch of [{ status: "PENDING_APPROVAL" }, { vendor_id: "00000000-0000-4000-8000-000000000002" }]) {
       const po = fakeTx([], [poLine(patch)]);
       const result = await shortFields(takeForPurchase(po.tx, scope, [take({ source: "PURCHASE_ORDER", memoStockId: null, memoGroup: null, purchaseOrderLineId: P, index: 0 })], purchasePendingShort, now));
       expect(result.fieldErrors).toEqual([{ path: "lines.0.purchaseOrderLineId", code: "invalid_reference" }]);

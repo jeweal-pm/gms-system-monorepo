@@ -51,9 +51,18 @@ export function loadToStockPreview(detail: LoadOut): PreviewDetail {
 }
 
 /**
- * An inventory pending row in master's row shape. SA rev 1 lists no `version` on pending rows: 0 means "read it with
- * `get` before the call" (`withVersion`), so an approve still sends the current `expectedVersion`.
+ * An inventory pending row in master's row shape. The row carries the document's `version` (INV-20261120-001 F1), so
+ * approve, reject and revise send it as `expectedVersion` like master: a document changed after the list was read gets
+ * VERSION_CONFLICT instead of being acted on unseen.
  */
+/** Merge/Split Detail text, e.g. "Split · 1 → 2 stocks" (INV-20261217-002); `null` when the row carries no mode. */
+export function mergeSplitDetail(item: Pick<InventoryPendingItem, "mode" | "sourceCount" | "resultCount">): string | null {
+  if (!item.mode) return null;
+  const label = item.mode === "SPLIT" ? "Split" : "Merge";
+  if (item.sourceCount === undefined || item.resultCount === undefined) return label;
+  return `${label} · ${item.sourceCount} → ${item.resultCount} ${item.resultCount === 1 ? "stock" : "stocks"}`;
+}
+
 export function toPendingItem(item: InventoryPendingItem, currency: string, type: string = "load-to-stock"): PendingApprovalItem {
   return {
     type,
@@ -61,13 +70,14 @@ export function toPendingItem(item: InventoryPendingItem, currency: string, type
     docNo: item.docNo,
     docDate: item.docDate,
     dueDate: "",
-    version: item.version ?? 0,
+    version: item.version,
     status: "PENDING_APPROVAL",
-    party: { id: "", code: "", name: item.partyName },
+    party: { id: "", code: "", name: (type === "merge-split" ? mergeSplitDetail(item) : null) ?? item.partyName },
     ref: "",
     // Sale (FE-SL-009) lists its grand total in the document currency; Load to Stock in the company currency.
     currency: item.currency ?? currency,
-    grandTotal: item.value ?? item.valueBase ?? "0",
+    // INV-20261217-002: Merge/Split and Transfer rows carry no value; "" shows "—" instead of a misleading "0.00".
+    grandTotal: item.value ?? item.valueBase ?? "",
     lineCount: item.lineCount ?? 0,
     totalPcs: type === "stock-adjustment" ? (item.totalDiffPcs ?? item.totalPcs ?? 0) : (item.totalPcs ?? 0),
     totalWeightCt: type === "stock-adjustment" ? (item.totalDiffWeightCt ?? item.totalWeightCt ?? "0") : (item.totalWeightCt ?? "0"),
@@ -116,12 +126,11 @@ type StockAdjustmentCalls = Pick<typeof stockAdjustmentApi, "get" | "approve" | 
 
 /** The Approve menu's per-document adapter for backend-api-inventory Stock Adjustment. */
 export function stockAdjustmentDocumentClient(calls: StockAdjustmentCalls = stockAdjustmentApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => stockAdjustmentPreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
-    requestRevision: { mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
+    requestRevision: { mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note) },
   };
 }
 
@@ -162,12 +171,11 @@ type MergeSplitCalls = Pick<typeof mergeSplitApi, "get" | "approve" | "reject" |
 
 /** The Approve menu's per-document client for Merge/Split (backend-api-inventory, same surface as master's). */
 export function mergeSplitDocumentClient(calls: MergeSplitCalls = mergeSplitApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => mergeSplitPreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
-    requestRevision: { mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
+    requestRevision: { mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note) },
   };
 }
 
@@ -175,13 +183,12 @@ type Calls = Pick<typeof loadToStockApi, "get" | "approve" | "reject" | "request
 
 /** The Approve menu's per-document client for Load to Stock (same surface as master's `DocumentClient`). */
 export function loadToStockDocumentClient(calls: Calls = loadToStockApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => loadToStockPreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
     requestRevision: {
-      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note),
+      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note),
     },
   };
 }
@@ -211,13 +218,12 @@ type SaleCalls = Pick<typeof saleApi, "get" | "approve" | "reject" | "requestRev
 
 /** The Approve menu's per-document client for Sale (backend-api-inventory, same surface as master's). */
 export function saleDocumentClient(calls: SaleCalls = saleApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => salePreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
     requestRevision: {
-      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note),
+      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note),
     },
   };
 }
@@ -259,13 +265,12 @@ type TransferCalls = Pick<typeof stockTransferApi, "get" | "approve" | "reject" 
 
 /** The Approve menu's per-document client for Stock Transfer Location (backend-api-inventory, same surface as master's). */
 export function stockTransferDocumentClient(calls: TransferCalls = stockTransferApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => stockTransferPreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
     requestRevision: {
-      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note),
+      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note),
     },
   };
 }
@@ -297,13 +302,12 @@ type ReceivableCalls = Pick<typeof receivableApi, "get" | "approve" | "reject" |
 
 /** The Approve menu's per-document client for Receivable (backend-api-inventory, same surface as master's). */
 export function receivableDocumentClient(calls: ReceivableCalls = receivableApi) {
-  const withVersion = async (id: string, expectedVersion: number) => (expectedVersion > 0 ? expectedVersion : (await calls.get(id)).version);
   return {
     get: { query: async ({ id }: { id: string }) => receivablePreview(await calls.get(id)) },
-    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, await withVersion(id, expectedVersion)) },
-    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, await withVersion(id, expectedVersion), reason) },
+    approve: { mutate: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => calls.approve(id, expectedVersion) },
+    reject: { mutate: async ({ id, expectedVersion, reason }: { id: string; expectedVersion: number; reason: string }) => calls.reject(id, expectedVersion, reason) },
     requestRevision: {
-      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, await withVersion(id, expectedVersion), note),
+      mutate: async ({ id, expectedVersion, note }: { id: string; expectedVersion: number; note: string }) => calls.requestRevision(id, expectedVersion, note),
     },
   };
 }

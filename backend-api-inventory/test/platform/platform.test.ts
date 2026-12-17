@@ -87,6 +87,46 @@ describe("UT-LS-B05 master client", () => {
   });
 });
 
+describe("IT-SV-R2-6 MasterApi.currencyRates (stock-value SA rev 2)", () => {
+  const body = { companyCurrency: "THB", items: [{ code: "AED", sellingRate: "10.0000" }, { code: "USD", sellingRate: "35.5000" }] };
+
+  it("60 s copy and single-flight: 10 concurrent calls make one master call; the copy expires; a failure is not cached", async () => {
+    let clock = 1_000_000;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let up = true;
+    const master = await server((_method, url) => (url === "/internal/v1/inventory/currency-rates" && up ? { status: 200, body } : { status: 503 }));
+    const slowTransport = createMasterTransport(master.url, TOKEN, logger);
+    const original = slowTransport.json.bind(slowTransport);
+    slowTransport.json = (async (...args: Parameters<typeof original>) => { await gate; return original(...args); }) as typeof slowTransport.json;
+    const api = new MasterApi(slowTransport, () => clock);
+    const burst = Array.from({ length: 10 }, () => api.currencyRates({ requestId: "req-12345678" }));
+    release();
+    const results = await Promise.all(burst);
+    expect(master.calls).toHaveLength(1);
+    expect(master.calls[0]).toBe("GET /internal/v1/inventory/currency-rates auth req-12345678");
+    expect(new Set(results).size).toBe(1);
+    expect(results[0].companyCurrency).toBe("THB");
+    expect([...results[0].rates]).toEqual([["AED", "10.0000"], ["USD", "35.5000"]]);
+    clock += 59_000;
+    await api.currencyRates();
+    expect(master.calls).toHaveLength(1);
+    clock += 2_000; // past 60 s: a fresh call
+    up = false;
+    await expect(api.currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    up = true;
+    expect((await api.currencyRates()).rates.get("AED")).toBe("10.0000"); // the failure did not poison the next call
+  });
+
+  it("an older master (404) and a closed port are 503 MASTER_UNAVAILABLE, never a user 404; a 401 is a configuration fault (500)", async () => {
+    const old = await server(() => ({ status: 404, body: { error: { code: "NOT_FOUND" } } }));
+    await expect(new MasterApi(createMasterTransport(old.url, TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    await expect(new MasterApi(createMasterTransport("http://127.0.0.1:1", TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 503, code: "MASTER_UNAVAILABLE" });
+    const refused = await server(() => ({ status: 401, body: {} }));
+    await expect(new MasterApi(createMasterTransport(refused.url, TOKEN, logger)).currencyRates()).rejects.toMatchObject({ status: 500 });
+  });
+});
+
 describe("UT-LS-B04 saga", () => {
   it("backoff min(2^n, 60) s; STUCK after 10 attempts; only 409 EXCEEDS / 422 UNAVAILABLE are business refusals", () => {
     expect([0, 1, 5, 6, 9].map(backoffSeconds)).toEqual([1, 2, 32, 60, 60]);
@@ -155,7 +195,7 @@ describe("UT-LS-B06 ported auth", () => {
     expect(canApprove(viewer, "load-to-stock")).toBe(true);
     expect(canApprove({ ...viewer, grants: new Set(["load-to-stock:APPROVE"]) }, "load-to-stock")).toBe(false);
     expect(hasGrant({ isSuperAdmin: true, grants: new Set() }, "load-to-stock", "DELETE")).toBe(true);
-    expect(() => requireGrant({ ...viewer, userId: "u", sessionId: "s", displayName: null, accessExpiresAt: null } as Principal, "load-to-stock", "ADD", "EDIT")).toThrow(AppError);
+    expect(() => requireGrant({ ...viewer, userId: "u", sessionId: "s", displayName: null, accessExpiresAt: null, locationKeys: ["all"] } as Principal, "load-to-stock", "ADD", "EDIT")).toThrow(AppError);
   });
 
   it("JWKS: ≤ 2 Ed25519 public keys only; unknown kid refreshes at most once per second; fetch failure → 503", async () => {
@@ -183,10 +223,13 @@ describe("UT-LS-B06 ported auth", () => {
     const key = { ...(await exportJWK(publicKey)), kid: "k1", alg: "EdDSA", use: "sig" };
     const jwks = new JwksCache(new URL("https://auth.test/jwks"), (async () => new Response(JSON.stringify({ keys: [key] }))) as typeof fetch);
     const sign = (issuer = "https://auth.test") => new SignJWT({ sid: "s1" }).setProtectedHeader({ alg: "EdDSA", kid: "k1" }).setSubject("u1").setIssuer(issuer).setAudience("gms-domain-api").setExpirationTime("5m").sign(privateKey);
-    const row = { session_id: "s1", user_id: "u1", session_expires_at: new Date(Date.now() + 60_000), account_active: true, account_role: "user", permissions: ["load-to-stock:VIEW"], user_name: "  Mint  " };
+    const row = { session_id: "s1", user_id: "u1", session_expires_at: new Date(Date.now() + 60_000), account_active: true, account_role: "user", permissions: ["load-to-stock:VIEW"], user_name: "  Mint  ", location_keys: ["01234567-89ab-cdef-0123-456789abcdef"] };
     const deps = (patch: Partial<AuthDeps> = {}): AuthDeps => ({ issuer: "https://auth.test", jwks, readAuthorization: async () => row, checkLicense: async () => "ELIGIBLE", ...patch });
     const principal = await authenticate(`gms_access=${await sign()}`, deps());
-    expect(principal).toMatchObject({ userId: "u1", sessionId: "s1", isSuperAdmin: false, displayName: "Mint" });
+    expect(principal).toMatchObject({ userId: "u1", sessionId: "s1", isSuperAdmin: false, displayName: "Mint", locationKeys: ["01234567-89ab-cdef-0123-456789abcdef"] });
+    // ADR-0068: a missing or malformed location set fails closed (503), like the grants
+    await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, location_keys: undefined }) }))).rejects.toMatchObject({ status: 503 });
+    await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, location_keys: ["Bad Key"] }) }))).rejects.toMatchObject({ status: 503 });
     await expect(authenticate(undefined, deps())).rejects.toMatchObject({ status: 401 });
     await expect(authenticate(`gms_access=${await sign("https://other")}`, deps())).rejects.toMatchObject({ status: 401 });
     await expect(authenticate(`gms_access=${await sign()}`, deps({ readAuthorization: async () => ({ ...row, account_active: false }) }))).rejects.toMatchObject({ status: 401 });

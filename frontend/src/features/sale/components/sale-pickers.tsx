@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import { retryTransient } from "@/lib/trpc-error";
 import { reserveLinePickerData, saleApi, saleKeys, saleLoadError, salePhotoUrl, useReserveLines } from "../api";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { lotToSaleLine, pickedStockIds, type SaleFormValues, type SaleLine, type SaleReserveLineRef } from "../form";
 import { stoneFilterDefs } from "@/features/trade-document/picker-filters";
 
@@ -120,7 +121,8 @@ export function ReserveLinePicker({ customerId, ...scope }: Scope & { customerId
  */
 export function SaleStockPicker({ values, onClose, onAdd }: { values: SaleFormValues; onClose: () => void; onAdd: (lines: SaleLine[]) => void }) {
   const options = useQuery({ queryKey: saleKeys.options(values.customerId || undefined), queryFn: () => saleApi.options(values.customerId || undefined), staleTime: 60_000, retry: retryTransient });
-  const price = { currency: values.currency, exchangeRate: values.exchangeRate ?? "", companyCurrency: options.data?.companyCurrency ?? undefined };
+  const book = useRateBook();
+  const price = { currency: values.currency, exchangeRate: values.exchangeRate ?? "", companyCurrency: options.data?.companyCurrency ?? undefined, book };
   return (
     <MemoStockModal
       title="Add From Stock"

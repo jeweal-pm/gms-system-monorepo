@@ -30,6 +30,7 @@ import { emptyLine, emptyQuotation, newKey, refillCountAfterRemove, refillsRowOn
 import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
+import { useRateBook } from "@/features/trade-document/use-rate-book";
 import { ItemEditorDock, ItemEditorPanel } from "./items/ItemEditorPanel";
 import { ItemPhotoBox } from "./items/ItemPhotoBox";
 import { ItemTable, type RowAction } from "./items/ItemTable";
@@ -69,6 +70,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
   });
   const { control, reset, resetField, getValues, handleSubmit, formState, setError } = form;
   const lineArray = useFieldArray({ control, name: "lines", keyName: "_rhfId" });
+  const rateBook = useRateBook();
   // app-shell-tabs T-03 / Q-TAB-03: the tab shows the document number and a dot while edits are unsaved.
   useTabDocument(saved?.docNo);
   useTabDirty(formState.isDirty && mode === "edit");
@@ -299,9 +301,10 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
     let cursor = 0;
     for (const item of items) {
       while (cursor < next.length && isFilledLine(next[cursor])) cursor++;
-      const currency = getValues("currency");
-      if (cursor < next.length) next[cursor] = lotToStockLine(item, photoUrl, currency);
-      else next.push(lotToStockLine(item, photoUrl, currency));
+      // INV-20261214-002: priced in the document's currency at its rate.
+      const document = { currency: getValues("currency"), exchangeRate: getValues("exchangeRate") ?? "" };
+      if (cursor < next.length) next[cursor] = lotToStockLine(item, photoUrl, document, rateBook);
+      else next.push(lotToStockLine(item, photoUrl, document, rateBook));
     }
     lineArray.replace(next);
     setFromStockOpen(false);
@@ -346,7 +349,7 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface">
             <ViewDetails view={readOnly} title="Quotation Details" inset>
-              <QuotationInfoForm />
+              <QuotationInfoForm recalculatePrices />
             </ViewDetails>
           </fieldset>
 

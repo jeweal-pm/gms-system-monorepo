@@ -7,6 +7,7 @@ import { stockAdjustmentPage } from "../stock/lots";
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery } from "./schemas";
 import { assemblePrintDetail, certificateOf, headerOf, lineTotals, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
+import type { LocationScope } from "../stock/location-scope";
 
 const esc = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
@@ -18,7 +19,7 @@ type DetailHeader = { id: string; doc_no: string; doc_date: string; location: st
 type DetailLine = { id: string; position: number; stock_uuid: string; stock_id: string; lot_key: string; stock_pcs: number; stock_weight_ct: string; stock_price: string; physical_pcs: number;
   physical_weight_ct: string; physical_price: string | null; remark: string; price_unit: string; ref_doc_no: string; stone_code: string; stone: string; shape: string; size: string; color: string;
   clarity: string; cutting: string; quality: string; lot: string; location: string; cer_type: string; cer_no: string };
-type PendingRow = { id: string; doc_no: string; doc_date: string; location: string; submitted_at: Date; submitted_by_name: string | null; revision_count: number; line_count: number; diff_pcs: number; diff_weight: string };
+type PendingRow = { id: string; doc_no: string; version: number; doc_date: string; location: string; submitted_at: Date; submitted_by_name: string | null; revision_count: number; line_count: number; diff_pcs: number; diff_weight: string };
 function decodeCursor(value: string): Cursor {
   const invalid = () => validationError([{ path: "cursor", code: "invalid" }]);
   if (!/^[A-Za-z0-9_-]{1,300}$/.test(value)) throw invalid();
@@ -103,7 +104,7 @@ export async function getDetail(db: Db, id: string, principal: Principal) {
   };
 }
 
-export function stockPage(db: Db, query: Parameters<typeof stockAdjustmentPage>[1]) { return stockAdjustmentPage(db, query); }
+export function stockPage(db: Db, query: Parameters<typeof stockAdjustmentPage>[1], scope: LocationScope = null) { return stockAdjustmentPage(db, query, scope); }
 
 export const SUMMARY_COUNT_CAP = 100;
 export async function approvalSummary(db: Db, principal: Principal) {
@@ -122,12 +123,12 @@ export async function approvalPending(db: Db, input: { q?: string; cursor?: stri
     WITH totals AS (SELECT "adjustment_id", count(*)::int AS line_count,
       sum("physical_pcs" - "stock_pcs")::int AS diff_pcs, sum("physical_weight_ct" - "stock_weight_ct")::numeric(15,3)::text AS diff_weight
       FROM "inventory"."stock_adjustment_line" GROUP BY "adjustment_id")
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."location", h."submitted_at", h."submitted_by_name", h."revision_count",
+    SELECT h."id", h."doc_no", h."version", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."location", h."submitted_at", h."submitted_by_name", h."revision_count",
       COALESCE(t.line_count,0)::int AS "line_count", COALESCE(t.diff_pcs,0)::int AS "diff_pcs", COALESCE(t.diff_weight,'0.000') AS "diff_weight"
     FROM "inventory"."stock_adjustment" h LEFT JOIN totals t ON t."adjustment_id" = h."id" WHERE ${Prisma.join(where, " AND ")}
     ORDER BY h."submitted_at" ASC, h."id" ASC LIMIT ${input.limit + 1}`);
   const page = rows.slice(0, input.limit); const last = page.at(-1);
-  return { items: page.map((r) => ({ id: r.id, docNo: r.doc_no, docDate: r.doc_date, partyName: r.location, submittedAt: r.submitted_at.toISOString(), submittedByName: r.submitted_by_name, revisionCount: r.revision_count, lineCount: r.line_count, totalDiffPcs: r.diff_pcs, totalDiffWeightCt: r.diff_weight })), nextCursor: rows.length > input.limit && last ? encode({ d: last.doc_date, i: last.id }) : null };
+  return { items: page.map((r) => ({ id: r.id, docNo: r.doc_no, version: r.version, docDate: r.doc_date, partyName: r.location, submittedAt: r.submitted_at.toISOString(), submittedByName: r.submitted_by_name, revisionCount: r.revision_count, lineCount: r.line_count, totalDiffPcs: r.diff_pcs, totalDiffWeightCt: r.diff_weight })), nextCursor: rows.length > input.limit && last ? encode({ d: last.doc_date, i: last.id }) : null };
 }
 
 // ---------- print detail (export-print BE-EP-005) ----------

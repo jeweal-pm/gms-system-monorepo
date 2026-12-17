@@ -234,11 +234,11 @@ describe("IT-STL-05 Approve Center panel (FE-STL-005)", () => {
     const preview = await client.get.query({ id: ID });
     expect(preview).toMatchObject({ docNo: "STGMS2611001", documentNote: "" });
     expect(preview.lines.map((line) => [line.stoneCode, line.location, line.pcs])).toEqual([["RU-RUBDEXVVS1AAA", "BKK-01 → Shelf 1", 1], ["SA-BLUE", "BKK-01 → Safe A", 2]]);
-    await client.approve.mutate({ id: ID, expectedVersion: 0 });
+    await client.approve.mutate({ id: ID, expectedVersion: 2 });
     await client.requestRevision.mutate({ id: ID, expectedVersion: 2, note: "fix" });
     await client.reject.mutate({ id: ID, expectedVersion: 2, reason: "no" });
-    expect(sent.map((entry) => `${entry.method} ${entry.url.replace("/api/inventory/v1/stock-transfer-location", "")}`)).toEqual([`GET /${ID}`, `GET /${ID}`, `POST /${ID}/approve`, `POST /${ID}/request-revision`, `POST /${ID}/reject`]);
-    expect(sent[2]!.body).toEqual({ expectedVersion: 2 });
+    expect(sent.map((entry) => `${entry.method} ${entry.url.replace("/api/inventory/v1/stock-transfer-location", "")}`)).toEqual([`GET /${ID}`, `POST /${ID}/approve`, `POST /${ID}/request-revision`, `POST /${ID}/reject`]);
+    expect(sent[1]!.body).toEqual({ expectedVersion: 2 });
     expect(stockTransferPreview(transferOut({ docNo: null })).docNo).toBe("");
   });
 });

@@ -56,7 +56,8 @@ export type OwnLotRow = {
   salePrice?: string | null;
   saleAmount?: string | null;
 };
-export type LotsAvailableInput = { q?: string; from?: string; to?: string; location?: string; cursor?: string; limit: number };
+/** `locations` (ADR-0068 Phase 2): the caller's scope as lower-case names; absent = every location. */
+export type LotsAvailableInput = { q?: string; from?: string; to?: string; location?: string; locations?: string[]; cursor?: string; limit: number };
 export type OwnLotCandidate = { stockUuid: string; stockId: string; refDocDate: string; onHandPcs: number; onHandWeightCt: string; loadSyncing: boolean };
 /** lot-based-stock R2 (SA-LOT-R2-08): `currentLotKey` = the group a stored `OS…` key resolves to (= `lotKey` when unchanged); rows are that group's. */
 export type OwnLotGroup = { lotKey: string; currentLotKey?: string; rows: OwnLotCandidate[] };

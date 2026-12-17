@@ -55,6 +55,13 @@ describe("UT-LOGIN-DEMO no demo-account boxes (owner 2026-12-04)", () => {
 });
 
 describe("UT-LOGIN-EMPTY fields start empty (owner 2026-12-04)", () => {
+  it("INV-20261021-012: the server-rendered form posts, so credentials never go into a query string", () => {
+    const html = page();
+    const form = html.match(/<form[^>]*>/)?.[0] ?? "";
+    expect(form).toContain('method="post"');
+    expect(form).toContain('action="/login"');
+    expect(form).not.toMatch(/method="get"/i);
+  });
   it("no prefilled demo email or password", () => {
     const html = page();
     expect(html).not.toContain("superadmin@demo.com");

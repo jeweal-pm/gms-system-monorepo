@@ -217,7 +217,7 @@ describe("no Due Date on Memo Return (UT-MRT-08, owner 2026-11-16)", () => {
     expect(card(false)).toContain(">Doc Date<");
     expect(card()).toContain(">Due Date<");
     const page = readFileSync("src/features/memo-return/components/MemoReturnPage.tsx", "utf8");
-    expect(page).toContain("<VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} />");
+    expect(page).toContain("<VendorDocumentInfoForm options={options} onVendorChange={onVendorChange} showDueDate={false} currencyBound={MEMO_RETURN_CURRENCY_BOUND} />");
     expect(page).toContain('title="Memo Return Details" values={values} options={options} showDueDate={false}');
   });
 

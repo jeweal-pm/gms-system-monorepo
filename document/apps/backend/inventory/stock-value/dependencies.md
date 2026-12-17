@@ -12,3 +12,8 @@
 | Redis, queue, worker, cache | **not proposed** | none needed: <= 2 statements per request, bounded data, shared guard | n/a | `item_last_sale` table (BE-SV-101) or a closing-valuation snapshot if PF-SV fails | none | ADR-0057 D12 | n/a | n/a |
 
 New services, workers, queues, caches or replicas: **none**. Approval is not installation; there is nothing to install. Shared-manifest edits (`package.json`, lockfile, Dockerfile, Compose, `.github/**`): none.
+
+
+## SA revision 2 delta (pending-review, INV-20261217-004)
+
+- Dependency change: `stock-value` now reads master: `GET /internal/v1/inventory/currency-rates` (new, additive, internal service token; contract in [decisions](decisions.md#sa-revision-2-pending-review-price-list-in-the-stocks-own-currency-inv-20261217-004-option-2b)). The earlier "needs no master change" row no longer holds: master gains one read route. Failure: `503 MASTER_UNAVAILABLE`. No package, container, image, network, secret or workflow change.

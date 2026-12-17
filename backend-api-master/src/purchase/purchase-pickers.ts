@@ -65,6 +65,7 @@ type PoLineRow = {
   doc_date: Date;
   due_date: Date;
   ref: string;
+  currency_code: string;
   created_at_text: string;
 };
 
@@ -72,7 +73,7 @@ const PO_OPEN = Prisma.sql`(l.purchased_pcs < l.pcs OR l.purchased_weight_ct < l
 const PO_UNTOUCHED = Prisma.sql`(l.purchased_pcs = 0 AND l.purchased_weight_ct = 0)`;
 
 /**
- * `purchase.purchaseOrderLines` (SA-PU-13, R2-D-05): lines of APPROVED POs of the vendor in the document currency with
+ * `purchase.purchaseOrderLines` (SA-PU-13, R2-D-05; SA-PU-28: any currency unless one is sent): lines of APPROVED POs of the vendor with
  * something still to purchase, newest PO first then line position (one PO's lines stay adjacent). OPEN = nothing
  * purchased yet; PARTLY_PURCHASED = some purchased, some outstanding. One page query (LIMIT n + 1) on
  * `purchase_order_line_open_idx` and one `count(*) FILTER` query.
@@ -81,9 +82,9 @@ export async function purchaseOrderLines(input: PurchaseOrderLinesInput) {
   const scope: Prisma.Sql[] = [
     Prisma.sql`d.status = 'APPROVED' AND d.deleted_at IS NULL`,
     Prisma.sql`d.vendor_id = ${input.vendorId}::uuid`,
-    Prisma.sql`d.currency_code = ${input.currency}::char(3)`,
     PO_OPEN,
   ];
+  if (input.currency) scope.push(Prisma.sql`d.currency_code = ${input.currency}::char(3)`);
   if (input.q) {
     const pattern = `%${escapeLike(input.q)}%`;
     scope.push(Prisma.sql`(d.doc_no ILIKE ${pattern} OR l.stone ILIKE ${pattern} OR l.lot ILIKE ${pattern} OR l.cer_no ILIKE ${pattern})`);
@@ -105,7 +106,7 @@ export async function purchaseOrderLines(input: PurchaseOrderLinesInput) {
         SELECT l.id::text AS id, l.position, l.stone_code_id::text AS stone_code_id, l.stone_code_snapshot, l.stone, l.shape, l.size, l.color, l.clarity,
           l.cutting, l.quality, l.lot, l.location, l.cer_type, l.cer_no, l.item_note, l.pcs, l.weight_ct, l.purchased_pcs, l.purchased_weight_ct,
           l.price_unit, l.unit_price, l.discount_type, l.discount_value, l.amount,
-          d.id::text AS po_id, d.doc_no, d.doc_date, d.due_date, d.ref, to_char(d.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS created_at_text
+          d.id::text AS po_id, d.doc_no, d.doc_date, d.due_date, d.ref, d.currency_code, to_char(d.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS created_at_text
         FROM ${from}
         WHERE ${Prisma.join(page, " AND ")}
         ORDER BY d.doc_date DESC, d.created_at DESC, d.id DESC, l.position ASC
@@ -138,6 +139,8 @@ export function toPurchaseOrderLineRow(row: PoLineRow) {
     purchaseOrderLineId: row.id,
     status: (purchasedPcs === 0 && purchasedWeight.isZero() ? "OPEN" : "PARTLY_PURCHASED") as "OPEN" | "PARTLY_PURCHASED",
     purchaseOrder: { id: row.po_id, docNo: row.doc_no, docDate: fromDbDate(row.doc_date), dueDate: fromDbDate(row.due_date), ref: row.ref },
+    // SA-PU-28: the PO header's currency (the prices below are in it).
+    currency: row.currency_code.trim(),
     position: Number(row.position),
     stoneCodeId: row.stone_code_id,
     stoneCode: row.stone_code_snapshot,

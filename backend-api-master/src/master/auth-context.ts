@@ -173,6 +173,7 @@ export class MasterAuthContextAdapter {
         isSuperAdmin: row.account_role === "admin",
         grants: [...row.permissions],
         displayName: displayNameOf(row.user_name),
+        locationKeys: [...row.location_keys],
       },
       authorization: "CURRENT",
       license,

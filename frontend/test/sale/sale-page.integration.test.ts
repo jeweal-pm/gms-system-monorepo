@@ -276,6 +276,8 @@ describe("IT-SL-05 customer / currency change guard (TC-SL-07)", () => {
         return Promise.resolve(answer);
       },
       defer: (run) => queue.push(run),
+      rates: () => ({ baseCode: "THB", items: [{ code: "USD", name: "US Dollar", active: true, sellingRate: "36.5", buyingRate: null }] }),
+      afterClose: () => Promise.resolve(),
     });
     /** A user picks another customer; the header then fills its addresses and currency (as QuotationInfoForm does). */
     const changeCustomer = async (id: string, currency: string) => {
@@ -334,7 +336,45 @@ describe("IT-SL-05 customer / currency change guard (TC-SL-07)", () => {
     expect(h.queue).toHaveLength(0);
     await h.changeCurrency("USD");
     expect(h.asked.map((request) => request.title)).toEqual(["Change the currency?"]);
+    expect(h.asked[0]!.cancelLabel).toBe("Cancel");
     expect(h.values).toMatchObject({ currency: "THB", exchangeRate: "" });
+  });
+
+  // INV-20261214-002 (owner 2026-12-15): money on the sale is recalculated in the new currency, or Cancel puts the currency back.
+  const priced = (): SaleFormValues => {
+    const values = start();
+    values.lines[1] = { ...values.lines[1]!, unitPrice: "730" };
+    return values;
+  };
+
+  it("currency change with prices: one question; Recalculate removes From Reserve rows and converts the rest", async () => {
+    const h = harness(priced(), true);
+    await h.changeCurrency("USD");
+    expect(h.asked.map((request) => [request.title, request.confirmLabel, request.cancelLabel])).toEqual([["Recalculate prices?", "Recalculate", "Cancel"]]);
+    expect(h.asked[0]!.body).toContain("removes the 1 row taken From Reserve");
+    expect(h.asked[0]!.body).toContain("Prices are in THB. Recalculate them in USD");
+    expect(h.values.currency).toBe("USD");
+    expect(h.values.lines[0]!.saleSource).toBe("");
+    expect(h.values.lines[1]!.unitPrice).toBe("20.00");
+  });
+
+  it("Cancel puts back the currency and rate and keeps every price and row", async () => {
+    const h = harness(priced(), false);
+    await h.changeCurrency("USD");
+    expect(h.values).toMatchObject({ currency: "THB", exchangeRate: "" });
+    expect(h.values.lines[0]!.saleSource).toBe("RESERVE");
+    expect(h.values.lines[1]!.unitPrice).toBe("730");
+  });
+
+  it("no From Reserve rows but prices: still asks to Recalculate; no prices and no reserve rows: nothing asked", async () => {
+    const stockOnly = harness({ ...priced(), lines: [priced().lines[1]!, ...emptySale().lines.slice(1)] }, true);
+    await stockOnly.changeCurrency("USD");
+    expect(stockOnly.asked.map((request) => request.title)).toEqual(["Recalculate prices?"]);
+    expect(stockOnly.values.lines[0]!.unitPrice).toBe("20.00");
+    const empty = harness({ ...start(), lines: emptySale().lines }, true);
+    await empty.changeCurrency("USD");
+    expect(empty.asked).toEqual([]);
+    expect(empty.values.currency).toBe("USD");
   });
 });
 

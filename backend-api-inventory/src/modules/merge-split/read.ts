@@ -9,6 +9,7 @@ import { formatDocNo, LEAF, nextRunningNo, numberingOrDefault } from "./reposito
 import { countByStatus, DAYBOOK_TABLES, daybookCursorWhere, daybookFilters, daybookOrder, encodeDaybookCursor, type DaybookCountsQuery } from "../../platform/daybook";
 import type { ListQuery, StockQuery } from "./schemas";
 import { assemblePrintDetail, certificateOf, headerOf, PRINT_DETAIL_LINES_MAX, sqlIds, stoneLine, type PrintDetailResult, type PrintHeaderRow } from "../../platform/print-detail";
+import { locationScopeSql, type LocationScope } from "../stock/location-scope";
 
 /**
  * Merge/Split reads (api-contract "Public endpoints"; N+1 review in testing.md):
@@ -167,8 +168,9 @@ type StockRow = {
  * Stock ID), keyset ≤ 50, ONE statement on `stock_picker_idx` + `merge_split_source_stock_idx`. `q` matches Stock ID, stone code,
  * lot or cer no; `exclude` drops stocks already on the document.
  */
-export async function stockPage(client: Client, input: StockQuery) {
+export async function stockPage(client: Client, input: StockQuery, scope: LocationScope = null) {
   const where: Prisma.Sql[] = [Prisma.sql`s."status" = 'ACTIVE' AND (s."on_hand_pcs" > 0 OR s."on_hand_weight_ct" > 0) AND s."on_hand_pcs" > 0`];
+  if (scope !== null) where.push(locationScopeSql([...scope])); // ADR-0068 Phase 2
   where.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM "inventory"."merge_split_source" ps JOIN "inventory"."merge_split" m ON m."id" = ps."merge_split_id"
     WHERE ps."stock_uuid" = s."id" AND m."status" = 'PENDING_APPROVAL' AND m."deleted_at" IS NULL AND m."id" IS DISTINCT FROM ${input.excludeDocId ?? null}::uuid)`);
   if (input.location) where.push(Prisma.sql`upper(btrim(s."location")) = upper(btrim(${input.location}))`);
@@ -253,8 +255,8 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     const op = Prisma.raw(input.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${column}, h."id") ${op} ((SELECT ${Prisma.raw(`k."${SORT_COLUMN[input.sort]}"`)} FROM "inventory"."merge_split" k WHERE k."id" = ${body.i}::uuid AND k."status" = 'PENDING_APPROVAL'), ${body.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; mode: string; submitted_at: Date; submitted_by_name: string | null; revision_count: number; source_count: number; result_count: number; total_pcs: number; total_weight_ct: string }[]>`
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."mode", h."submitted_at", h."submitted_by_name", h."revision_count",
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; version: number; doc_date: string; mode: string; submitted_at: Date; submitted_by_name: string | null; revision_count: number; source_count: number; result_count: number; total_pcs: number; total_weight_ct: string }[]>`
+    SELECT h."id", h."doc_no", h."version", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."mode", h."submitted_at", h."submitted_by_name", h."revision_count",
       h."source_count", h."result_count", h."total_pcs", h."total_weight_ct"::text AS "total_weight_ct"
     FROM "inventory"."merge_split" h
     WHERE ${Prisma.join(where, " AND ")}
@@ -264,7 +266,7 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
   const last = page[page.length - 1];
   return {
     items: page.map((row) => ({
-      id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: "", mode: row.mode, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
+      id: row.id, docNo: row.doc_no, version: row.version, docDate: row.doc_date, partyName: "", mode: row.mode, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
       revisionCount: Math.min(row.revision_count, 1), sourceCount: row.source_count, resultCount: row.result_count, totalPcs: row.total_pcs, totalWeightCt: w3(row.total_weight_ct),
     })),
     nextCursor: rows.length > input.limit && last ? encode({ s: input.sort, d: input.dir, q: queryHash(input.q), i: last.id }) : null,

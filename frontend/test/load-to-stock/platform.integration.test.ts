@@ -37,7 +37,7 @@ const decoded = (html: string) => html.replaceAll("&#x27;", "'").replaceAll("&am
 const render = (queryClient: QueryClient, element: ReactElement) => decoded(renderToStaticMarkup(withProviders(queryClient, element)));
 
 const menu = approveMenuFor("load-to-stock") as AvailableMenu;
-const pendingItem = { id: LOAD_ID, docNo: "LSGMS2609001", docDate: "2026-11-17", partyName: "Siam Gems", submittedAt: "2026-11-17T03:00:00.000Z", submittedByName: "Mint", totalPcs: 40, totalWeightCt: "29.300", valueBase: "1387835.60", revisionCount: 0 };
+const pendingItem = { id: LOAD_ID, docNo: "LSGMS2609001", docDate: "2026-11-17", partyName: "Siam Gems", submittedAt: "2026-11-17T03:00:00.000Z", submittedByName: "Mint", totalPcs: 40, totalWeightCt: "29.300", valueBase: "1387835.60", revisionCount: 0, version: 7 };
 
 describe("IT-LS-07 Approve Center: Load to Stock from backend-api-inventory (FE-LS-011)", () => {
   it("the menu is available with its document page and vendor party", () => {
@@ -69,7 +69,7 @@ describe("IT-LS-07 Approve Center: Load to Stock from backend-api-inventory (FE-
     expect(inventoryCountState({ status: "pending" }, { status: "success", data: { items: [] } })).toEqual({ status: "pending" });
   });
 
-  it("approve / reject / revise: the current version is read first (SA rev 1 pending rows have none); preview mapping", async () => {
+  it("approve / reject / revise: the pending row's version is sent as expectedVersion with no extra read (INV-20261120-001 F1); preview mapping", async () => {
     const server = controlledInventory((call) => {
       if (call.method === "GET") return { body: loadOut({ status: "PENDING_APPROVAL", version: 7 }) };
       return { body: { id: LOAD_ID, version: 8, status: call.path.endsWith("/approve") ? "APPROVED" : call.path.endsWith("/reject") ? "REJECTED" : "REVISION_REQUESTED" } };
@@ -79,10 +79,10 @@ describe("IT-LS-07 Approve Center: Load to Stock from backend-api-inventory (FE-
     await client.approve.mutate({ id: LOAD_ID, expectedVersion: toPendingItem(pendingItem, "THB").version });
     await client.reject.mutate({ id: LOAD_ID, expectedVersion: 7, reason: "Wrong lot" });
     await client.requestRevision.mutate({ id: LOAD_ID, expectedVersion: 7, note: "Fix price" });
-    expect(server.calls.map((call) => `${call.method} ${call.path.replace(`/api/inventory/v1/load-to-stock/${LOAD_ID}`, "")}`)).toEqual(["GET ", "POST /approve", "POST /reject", "POST /request-revision"]);
-    expect(server.calls[1]!.body).toEqual({ expectedVersion: 7 });
-    expect(server.calls[2]!.body).toEqual({ expectedVersion: 7, reason: "Wrong lot" });
-    expect(server.calls[3]!.body).toEqual({ expectedVersion: 7, note: "Fix price" });
+    expect(server.calls.map((call) => `${call.method} ${call.path.replace(`/api/inventory/v1/load-to-stock/${LOAD_ID}`, "")}`)).toEqual(["POST /approve", "POST /reject", "POST /request-revision"]);
+    expect(server.calls[0]!.body).toEqual({ expectedVersion: 7 });
+    expect(server.calls[1]!.body).toEqual({ expectedVersion: 7, reason: "Wrong lot" });
+    expect(server.calls[2]!.body).toEqual({ expectedVersion: 7, note: "Fix price" });
     const preview = loadToStockPreview(loadOut());
     expect(preview).toMatchObject({ docNo: "LSGMS2609001", currency: "THB", exchangeRate: null, vendor: { name: "Siam Gems" }, totals: { grandTotal: "456663.00" } });
     expect(preview.lines[0]).toMatchObject({ stoneCode: "SA-RBLDEXVS1AAA", pcs: 7, amount: "456663.00", location: "Safe A" });

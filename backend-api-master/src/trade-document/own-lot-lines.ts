@@ -5,6 +5,7 @@ import { inventoryClient, InventoryRefusal, type OwnStockBatchRow } from "../inv
 import { allocateFifo, totalOf, type Candidate, type Qty } from "./lot-allocation";
 import { isOwnLot, LOT_GROUP_MAX, stockLotTooLarge, stockLotUnavailable } from "./lot-key";
 import type { ShortLine } from "./lot-apply";
+import { inScope, locationForbidden, locationScope } from "./location-scope";
 import { inventoryUnavailable, type OwnCopied } from "./own-stock-lines";
 
 /**
@@ -83,7 +84,8 @@ function candidatesOf(rows: readonly { stockUuid: string; stockId: string; refDo
  * Save path: completes own-lot lines (details, group snapshot, stock count; no Stock ID) and returns the FIFO plan.
  * A lot with nothing open → 422 STOCK_LOT_UNAVAILABLE; above its available → VALIDATION_ERROR `exceeds_pending`.
  */
-export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[], options: { held?: ReadonlyMap<string, Qty>; actorId?: string }): Promise<{ lines: (L | (L & OwnCopied & { lotKey: string; stockCount: number }))[]; plan: OwnLotPlan }> {
+/** `storedLots` (ADR-0068 Phase 2): per lot key, what the stored document's lines already name — for documents that hold nothing (Quotation), so an unchanged line outside the caller's locations stays. */
+export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[], options: { held?: ReadonlyMap<string, Qty>; storedLots?: ReadonlyMap<string, Qty>; actorId?: string }): Promise<{ lines: (L | (L & OwnCopied & { lotKey: string; stockCount: number }))[]; plan: OwnLotPlan }> {
   const keys = keysOf(lines);
   const plan: OwnLotPlan = new Map();
   if (keys.length === 0) return { lines: [...lines], plan };
@@ -92,6 +94,15 @@ export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[]
   duplicateLots(lines, current);
   const unavailable: number[] = [];
   const quantities: FieldError[] = [];
+  const forbidden: { index: number; location: string }[] = [];
+  const scope = await locationScope();
+  // INV-20261214-001: what this document's single-stock (`ownStockId`) lines still take is NOT "already held" for a lot line.
+  const legacy = new Map<string, Qty>();
+  for (const line of lines) {
+    if (!line.ownStockId) continue;
+    const before = legacy.get(line.ownStockId) ?? { pcs: 0, weight: new Decimal(0) };
+    legacy.set(line.ownStockId, { pcs: before.pcs + line.pcs, weight: before.weight.plus(line.weightCt) });
+  }
   const completed = lines.map((line, index) => {
     if (line.ownStockId || !isOwnLot(line.lotKey)) return line;
     const rows = groups.get(line.lotKey) ?? [];
@@ -103,6 +114,17 @@ export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[]
     }
     const total = totalOf(candidates);
     const want = { pcs: line.pcs, weight: new Decimal(line.weightCt) };
+    // ADR-0068 Phase 2: a new or increased line must come from the caller's locations; what this document already holds stays.
+    if (scope !== null && !inScope(scope, detail.location)) {
+      const mine = rows.reduce((sum, row) => {
+        const qty = held.get(row.stockUuid);
+        const other = legacy.get(row.stockUuid);
+        return { pcs: sum.pcs + Math.max((qty?.pcs ?? 0) - (other?.pcs ?? 0), 0), weight: sum.weight.plus(Decimal.max(new Decimal(qty?.weight ?? 0).minus(other?.weight ?? 0), 0)) };
+      }, { pcs: 0, weight: new Decimal(0) });
+      const named = options.storedLots?.get(line.lotKey) ?? options.storedLots?.get(current.get(line.lotKey) ?? line.lotKey);
+      const kept = { pcs: Math.max(mine.pcs, named?.pcs ?? 0), weight: Decimal.max(mine.weight, named?.weight ?? 0) };
+      if (want.pcs > kept.pcs || want.weight.gt(kept.weight)) forbidden.push({ index: line.index ?? index, location: detail.location });
+    }
     const result = allocateFifo(candidates, want);
     if (!result.ok) {
       const params = { availablePcs: total.pcs, availableWeightCt: total.weight.toFixed(3) };
@@ -121,6 +143,7 @@ export async function completeOwnLotLines<L extends LotLine>(lines: readonly L[]
     return { ...line, ...rest } as L & OwnCopied & { lotKey: string; stockCount: number };
   });
   if (unavailable.length > 0) throw stockLotUnavailable(unavailable);
+  if (forbidden.length > 0) throw locationForbidden(forbidden);
   if (quantities.length > 0) throw validationException(quantities);
   return { lines: completed, plan };
 }

@@ -10,7 +10,7 @@ export type MasterContext = {
    * `displayName`: the caller's own name from the auth view (ADR-0046 D5), trimmed ≤ 200 or null; used only for
    * snapshots (submitted_by_name / reviewed_by_name / updated_by_name), never for authorization.
    */
-  principal: { userId: string; sessionId: string; isSuperAdmin: boolean; grants: readonly string[]; displayName?: string | null } | null;
+  principal: { userId: string; sessionId: string; isSuperAdmin: boolean; grants: readonly string[]; displayName?: string | null; /** ADR-0068: `{all}` or Location Master ids. */ locationKeys?: readonly string[] } | null;
   authorization: "CURRENT" | "UNAVAILABLE";
   license: "ELIGIBLE" | "DENIED" | "UNAVAILABLE";
   csrfVerified: boolean;

@@ -45,6 +45,13 @@ export class InventoryInternalController {
     return this.service.reference();
   }
 
+  /** stock-value SA rev 2 (BE-SV-201): Selling Rates by currency code for the Stock Value Price list conversion. */
+  @Get("currency-rates")
+  @Header("Cache-Control", "no-store")
+  currencyRates() {
+    return this.service.currencyRates();
+  }
+
   @Get("vendors/loadable")
   @Header("Cache-Control", "no-store")
   vendors(@Query() query: unknown) {

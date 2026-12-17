@@ -62,7 +62,7 @@ Cursor: `base64url("YYYY-MM-DD|" + lotKey)`, ≤ 200 chars. Invalid → `VALIDAT
 |---|---|---|---|---|
 | `memoStock.lots` | VIEW on `memo-return` or `memo-receive` (as `memoStock.list`) | `{ vendorId, currency, q?, from?, to?, cursor?, limit ≤ 50 }` | `{ items: LotGroupRow[], nextCursor }` (bucket = pending) | `memoStock.list` in Memo Return; `memoStock.list` itself stays for any remaining reader until removed |
 | `fromStock.lots` | VIEW on any of `quotation`, `reserve`, `memo-out`, `sale` | `{ q?, from?, to?, location?, cursor?, limit ≤ 50 }` | `{ items: LotGroupRow[], nextCursor, ownStock: "OK" \| "UNAVAILABLE" }` | `fromStock.list` and the Sale From Stock read of `memoStock.list` |
-| `purchase.memoStockLots` | `purchase:VIEW` | `{ vendorId, currency, group: "ALL" \| "SOLD" \| "IN_STOCK", q?, from?, to?, cursor?, limit ≤ 50 }` | `{ items: (LotGroupRow & { memoGroup: "SOLD" \| "IN_STOCK"; soldOpenPcs; soldOpenWeightCt })[], counts: { sold, inStock }, nextCursor }` (SOLD rows first as today) | `purchase.memoStock` |
+| `purchase.memoStockLots` | `purchase:VIEW` | `{ vendorId, currency?, group: "ALL" \| "SOLD" \| "IN_STOCK", q?, from?, to?, cursor?, limit ≤ 50 }` | `{ items: (LotGroupRow & { memoGroup: "SOLD" \| "IN_STOCK"; soldOpenPcs; soldOpenWeightCt })[], counts: { sold, inStock }, nextCursor }` (SOLD rows first as today) | `purchase.memoStock` |
 
 Filters: the group is returned when any of its open rows matches `q` (lot, stone, stone code, cer no, ref doc no; **not Stock ID**, Q-LOT-10a) or the date range on the ref date. Quantities always cover all of the group's open rows. `location` behaves as in D16.
 
@@ -81,7 +81,7 @@ type StockLineRef =
 - New lines with an item id → `VALIDATION_FAILED lines.N.reference lot_required`. A lot whose prefix does not match the source → `lines.N.reference invalid`.
 - Save validation (no locks):
   - the group exists (`STOCK_LOT_UNAVAILABLE` 422 with `lines.N.reference`);
-  - for Memo Return and Purchase, the group's vendor and currency match the document (`lines.N.reference vendor_mismatch | currency_mismatch`);
+  - for Memo Return, the group's vendor and currency match the document (`lines.N.reference vendor_mismatch | currency_mismatch`); for Purchase, the vendor only (purchase SA rev 4, SA-PU-28/29: `currency` optional on `purchase.memoStockLots`, any currency allowed);
   - pcs/weight ≤ group available plus this document's own applied allocation (`exceeds_pending`).
 - `get` lines add:
   - `lotKey: LotKey | null`;

@@ -343,7 +343,7 @@ describe("UT-SC-06 concurrency guard and statement timeout", () => {
 });
 
 describe("UT-SC-A1 route guard", () => {
-  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null });
+  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null, locationKeys: ["all"] });
   const KEY = `SC${"a".repeat(32)}`;
   const ROUTES = ["/stock-card/options", "/stock-card/cards", `/stock-card/cards/${KEY}`, `/stock-card/cards/${KEY}/transactions`];
 

@@ -7,6 +7,8 @@ import { quotationCurrencyOptions, quotationExchangeRate } from "@/features/quot
 import { exchangeRateLabel } from "@/features/quotation/lib/format";
 import { memoReceiveLoadError, useCurrencyRates, type MemoReceiveOptions } from "../api";
 import { MAX_REF, type MemoReceiveFormValues } from "../schema";
+import type { DocumentMoney } from "@/features/trade-document/document-currency";
+import { useCurrencyChange } from "@/features/trade-document/use-currency-change";
 
 /**
  * Header fields (ui-spec I-01…I-07): vendors and their addresses from `memoReceive.options` (rev 3), exchange rates
@@ -16,6 +18,7 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
   const {
     register,
     setValue,
+    getValues,
     resetField,
     control,
     formState: { errors, isSubmitted },
@@ -32,7 +35,20 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
   const vendorOptions = vendors.map((v) => ({ value: v.id, label: `${v.code ? `${v.code} · ` : ""}${v.name}${v.active ? "" : " (inactive)"}` }));
   const addressOptions = (vendors.find((v) => v.id === vendorId)?.addresses ?? []).map((a) => ({ value: a.id, label: a.label }));
 
-  const onCurrencyChange = (code: string) => setValue("exchangeRate", quotationExchangeRate(items, baseCode, code), { shouldDirty: true });
+  const { changed, dialog } = useCurrencyChange({
+    getValues: () => getValues() as DocumentMoney,
+    setValue: (name, value, opts) => setValue(name as "currency", value, opts),
+    book: rates.data ? { baseCode, items } : undefined,
+  });
+
+  // INV-20261214-002 (owner 2026-12-16): money already on the memo asks Recalculate / Cancel when the currency changes.
+  // `currency` / `exchangeRate` are still this render's (the values before the change).
+  const onCurrencyChange = (code: string) => {
+    const previous = { currency, exchangeRate };
+    const nextRate = quotationExchangeRate(items, baseCode, code);
+    setValue("exchangeRate", nextRate, { shouldDirty: true });
+    changed(previous, { currency: code, exchangeRate: nextRate });
+  };
 
   const onVendorChange = (id: string) => {
     const vendor = vendors.find((v) => v.id === id);
@@ -89,6 +105,7 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
         <TextInput maxLength={MAX_REF} {...register("ref")} />
       </Field>
     </div>
+    {dialog}
     </div>
   );
 }

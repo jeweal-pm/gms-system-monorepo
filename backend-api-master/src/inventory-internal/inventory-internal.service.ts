@@ -1,11 +1,12 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type { Readable } from "node:stream";
 import { partnerException } from "../common/errors";
+import { CURRENCY_OPTIONS_LIMIT } from "../currency/currency-directory";
 import { isPrismaUnavailable, WRITE_TX } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { plainDocCode, resolveExternalNumbering } from "../document-setup/document-numbering";
 import { Prisma } from "../generated/prisma/client";
-import { activeLocationNames } from "../location-master/location-master.service";
+import { activeLocationOptions } from "../location-master/location-master.service";
 import { stoneLineOptions } from "../quotation/quotation.service";
 import { createPhotoStore, sizeGuard, PHOTO_MAX_BYTES } from "../quotation/quotation-photo.storage";
 import { LINE_PHOTO_DOCUMENTS } from "../trade-document/line-photos";
@@ -44,12 +45,32 @@ export class InventoryInternalService {
   /** Company currency, stone options as Purchase, and active Location Master names (ADR-0053 D3), ≤ 500. */
   async reference() {
     return this.read("reference", async () => {
-      const [company, stone, locations] = await Promise.all([
+      const [company, stone, options] = await Promise.all([
         prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
         stoneLineOptions(),
-        activeLocationNames(),
+        activeLocationOptions(),
       ]);
-      return { companyCurrency: company?.currencyCode ?? null, stone, locations };
+      // ADR-0068 Phase 2: `locationOptions` (id + name) lets inventory resolve a user's location ids to names.
+      return { companyCurrency: company?.currencyCode ?? null, stone, locations: options.items.map((item) => item.name), locationOptions: options.items };
+    });
+  }
+
+  /**
+   * stock-value SA rev 2 D-R2-1 (BE-SV-201): the Setup > Currency Selling Rates for Stock Value's Price list conversion. Two
+   * statements (company profile, currency), no join; the company currency and currencies without a selling rate are omitted;
+   * active flag ignored (a stock already carries its currency); ordered by code, <= CURRENCY_OPTIONS_LIMIT rows.
+   */
+  currencyRates() {
+    return this.read("currency_rates", async () => {
+      const [company, rows] = await Promise.all([
+        prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
+        prisma.currency.findMany({ select: { code: true, sellingRate: true }, orderBy: { code: "asc" }, take: CURRENCY_OPTIONS_LIMIT }),
+      ]);
+      const companyCurrency = company?.currencyCode ?? null;
+      return {
+        companyCurrency,
+        items: rows.filter((row) => row.sellingRate !== null && row.code !== companyCurrency).map((row) => ({ code: row.code, sellingRate: row.sellingRate!.toFixed(4) })),
+      };
     });
   }
 

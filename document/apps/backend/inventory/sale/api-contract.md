@@ -113,7 +113,7 @@ Existing endpoints extended for `sale`:
 |---|---|
 | `GET/PUT /approval-settings[/{type}]` | type `sale` (same shape; turn-OFF refused while sales wait) |
 | `GET /approval/summary` | item `{type: "sale", count}` when the caller has `sale` APPROVE + VIEW |
-| `GET /approval/pending?type=sale…` | items `{id, docNo, docDate, partyName /* customer */, submittedAt, submittedByName, totalPcs, totalWeightCt, value /* grand total */, currency, revisionCount}` |
+| `GET /approval/pending?type=sale…` | items `{id, docNo, version, docDate, partyName /* customer */, submittedAt, submittedByName, totalPcs, totalWeightCt, value /* grand total */, currency, revisionCount}` |
 | `GET /notifications*`, stream | `documentType: "sale"` events (FE bell link `/sale/sale/{id}`) |
 
 ## Master public changes (tRPC `/api/master/trpc`)
@@ -151,8 +151,12 @@ Within the approved design; recorded so the frontend adapter matches the running
 - `flow.usedBy` is always `null` in this revision: "used" is decided by master at apply (`409 SALE_IN_USE`).
 - `POST /sale/{id}/delete` → `{ id, version }`; `restore` → `{ id, version, status: "DRAFT" }`; `submit` → `{ id, version, status, submittedAt }`; create → `201 { id, docNo, version, status }` (`DRAFT` with approval ON, `APPROVED` with OFF).
 - `GET /sale/options?customerId=` returns master `sale/reference` unchanged (`customers[{id, code, name, active, currency, addresses[{id, type, label, isDefault}]}]`, `currencies`, `companyCurrency`, `chargeTypes`, `numbering.configured`, `stone`).
-- `GET /approval/summary` items now `[{type: "load-to-stock", …}, {type: "sale", count}]`; `GET /approval/pending?type=sale` items `{id, docNo, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, value, currency, revisionCount}` (sort `submittedAt|docNo|party|qty|value`, `dir`, `q`, `cursor`, `limit ≤ 50`).
+- `GET /approval/summary` items now `[{type: "load-to-stock", …}, {type: "sale", count}]`; `GET /approval/pending?type=sale` items `{id, docNo, version, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, value, currency, revisionCount}` (sort `submittedAt|docNo|party|qty|value`, `dir`, `q`, `cursor`, `limit ≤ 50`).
 - Notifications: `documentType: "sale"`, types `approval.pending` (approvers of `sale` APPROVE + VIEW, not the actor), `document.approved|document.revision_requested|document.rejected` (creator); summary `{partyName, amount, currency, reason?}`; `GET /notifications?scope=all` includes Sale events for `sale:VIEW`.
 - `503 SYNC_PENDING` carries `details.id` (also on a create whose outcome is unknown, so the page can open the Sale once it is applied). `GET /sale/{id}` re-drives an in-flight op on access.
 - Saga revisions: a refused op keeps its revision; the next op of that Sale takes the next free revision (master accepts any revision above its applied one).
 - Photos: object keys `sale/<uuid>.<ext>` in bucket `files` (the shared `@gms/storage` key builder; scope `files/sale/`), not `files/sale/{yyyy}/{mm}/…`.
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.

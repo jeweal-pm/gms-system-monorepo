@@ -95,7 +95,9 @@ export function LoginForm() {
   const passwordInvalid = Boolean(errors.password) || Boolean(credentialsError);
 
   return (
-    <form onSubmit={onSubmit} className="w-full min-w-0" noValidate>
+    // INV-20261021-012: POST, so a submit before hydration (or without JavaScript) never puts the email and password in
+    // the URL (browser history, proxy access logs). Hydrated submits are handled by onSubmit and never reach the server form.
+    <form method="post" action="/login" onSubmit={onSubmit} className="w-full min-w-0" noValidate>
       {locked && (
         // Owner design 2026-12-04: amber notice above the fields — 16 px padding, 16 px icon gap; title 16 / 500, body 14 / 400.
         <div role="alert" className="mb-6 flex gap-4 rounded-lg border border-[#D9A21B] bg-[#FBF5E8] p-4">

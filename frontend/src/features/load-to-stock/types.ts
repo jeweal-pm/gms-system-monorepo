@@ -225,8 +225,12 @@ export const pendingItemSchema = z.object({
   lineCount: z.number().int().optional(),
   totalDiffPcs: z.number().int().optional(),
   totalDiffWeightCt: dec.optional(),
-  /** Not in SA rev 1 (version is read with `get` before an approve); taken when the server adds it. */
-  version: z.number().int().optional(),
+  /** Merge/Split: the conversion and its stock counts (merge-split api-contract pending row), for the Detail cell (INV-20261217-002). */
+  mode: z.enum(["SPLIT", "MERGE"]).optional(),
+  sourceCount: z.number().int().optional(),
+  resultCount: z.number().int().optional(),
+  /** The document's optimistic-lock version, sent back as `expectedVersion` (INV-20261120-001 F1). */
+  version: z.number().int(),
 });
 export type InventoryPendingItem = z.infer<typeof pendingItemSchema>;
 export const pendingPageSchema = z.object({ items: z.array(pendingItemSchema), nextCursor: z.string().nullable() });

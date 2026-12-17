@@ -104,6 +104,60 @@ describe("UT-SV-01 valuation rules", () => {
   });
 });
 
+describe("UT-SV-R2 Price list in company currency (INV-20261217-004)", () => {
+  const aed = (patch: Partial<StockForValue> = {}) => stock({ salePrice: "8000", unitCostBase: "7650", priceUnit: "PER_PCS", pcs: 4, weightCt: "2.000", onHandPcs: 4, onHandWeightCt: "2.000", rate: "10.0000", ...patch });
+
+  it("UT-SV-R2-1: AED 8,000 per piece at rate 10 -> price 80,000.0000, amount for 4 pcs 320,000.00, profit/loss = amount - cost", () => {
+    const result = valuate([aed()], null);
+    expect(result).toMatchObject({ unit: "PCS", priceSource: "PRICE_LIST" });
+    expect(result.price?.toFixed(4)).toBe("80000.0000");
+    expect(result.value({ pcs: 4, weightCt: "2.000" })).toEqual({ amount: "320000.00", profitLoss: "289400.00" });
+  });
+
+  it("UT-SV-R2-2: a mixed THB + AED card averages the converted prices; rate 1 / absent is the company currency", () => {
+    const thb = aed({ salePrice: "1000", rate: "1", pcs: 2, onHandPcs: 2, unitCostBase: "0" });
+    const foreign = aed({ pcs: 2, onHandPcs: 2, unitCostBase: "0" });
+    expect(valuate([thb, foreign], null).price?.toFixed(4)).toBe("40500.0000");
+    const plain = aed({ rate: undefined, salePrice: "1000" });
+    expect(valuate([plain], null).price?.toFixed(4)).toBe("1000.0000");
+  });
+
+  it("UT-SV-R2-3: a priced stock in a currency without a rate removes the whole Price list: Last sale, else NONE, never a partial average", () => {
+    const unknown = aed({ rate: null });
+    const thb = aed({ salePrice: "1000", rate: "1" });
+    expect(valuate([thb, unknown], null)).toMatchObject({ priceSource: "NONE", price: null });
+    expect(valuate([thb, unknown], sale())).toMatchObject({ priceSource: "LAST_SALE" });
+    // a zero price in an unknown currency is not a price, so it does not matter
+    expect(valuate([thb, aed({ salePrice: "0", rate: null })], null).price?.toFixed(4)).toBe("1000.0000");
+  });
+});
+
+describe("UT-SV-R2-5 rates are read before the transaction", () => {
+  const KEY = `SC${"a".repeat(32)}`;
+  it("master down with no fresh copy -> 503 MASTER_UNAVAILABLE on every valued route, no transaction opened, no guard slot taken; options does not need rates", async () => {
+    let touched = 0;
+    const db = { $transaction: async () => { touched += 1; return { locations: [] }; } } as any;
+    const guard = new ReportGuard();
+    const master = { currencyRates: async () => { throw new AppError(503, "MASTER_UNAVAILABLE", undefined, { "Retry-After": "5" }); } };
+    const api = new Hono<AppEnv>();
+    api.use("*", async (c, next) => { c.set("principal", { userId: "u", sessionId: "s", admin: false, grants: new Set(["stock-value:VIEW", "stock-value:PRINT"]) } as any); c.set("requestId", "req-test-0001"); await next(); });
+    registerStockValueRoutes(api, { db, guard, master });
+    const app = new Hono<AppEnv>();
+    app.onError((error, c) => errorResponse(c, error, createLogger("silent")));
+    app.route("/api/inventory/v1", api);
+    for (const route of ["/stock-value/cards", "/stock-value/cards/export", `/stock-value/cards/${KEY}`, `/stock-value/cards/${KEY}/transactions`, `/stock-value/cards/${KEY}/transactions/export`]) {
+      const response = await app.request(`/api/inventory/v1${route}`);
+      expect(response.status, route).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+      expect(await response.json()).toMatchObject({ error: { code: "MASTER_UNAVAILABLE" } });
+    }
+    expect(touched).toBe(0);
+    expect((guard as any).active ?? 0).toBe(0);
+    expect((await app.request("/api/inventory/v1/stock-value/options")).status).toBe(200);
+    expect(touched).toBe(1);
+  });
+});
+
 describe("UT-SV-02 query schemas", () => {
   it("the value sorts are accepted on the list and detail; Stock Card's schemas are unchanged", () => {
     for (const sort of ["stoneCode", "location", "lot", "balancePcs", "balanceWeightCt", "price", "amount", "profitLoss"]) expect(valueCardsQuerySchema.safeParse({ sort }).success, sort).toBe(true);
@@ -201,7 +255,7 @@ describe("UT-SV-04 shared guard", () => {
 });
 
 describe("UT-SV-A1 route guard", () => {
-  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null });
+  const principal = (grants: string[], admin = false): Principal => ({ userId: "u1", sessionId: "s1", isSuperAdmin: admin, grants: new Set(grants), displayName: null, accessExpiresAt: null, locationKeys: ["all"] });
   const KEY = `SC${"a".repeat(32)}`;
   const ROUTES = ["/stock-value/options", "/stock-value/cards", `/stock-value/cards/${KEY}`, `/stock-value/cards/${KEY}/transactions`];
 
@@ -211,7 +265,7 @@ describe("UT-SV-A1 route guard", () => {
     const guard = new ReportGuard();
     const api = new Hono<AppEnv>();
     api.use("*", async (c, next) => { c.set("principal", who); c.set("requestId", "req-test-0001"); await next(); });
-    registerStockValueRoutes(api, { db, guard });
+    registerStockValueRoutes(api, { db, guard, master: { currencyRates: async () => ({ companyCurrency: "THB", rates: new Map() }) } });
     registerStockCardRoutes(api, { db, guard });
     const app = new Hono<AppEnv>();
     app.onError((error, c) => errorResponse(c, error, createLogger("silent")));
@@ -255,5 +309,25 @@ describe("UT-SV-A1 route guard", () => {
       expect((await app.request(`/api/inventory/v1${path}`)).status, path).toBe(422);
     }
     expect(touched()).toBe(0);
+  });
+});
+
+describe("UT-SV-R2-4 rate_missing log", () => {
+  it("one warn per request with the currency codes only; none when nothing is missing", async () => {
+    const warns: unknown[][] = [];
+    const run = async (gap: string | null) => {
+      const tx = { $queryRaw: async () => [{ total: 0, card_key: null, gap_codes: gap }] };
+      const db = { $transaction: async (work: (client: unknown) => unknown) => work(tx) } as any;
+      const api = new Hono<AppEnv>();
+      api.use("*", async (c, next) => { c.set("principal", { userId: "u", sessionId: "s", isSuperAdmin: true, grants: new Set(), displayName: null, accessExpiresAt: null, locationKeys: ["all"] } as Principal); c.set("requestId", "req-test-0002"); await next(); });
+      registerStockValueRoutes(api, { db, guard: new ReportGuard(), master: { currencyRates: async () => ({ companyCurrency: "THB", rates: new Map() }) }, logger: { warn: (...args: unknown[]) => { warns.push(args); } } as any });
+      const response = await api.request("/stock-value/cards");
+      expect(response.status).toBe(200);
+    };
+    await run("AAA,ZZZ");
+    expect(warns).toEqual([[{ requestId: "req-test-0002", currencies: ["AAA", "ZZZ"] }, "stock_value.rate_missing"]]);
+    warns.length = 0;
+    await run(null);
+    expect(warns).toEqual([]);
   });
 });

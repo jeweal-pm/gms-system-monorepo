@@ -1,5 +1,5 @@
 import { AppError } from "./errors";
-import { MasterRefusal, mapReadError, type CallOptions, type MasterTransport } from "./master-client";
+import { MasterRefusal, MasterUnavailable, mapReadError, type CallOptions, type MasterTransport } from "./master-client";
 
 /** Typed calls of the master internal API (load-to-stock api-contract "Master internal API"). */
 export type PriceUnit = "PER_CT" | "PER_PCS";
@@ -20,7 +20,8 @@ export type PurchaseLineRef = StoneAttrs & {
   itemNote: string;
 };
 export type BatchLine = PurchaseLineRef & { status: "OPEN" | "CLOSED" | "UNAVAILABLE"; vendorId: string };
-export type Reference = { companyCurrency: string | null; stone: unknown; locations: string[] };
+/** `locationOptions` (ADR-0068 Phase 2): the active Location Master rows; absent from an older master. */
+export type Reference = { companyCurrency: string | null; stone: unknown; locations: string[]; locationOptions?: { id: string; name: string }[] };
 export type AllocationLine = { purchaseLineId: string; pcs: number; weightCt: string };
 export type AllocationRequest = { vendorId: string; lines: AllocationLine[]; newStockIdCount: number };
 export type AllocationResponse = { revision: number; stockIds: string[]; lines: { purchaseLineId: string; remainingPcs: number; remainingWeightCt: string }[]; replayed: boolean };
@@ -86,9 +87,15 @@ export type ReceivableReference = { customers: ReceivableCustomer[]; companyCurr
 /** `bankAccount` (SA-CBA-08): null when not requested or not found; `active: false` when soft-deleted in master. */
 export type ReceivablePrepared = { customer: ReceivableCustomer | null; companyCurrency: string | null; bankAccount: (PaymentBankAccountOption & { active: boolean }) | null };
 
+/** stock-value SA rev 2 D-R2-1: Selling Rates by currency code (company currency omitted); `rates` is the copy kept for 60 s. */
+export type CurrencyRates = { companyCurrency: string | null; rates: Map<string, string> };
+type CurrencyRatesResponse = { companyCurrency: string | null; items: { code: string; sellingRate: string }[] };
+
 /** Reads wrap failures as 503 MASTER_UNAVAILABLE; the allocation PUT/GET keep the raw outcome for the saga. */
 export class MasterApi {
   private referenceCache: { value: Reference; expiresAt: number } | null = null;
+  private ratesCache: { value: CurrencyRates; expiresAt: number } | null = null;
+  private ratesInflight: Promise<CurrencyRates> | null = null;
 
   constructor(readonly transport: MasterTransport, private readonly now: () => number = Date.now) {}
 
@@ -104,10 +111,39 @@ export class MasterApi {
     });
   }
 
+  /** ADR-0068 Phase 2: the active Location Master rows from the 60 s reference copy (one master call at most); master down → 503. */
+  async locationOptions(options?: CallOptions): Promise<{ id: string; name: string }[]> {
+    const value = this.referenceCache && this.referenceCache.expiresAt > this.now() ? this.referenceCache.value : await this.reference(options);
+    return value.locationOptions ?? [];
+  }
+
   /** Company currency for a Save: a 60 s in-process copy (one value) keeps a Save at 3 master calls (NP-LS-04). */
   async companyCurrency(options?: CallOptions): Promise<string | null> {
     if (this.referenceCache && this.referenceCache.expiresAt > this.now()) return this.referenceCache.value.companyCurrency;
     return (await this.reference(options)).companyCurrency;
+  }
+
+  /**
+   * stock-value SA rev 2 D-R2-2 (BE-SV-202): the master Selling Rates, one in-process copy for 60 s (<= 500 entries, no timer)
+   * and one shared in-flight request, so a burst makes one master call. Master down / refusing / an older master (404) → 503
+   * MASTER_UNAVAILABLE (a failure is not cached).
+   */
+  currencyRates(options?: CallOptions): Promise<CurrencyRates> {
+    if (this.ratesCache && this.ratesCache.expiresAt > this.now()) return Promise.resolve(this.ratesCache.value);
+    if (this.ratesInflight) return this.ratesInflight;
+    const request = this.read(async () => {
+      const body = await this.transport.json<CurrencyRatesResponse>("GET", "/currency-rates", undefined, options).catch((error) => {
+        // An older master has no such route: not a user 404, the report cannot be valued.
+        throw error instanceof MasterRefusal && error.status === 404 ? new MasterUnavailable("currency_rates_not_found") : error;
+      });
+      const value: CurrencyRates = { companyCurrency: body.companyCurrency, rates: new Map(body.items.slice(0, 500).map((item) => [item.code, item.sellingRate])) };
+      this.ratesCache = { value, expiresAt: this.now() + 60_000 };
+      return value;
+    });
+    this.ratesInflight = request;
+    const clear = () => { if (this.ratesInflight === request) this.ratesInflight = null; };
+    request.then(clear, clear);
+    return request;
   }
 
   vendors(query: { q?: string; cursor?: string; limit?: number }, options?: CallOptions) {

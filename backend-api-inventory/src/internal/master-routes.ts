@@ -11,6 +11,7 @@ import { applyHolds, HOLD_DOCUMENT_TYPES, HOLD_MAX_STOCKS, readHolds, setHoldMet
 import { holdMetadataFields, holdMetadataSchema } from "../modules/reports/stock-card/schemas";
 import { stockBatch } from "../modules/stock/picker";
 import { LOT_KEYS_MAX, lotCandidates, lotsAvailablePage, OWN_LOT_KEY } from "../modules/stock/lots";
+import { LOCATION_SCOPE_MAX } from "../modules/stock/location-scope";
 
 /**
  * api-master → inventory internal API (ADR-0052 D16–D18/D21, api-contract "Inventory internal"), mounted at
@@ -57,6 +58,8 @@ const lotsAvailableSchema = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   location: z.string().trim().min(1).max(40).optional(),
+  // ADR-0068 Phase 2: the caller's location scope (lower-case names); absent = every location, empty = none.
+  locations: z.array(z.string().max(40)).max(LOCATION_SCOPE_MAX).optional(),
   cursor: z.string().max(200).optional(),
   limit: z.number().int().min(1).max(51),
 }).strict();
