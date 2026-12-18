@@ -39,18 +39,18 @@ export function StockCardTransactionsTable({ rows, totals, page, pageSize, sort,
             <PlainTh rowSpan={2} className="w-12 text-right">
               #
             </PlainTh>
-            <SortTh label="DOC NO" sortKey="docNo" sort={sort} onSort={onSort} rowSpan={2} className="w-[200px]" />
-            <SortTh label="DATE" sortKey="date" sort={sort} onSort={onSort} rowSpan={2} className="w-32" />
-            <SortTh label="STOCK ID" sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} className="w-[200px]" />
-            <SortTh label="Account" sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label="Doc No" sortKey="docNo" sort={sort} onSort={onSort} rowSpan={2} className="w-[200px]" />
+            <SortTh resizable label="Date" sortKey="date" sort={sort} onSort={onSort} rowSpan={2} className="w-32" />
+            <SortTh resizable label="Stock ID" sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} className="w-[200px]" />
+            <SortTh resizable label="Account" sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />
             <PickerGroupTh title="In" span={2} tone="green" />
             <PickerGroupTh title="Out" span={2} tone="orange" />
             <PickerGroupTh title="Balance" span={2} tone="purple" />
           </tr>
           <tr>
             {(["green", "orange", "purple"] as const).flatMap((tone) => [
-              <GroupSortTh<TxnSortKey> key={`${tone}-pcs`} label="Pcs" tone={tone} sort={sort} onSort={onSort} />,
-              <GroupSortTh<TxnSortKey> key={`${tone}-weight`} label="Weight" tone={tone} sort={sort} onSort={onSort} />,
+              <GroupSortTh<TxnSortKey> resizable key={`${tone}-pcs`} label="Pcs" tone={tone} sort={sort} onSort={onSort} />,
+              <GroupSortTh<TxnSortKey> resizable key={`${tone}-weight`} label="Weight" tone={tone} sort={sort} onSort={onSort} />,
             ])}
           </tr>
         </thead>
@@ -59,7 +59,7 @@ export function StockCardTransactionsTable({ rows, totals, page, pageSize, sort,
             const href = docHref(row.docType, row.docId);
             const number = row.docNo || "—";
             return (
-              <tr key={row.id} className={"group/row h-14 border-b border-gms-border bg-white hover:bg-gms-row-hover"}>
+              <tr key={row.id} className="gms-tint group/row h-14 border-b border-gms-border bg-white">
                 <td className={cx(pickerCell, "text-right text-gms-text-muted")}>{rowNumber(page, pageSize, index)}</td>
                 <td className={pickerCell}>
                   {href ? (

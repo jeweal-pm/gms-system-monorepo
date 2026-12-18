@@ -84,11 +84,11 @@ export function TransferTable(props: TransferTableProps) {
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
             <SortTh title="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} />
-            <SortTh title="LOCATION" sortKey="location" sort={sort} onSort={onSort} />
-            <SortTh title="LOT" sortKey="lot" sort={sort} onSort={onSort} />
-            <SortTh title="PCS" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
-            <SortTh title="WEIGHT" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
-            <SortTh title="PRICE" sub="UNIT" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
+            <SortTh title="Location" sortKey="location" sort={sort} onSort={onSort} />
+            <SortTh title="Lot" sortKey="lot" sort={sort} onSort={onSort} />
+            <SortTh title="Pcs" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
+            <SortTh title="Weight" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
+            <SortTh title="Price" sub="Unit" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
             <th scope="col" className={cx("px-6 py-3 font-medium", TEAL_HEAD, LOCK.location, "z-[2]")}>New location</th>
             <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.pcs, "z-[2]")}>Pcs</th>
             <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.weight, "z-[2]")}>Weight</th>

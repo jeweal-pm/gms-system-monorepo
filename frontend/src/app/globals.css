@@ -151,6 +151,11 @@
 }
 
 * { box-sizing: border-box; }
+/*
+ * Owner 2026-12-18: no rubber-band bounce (iOS / iPadOS / macOS Safari) and no swipe-to-go-back while a table scrolls
+ * sideways. Every scroll box stops at its edge instead of stretching the page or the table and springing back.
+ */
+html, body, * { overscroll-behavior: none; }
 body { margin: 0; background: var(--color-gms-page); color: var(--gms-ink); font-family: var(--font-sans); font-size: var(--text-gms-body); line-height: var(--text-gms-body--line-height); }
 /* QA 2026-11-30 (TC-50): in the base layer, so a button's or field's own font-size / font-weight classes apply. */
 @layer base { button, input, select, textarea { font: inherit; } }
@@ -377,6 +382,25 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 .gms-row[data-checked] { --gms-row-tint: rgb(19 146 137 / 0.11); }
 .gms-row[data-active] { --gms-row-tint: rgb(19 146 137 / 0.11); }
 .gms-row[data-error] > td:first-child { box-shadow: inset 3px 0 0 #D9535C; }
+/*
+ * Owner 2026-12-18 (table guide §1/§3): report and picker rows take the same thin teal layer over each cell's own
+ * colour (white or a column-group tint), so hover / ticked / open read alike on every column. .gms-tint-on = ticked
+ * or open (11 %), hover 4 %; ticked wins over hover.
+ */
+.gms-tint > td, .gms-tint > th { background-image: linear-gradient(var(--gms-row-tint, transparent), var(--gms-row-tint, transparent)); }
+.gms-tint:hover { --gms-row-tint: rgb(19 146 137 / 0.04); }
+.gms-tint.gms-tint-on { --gms-row-tint: rgb(19 146 137 / 0.11); }
+/* Owner 2026-12-18: a column-group cell darkens in its own hue (teal over purple looked muddy): hover 6 %, ticked / open 12 %. */
+.gms-tint:hover > td[class*="bg-gms-group-purple-cell"] { --gms-row-tint: rgb(142 91 200 / 0.06); }
+.gms-tint.gms-tint-on > td[class*="bg-gms-group-purple-cell"] { --gms-row-tint: rgb(142 91 200 / 0.12); }
+.gms-tint:hover > td[class*="bg-gms-group-green-cell"] { --gms-row-tint: rgb(46 158 91 / 0.06); }
+.gms-tint.gms-tint-on > td[class*="bg-gms-group-green-cell"] { --gms-row-tint: rgb(46 158 91 / 0.12); }
+.gms-tint:hover > td[class*="bg-gms-group-orange-cell"] { --gms-row-tint: rgb(224 138 46 / 0.06); }
+.gms-tint.gms-tint-on > td[class*="bg-gms-group-orange-cell"] { --gms-row-tint: rgb(224 138 46 / 0.12); }
+.gms-tint:hover > td[class*="bg-gms-group-blue-cell"] { --gms-row-tint: rgb(62 123 217 / 0.06); }
+.gms-tint.gms-tint-on > td[class*="bg-gms-group-blue-cell"] { --gms-row-tint: rgb(62 123 217 / 0.12); }
+.gms-tint:hover > td[class*="bg-gms-group-red-cell"] { --gms-row-tint: rgb(217 83 92 / 0.06); }
+.gms-tint.gms-tint-on > td[class*="bg-gms-group-red-cell"] { --gms-row-tint: rgb(217 83 92 / 0.12); }
 /* A row header cell (scope="row", report tables) takes the row tint too. */
 .gms-row > th { background-image: linear-gradient(var(--gms-row-tint, transparent), var(--gms-row-tint, transparent)); }
 
@@ -395,8 +419,11 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
      Drawn on a ::before over the (sticky, so positioned) cell: Chrome paints no box-shadow on the cells of a
      border-collapse table, which most item tables are. */
   .gms-end2, .gms-end-solo, .gms-lock-edge { --gms-lock-shadow: inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14); }
+  /* Owner 2026-12-18: the pseudo reaches 12 px past the cell top and bottom and is clipped back to the row, so the
+     shadow never bleeds into the next row (that drew grey bands across Amount only) and runs as one unbroken line. */
   .gms-end2::before, .gms-end-solo::before, .gms-lock-edge::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);
+    content: ""; position: absolute; inset: -12px 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);
+    clip-path: inset(12px 0 12px -24px);
   }
   @supports (animation-timeline: scroll()) {
     .gms-end2, .gms-end-solo, .gms-lock-edge {
@@ -414,7 +441,8 @@ dialog.gms-modal-in[open]::backdrop { animation: gms-scrim-in 180ms ease-out; }
 @layer components {
   .gms-lock-start { --gms-lock-start-shadow: inset -1px 0 0 #EDEDED, 6px 0 12px -2px rgba(16, 40, 40, 0.14); }
   .gms-lock-start::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: var(--gms-lock-start-shadow);
+    content: ""; position: absolute; inset: -12px 0; pointer-events: none; box-shadow: var(--gms-lock-start-shadow);
+    clip-path: inset(12px -24px 12px 0);
   }
   @supports (animation-timeline: scroll()) {
     .gms-lock-start {

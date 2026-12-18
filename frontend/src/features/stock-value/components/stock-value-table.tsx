@@ -68,18 +68,18 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            {showLocation && <SortTh label="LOCATION" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
-            <SortTh label="STONE CODE" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLot && <SortTh label="LOT NO." sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showLocation && <SortTh resizable label="Location" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLot && <SortTh resizable label="Lot No." sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
             <PickerGroupTh title="Balance" span={showUnit ? 5 : 4} tone="purple" />
-            <SortTh label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" />
+            <SortTh resizable label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" />
           </tr>
           <tr>
-            <GroupSortTh label="Pcs" tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Weight" tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Price" tone="purple" sort={sort} onSort={onSort} />
-            {showUnit && <GroupSortTh label="Unit" tone="purple" sort={sort} onSort={onSort} />}
-            <GroupSortTh label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh resizable label="Pcs" tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Weight" tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Price" tone="purple" sort={sort} onSort={onSort} />
+            {showUnit && <GroupSortTh resizable label="Unit" tone="purple" sort={sort} onSort={onSort} />}
+            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
           </tr>
         </thead>
         <tbody>

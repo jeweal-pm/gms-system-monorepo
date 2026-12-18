@@ -58,7 +58,7 @@ const cell = "px-3 py-2.5 align-middle";
 const numCell = "px-3 py-2.5 text-right align-middle tabular-nums whitespace-nowrap";
 /** Parent rows as Memo Outstanding document rows: `border-t`, an open row tinted `bg-gms-primary-subtle` (owner 2026-12-03). */
 const rowClass = (checked: boolean, open: boolean) =>
-  cx("group/row h-14 cursor-pointer border-t border-gms-border", checked ? "bg-gms-row-active" : open ? "bg-gms-primary-subtle" : "bg-gms-surface hover:bg-gms-row-hover");
+  cx("gms-tint group/row h-14 cursor-pointer border-t border-gms-border bg-gms-surface", (checked || open) && "gms-tint-on");
 
 /** A click on the row background toggles the expansion; links, buttons, inputs and labels keep their own action. */
 export function isRowToggleClick(target: { closest?: (selector: string) => unknown } | null): boolean {

@@ -57,11 +57,11 @@ export function SortTh<K extends string>({
   );
 }
 
-/** Sub-header of a column group (18 % tint, h-8): sortable, right-aligned. */
-export function GroupSortTh<K extends string>({ label, tone, sortKey, sort, onSort, title }: { label: string; tone: PickerGroupTone; sortKey?: K; sort: { key: K; dir: SortDir }; onSort: (key: K) => void; title?: string }) {
+/** Sub-header of a column group (18 % tint, h-8): sortable, right-aligned; `resizable` adds the column drag handle. */
+export function GroupSortTh<K extends string>({ label, tone, sortKey, sort, onSort, title, resizable }: { label: string; tone: PickerGroupTone; sortKey?: K; sort: { key: K; dir: SortDir }; onSort: (key: K) => void; title?: string; resizable?: boolean }) {
   const active = sortKey !== undefined && sort.key === sortKey;
   return (
-    <th scope="col" title={title} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub)}>
+    <th scope="col" title={title} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={cx("h-8 px-3 text-right text-sm font-medium", resizable && "relative", pickerGroupTone[tone].sub)}>
       {sortKey === undefined ? (
         label
       ) : (
@@ -70,6 +70,7 @@ export function GroupSortTh<K extends string>({ label, tone, sortKey, sort, onSo
           <SortIcon direction={active ? sort.dir : undefined} className="shrink-0" />
         </button>
       )}
+      {resizable && <ColumnResizer label={label} />}
     </th>
   );
 }
@@ -153,7 +154,7 @@ export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, 
       groups={[
         onCustomize && (
           <IconButton key="customize" ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
-            <Columns3 size={18} aria-hidden />
+            <Columns3 size={18} strokeWidth={1} absoluteStrokeWidth aria-hidden />
           </IconButton>
         ),
         (canPrint || excel) && (
@@ -163,7 +164,7 @@ export function ToolIcons({ customizeRef, customizeOpen, onCustomize, canPrint, 
         ),
         onRefresh && (
           <IconButton key="refresh" label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
-            <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+            <RotateCw size={18} strokeWidth={1} absoluteStrokeWidth className={cx(refreshing && "animate-spin")} aria-hidden />
           </IconButton>
         ),
       ]}

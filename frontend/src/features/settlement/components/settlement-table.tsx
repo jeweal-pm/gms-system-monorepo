@@ -95,7 +95,7 @@ export function SettlementTable({
               const late = overdueDays(row.dueDate, today);
               const original = originalCurrencyText(row.outstandingDoc, row.currency, row.rate, companyCurrency);
               return (
-                <tr key={row.key} data-row={index} className={error ? "bg-[#FDECEC]" : "bg-white"}>
+                <tr key={row.key} data-row={index} className={cx("gms-tint", error ? "bg-[#FDECEC]" : "bg-white")}>
                   {!readOnly && (
                     <td className={td}>
                       <button type="button" aria-label={`Remove ${row.docNo}`} onClick={() => onRemove(index)} className="mt-2 text-[#E74C50] hover:text-[#DF1016]">

@@ -246,7 +246,7 @@ describe("UT-MOV-F2 Customize view", () => {
   it("the table follows the view: hidden groups and Price disappear", () => {
     const props = { entries: [{ row: row(), items: [item()] }], sort: { key: "dueDate", dir: "asc" }, onSort: noop, isOpen: () => true, onToggleOpen: noop, itemsLoading: false, itemsError: false, onRetryItems: noop, selected: new Set(), onToggleItem: noop };
     const full = html(OutstandingTable, { ...props, prefs: DEFAULT_VIEW });
-    for (const label of ["Memo", "Return", "Sold", "Reserve", "Outstanding", "PRICE"]) expect(full).toContain(label);
+    for (const label of ["Memo", "Return", "Sold", "Reserve", "Outstanding", "Price"]) expect(full).toContain(label);
     expect(full).toContain("open value (reserve + outstanding)");
     expect(full).toContain("12,000.00 AED");
     expect(full).toContain("1,850.00 USD");
@@ -257,7 +257,7 @@ describe("UT-MOV-F2 Customize view", () => {
     expect(full).toContain("Due in 2d");
     const trimmed = html(OutstandingTable, { ...props, prefs: { hidden: ["sold", "price", "remark", "stockLot"], subtasks: "collapsed" } });
     expect(trimmed).not.toContain(">Sold<");
-    expect(trimmed).not.toContain("PRICE");
+    expect(trimmed).not.toContain(">Price<");
     expect(trimmed).not.toContain("Unheated");
     expect(trimmed).not.toContain("MS26-000001 · L-7");
     expect(trimmed).toContain("Location Memo");

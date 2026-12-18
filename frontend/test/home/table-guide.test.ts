@@ -50,7 +50,9 @@ describe("pinned Amount / More columns", () => {
     const edge = "inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14)";
     expect(css).toContain(`.gms-end2, .gms-end-solo, .gms-lock-edge { --gms-lock-shadow: ${edge}; }`);
     // Drawn on a ::before: Chrome paints no box-shadow on cells of a border-collapse table (owner 2026-12-17).
-    expect(css).toContain(".gms-end2::before, .gms-end-solo::before, .gms-lock-edge::before {\n    content: \"\"; position: absolute; inset: 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);");
+    expect(css).toContain(".gms-end2::before, .gms-end-solo::before, .gms-lock-edge::before {\n    content: \"\"; position: absolute; inset: -12px 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);\n    clip-path: inset(12px 0 12px -24px);");
+    // Owner 2026-12-18: no vertical bleed into the next row (grey bands across Amount only).
+    expect(css).toContain("clip-path: inset(12px -24px 12px 0);");
     expect(css).not.toContain("--gms-th-start: var(--gms-lock-shadow)");
   });
 

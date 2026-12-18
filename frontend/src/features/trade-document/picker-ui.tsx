@@ -27,9 +27,9 @@ export const pickerCheckCell = "w-14 px-4 py-2 align-middle leading-none";
 export const pickerIndexCell = "w-8 py-2 align-middle text-gms-text-muted";
 export const pickerCheckbox = "size-5 accent-gms-primary-strong";
 
-/** Row states (design 136 §1): white, hover #F6FAFA, ticked #E5F3F2. */
+/** Row states (design 136 §1): white, hover #F6FAFA, ticked #E5F3F2 — a teal layer (.gms-tint) over every cell's colour. */
 export function pickerRowClass(checked: boolean) {
-  return cx("cursor-pointer border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
+  return cx("gms-tint cursor-pointer border-b border-gms-border bg-white", checked && "gms-tint-on");
 }
 
 /** Sold rows: 3 px red left accent (DV-10). */
@@ -48,18 +48,13 @@ export const pickerGroupTone: Record<PickerGroupTone, { head: string; sub: strin
 };
 
 /**
- * Darker cell tint while the row is hovered (stock-card design S4). Only for rows that carry the `group/row` class
- * (add it next to `pickerRowClass`); the pickers that do not hover-tint their cells ignore it.
+ * Owner 2026-12-18: group cells no longer swap to a darker hover colour; the row's .gms-tint layer covers them, so every
+ * column changes by the same amount. Kept empty for the tables that still spread it into their cells.
  */
-export const pickerGroupHover: Partial<Record<PickerGroupTone, string>> = {
-  green: "group-hover/row:bg-gms-group-green-hover",
-  orange: "group-hover/row:bg-gms-group-orange-hover",
-  purple: "group-hover/row:bg-gms-group-purple-hover",
-  blue: "group-hover/row:bg-gms-group-blue-hover",
-};
+export const pickerGroupHover: Partial<Record<PickerGroupTone, string>> = {};
 
-/** Purple BALANCE cell of a ticked list row (stock-value design V4: #E6E7F0). */
-export const pickerPurpleTicked = "bg-gms-group-purple-active";
+/** Purple BALANCE cell of a ticked list row: the plain group tint, the row's ticked layer lies over it. */
+export const pickerPurpleTicked = "bg-gms-group-purple-cell";
 
 // ---- dialog ----
 

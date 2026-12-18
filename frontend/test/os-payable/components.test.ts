@@ -139,8 +139,8 @@ describe("UT-OP-05 expansion", () => {
     expect(markup).not.toContain("Payable no.");
     expect(markup).not.toContain("2 payables ·");
     // Open parent tinted like Memo Outstanding; child rows muted with a top divider.
-    expect(markup).toContain("bg-gms-primary-subtle");
-    expect(markup.match(/border-t border-gms-border bg-gms-surface-muted/g)).toHaveLength(2);
+    expect(markup).toContain("gms-tint-on");
+    expect(markup.match(/gms-tint border-t border-gms-border bg-gms-surface-muted/g)).toHaveLength(2);
     expect(markup).toContain("PA2612-0001");
     expect(markup).toContain(">Payable<");
     expect(markup).toContain("02/12/26");

@@ -43,7 +43,7 @@ type TableProps = {
 const balanceTone = pickerGroupTone.purple;
 const numCell = "px-3 py-2 text-right align-middle tabular-nums whitespace-nowrap";
 /** Row states (A1): white, hover #F6FAFA, ticked #E5F3F2. No row click target in rev 1 (Q-AG-09), so no pointer cursor. */
-const rowClass = (checked: boolean) => cx("group/row h-14 border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
+const rowClass = (checked: boolean) => cx("gms-tint group/row h-14 border-b border-gms-border bg-white", checked && "gms-tint-on");
 
 /** Sentence-case headings (owner 2026-11-30, `headCase`). */
 export const AGING_HEADINGS = {
@@ -98,19 +98,19 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            <SortTh label={H.stockId} sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} />
-            <SortTh label={H.loadDate} sortKey="agingStart" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLoadNo && <SortTh label={H.loadNo} sortKey="loadNo" sort={sort} onSort={onSort} rowSpan={2} />}
-            {showAccount && <SortTh label={H.account} sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />}
-            <SortTh label={H.stoneCode} sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            <SortTh label={H.aging} sortKey="aging" sort={sort} onSort={onSort} rowSpan={2} align="right" iconEnd />
+            <SortTh resizable label={H.stockId} sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label={H.loadDate} sortKey="agingStart" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLoadNo && <SortTh resizable label={H.loadNo} sortKey="loadNo" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showAccount && <SortTh resizable label={H.account} sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label={H.stoneCode} sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label={H.aging} sortKey="aging" sort={sort} onSort={onSort} rowSpan={2} align="right" iconEnd />
             <PickerGroupTh title={H.balance} span={4} tone="purple" />
           </tr>
           <tr>
-            <GroupSortTh label={H.pcs} tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.weight} tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.price} tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.amount} tone="purple" sortKey="amount" sort={sort} onSort={onSort} title="Balance x price, computed by the system" />
+            <GroupSortTh resizable label={H.pcs} tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.weight} tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.price} tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.amount} tone="purple" sortKey="amount" sort={sort} onSort={onSort} title="Balance x price, computed by the system" />
           </tr>
         </thead>
         <tbody>

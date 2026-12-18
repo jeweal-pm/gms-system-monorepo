@@ -407,7 +407,7 @@ export function TabPanels({ children }: Readonly<{ children: ReactNode }>) {
           </Activity>
         );
       })}
-      <div className={showRoute ? "relative h-full overflow-auto" : "hidden"}>{children}</div>
+      <div className={showRoute ? "relative h-full overflow-auto [scrollbar-gutter:stable]" : "hidden"}>{children}</div>
     </>
   );
 }
@@ -422,7 +422,7 @@ function TabPane({ tabId, controls, children }: Readonly<{ tabId: string; contro
     if (ref.current) ref.current.scrollTop = scrollTop.current;
   }, []);
   return (
-    <div ref={ref} onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)} className="relative h-full overflow-auto">
+    <div ref={ref} onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)} className="relative h-full overflow-auto [scrollbar-gutter:stable]">
       <TabControlsContext.Provider value={value}>{children}</TabControlsContext.Provider>
     </div>
   );

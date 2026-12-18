@@ -81,10 +81,10 @@ describe("value cells (FE-SV-003)", () => {
 describe("list table (FE-SV-006, V1 / V4)", () => {
   it("Location comes before Stone Code and Lot No.; the purple BALANCE group has Pcs, Weight, Price, Unit and Amount; Profit/Loss spans both rows", () => {
     const markup = html(listTable());
-    expect(markup.indexOf("Sort by LOCATION")).toBeLessThan(markup.indexOf("Sort by STONE CODE"));
-    expect(markup.indexOf("Sort by STONE CODE")).toBeLessThan(markup.indexOf("Sort by LOT NO."));
+    expect(markup.indexOf("Sort by Location")).toBeLessThan(markup.indexOf("Sort by Stone Code"));
+    expect(markup.indexOf("Sort by Stone Code")).toBeLessThan(markup.indexOf("Sort by Lot No."));
     expect(markup).toContain("bg-gms-group-purple-head");
-    for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).toContain(`>${label}</th>`);
+    for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).toContain(`>${label}<span role="separator"`);
     expect(markup).toContain('aria-label="Sort by Profit/Loss"');
     expect(markup).toMatch(/rowSpan="2"|rowspan="2"/);
     expect(markup).toContain('title="Balance weight x price, rounded by the system"');
@@ -93,7 +93,7 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
 
   it("only the drawn columns sort", () => {
     const markup = html(listTable());
-    for (const label of ["LOCATION", "STONE CODE", "LOT NO.", "Profit/Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Location", "Stone Code", "Lot No.", "Profit/Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).not.toContain(`aria-label="Sort by ${label}"`);
     expect(html(listTable({ sort: { key: "profitLoss", dir: "desc" } })).match(/aria-sort="descending"/g)).toHaveLength(1);
   });
@@ -101,15 +101,15 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
   it("66 px rows with the picker states; BALANCE cells keep their tint and darken on hover", () => {
     const markup = html(listTable());
     expect(markup.match(/<tr [^>]*class="[^"]*h-\[66px\]/g)).toHaveLength(3);
-    expect(markup).toContain("cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover");
-    expect(markup).toContain("bg-gms-group-purple-cell group-hover/row:bg-gms-group-purple-hover");
+    expect(markup).toContain("gms-tint cursor-pointer border-b border-gms-border bg-white");
+    expect(markup).toContain("bg-gms-group-purple-cell");
+    expect(markup).not.toContain("group-hover/row:");
   });
 
   it("a ticked row takes the active tint, its BALANCE cells the purple ticked tint, and its checkbox is checked", () => {
     const markup = html(listTable({ selected: new Set([KEY_A]) }));
     expect(markup).toContain('data-state="selected"');
-    expect(markup.match(/bg-gms-row-active/g)).toHaveLength(1);
-    expect(markup.match(/bg-gms-group-purple-active/g)).toHaveLength(5);
+    expect(markup.match(/gms-tint-on/g)).toHaveLength(1);
     expect(markup.match(/type="checkbox"[^>]*checked/g)).toHaveLength(1);
     expect(markup).toContain('aria-label="Select SAP-OV-6x4"');
   });
@@ -161,16 +161,16 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
 
   it("Customize view hides Location, Lot No., the detail line, Unit and the price source; the rest stays", () => {
     const markup = html(listTable({ prefs: hideAllColumns() }));
-    for (const label of ["LOCATION", "LOT NO."]) expect(markup).not.toContain(`Sort by ${label}`);
+    for (const label of ["Location", "Lot No."]) expect(markup).not.toContain(`Sort by ${label}`);
     expect(markup).not.toContain("Brilliant");
-    expect(markup).not.toContain(">Unit</th>");
+    expect(markup).not.toContain('>Unit<span role="separator"');
     expect(markup).not.toContain(">Cts<");
     expect(markup).not.toContain(">Price list<");
-    expect(markup).toContain("Sort by STONE CODE");
-    expect(markup).toContain(">Amount</th>");
+    expect(markup).toContain("Sort by Stone Code");
+    expect(markup).toContain('>Amount<span role="separator"');
     expect(markup).toContain("12,500.00");
     const noUnit = html(listTable({ prefs: setColumnShown(DEFAULT_VIEW, "unit", false) }));
-    expect(noUnit).not.toContain(">Unit</th>");
+    expect(noUnit).not.toContain('>Unit<span role="separator"');
     expect(noUnit).toContain(">Price list<");
   });
 
@@ -188,7 +188,7 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
       expect(markup).toContain(`bg-gms-group-${tone}-sub`);
     }
     expect(markup).toContain("Current value");
-    for (const label of ["DOC NO", "DATE", "STOCK ID", "Account", "PROFIT &amp; LOSS"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Doc No", "Date", "Stock ID", "Account", "Profit &amp; Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     expect(markup.match(/rowSpan="2"|rowspan="2"/g)).toHaveLength(6);
     expect(markup).toContain('aria-sort="ascending"');
   });
@@ -200,8 +200,10 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
   it("56 px rows; the Current value cells are blue and darken on hover; the other direction is blank", () => {
     const markup = html(txnTable());
     expect(markup.match(/<tr [^>]*class="[^"]*\bh-14\b/g)).toHaveLength(3);
-    expect(markup).toContain("bg-gms-group-blue-cell group-hover/row:bg-gms-group-blue-hover");
-    expect(markup).toContain("bg-gms-group-green-cell group-hover/row:bg-gms-group-green-hover");
+    expect(markup).toContain("gms-tint group/row");
+    expect(markup).toContain("bg-gms-group-blue-cell");
+    expect(markup).toContain("bg-gms-group-green-cell");
+    expect(markup).not.toContain("group-hover/row:");
     expect(markup).toContain("></td>");
   });
 

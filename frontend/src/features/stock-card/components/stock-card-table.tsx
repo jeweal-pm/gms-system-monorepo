@@ -60,14 +60,14 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            <SortTh label="STONE CODE" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLocation && <SortTh label="LOCATION" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
-            {showLot && <SortTh label="LOT" sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLocation && <SortTh resizable label="Location" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showLot && <SortTh resizable label="Lot" sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
             <PickerGroupTh title="Balance" span={2} tone="purple" />
           </tr>
           <tr>
-            <GroupSortTh label="Pcs" tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Cts" tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Pcs" tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Cts" tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
           </tr>
         </thead>
         <tbody>
