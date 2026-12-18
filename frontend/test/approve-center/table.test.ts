@@ -153,7 +153,9 @@ describe("UT-AP-09 Reject… / Revise… (FE-AP-010, FE-AS-013)", () => {
     const button = /<button[^>]*>/.exec(html)?.[0] ?? "";
     expect(button).not.toContain('disabled=""');
     expect(button).toContain('aria-describedby="');
-    expect(html).toContain("group-focus-within:block");
+    // Owner 2026-12-17: hover → the site tooltip bubble (title); the in-place bubble only on keyboard focus.
+    expect(html).toContain('title="Already sent back once. Approve or reject it."');
+    expect(html).toContain("peer-focus-visible:block");
   });
 });
 

@@ -80,16 +80,12 @@ export function NotificationItemRow({
           type="button"
           onClick={() => onOpenList(item)}
           aria-label={`Open list page for ${label}`}
+          // Owner 2026-12-17: the site's tooltip bubble (fixed, above the list) — the in-place one was cut off by the panel.
+          title="Open list page"
           // Inbox components (owner design 2026-11-12): a plain chevron, no button background.
           className="group/chevron absolute right-4 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-gms-md text-gms-text opacity-0 outline-none transition-opacity group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gms-primary"
         >
           <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
-          <span
-            role="tooltip"
-            className="pointer-events-none absolute top-full right-0 z-30 mt-2 rounded-gms-sm bg-black px-2 py-1 text-gms-label whitespace-nowrap text-white opacity-0 transition-opacity group-hover/chevron:opacity-100 group-focus-visible/chevron:opacity-100"
-          >
-            Open list page
-          </span>
         </button>
       )}
     </li>
