@@ -208,10 +208,10 @@ describe("UT-SC-04 SQL builders", () => {
       await readTransactions(client, `SC${"0".repeat(32)}`, txParams({ sort, dir }));
       return /ORDER BY ([^\n]*)\n\s*LIMIT/.exec(statements[1].sql)![1];
     };
-    expect(await orderOf("date", "desc")).toBe(`"doc_date" DESC, "first_at" DESC, "document_id" DESC, "document_type" DESC`);
-    expect(await orderOf("docNo", "desc")).toBe(`"doc_no" DESC, "doc_date", "first_at", "document_id", "document_type"`);
+    expect(await orderOf("date", "desc")).toBe(`"doc_date" DESC, "first_at" DESC, "document_id" DESC, "document_type" DESC, "stock_id" DESC`);
+    expect(await orderOf("docNo", "desc")).toBe(`"doc_no" DESC, "doc_date", "first_at", "document_id", "document_type", "stock_id"`);
     expect(await orderOf("stockId", "asc")).toBe(`"stock_id" ASC NULLS LAST, "doc_date", "first_at", "document_id", "document_type"`);
-    expect(await orderOf("account", "asc")).toBe(`"account_name" ASC, "doc_date", "first_at", "document_id", "document_type"`);
+    expect(await orderOf("account", "asc")).toBe(`"account_name" ASC, "doc_date", "first_at", "document_id", "document_type", "stock_id"`);
   });
 
   it("the entry CTE reads the movement kinds as one array parameter and hides Stock IDs by type", async () => {
@@ -244,13 +244,13 @@ describe("UT-SC-05 entry math", () => {
   it("transactions: rows, opening, totals and a negative running balance are returned as the database computed them", async () => {
     const stats = { card_exists: true, entries: 3, movements: 4, total: 3, opening_pcs: 1, opening_w: "0.5", in_pcs: 4, in_w: "1.24", out_pcs: 6, out_w: "1.5", bal_pcs: -1, bal_w: "-0.26" };
     const rows = [
-      { document_type: "load-to-stock", document_id: "d1", doc_no: "LS1", doc_date: "2026-09-04", stock_id: "260214", stock_count: 3, account_id: "v1", account_name: "Vendor", pcs: 4, weight: "1.24", bal_pcs: 5, bal_w: "1.74" },
+      { document_type: "load-to-stock", document_id: "d1", doc_no: "LS1", doc_date: "2026-09-04", stock_id: "260214", stock_count: 1, account_id: "v1", account_name: "Vendor", pcs: 4, weight: "1.24", bal_pcs: 5, bal_w: "1.74" },
       { document_type: "memo-out", document_id: "d2", doc_no: "MO1", doc_date: "2026-09-18", stock_id: null, stock_count: 0, account_id: null, account_name: "", pcs: -6, weight: "-1.5", bal_pcs: -1, bal_w: "-0.26" },
     ];
     const { client } = fakeClient([stats], rows);
     const page = await readTransactions(client, `SC${"2".repeat(32)}`, txParams({ from: "2026-09-01", pageSize: 10 }));
-    expect(page.items[0]).toMatchObject({ id: "load-to-stock:d1", docTypeLabel: "Load to Stock", stockId: "260214", stockIdExtra: 2, inPcs: 4, inWeightCt: "1.240", outPcs: null, balancePcs: 5, balanceWeightCt: "1.740" });
-    expect(page.items[1]).toMatchObject({ docType: "memo-out", stockId: null, stockIdExtra: 0, accountId: null, accountName: "", outPcs: 6, outWeightCt: "1.500", inPcs: null, balancePcs: -1, balanceWeightCt: "-0.260" });
+    expect(page.items[0]).toMatchObject({ id: "load-to-stock:d1:260214", docTypeLabel: "Load to Stock", stockId: "260214", stockIdExtra: 0, inPcs: 4, inWeightCt: "1.240", outPcs: null, balancePcs: 5, balanceWeightCt: "1.740" });
+    expect(page.items[1]).toMatchObject({ id: "memo-out:d2", docType: "memo-out", stockId: null, stockIdExtra: 0, accountId: null, accountName: "", outPcs: 6, outWeightCt: "1.500", inPcs: null, balancePcs: -1, balanceWeightCt: "-0.260" });
     expect(page.opening).toEqual({ pcs: 1, weightCt: "0.500" });
     expect(page.totals).toEqual({ inPcs: 4, inWeightCt: "1.240", outPcs: 6, outWeightCt: "1.500", balancePcs: -1, balanceWeightCt: "-0.260" });
     expect(page).toMatchObject({ total: 3, page: 1, pageSize: 10 });

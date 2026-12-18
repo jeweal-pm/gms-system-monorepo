@@ -112,3 +112,29 @@ Each has a recommended default; approving "with the defaults" accepts them. "= Q
 | SQ-SC-12 | Print and Excel (= Q-SC-11) | **Print current page, Excel unavailable** | Server Excel later with its own library review and bounds |
 | SQ-SC-13 | Existing Reserve / Memo Out / Memo Out Return documents that already hold own stock | **Run the one-off metadata backfill** (re-runnable script). Without it they show the first-movement date and an empty account | Accept the fallback; re-save the few documents by hand |
 | SQ-SC-14 | Is the report allowed to read the whole movement table when a date is set | **Yes, bounded:** ≤ 5,000 entries per card, 5 s timeout, 2 concurrent; p95 targets measured at 200,000 movements before sign-off | Add a balance snapshot table now (more write paths; the Closing Stock feature will need it anyway) |
+
+## Revision 2 delta: one row per Stock ID (2026-12-18)
+
+- **Owner decision:** "อนุมัติให้แยก 1 แถวต่อ 1 Stock ID ทั้งใน Stock Card และ Stock Value" (chat, 2026-12-18), after seeing `260027 +1` on LS-3.
+- **Detail rows** (`GET …/cards/{key}/transactions` and the Stock Value detail): one row per (document, stock) instead of per document.
+  - The net is now taken per stock, and a stock with zero net has no row.
+  - Documents whose Stock ID is hidden (`HIDDEN_STOCK_ID_TYPES`, e.g. Memo Out) keep one row per document.
+  - A Merge/Split now shows its source stock as OUT and its new stock as IN. Before this change they were netted into one row.
+- **Contract:**
+  - `Txn.id` is `${docType}:${docId}:${stockId}` when a Stock ID is shown, else `${docType}:${docId}`.
+  - `stockIdExtra` is always `0`. It is kept so that clients don't break.
+  - No other field changes.
+- **Order:** every sort and the running-balance window add `stock_id` as the last tie-break, so the rows of one document stay together in Stock ID order.
+  - `first_at` is the document's earliest movement, so all rows of a document share it.
+- **Totals:** IN / OUT totals add up the rows, so a Merge/Split on one card now counts its OUT and its IN separately. The balance and the closing figures are unchanged.
+- **Stock Value Profit/Loss:** the Sale amount is still rounded once per (card, Sale), as in rev 3.
+  - That amount is split over the Sale's stocks by their allocated share, without rounding again (`saleAmountsCte(…, perStock)`).
+  - So the cumulative figure on the last row still equals the list.
+- **Unchanged:**
+  - The list stays one row per card.
+  - The lot pickers (same lot and same details are merged, oldest first, ADR-0055) are unchanged.
+  - No migration and no new index. Statement counts are unchanged.
+- **Tests:**
+  - Stock Card: IT-SC "one row per Stock ID".
+  - Stock Value: IT-SV-R3-11.
+  - The updated tests are UT-SC-04/05 and UT-SV-03/R3-10.

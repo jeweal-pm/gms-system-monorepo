@@ -129,6 +129,22 @@ describe.runIf(canRun)("IT-SV-R3 cumulative Profit/Loss on PostgreSQL", () => {
     expect(page.totals.profitLoss).toBe("3100.00"); // 3,000 + 100: the line amounts
   });
 
+  it("IT-SV-R3-11 one row per Stock ID (2026-12-18): a Sale taking two stocks of one card shows one row per stock; the rounded Sale amount is split by share and the cumulative figure equals the list", async () => {
+    const stoneCode = code("PS");
+    const a = await seed({ stoneCode, pcs: 2, weightCt: "2.000", unitCost: "100", priceUnit: "PER_PCS", docDate: "2026-10-01" });
+    const b = await seed({ stoneCode, pcs: 2, weightCt: "2.000", unitCost: "100", priceUnit: "PER_PCS", docDate: "2026-10-02" });
+    const key = await cardKeyOf(a.id);
+    expect(await cardKeyOf(b.id)).toBe(key);
+    await sale({ docDate: "2026-10-03", lines: [{ stoneCode, priceUnit: "PER_PCS", unitPrice: "500.005", pcs: 2, weightCt: "2.000", amount: "1000.01", alloc: [{ stockUuid: a.id, pcs: 1, weightCt: "1.000" }, { stockUuid: b.id, pcs: 1, weightCt: "1.000" }] }] });
+    const page = await detail(key);
+    expect(page.items.map((row) => [row.docType, row.stockId, row.stockIdExtra, row.outPcs])).toEqual([
+      ["load-to-stock", a.stockId, 0, null], ["load-to-stock", b.stockId, 0, null], ["sale", a.stockId, 0, 1], ["sale", b.stockId, 0, 1],
+    ]);
+    expect(pl(page)[3]).toBe("600.01"); // 1,000.01 - 2 x 200: the per-Sale rounding is kept when split over stocks
+    expect(page.totals.profitLoss).toBe("600.01");
+    expect((await list(`?q=${stoneCode}`)).items[0].profitLoss).toBe("600.01");
+  });
+
   it("IT-SV-R3-4 a foreign-currency Sale uses the rate stored on the Sale; one rounding of the Sale amount; no master rate is involved", async () => {
     const stoneCode = code("D");
     const load = await seed({ stoneCode, pcs: 3, weightCt: "3.000", docDate: "2026-10-01" });

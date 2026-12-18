@@ -8,7 +8,7 @@ import { type AppEnv, errorResponse } from "../../src/platform/http";
 import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
 import { Prisma } from "../../src/platform/db";
-import { entriesSql, groupedCardsSql } from "../../src/modules/stock/card";
+import { entriesSql, groupedCardsSql, saleAmountsCte } from "../../src/modules/stock/card";
 import { cumulativePl, lastSalePrice, saleAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { ReportGuard as ReExportedGuard } from "../../src/modules/reports/stock-card/guard";
@@ -148,7 +148,10 @@ describe("UT-SV-R3-10 Stock Card text is opt-in", () => {
     const withPl = entriesSql(filter, null, { withPl: true }).sql;
     expect(withPl).toContain("pl_delta");
     expect(withPl).toContain('m."cost_delta_base"');
-    expect(withPl).toContain("round(sum(x.\"part\")");
+    // 2026-12-18 one row per Stock ID: the rounded per-Sale amount is split over the Sale's stocks and joined per stock.
+    expect(withPl).toContain("round(sum(y.\"part\") OVER k");
+    expect(withPl).toContain('sl."stock_uuid" = d."split_key"');
+    expect(saleAmountsCte(filter).sql).toContain("round(sum(x.\"part\")");
     expect(groupedCardsSql({ from: "2026-01-01" }).sql.sql).not.toContain("pl_delta");
     expect(groupedCardsSql({ from: "2026-01-01" }, { withPl: true }).sql.sql).toContain('a."pl"');
   });
@@ -241,7 +244,7 @@ describe("UT-SV-03 SQL builders", () => {
     expect(sqlOf(valueOrderBy("stoneCode", "desc"))).toContain("DESC");
     expect(sqlOf(valueOrderBy("balanceWeightCt", "asc"))).toContain('g."bal_w" ASC');
     expect(sqlOf(valueOrderBy("amount", "asc"))).toMatch(/g\."card_key"$/);
-    expect(sqlOf(valueTxnOrderBy("profitLoss", "desc"))).toBe('"profit_loss" DESC NULLS LAST, "doc_date", "first_at", "document_id", "document_type"');
+    expect(sqlOf(valueTxnOrderBy("profitLoss", "desc"))).toBe('"profit_loss" DESC NULLS LAST, "doc_date", "first_at", "document_id", "document_type", "stock_id"');
     expect(sqlOf(valueTxnOrderBy("date", "desc"))).toContain('"doc_date" DESC');
     expect(() => valueOrderBy("amount; DROP TABLE stock" as never, "asc")).toThrow();
   });

@@ -355,7 +355,7 @@ type ValueTxnRow = TxnRow & { amount_t: string | null; profit_loss_t: string | n
 
 /** Detail ORDER BY: Stock Card's keys plus `profitLoss` (missing values last in both directions; ties chronological). */
 export function valueTxnOrderBy(sort: ValueTransactionSort, dir: Dir): Prisma.Sql {
-  if (sort === "profitLoss") return Prisma.raw(`"profit_loss" ${DIRECTION[dir]} NULLS LAST, "doc_date", "first_at", "document_id", "document_type"`);
+  if (sort === "profitLoss") return Prisma.raw(`"profit_loss" ${DIRECTION[dir]} NULLS LAST, "doc_date", "first_at", "document_id", "document_type", "stock_id"`);
   return txnOrderBy(sort, dir);
 }
 
@@ -411,7 +411,7 @@ export async function readValueTransactions(client: Client, cardKey: string, par
     ordered AS (
       SELECT dated.*, sum("pcs") OVER w AS "bal_pcs", sum("weight") OVER w AS "bal_w", sum("pl_delta") OVER w AS "pl"
       FROM dated
-      WINDOW w AS (ORDER BY "doc_date", "first_at", "document_id", "document_type" ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      WINDOW w AS (ORDER BY "doc_date", "first_at", "document_id", "document_type", "stock_id" ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
     ),
     pv AS (SELECT ${stats.price_exact}::numeric AS "price", ${stats.is_pcs}::boolean AS "is_pcs"),
     valued AS (

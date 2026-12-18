@@ -267,3 +267,10 @@ Remaining stock never appears: Amount (balance x current price) is shown separat
 ### D-R3-6 Frontend
 
 The API does not change. The UI text (P/L header tooltip "Cumulative sales minus cost of goods received", the list "n without cost" caption wording, the "-" cases) and tests change (FE-SV-301). Colour is already implemented (negative red, positive green).
+
+## 2026-12-18 delta: one row per Stock ID
+
+The detail follows the Stock Card change, see [stock-card decisions "Revision 2 delta"](../stock-card/decisions.md#revision-2-delta-one-row-per-stock-id-2026-12-18). The owner approved both reports on 2026-12-18.
+
+- Each row's Profit/Loss is cumulative up to that row.
+- A Sale's amount is rounded once per (card, Sale) and then split over its stocks by share. The last row therefore equals the list and the closing Total.

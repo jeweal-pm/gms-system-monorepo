@@ -52,6 +52,27 @@ export async function seedLoad(h: Harness, options: SeedOptions): Promise<{ load
   return { loadId, docNo, id, stockId };
 }
 
+/** A further stock row (own Stock ID, LOAD_IN ledger row) on an already seeded Load to Stock, as a multi-row load writes it. */
+export async function addLoadStock(h: Harness, load: { loadId: string; docNo: string }, options: SeedOptions): Promise<SeededStock> {
+  const db = h.ownerDb;
+  const head = await db.load_to_stock.findUniqueOrThrow({ where: { id: load.loadId }, select: { doc_date: true, vendor_id: true, vendor_name_snapshot: true } });
+  const id = randomUUID();
+  const stockId = `T${String(nextNumber()).padStart(8, "0")}`;
+  await db.stock.create({
+    data: {
+      id, stock_id: stockId, load_id: load.loadId, status: "ACTIVE", location: options.location ?? "Safe A", stone_code: options.stoneCode ?? "SC-1",
+      stone: options.stone ?? "Sapphire", shape: options.shape ?? "Oval", color: options.color ?? "Blue", lot: options.lot ?? "L1", price_unit: "PER_CT",
+      pcs: options.pcs, weight_ct: options.weightCt, on_hand_pcs: options.pcs, on_hand_weight_ct: options.weightCt, unit_cost_base: "0", cost_amount_base: "0",
+      stock_price: "0", sale_price: "0", currency_code: "THB", vendor_id: head.vendor_id, vendor_name_snapshot: head.vendor_name_snapshot,
+      ref_doc_date: head.doc_date, ref_doc_no: load.docNo, aging_start_date: head.doc_date, aging_start_kind: "LOAD",
+    },
+  });
+  await db.stock_movement.create({
+    data: { id: randomUUID(), stock_uuid: id, kind: "LOAD_IN", document_type: "load-to-stock", document_id: load.loadId, revision: 1, pcs_delta: options.pcs, weight_delta: options.weightCt, cost_delta_base: "0", created_by: "test" },
+  });
+  return { id, stockId };
+}
+
 /** Deletes the fixtures of the given loads (the owner connection may delete the append-only ledger; the app role cannot). */
 export async function cleanupLoads(h: Harness, loadIds: string[]) {
   if (loadIds.length === 0) return;
