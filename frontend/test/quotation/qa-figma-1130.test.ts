@@ -72,3 +72,18 @@ describe("UT-ROW-MORE More opens the row panel (owner 2026-12-02)", () => {
     expect(src).not.toContain('"Clear row"');
   });
 });
+
+/** Owner 2026-12-17: in every Summary Value, Other Charge amounts must not be covered by the currency code. */
+describe("Summary Value Other Charge boxes keep room for the amount", () => {
+  const summary = readFileSync("src/features/quotation/components/summary/SummaryValue.tsx", "utf8");
+  it("Labor: a fixed narrow quantity box and a flexible rate box (both bases, active and disabled)", () => {
+    expect(summary).toContain('const laborQty = "w-20 shrink-0";');
+    expect(summary).toContain('const laborRate = "min-w-0 flex-1";');
+    expect(summary.match(/<div className=\{laborQty\}>/g)).toHaveLength(2);
+    expect(summary.match(/<div className=\{laborRate\}>/g)).toHaveLength(2);
+  });
+  it("Service Charge amount box is w-44 (176 px) so the amount shows beside the unit and arrows", () => {
+    expect(summary).toMatch(/<div className="w-44">\s*<NumberInput compact decimals=\{nf\.priceInputDecimals\} placeholder="0\.00" suffix=\{currency \|\| undefined\}/);
+    expect(summary).not.toContain('<div className="w-36">');
+  });
+});

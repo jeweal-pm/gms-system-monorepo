@@ -51,9 +51,10 @@ export function AmountText({ value }: { value: string | null }) {
   return value === null ? <Dash /> : <>{moneyText(value, nf.money)}</>;
 }
 
-/** Negative Profit/Loss is red with its minus sign; zero, positive and no value use the normal colour. */
+/** Profit/Loss: a loss is red with its minus sign, a profit is green; zero and no value use the normal colour. */
 export function ProfitLossText({ value }: { value: string | null }) {
   const nf = useNumberFormat();
   if (value === null) return <Dash />;
-  return <span className={cx(profitTone(value) === "negative" && "text-gms-danger")}>{nf.money(value)}</span>;
+  const tone = profitTone(value);
+  return <span className={cx(tone === "negative" && "text-gms-danger", tone === "positive" && "text-gms-success-text")}>{nf.money(value)}</span>;
 }

@@ -60,19 +60,19 @@ describe.runIf(canRun)("IT-SV-R2 stock value in company currency on PostgreSQL",
     await h.close();
   });
 
-  it("IT-SV-R2-1 AED 8,000 per piece at rate 10: list price / amount / profit-loss 80,000 / 320,000 / 289,400; header and the last detail row equal the list", async () => {
+  it("IT-SV-R2-1 AED 8,000 per piece at rate 10: list price / amount / profit-loss 80,000 / 320,000 / -30,600 (the cost of the load, nothing sold); header and the last detail row equal the list", async () => {
     const stoneCode = code("A");
     const stock = await seed({ stoneCode, pcs: 4, weightCt: "2.000", salePrice: "8000", unitCost: "7650", priceUnit: "PER_PCS", currency: "AED" });
     const { row } = await one(stoneCode);
-    expect(row).toMatchObject({ unit: "PCS", price: "80000.0000", priceSource: "PRICE_LIST", amount: "320000.00", profitLoss: "289400.00" });
+    expect(row).toMatchObject({ unit: "PCS", price: "80000.0000", priceSource: "PRICE_LIST", amount: "320000.00", profitLoss: "-30600.00" });
     const key = await cardKeyOf(stock.id);
     const head = await viewer.call("GET", `/stock-value/cards/${key}`);
-    expect(head.body).toMatchObject({ price: "80000.0000", priceSource: "PRICE_LIST", currentAmount: "320000.00", currentProfitLoss: "289400.00" });
+    expect(head.body).toMatchObject({ price: "80000.0000", priceSource: "PRICE_LIST", currentAmount: "320000.00", currentProfitLoss: "-30600.00" });
     const detail = await viewer.call("GET", `/stock-value/cards/${key}/transactions`);
     expect(detail.body.valuation).toMatchObject({ price: "80000.0000", priceSource: "PRICE_LIST" });
     const last = detail.body.items.at(-1);
     expect(last).toMatchObject({ amount: row.amount, profitLoss: row.profitLoss, price: "80000.0000" });
-    expect(detail.body.totals).toMatchObject({ amount: "320000.00", profitLoss: "289400.00" });
+    expect(detail.body.totals).toMatchObject({ amount: "320000.00", profitLoss: "-30600.00" });
   });
 
   it("IT-SV-R2-2 a mixed THB + AED card averages the converted prices; the totals sum converted amounts", async () => {
@@ -87,7 +87,7 @@ describe.runIf(canRun)("IT-SV-R2 stock value in company currency on PostgreSQL",
   it("IT-SV-R2-3 a company-currency stock is rate 1: the result is the revision 1 result", async () => {
     const stoneCode = code("T");
     await seed({ stoneCode, pcs: 2, weightCt: "1.240", salePrice: "12500", unitCost: "8000" });
-    expect((await one(stoneCode)).row).toMatchObject({ price: "12500.0000", amount: "15500.00", profitLoss: "5580.00" });
+    expect((await one(stoneCode)).row).toMatchObject({ price: "12500.0000", amount: "15500.00", profitLoss: "-9920.00" });
   });
 
   it("IT-SV-R2-4 a currency without a rate: no Price list for the whole card (Last sale, else NONE, counted unpriced), one warning per statement result", async () => {
@@ -95,7 +95,7 @@ describe.runIf(canRun)("IT-SV-R2 stock value in company currency on PostgreSQL",
     await seed({ stoneCode, lot: "L1", pcs: 2, weightCt: "1.000", salePrice: "1000", unitCost: "0" });
     const odd = await seed({ stoneCode, lot: "L1", pcs: 2, weightCt: "1.000", salePrice: "500", unitCost: "0", currency: "ZZZ" });
     const { row, body } = await one(stoneCode);
-    expect(row).toMatchObject({ price: null, priceSource: "NONE", amount: null, profitLoss: null });
+    expect(row).toMatchObject({ price: null, priceSource: "NONE", amount: null, profitLoss: "0.00" });
     expect(body.totals.unpricedCards).toBe(1);
 
     const seen: string[][] = [];

@@ -20,7 +20,7 @@ import {
   PickerGroupTh,
 } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { cardName, detailLine, formatPcs, formatWeight, noCostNote, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
+import { cardName, detailLine, formatPcs, formatWeight, noCostNote, PL_TOOLTIP, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
 import type { ValueRow, ValueTotals } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
 import { AmountText, PriceBlock, ProfitLossText, UnitText } from "./value-cells";
@@ -78,7 +78,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <SortTh resizable label="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
             {showLot && <SortTh resizable label="Lot No." sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
             <PickerGroupTh title="Balance" span={showUnit ? 5 : 4} tone="purple" />
-            <SortTh resizable label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" />
+            <SortTh resizable label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" title={PL_TOOLTIP} />
           </tr>
           <tr>
             <GroupSortTh resizable label="Pcs" tone="purple" sort={sort} onSort={onSort} />

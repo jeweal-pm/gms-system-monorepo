@@ -8,7 +8,7 @@ import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { pickerCell, pickerGroupHover, pickerGroupTone, pickerHead, pickerSub, PickerGroupTh } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { docHref, formatPcs, formatShortDate, formatWeight, pcsCell, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
+import { docHref, formatPcs, formatShortDate, formatWeight, pcsCell, PL_TOOLTIP, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
 import type { ValueTxn, ValueTxnTotals } from "../types";
 import { AmountText, PriceBlock, ProfitLossText } from "./value-cells";
 
@@ -55,7 +55,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
             <PickerGroupTh title="Out" span={2} tone="orange" />
             <PickerGroupTh title="Balance" span={2} tone="purple" />
             <PickerGroupTh title="Current value" span={2} tone="blue" />
-            <SortTh resizable label="Profit & Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-[150px]" />
+            <SortTh resizable label="Profit & Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-[150px]" title={PL_TOOLTIP} />
           </tr>
           <tr>
             {(["green", "orange", "purple"] as const).flatMap((tone) => [

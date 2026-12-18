@@ -135,9 +135,13 @@ export function unitLabel(unit: string | null): string {
   return NO_VALUE;
 }
 
-/** Profit/Loss colour rule: only a negative amount is red; zero, positive and no value use the normal colour. */
-export function profitTone(value: string | null): "negative" | "normal" {
-  return value !== null && /^-\d+(\.\d+)?$/.test(value) && /[1-9]/.test(value) ? "negative" : "normal";
+/** stock-value SA rev 3 (FE-SV-301): what the Profit/Loss figure means, on both P/L headers. */
+export const PL_TOOLTIP = "Cumulative sales minus cost of goods received (0 = break-even)";
+
+/** Profit/Loss colour rule (owner 2026-12-17): a loss is red, a profit is green; zero and no value use the normal colour. */
+export function profitTone(value: string | null): "negative" | "positive" | "normal" {
+  if (value === null || !/^-?\d+(\.\d+)?$/.test(value) || !/[1-9]/.test(value)) return "normal";
+  return value.startsWith("-") ? "negative" : "positive";
 }
 
 export const asOfNote = (asOf: string) => `Balance as at ${formatDate(asOf)} at current prices`;

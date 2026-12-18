@@ -194,3 +194,76 @@ sequenceDiagram
 ### Rev 2 acceptance and tests
 
 See BE-SV-201...204. Tests: unit (`valuate` with AED), DB integration (AED 8,000 at 10 -> 80,000; mixed THB + AED card; missing rate; list = header = detail), master integration (new route), `MasterApi` cache/single-flight/unavailable. Results are recorded in [testing](testing.md) after implementation, none in advance.
+
+
+## SA revision 3 (approved): Profit/Loss = cumulative sales minus cumulative cost in (Q-SV-07 / Q-SV-10)
+
+- Status: **approved (owner concept approval 2026-12-17)**. The owner replaced the rev 1 formula (`Amount - cost of the remaining balance`, never owner-confirmed). Revision 1 and 2 stay approved; rev 3 changes only the Profit/Loss meaning. TODO rows: BE-SV-301...305 and FE-SV-301 in [stock-value](../../../../task/todo/stock-value.md). ADR note: [ADR-0057](../../../../adr/0057-stock-value-report-in-inventory-service.md) "Revision 3".
+- **No schema change, no response-shape change.** `profitLoss`, `currentProfitLoss`, `opening.profitLoss`, `totals.profitLoss` keep their names and types (decimal string, 2 places, company currency); only the meaning changes. `price`, `amount`, `unit`, Price list conversion (rev 2) and Last sale are unchanged. No master call, infra, package or container change.
+
+### D-R3-1 Formula
+
+P/L of a card at a row = **cumulative actual sales amount - cumulative cost of goods that came in**, from the first movement of the card down to that row (document date, then `first_at`, `document_id`, `document_type`: the same order as the running balance). The remaining stock is not counted. Break-even = 0.00, then profit.
+
+Per document entry (the existing net per card and document of `entriesSql`), `pl_delta = sales_amount(doc, card) - net(cost_delta_base of the doc's card-kind movements on the card)`:
+
+- The cost side reads the ledger column that already exists, `stock_movement.cost_delta_base` (signed, company currency, written by every module: Load IN +cost, reversal -cost, Merge/Split IN +, OUT -, Transfer IN +, OUT -, Adjust +/-). So "cost follows the goods" needs no new column and no per-type CASE.
+- The sales side is the Sale document's own amounts (D-R3-2). Sale movements carry `cost_delta_base = 0`, so a Sale row contributes only its amount.
+
+| Movement / kind (registry `card-kinds.ts`) | cost_delta_base written | Row effect on P/L |
+|---|---|---|
+| Load to Stock `LOAD_IN` | + cost | minus the received cost (example: 7 pcs x 7,650 = -53,550) |
+| `LOAD_ADJUST` / `LOAD_REVERSAL` | +/- difference | minus / plus the cost difference (a reversed load returns to 0) |
+| Merge/Split result in (`MERGE_IN`, `SPLIT_IN`) | + cost | minus the cost that came in (rule 1) |
+| Merge/Split source out (`MERGE_OUT`, `SPLIT_OUT`) | - cost | plus back the cost that went out (rule 2) |
+| Merge/Split reversals | opposite sign | opposite effect |
+| Transfer in / out (+ reversals) | +/- moved cost | in: minus; out: plus back. The cost moves with the goods from the source card to the destination card (company total unchanged) |
+| Stock Adjustment `ADJUST` / reversal | +/- cost delta | plus adjustment: minus; minus adjustment: plus back |
+| Sale `SALE_OUT` / `SALE_OUT_REVERSAL` | 0 | plus the sale amount of D-R3-2 (a reversal nets the entry to zero, the row is dropped, nothing counted) |
+| Memo Out / Memo Out Return and reversals | 0 | **neutral** (0.00): the stone is on loan and still owned; it only changes book location of the quantity, the owner's cost is untouched. The row stays visible with the cumulative figure unchanged |
+| Reserve (hold) | not a movement in Stock Value | none |
+| Sale return / credit note | **no such movement kind exists today** | rule (4) is registry-ready: a future kind is classified in `card-kinds.ts`, its sales part reads the returned amount with a negative sign (UT-SC-02 coverage test fails the build until classified); nothing to build now |
+
+### D-R3-2 Actual sale amount (and currency)
+
+- Per Sale document and card: `sales_amount = round( sum over its lines of  sale_line.amount x share x COALESCE(sale.exchange_rate, 1) , 2)`, `share` = the allocation of the line on this card's stocks: `sale_line_alloc.own_stock_uuid` -> `stock.card_key`; basis = weight when `sale_line.price_unit = 'PER_CT'`, pieces otherwise (`alloc.basis / line.basis`; a line wholly on one card gives share 1; a line split across cards (locations or lots of one stone) splits its amount in proportion).
+- `sale_line.amount` is the line's net amount (after its own line discount). **Document-level discount, tax, charges and labor are not allocated** (same as Last sale, which uses the line price): P/L measures goods sold. If the owner wants the document discount included, that is a new decision (question Q-SV-29 in open-questions, default = excluded).
+- Foreign currency (rule 3): the rate stored on **that Sale document** (`sale.exchange_rate`, NULL = company currency = 1; the same column the Last sale path reads). Never today's rate. Example: 1,000.00 AED line, stored rate 10 -> +10,000.00.
+- Only Sales that count: `status = 'APPROVED'`, `deleted_at IS NULL`, `NOT provisional` (identical to Last sale); a Sale of Memo stock (`memo_stock_id`, no own-stock allocation) has no ledger row and no allocation on a card, so it adds nothing here.
+
+### D-R3-3 Date filter and the three places the figure appears
+
+| Place | Value |
+|---|---|
+| Detail row | cumulative P/L of **all** the card's entries up to and including that row, computed in the same window as the running balance, **before** `q`, Start, Due, sort and page (so a filter, a search or a re-sort never changes a row's figure; the `profitLoss` sort orders by it) |
+| Detail `opening` (Start set) | cumulative P/L of the entries dated before Start (carried like the opening balance); no Start = `null` as today |
+| Detail `totals.profitLoss` / closing | cumulative P/L up to Due (no Due = all entries) = the last visible row's figure when the range ends at the last entry |
+| Header `currentProfitLoss` | cumulative P/L of the whole card, all dates |
+| List `profitLoss` per card | the same cumulative value up to Due (Start does not change it; no dates = all-time) = detail Total |
+| List `totals.profitLoss` | sum of the cards of the whole filtered set (server, not the page) |
+
+- A card with no movement in scope shows `0.00` (never "-"): P/L is now always computable. `profitLoss` stays nullable in the types for compatibility; the server returns a value for every row. `noCostCards` is redefined as cards that hold stock but whose ACTIVE stocks all have `unit_cost_base = 0` (cost unknown, informational "n without cost"); it no longer affects `profitLoss`.
+- Rounding: no rounding of the running sums (cost deltas are already 2 places; each Sale document's amount is rounded once to 2 places, half away from zero, after the share and the rate). Sums of 2-place values are exact; output `toFixed(2)`. Negative zero is normalised to `0.00`.
+
+### D-R3-4 Query shape and bounds (4 GB RAM / 2 vCPU)
+
+- **Detail (2 statements, unchanged):** `entriesSql` gains an opt-in `withPl` option (Stock Card keeps the old text, no regression): `mv` also carries `m."cost_delta_base"`, `ps`/`doc` sum it (`cost`), and one extra CTE `sl` returns one row per Sale of the card (`GROUP BY sale_id`) from `sale_line_alloc` -> `stock` (card) -> `sale_line` -> `sale`, bounded by the card's allocations; `dated` adds `pl_delta = COALESCE(sl.amount,0) - doc.cost`. Statement A adds `open_pl` / closing sums over `dated`; statement B adds `sum(pl_delta) OVER w AS pl` next to the balance window. The `pv` price/cost parameters of rev 1 disappear for P/L (still used for Amount). The existing 5,000 entries / 50,000 movements guard bounds the work; `STOCK_VALUE_TOO_LARGE` unchanged.
+- **List (1 statement, unchanged):** CURRENT mode (no dates): one aggregate CTE `plc` per card over the page-independent set `g`: `sum(cost_delta_base)` of the card's stocks' card-kind movements (linear, no netting needed) and the Sale sum above, one `GROUP BY card_key`; RANGE mode reuses `dated`/`agg` with `pl` summed up to Due. The totals CTE sums it; the page lateral sorts by it. No per-card or per-page statements, statement counts stay 1 / 1 / 2.
+- Data bounded by the existing indexes (`stock_movement.stock_uuid`, `sale_line_alloc.own_stock_uuid`); PF-SV re-measured with P/L (PF-SV-R3). Contingency unchanged (BE-SV-101); no new index is planned.
+- The old valuation `avg_cost` stays in `v` only for `noCostCards`; the pure `valuate().value()` P/L part is replaced by the cumulative model (the pure mirror takes `{ costDeltas[], saleAmounts[] }` for UT).
+
+### D-R3-5 Worked example (card B2-DISDEVVSSQA, LS-3, company THB, Price list 8,000 THB per pc)
+
+| # | Document | Movement | pl_delta | Cumulative P/L (row) |
+|---|---|---|---|---|
+| 1 | Load to Stock | IN 7 pcs, cost 7,650 each (53,550.00) | -53,550.00 | -53,550.00 |
+| 2 | Sale | OUT 1 pc, line amount 53,550.00 THB | +53,550.00 | 0.00 (break-even) |
+| 3 | Sale | OUT 1 pc, line 1,000.00 AED, Sale rate 10 | +10,000.00 | 10,000.00 |
+| 4 | Memo Out | OUT 1 pc (cost 0) | 0 | 10,000.00 |
+| 5 | Transfer out to another location (1 pc, cost 7,650) | OUT | +7,650.00 | 17,650.00 (the destination card starts at -7,650.00) |
+
+Remaining stock never appears: Amount (balance x current price) is shown separately and unchanged.
+
+### D-R3-6 Frontend
+
+The API does not change. The UI text (P/L header tooltip "Cumulative sales minus cost of goods received", the list "n without cost" caption wording, the "-" cases) and tests change (FE-SV-301). Colour is already implemented (negative red, positive green).

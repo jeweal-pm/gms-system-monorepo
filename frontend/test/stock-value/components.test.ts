@@ -66,13 +66,18 @@ describe("value cells (FE-SV-003)", () => {
     expect(unknown).not.toContain("title=");
   });
 
-  it("Amount and Profit/Loss: grouped by the price places; negative is red with its minus sign; positive is plain; none is a dash", () => {
+  it("Amount and Profit/Loss: grouped by the price places; negative is red with its minus sign; positive is green; zero is plain; none is a dash", () => {
     expect(html(createElement(AmountText, { value: "15500.00" }))).toBe("15,500.00");
     expect(html(withPlaces(0, createElement(AmountText, { value: "15500.00" })))).toBe("15,500");
     const negative = html(createElement(ProfitLossText, { value: "-47120.00" }));
     expect(negative).toContain("text-gms-danger");
     expect(negative).toContain("-47,120.00");
-    expect(html(createElement(ProfitLossText, { value: "5580.00" }))).not.toContain("text-gms-danger");
+    const positive = html(createElement(ProfitLossText, { value: "5580.00" }));
+    expect(positive).not.toContain("text-gms-danger");
+    expect(positive).toContain("text-gms-success-text");
+    const zero = html(createElement(ProfitLossText, { value: "0.00" }));
+    expect(zero).not.toContain("text-gms-danger");
+    expect(zero).not.toContain("text-gms-success-text");
     expect(html(createElement(ProfitLossText, { value: null }))).toContain("No value");
     expect(html(createElement(Dash))).toContain('title="No value"');
   });
@@ -248,6 +253,15 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
     const total = markup.slice(markup.indexOf("<tfoot"));
     expect(total).toContain(">No price<");
     expect(total.match(/No value/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("FE-SV-301 Profit/Loss meaning (stock-value SA rev 3)", () => {
+  it("both P/L headers explain the cumulative figure on hover", async () => {
+    const { PL_TOOLTIP } = await import("@/features/stock-value/model");
+    expect(PL_TOOLTIP).toBe("Cumulative sales minus cost of goods received (0 = break-even)");
+    expect(html(listTable())).toContain(`title="${PL_TOOLTIP}"`);
+    expect(html(txnTable())).toContain(`title="${PL_TOOLTIP}"`);
   });
 });
 

@@ -14,6 +14,9 @@ import { Checkbox, cx, NumberInput, TextInput } from "../ui";
 /** QA 2026-11-30 (Figma): labels 14 / 400, amounts 16 / 500; the currency shows only on Total after Discount (TC-40…42). */
 
 const numberInput = "h-10";
+/** Labor row: the quantity takes a fixed narrow box, the rate (with its currency code) takes the rest. */
+const laborQty = "w-20 shrink-0";
+const laborRate = "min-w-0 flex-1";
 
 export function SummaryValue({ totals, currency }: { totals: QuotationTotals; currency: string }) {
   const { register, control, setValue } = useFormContext<QuotationFormValues>();
@@ -105,7 +108,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
         <ServiceCharges totalLabel={formatMoney(totals.serviceChargeTotal, nf.pricePlaces)} currency={currency} />
         <Checkbox label="Labor" className="mt-3" {...register("labor.enabled")} />
         {labor.enabled && (
-          <div className="mt-3 ml-8 space-y-3 rounded-xl bg-[#F6F7F8] p-4 text-sm">
+          <div className="mt-3 ml-4 space-y-3 rounded-xl bg-[#F6F7F8] p-4 text-sm">
             <label className="flex items-center gap-3">
               <span className="w-12 font-medium">Work</span>
               <TextInput compact placeholder="Re-cutting" {...register("labor.work")} />
@@ -114,28 +117,37 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
               const active = labor.basis === basis;
               return (
                 <div key={basis} className="flex items-center gap-2">
-                  <label className="flex w-24 shrink-0 items-center gap-2">
+                  <label className="flex w-20 shrink-0 items-center gap-2">
                     <input type="radio" value={basis} className="size-4 accent-[#0E5E63]" {...register("labor.basis")} />
                     {basis === "PCS" ? "Pcs" : "Weight"}
                   </label>
                   {active ? (
                     <>
-                      <NumberInput
-                        key={`qty-${basis}`}
-                        compact
-                        decimals={basis === "PCS" ? 0 : nf.weightInputDecimals}
-                        placeholder={basis === "PCS" ? "0" : "0.00"}
-                        className={numberInput}
-                        {...register("labor.qty")}
-                      />
+                      {/* Owner 2026-12-17: a narrow quantity box leaves the rate box room for its number beside the unit. */}
+                      <div className={laborQty}>
+                        <NumberInput
+                          key={`qty-${basis}`}
+                          compact
+                          decimals={basis === "PCS" ? 0 : nf.weightInputDecimals}
+                          placeholder={basis === "PCS" ? "0" : "0.00"}
+                          className={numberInput}
+                          {...register("labor.qty")}
+                        />
+                      </div>
                       <span className="shrink-0 text-[#6B7480]">{basis === "PCS" ? "pcs ×" : "cts ×"}</span>
-                      <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register("labor.rate")} />
+                      <div className={laborRate}>
+                        <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register("labor.rate")} />
+                      </div>
                     </>
                   ) : (
                     <>
-                      <NumberInput compact disabled placeholder={basis === "PCS" ? "0" : "0.00"} className={numberInput} />
+                      <div className={laborQty}>
+                        <NumberInput compact disabled placeholder={basis === "PCS" ? "0" : "0.00"} className={numberInput} />
+                      </div>
                       <span className="shrink-0 text-[#6B7480]">{basis === "PCS" ? "pcs ×" : "cts ×"}</span>
-                      <NumberInput compact disabled placeholder="0.00" suffix={currency || undefined} className={numberInput} />
+                      <div className={laborRate}>
+                        <NumberInput compact disabled placeholder="0.00" suffix={currency || undefined} className={numberInput} />
+                      </div>
                     </>
                   )}
                 </div>
@@ -237,7 +249,8 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
               <span className="flex-1 text-[#6B7480]">
                 {SERVICE_CHARGE_TYPES.find((c) => c.value === f.chargeId)?.label ?? f.chargeId}
               </span>
-              <div className="w-36">
+              {/* Owner 2026-12-17: wide enough for the amount beside the currency code and arrows. */}
+              <div className="w-44">
                 <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register(`serviceCharges.${i}.amount`)} />
               </div>
               <button type="button" aria-label="Remove charge" onClick={() => remove(i)} className="text-[#6B7480]">
