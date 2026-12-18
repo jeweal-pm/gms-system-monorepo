@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import {
   pickerCell,
@@ -56,8 +58,12 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
   const showUnit = isShown(prefs, "unit");
   const showSource = isShown(prefs, "priceSource");
   const labelSpan = 3 + (showLocation ? 1 : 0) + (showLot ? 1 : 0);
+  // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock value: balance valued at the current price, by stone code, location and lot</caption>
         <thead className={pickerHead}>
@@ -157,6 +163,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
           </tr>
         </tfoot>
       </table>
+    </div>
     </div>
   );
 }

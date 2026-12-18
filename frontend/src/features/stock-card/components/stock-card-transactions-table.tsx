@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { pickerCell, pickerGroupHover, pickerGroupTone, pickerHead, pickerSub, PickerGroupTh } from "@/features/trade-document/picker-ui";
 import { docHref, formatPcs, formatShortDate, formatWeight, pcsCell, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
@@ -30,8 +33,12 @@ const hovers = { in: pickerGroupHover.green, out: pickerGroupHover.orange, balan
 export function StockCardTransactionsTable({ rows, totals, page, pageSize, sort, onSort }: TableProps) {
   const nf = useNumberFormat();
   const places = nf.weightPlaces;
+  // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock card transactions with running balance</caption>
         <thead className={pickerHead}>
@@ -95,6 +102,7 @@ export function StockCardTransactionsTable({ rows, totals, page, pageSize, sort,
           </tr>
         </tfoot>
       </table>
+    </div>
     </div>
   );
 }

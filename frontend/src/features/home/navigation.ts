@@ -127,6 +127,7 @@ export type NavLink = {
   kind: "link";
   id: string;
   label: string;
+  stage?: NavStage;
   href: string;
   icon?: NavIcon;
   activePrefix?: string;
@@ -139,7 +140,11 @@ export type NavLink = {
   permission?: readonly string[];
 };
 /** A collapsible parent (disclosure button, no route) with link children. */
-export type NavDisclosure = { kind: "disclosure"; id: string; label: string; icon: NavIcon; children: NavLink[] };
+export type NavDisclosure = { kind: "disclosure"; id: string; label: string; icon: NavIcon; children: NavLink[]; stage?: NavStage };
+/**
+ * Owner 2026-12-18: "upcoming" = planned, not started (grey label); "building" = being built now (red * after the label).
+ */
+export type NavStage = "upcoming" | "building";
 export type NavEntry = NavLink | NavDisclosure;
 /** A sidebar section; `title` renders the small grey group label (untitled = top section). */
 export type NavSection = { id: string; title?: string; items: NavEntry[] };
@@ -209,8 +214,11 @@ function permissionFor(id: string): readonly string[] | undefined {
 const link = (id: string, label: string, icon?: NavIcon, href = moduleHref(id)): NavLink => ({ kind: "link", id, label, href, icon, permission: permissionFor(id) });
 const disclosure = (id: string, label: string, icon: NavIcon, children: NavLink[]): NavDisclosure => ({ kind: "disclosure", id, label, icon, children });
 
+/** Owner 2026-12-18: an upcoming group greys out with every item under it. */
+const upcoming = (group: NavDisclosure): NavDisclosure => ({ ...group, stage: "upcoming", children: group.children.map((child) => ({ ...child, stage: "upcoming" })) });
+
 const homeLink: NavLink = { kind: "link", id: "home", label: "Home", href: "/", icon: HomeIcon };
-const dashboardLink = link("dashboard", "Dashboard", DashboardIcon);
+const dashboardLink: NavLink = { ...link("dashboard", "Dashboard", DashboardIcon), stage: "building" };
 /** D-02: Setup opens the `/setup` landing and stays active on `/setup/*` and its placeholders. */
 const setupLink: NavLink = {
   kind: "link",
@@ -227,7 +235,7 @@ const setupLink: NavLink = {
  * may approve any Approve menu (`<leaf>:APPROVE`, Q-AP-13).
  */
 // sale UI rev 1 (FE-SL-008): the sidebar opens the real page and stays active on /sale/sale/[id].
-const saleLink: NavLink = { ...link("sale", "Sale", SaleIcon, REAL_PAGE_HREFS.sale), activePrefix: REAL_PAGE_HREFS.sale };
+const saleLink: NavLink = { ...link("sale", "Sale", SaleIcon, REAL_PAGE_HREFS.sale), activePrefix: REAL_PAGE_HREFS.sale, stage: "building" };
 const approveLink: NavLink = { kind: "link", id: "approve", label: "Approve", href: APPROVE_HREF, icon: ApproveIcon, activePrefix: APPROVE_HREF, permission: APPROVE_PERMISSIONS };
 
 /**
@@ -316,11 +324,11 @@ export const sidebarSections: NavSection[] = [
       ]),
       // aging-stock FE-AG-009 (owner 2026-12-01): Closing Stock renamed Aging Stock, one link gated by the `aging-stock` leaf.
       { ...link("aging-stock", "Aging Stock", ClosingStockIcon, REAL_PAGE_HREFS["aging-stock"]), activePrefix: REAL_PAGE_HREFS["aging-stock"] },
-      disclosure("sale-report", "Sale Report", SaleReportIcon, [
+      upcoming(disclosure("sale-report", "Sale Report", SaleReportIcon, [
         link("sale-report-compare-with-costing", "Compare With Costing"),
         link("sale-report-shareholder", "Shareholder Report"),
         link("sale-report-commission", "Commission Report"),
-      ]),
+      ])),
     ],
   },
 ];
@@ -384,7 +392,7 @@ export const railModules: RailModule[] = [
 ];
 
 /** A context-panel group: a link row (`href`) with its child pages listed below it. */
-export type ContextNavGroup = { id: string; label: string; icon: NavIcon; href: string; children: NavLink[] };
+export type ContextNavGroup = { id: string; label: string; icon: NavIcon; href: string; children: NavLink[]; stage?: NavStage };
 /** Context panel shown beside the rail on the pages of its groups (app-navigation revision 2). */
 export type ContextNav = { id: string; title: string; groups: ContextNavGroup[] };
 
