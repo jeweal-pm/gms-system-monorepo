@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import { AppProviders } from "@/providers/app-providers";
 import "./globals.css";
 
@@ -15,11 +17,15 @@ export const metadata: Metadata = {
   description: "Gemstone Management System",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // i18n (owner 2026-12-18): the cookie's language sets <html lang> and the messages every client component can read.
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
-    <html lang="th" className={ibmPlexSansThai.variable} suppressHydrationWarning>
+    <html lang={locale} className={ibmPlexSansThai.variable} suppressHydrationWarning>
       <body>
-        <AppProviders>{children}</AppProviders>
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <AppProviders>{children}</AppProviders>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
