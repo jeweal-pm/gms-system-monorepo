@@ -38,7 +38,7 @@ describe("UT-QA-1130b owner answers (TC-26, TC-36)", () => {
     expect(headCase("Color · Clarity")).toBe("Color · clarity");
     expect(headCase("STOCK ID · LOT")).toBe("Stock ID · lot");
     expect(headCase("PU No.")).toBe("PU no.");
-    expect(headCase("Weight (ct)")).toBe("Weight (ct)");
+    expect(headCase("Weight (cts)")).toBe("Weight (cts)");
     expect(headCase("NEW LOCATION")).toBe("New location");
   });
   it("TC-36: document note up to 250 characters", async () => {

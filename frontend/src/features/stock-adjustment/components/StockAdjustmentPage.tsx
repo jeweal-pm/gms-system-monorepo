@@ -276,9 +276,9 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
                     <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
                     <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
                     <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
-                    <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
-                    <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
-                    <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Stock Weight (cts)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Physical Weight (cts)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">Diff Weight (cts)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
                   </dl>
                 </SidePanel>
               )}

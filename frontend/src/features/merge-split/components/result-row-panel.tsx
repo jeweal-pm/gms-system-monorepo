@@ -99,7 +99,7 @@ export function MergeSplitRowPanel({ row, index, total, values, locations, curre
           <Field label="PCS" required error={errors.pcs}>
             <NumberInput compact decimals={0} value={row.pcs} readOnly={merge} onChange={(event) => onChange({ pcs: event.target.value })} />
           </Field>
-          <Field label="Weight (ct)" required error={errors.weightCt}>
+          <Field label="Weight (cts)" required error={errors.weightCt}>
             <NumberInput compact decimals={nf.weightInputDecimals} value={row.weightCt} readOnly={merge} onChange={(event) => onChange({ weightCt: event.target.value })} />
           </Field>
           <Field label="Price Unit"><ReadonlyBox compact value={unitLabel(cost.unit)} /></Field>

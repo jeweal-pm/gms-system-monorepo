@@ -163,7 +163,7 @@ export function LoadTable(props: LoadTableProps) {
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
             <HeaderCell title="Pcs" right className={cx("w-[90px]", readOnly ? "min-w-[72px]" : "min-w-[90px]")} />
-            <HeaderCell title="Weight (ct)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} />
+            <HeaderCell title="Weight (cts)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
             <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>

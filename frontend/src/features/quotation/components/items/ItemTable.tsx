@@ -22,7 +22,7 @@ export const itemColumns = (stoneCode: boolean, location = true, stockId: boolea
   { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[140px]" },
   { title: "Cer Type", sub: "Cer No.", className: "w-[100px]" },
   { title: "Pcs", align: "right", className: "w-[56px]" },
-  { title: "Weight (ct)", align: "right", className: "w-[108px]" },
+  { title: "Weight (cts)", align: "right", className: "w-[108px]" },
   { title: priceTitle, sub: "Unit", align: "right", className: "w-[120px]" },
   { title: "Amount", align: "right", className: "gms-end2 w-[140px] bg-[#E9EDED]" },
 ];
