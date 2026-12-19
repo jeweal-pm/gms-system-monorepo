@@ -444,7 +444,7 @@ describe.runIf(canRun)("IT-SL master sale consumption on PostgreSQL", () => {
     expect(prepared.count).toBeLessThanOrEqual(5);
     expect(prepared.result.body.memoOutLines).toEqual([expect.objectContaining({ memoOutLineId: line, status: "OPEN", outstandingPcs: 1, customerId: customer.id, currency: "THB" })]);
     const own = await call("POST", "/sale/prepare", { currency: "THB", reserveLineIds: [], memoStockIds: [], memoOutLineIds: [line], saleId });
-    expect(own.body.memoOutLines[0]).toMatchObject({ outstandingPcs: 4, outstandingWeightCt: "2.000" });
+    expect((own.body.memoOutLines as unknown[])[0]).toMatchObject({ outstandingPcs: 4, outstandingWeightCt: "2.000" });
     // over what is still out (own applied counts as open again): 5 > 4
     const over = await put(saleId, 2, [moLine(line, 5, "2.5", lineId)]);
     expect(over.body.error).toMatchObject({ code: "SALE_CONSUMPTION_EXCEEDS_AVAILABLE", details: { lines: expect.arrayContaining([expect.objectContaining({ code: "exceeds_outstanding", availablePcs: 4 })]) } });
