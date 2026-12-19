@@ -22,15 +22,15 @@ import {
   type SaleBinding,
   type SaleOptions,
 } from "@/features/sale/components/SalePage";
-import { ReserveLinePicker, SaleStockPicker } from "@/features/sale/components/sale-pickers";
+import { MemoOutLinePicker, ReserveLinePicker, SaleStockPicker } from "@/features/sale/components/sale-pickers";
 import { SALE_PHOTOS, saleKeys } from "@/features/sale/api";
 import { inventoryApprovalKeys } from "@/features/inventory/approval";
 import { todayIso } from "@/features/quotation/lib/format";
-import { emptySale, lotToSaleLine, reserveLineToSaleLine, type SaleFormValues } from "@/features/sale/form";
+import { emptySale, lotToSaleLine, memoOutLineToSaleLine, reserveLineToSaleLine, type SaleFormValues } from "@/features/sale/form";
 import type { ConfirmRequest } from "@/features/quotation/components/use-confirm";
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { CUSTOMER_B, ID, reserveLine, saleOut, stockItem } from "./fixtures";
+import { CUSTOMER_B, ID, MEMO_OUT_LINE, memoOutLine, memoOutLineOut, reserveLine, saleOut, stockItem } from "./fixtures";
 
 /**
  * IT-SL-02 / UT-SL-05 / IT-SL-05 (sale FE-SL-002…009): the route pages on the live binding (inventory REST adapter,
@@ -101,6 +101,10 @@ const binding = (patch: Partial<SaleBinding> = {}): SaleBinding => ({
     picked.push("reserve");
     return createElement("div", null, "Add From Reserve");
   },
+  fromMemoOut: () => {
+    picked.push("memo-out");
+    return createElement("div", null, "Add From Memo Out");
+  },
   fromStock: () => {
     picked.push("stock");
     return createElement("div", null, "Add From Stock");
@@ -143,7 +147,7 @@ function live(permissions: string[]) {
 }
 
 describe("IT-SL-02 live Sale page (FE-SL-006, owner 2026-11-20 \"ทำหน้า sale ให้เสร็จ\")", () => {
-  it("new sale: number preview from the API, header, From Reserve then From Stock, Save enabled with ADD, no not-connected text", () => {
+  it("new sale: number preview from the API, header, From Reserve, From Memo Out then From Stock, Save enabled with ADD, no not-connected text", () => {
     const html = render(live(["sale:VIEW", "sale:ADD"]), createElement(SaleRoutePage));
     expect(html).toContain("Sale No.:");
     expect(html).toContain("SL-1002");
@@ -151,9 +155,11 @@ describe("IT-SL-02 live Sale page (FE-SL-006, owner 2026-11-20 \"ทำหน้
     expect(html).not.toContain("Not connected");
     for (const label of ["Doc Date", "Customer", "Shipping Address", "Invoice Address", "Due Date", "Currency", "Ref."]) expect(html).toContain(`>${label}`);
     const fromReserve = html.indexOf(button(html, "From Reserve"));
+    const fromMemoOut = html.indexOf(button(html, "From Memo Out"));
     const fromStock = html.indexOf(button(html, "From Stock"));
     expect(fromReserve).toBeGreaterThan(-1);
-    expect(fromStock).toBeGreaterThan(fromReserve);
+    expect(fromMemoOut).toBeGreaterThan(fromReserve);
+    expect(fromStock).toBeGreaterThan(fromMemoOut);
     expect(html).not.toMatch(/>s*Add rows*</);
     expect(html).toContain(SALE_EMPTY_ROW_TEXT);
     expect(button(html, "Save")).not.toContain('disabled=""');
@@ -173,6 +179,15 @@ describe("IT-SL-02 live Sale page (FE-SL-006, owner 2026-11-20 \"ทำหน้
     expect(button(html, "Edit")).not.toContain('disabled=""');
   });
 
+  it("IT-SL-06 saved sale with a From Memo Out line: \"from {Memo Out No.}\" under its Stock ID (T-06b), no Own / Memo tag", () => {
+    const queryClient = live(["sale:VIEW", "sale:EDIT"]);
+    queryClient.setQueryData(saleKeys.get(ID), saleOut({ lines: [...saleOut().lines, memoOutLineOut()] }));
+    const params = Object.assign(Promise.resolve({ id: ID }), { status: "fulfilled", value: { id: ID } });
+    const html = render(queryClient, createElement(SaleDetailRoutePage, { params }));
+    expect(html).toContain("260021 · from MO-26120004");
+    expect(html).not.toMatch(/>\s*Own\s*</);
+  });
+
   it("the live binding: approval type sale, sale photo route, From Reserve on the reserve-lines picker, From Stock on SaleStockPicker", () => {
     expect(SALE_BINDING.approvalType).toBe("sale");
     expect(SALE_BINDING.photos).toBe(SALE_PHOTOS);
@@ -187,6 +202,16 @@ describe("IT-SL-02 live Sale page (FE-SL-006, owner 2026-11-20 \"ทำหน้
     const stock = SALE_BINDING.fromStock({ values, onClose: () => undefined, onAdd: () => undefined }) as ReactElement<{ values: SaleFormValues }>;
     expect(stock.type).toBe(SaleStockPicker);
     expect(stock.props.values).toBe(values);
+    // UI rev 2: From Memo Out on the memo-out-lines picker; the lines already on the sale are left out.
+    const withMemo = { ...values, lines: [...values.lines, memoOutLineToSaleLine(memoOutLine())] };
+    const added: unknown[] = [];
+    const memo = SALE_BINDING.fromMemoOut({ values: withMemo, onClose: () => undefined, onAdd: (lines) => added.push(...lines) }) as ReactElement<{ customerId: string; currency: string; excluded: Set<string>; onConfirm: (rows: ReturnType<typeof memoOutLine>[]) => void }>;
+    expect(memo.type).toBe(MemoOutLinePicker);
+    expect(memo.props.customerId).toBe(ID);
+    expect(memo.props.currency).toBe("USD");
+    expect([...memo.props.excluded]).toEqual([MEMO_OUT_LINE]);
+    memo.props.onConfirm([memoOutLine({ memoOutLineId: "l2" })]);
+    expect(added).toMatchObject([{ saleSource: "MEMO_OUT", memoOutLineId: "l2", sourceDocNo: "MO-26120004", unitPrice: "950.50" }]);
   });
 });
 
@@ -202,16 +227,18 @@ describe("FE-SL-002 saved sale through a binding", () => {
 });
 
 describe("IT-SL-02 page composition with a binding (TC-SL-01 shell)", () => {
-  it("number preview, Sale No., customer header, From Reserve then From Stock, no Add row, empty-row text, note 0 / 250", () => {
+  it("number preview, Sale No., customer header, From Reserve, From Memo Out then From Stock, no Add row, empty-row text, note 0 / 250", () => {
     const html = render(seeded(["sale:VIEW", "sale:ADD"]), createElement(SalePage, { binding: binding() }));
     expect(html).toContain("Sale No.:");
     expect(html).toContain("SL-26110001");
     expect(html).not.toContain("Number preview");
     for (const label of ["Doc Date", "Customer", "Shipping Address", "Invoice Address", "Due Date", "Currency", "Ref."]) expect(html).toContain(`>${label}`);
     const fromReserve = html.indexOf(button(html, "From Reserve"));
+    const fromMemoOut = html.indexOf(button(html, "From Memo Out"));
     const fromStock = html.indexOf(button(html, "From Stock"));
     expect(fromReserve).toBeGreaterThan(-1);
-    expect(fromStock).toBeGreaterThan(fromReserve);
+    expect(fromMemoOut).toBeGreaterThan(fromReserve);
+    expect(fromStock).toBeGreaterThan(fromMemoOut);
     expect(html).not.toMatch(/>\s*Add row\s*</);
     expect(html).toContain(SALE_EMPTY_ROW_TEXT);
     expect(html).toContain("5 rows");
@@ -244,6 +271,19 @@ describe("UT-SL-05 SALE config (FE-SL-003)", () => {
     const stockDialog = config.secondaryPicker!.render!({ values: emptySale(), onClose: () => undefined, onAdd: () => undefined });
     expect(isValidElement(reserveDialog) && isValidElement(stockDialog)).toBe(true);
     expect(picked).toEqual(["reserve", "stock"]);
+  });
+
+  it("TC-SL-14 middlePicker = From Memo Out between the two, blocked like From Reserve, toast \"Added N items from Memo Out\"", () => {
+    const memo = config.middlePicker!;
+    expect(memo.label).toBe("From Memo Out");
+    expect(memo.blockedReason!({ ...values, customerId: "" })).toBe("Choose a customer first");
+    expect(memo.blockedReason!({ ...values, currency: "" })).toBe("Choose a currency first");
+    expect(memo.blockedReason!(values)).toBeNull();
+    expect(memo.addedToast!(1)).toBe("Added 1 item from Memo Out");
+    expect(memo.addedToast!(3)).toBe("Added 3 items from Memo Out");
+    expect(isValidElement(memo.render!({ values, onClose: () => undefined, onAdd: () => undefined }))).toBe(true);
+    expect(picked.at(-1)).toBe("memo-out");
+    expect(SALE_KIND.stockNote!(memoOutLineToSaleLine(memoOutLine()))).toBe("Out 2 pcs / 1.400 ct · MO-26120004");
   });
 
   it("pick-only stock-quantity kind (no Add row; empty row opens From Reserve), 250 note, schema and mapping from form.ts", async () => {
@@ -318,6 +358,23 @@ describe("IT-SL-05 customer / currency change guard (TC-SL-07)", () => {
     await h.changeCustomer(CUSTOMER_B, "USD");
     expect(h.values).toMatchObject({ customerId: ID, shippingAddressId: ID, invoiceAddressId: ID, currency: "THB", exchangeRate: "" });
     expect(h.values.lines[0]!.saleSource).toBe("RESERVE");
+  });
+
+  it("TC-SL-15 / I-02b: From Memo Out rows are cleared with the From Reserve rows; the question names both kinds; Cancel keeps them", async () => {
+    const withMemo = (): SaleFormValues => {
+      const values = start();
+      values.lines[2] = memoOutLineToSaleLine(memoOutLine());
+      return values;
+    };
+    const h = harness(withMemo(), true);
+    await h.changeCustomer(CUSTOMER_B, "THB");
+    expect(h.asked[0]!.body).toBe("This removes the 2 rows taken From Reserve and From Memo Out. Rows taken From Stock stay.");
+    expect(h.values.lines.slice(0, 3).map((line) => line.saleSource)).toEqual(["", "STOCK", ""]);
+    const memoOnly = harness({ ...start(), lines: [memoOutLineToSaleLine(memoOutLine()), ...emptySale().lines.slice(1)] }, false);
+    await memoOnly.changeCustomer(CUSTOMER_B, "THB");
+    expect(memoOnly.asked[0]!.body).toBe("This removes the 1 row taken From Memo Out. Rows taken From Stock stay.");
+    expect(memoOnly.values.lines[0]!.saleSource).toBe("MEMO_OUT");
+    expect(memoOnly.values.customerId).toBe(ID);
   });
 
   it("no From Reserve rows, or a reset (not a user change): nothing is asked", async () => {

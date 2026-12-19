@@ -9,7 +9,7 @@ import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
 import { Prisma } from "../../src/platform/db";
 import { entriesSql, groupedCardsSql, saleAmountsCte } from "../../src/modules/stock/card";
-import { cumulativePl, lastSalePrice, saleAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { cumulativePl, lastSalePrice, memoAmount, saleAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { ReportGuard as ReExportedGuard } from "../../src/modules/reports/stock-card/guard";
 import { cardsQuerySchema, transactionsQuerySchema } from "../../src/modules/reports/stock-card/schemas";
@@ -382,5 +382,21 @@ describe("UT-SV-R2-4 rate_missing log", () => {
     warns.length = 0;
     await run(null);
     expect(warns).toEqual([]);
+  });
+});
+
+describe("UT-SV-R4-01 Memo Out at cost (stock-value rev 4, owner amendment A-2)", () => {
+  it("in-hand basis at price plus what is still out on memo at cost, each rounded once (owner worked example)", () => {
+    expect(memoAmount("2040", "5", { pcs: 5, weightCt: "2.5", cost: "1000" })).toBe("11200.00");
+    expect(memoAmount("2040", "10", { pcs: 0, weightCt: "0", cost: "0" })).toBe("20400.00");
+    expect(memoAmount("12000", "1.5", { pcs: 0, weightCt: "0.5", cost: "4000" })).toBe("22000.00");
+    expect(memoAmount("1.005", "1", { pcs: 1, weightCt: "0", cost: "0.005" })).toBe("1.02");
+  });
+
+  it("no price: null while anything is in hand; the memo cost alone when nothing is; null with nothing out either", () => {
+    expect(memoAmount(null, "2", { pcs: 1, weightCt: "0.5", cost: "200" })).toBeNull();
+    expect(memoAmount(null, "0", { pcs: 1, weightCt: "0.5", cost: "200" })).toBe("200.00");
+    expect(memoAmount(null, "0", { pcs: 1, weightCt: "0.5", cost: "0" })).toBe("0.00");
+    expect(memoAmount(null, "0", { pcs: 0, weightCt: "0", cost: "0" })).toBeNull();
   });
 });

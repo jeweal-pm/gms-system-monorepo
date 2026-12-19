@@ -14,8 +14,8 @@ export const PHOTOS_PER_LINE_MAX = 5;
 export const EXCLUDE_MAX = 200;
 /** As master `quotation.schemas.ts` CHARGE_TYPES (the options list comes from master `sale/reference`). */
 export const CHARGE_TYPES = ["SHIPPING", "HANDLING", "INSURANCE", "CERTIFICATE"] as const;
-/** STOCK = Memo Stock (name unchanged); OWN_STOCK = own stock loaded by Load to Stock (ADR-0058 D1). */
-export const SOURCES = ["RESERVE", "STOCK", "OWN_STOCK"] as const;
+/** STOCK = Memo Stock (name unchanged); OWN_STOCK = own stock loaded by Load to Stock (ADR-0058 D1); MEMO_OUT = a Memo Out line (ADR-0069 D1). */
+export const SOURCES = ["RESERVE", "STOCK", "OWN_STOCK", "MEMO_OUT"] as const;
 export const STATUSES = ["DRAFT", "PENDING_APPROVAL", "REVISION_REQUESTED", "APPROVED", "REJECTED"] as const;
 export type SaleSource = (typeof SOURCES)[number];
 export type SaleStatus = (typeof STATUSES)[number];
@@ -31,6 +31,8 @@ export const saleLineSchema = z.object({
   source: z.enum(SOURCES),
   reserveLineId: uuid.optional(),
   memoStockId: uuid.optional(),
+  /** sale SA rev 2 / ADR-0069 D1: a From Memo Out line names its Memo Out line (nothing else). */
+  memoOutLineId: uuid.optional(),
   /** lot-based-stock (ADR-0055 D4): a From Stock line names a lot: Memo Stock (prefix M, source STOCK) or own stock (prefix O, source OWN_STOCK); item ids stay for stored lines. */
   lotKey: z.string().regex(/^ML[0-9a-f]{32}$|^MS[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^OL[0-9a-f]{32}$|^OS[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional(),
   pcs: z.number().int().min(0).max(999_999),
@@ -72,13 +74,22 @@ export function saleRules(value: SaleShape, ctx: z.RefinementCtx) {
   if (new Set(types).size !== types.length) issue(["serviceCharges"], "duplicate");
   const lineIds = new Set<string>();
   const reserveLines = new Set<string>();
+  const memoOutLines = new Set<string>();
   const stocks = new Set<string>();
   value.lines.forEach((line, index) => {
     if (line.id) {
       if (lineIds.has(line.id)) issue(["lines", index, "id"], "duplicate");
       lineIds.add(line.id);
     }
-    if (line.source === "RESERVE") {
+    if (line.source === "MEMO_OUT") {
+      // sale SA rev 2: only the Memo Out line; every stone field, the Stock ID and the price unit come from master at Save.
+      if (line.reserveLineId || line.memoStockId || line.lotKey) issue(["lines", index, "reference"], "invalid");
+      else if (!line.memoOutLineId) issue(["lines", index, "reference"], "required");
+      else if (memoOutLines.has(line.memoOutLineId)) issue(["lines", index, "reference"], "duplicate");
+      else memoOutLines.add(line.memoOutLineId);
+    } else if (line.memoOutLineId) {
+      issue(["lines", index, "reference"], "invalid");
+    } else if (line.source === "RESERVE") {
       if (!line.reserveLineId) issue(["lines", index, "reserveLineId"], "required");
       else if (reserveLines.has(line.reserveLineId)) issue(["lines", index, "reserveLineId"], "duplicate");
       else reserveLines.add(line.reserveLineId);
@@ -143,6 +154,9 @@ export const reserveLinesQuerySchema = z.object({
 }).strict().superRefine((value, ctx) => {
   if (value.from && value.to && value.to < value.from) ctx.addIssue({ code: "custom", path: ["to"], params: { code: "before_from" }, message: "to < from" });
 });
+
+/** `GET /sale/memo-out-lines` (sale SA rev 2): the same bounds as the Reserve picker. */
+export const memoOutLinesQuerySchema = reserveLinesQuerySchema;
 
 export const pendingQuerySchema = z.object({
   type: z.literal("sale"),

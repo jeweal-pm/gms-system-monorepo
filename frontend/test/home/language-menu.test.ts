@@ -12,6 +12,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/i18n/actions", () => ({ setLocale: vi.fn() }));
 
 const inLocale = (locale: Locale, element: ReactElement) =>
+  // NextIntlClientProvider's props type requires `children`, so it is passed as a prop here.
+  // eslint-disable-next-line react/no-children-prop
   renderToStaticMarkup(createElement(NextIntlClientProvider, { locale, messages: MESSAGES[locale], children: element }));
 
 /** UT-NAV-LANG-01…03: the topbar language button with the owner's 18 px US flag (2026-11-12). */

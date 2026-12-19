@@ -108,6 +108,47 @@ describe("UT-SL-B03 totals parity with master quotation.calculate", () => {
   });
 });
 
+describe("UT-SL-B21 From Memo Out (sale SA rev 2, ADR-0069)", () => {
+  const MOL = "0193a6c0-0000-7000-8000-0000000000d1";
+  const memoOut = (patch: Record<string, unknown> = {}) => ({
+    memoOutLineId: MOL, memoOutId: "mo1", memoOutNo: "MO-1", memoOutDate: "2026-11-10", dueDate: "2026-12-10", stockKind: "OWN_STOCK" as const, stockId: "T0000001", lotKey: null, stockCount: null,
+    priceUnit: "PER_PCS" as const, stoneCode: "SC", stone: "Ruby", shape: "", size: "", color: "", clarity: "", cutting: "", quality: "", lot: "L", location: "Safe A", cerType: "", cerNo: "",
+    sentPcs: 4, sentWeightCt: "2.000", returnedPcs: 0, returnedWeightCt: "0.000", soldPcs: 1, soldWeightCt: "0.500", outstandingPcs: 3, outstandingWeightCt: "1.500",
+    unitPrice: "2500.00", netUnitPrice: "2500.0000", status: "OPEN" as const, customerId: CUSTOMER, currency: "THB", ...patch,
+  });
+  const prepared = (patch: Record<string, unknown> = {}): SalePrepared => ({
+    party: { code: "C1", name: "Cust", shippingText: "ship", invoiceText: "inv" }, partyErrors: [], currencyActive: true, companyCurrency: "THB", reserveLines: [], memoStocks: [],
+    memoOutLines: [memoOut(patch)],
+  } as SalePrepared);
+  const mLine = (patch: Record<string, unknown> = {}) => line({ source: "MEMO_OUT", memoStockId: undefined, memoOutLineId: MOL, pcs: 2, weightCt: "1", ...patch });
+  const fail = (run: () => unknown) => { try { run(); } catch (error) { return error as AppError; } throw new Error("expected a refusal"); };
+
+  it("schema: a MEMO_OUT line needs one memoOutLineId, once per Sale, and nothing else; other sources refuse it", () => {
+    expect(codes(input([mLine()]))).toEqual([]);
+    expect(codes(input([mLine({ memoOutLineId: undefined })]))).toContain("lines.0.reference:required");
+    expect(codes(input([mLine(), mLine()]))).toContain("lines.1.reference:duplicate");
+    expect(codes(input([mLine({ memoStockId: MS })]))).toContain("lines.0.reference:invalid");
+    expect(codes(input([line({ memoOutLineId: MOL })]))).toContain("lines.0.reference:invalid");
+  });
+
+  it("normalize copies the Memo Out reference and caps; prepare asks for the line; consumption sends only the Memo Out line", () => {
+    const value = saleInputSchema.parse(input([mLine()]));
+    expect(prepareRequest(value)).toMatchObject({ reserveLineIds: [], memoStockIds: [], memoOutLineIds: [MOL] });
+    const doc = normalizeSale(value, prepared(), { lineId: (index) => `line-${index}` });
+    expect(doc.lines[0]).toMatchObject({ source: "MEMO_OUT", memoOutLineId: MOL, memoOutId: "mo1", memoOutDocNo: "MO-1", memoOutNetUnitPrice: "2500.0000", stockId: "T0000001", priceUnit: "PER_PCS", capPcs: 3, capWeightCt: "1.500" });
+    expect(consumptionLines(doc.lines)).toEqual([{ lineId: "line-0", source: "MEMO_OUT", memoOutLineId: MOL, pcs: 2, weightCt: "1.000" }]);
+  });
+
+  it("over what is still out is exceeds_outstanding; a CLOSED / other customer line is unavailable", () => {
+    const over = fail(() => normalizeSale(saleInputSchema.parse(input([mLine({ pcs: 4, weightCt: "1" })])), prepared(), { lineId: (index) => `line-${index}` }));
+    expect((over.details as any).fieldErrors).toEqual(expect.arrayContaining([expect.objectContaining({ path: "lines.0.pcs", code: "exceeds_outstanding" })]));
+    for (const patch of [{ status: "CLOSED" }, { customerId: ADDR }, { currency: "USD" }]) {
+      const refused = fail(() => normalizeSale(saleInputSchema.parse(input([mLine()])), prepared(patch), { lineId: (index) => `line-${index}` }));
+      expect((refused.details as any).fieldErrors).toEqual(expect.arrayContaining([{ path: "lines.0.reference", code: "unavailable" }]));
+    }
+  });
+});
+
 describe("Save normalisation (ADR-0054 D3)", () => {
   const prepared = (patch: Partial<SalePrepared> = {}): SalePrepared => ({
     party: { code: "C1", name: "Cust", shippingText: "ship", invoiceText: "inv" }, partyErrors: [], currencyActive: true, companyCurrency: "THB",
@@ -124,7 +165,7 @@ describe("Save normalisation (ADR-0054 D3)", () => {
 
   it("copies item fields, caps and prices from master; computes line amounts and totals; one prepare request", () => {
     const value = parsed([line({ source: "RESERVE", reserveLineId: RL, memoStockId: undefined, pcs: 1, weightCt: "0.5", unitPrice: "3000" }), line({ pcs: 2, weightCt: "0", unitPrice: "100" })]);
-    expect(prepareRequest(value, { saleId: "s1", keepCustomerId: CUSTOMER })).toEqual({ party: { customerId: CUSTOMER, shippingAddressId: ADDR, invoiceAddressId: ADDR, keepCustomerId: CUSTOMER }, currency: "THB", reserveLineIds: [RL], memoStockIds: [MS], lotKeys: [], photoRefs: [], saleId: "s1" });
+    expect(prepareRequest(value, { saleId: "s1", keepCustomerId: CUSTOMER })).toEqual({ party: { customerId: CUSTOMER, shippingAddressId: ADDR, invoiceAddressId: ADDR, keepCustomerId: CUSTOMER }, currency: "THB", reserveLineIds: [RL], memoStockIds: [MS], lotKeys: [], memoOutLineIds: [], photoRefs: [], saleId: "s1" });
     const doc = normalizeSale(value, prepared(), { lineId: ids });
     expect(doc.lines[0]).toMatchObject({ id: "line-0", position: 1, reserveId: "r1", reserveDocNo: "RS-1", memoStockId: MS2, stockId: "850001", lotKey: null, priceUnit: "PER_CT", capPcs: 2, capWeightCt: "1.000", reserveNetUnitPrice: "2500.0000", amount: "1500.00" });
     expect(doc.lines[1]).toMatchObject({ memoReceiveDocNo: "MR-1", priceUnit: "PER_PCS", capPcs: 3, amount: "200.00", reserveNetUnitPrice: null });

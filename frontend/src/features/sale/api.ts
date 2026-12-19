@@ -17,9 +17,10 @@ import { inventoryListQuery, type DaybookCountsInput, type DaybookListFields } f
 import type { DaybookController } from "@/features/trade-document/daybook/use-daybook";
 import { duplicateLotText } from "@/features/trade-document/lot-stock";
 import { isFilledLine } from "@/features/quotation/schema";
-import { SALE_HREF, saleHref, type SaleFormValues, type SaleInput, type SaleLine, type SaleReserveLineRef } from "./form";
+import { SALE_HREF, saleHref, type SaleFormValues, type SaleInput, type SaleLine } from "./form";
 import {
   createResultSchema,
+  memoOutLinesPageSchema,
   nextNumberSchema,
   photoIdSchema,
   reserveLinesPageSchema,
@@ -44,7 +45,9 @@ export type SaleOptions = QuotationOptions;
 
 export const SALE_PAGE_SIZE = 50;
 const KEY = [...INVENTORY_QUERY_KEY, "sale"] as const;
-export type ReserveLineFilter = { customerId: string; currency: string; q: string; from: string; to: string; exclude: string[] };
+/** The customer pickers' filter (P-01 From Reserve, P-03 From Memo Out): same query on both routes. */
+export type SourceLineFilter = { customerId: string; currency: string; q: string; from: string; to: string; exclude: string[] };
+export type ReserveLineFilter = SourceLineFilter;
 export const saleKeys = {
   all: KEY,
   options: (customerId: string | undefined) => [...KEY, "options", customerId ?? ""] as const,
@@ -53,7 +56,20 @@ export const saleKeys = {
   list: (fields?: DaybookListFields) => [...KEY, "list", ...(fields ? [fields] : [])] as const,
   get: (id: string) => [...KEY, "get", id] as const,
   reserveLines: (filter: ReserveLineFilter) => [...KEY, "reserve-lines", filter] as const,
+  memoOutLines: (filter: SourceLineFilter) => [...KEY, "memo-out-lines", filter] as const,
 };
+
+/** `?customerId&currency&q&from&to&exclude&cursor&limit` of `GET /sale/reserve-lines` and `/sale/memo-out-lines`. */
+const sourceLineQuery = (filter: SourceLineFilter, cursor?: string | null) => ({
+  customerId: filter.customerId,
+  currency: filter.currency,
+  q: filter.q.trim().slice(0, 100),
+  from: filter.from,
+  to: filter.to,
+  exclude: [...new Set(filter.exclude)].slice(0, 200).join(","),
+  cursor,
+  limit: SALE_PAGE_SIZE,
+});
 
 const path = (id: string) => `/sale/${encodeURIComponent(id)}`;
 const versionBody = (expectedVersion: number) => ({ expectedVersion });
@@ -68,23 +84,10 @@ export function saleCalls(deps: InventoryClientDeps = {}) {
     daybookCounts: (input: DaybookCountsInput) => inventoryRequest("/sale/daybook-counts", { query: input, schema: daybookCountsSchema }, deps),
     get: (id: string) => inventoryRequest(path(id), { schema: saleOutSchema }, deps),
     reserveLines: (filter: ReserveLineFilter, cursor?: string | null) =>
-      inventoryRequest(
-        "/sale/reserve-lines",
-        {
-          query: {
-            customerId: filter.customerId,
-            currency: filter.currency,
-            q: filter.q.trim().slice(0, 100),
-            from: filter.from,
-            to: filter.to,
-            exclude: [...new Set(filter.exclude)].slice(0, 200).join(","),
-            cursor,
-            limit: SALE_PAGE_SIZE,
-          },
-          schema: reserveLinesPageSchema,
-        },
-        deps,
-      ),
+      inventoryRequest("/sale/reserve-lines", { query: sourceLineQuery(filter, cursor), schema: reserveLinesPageSchema }, deps),
+    /** sale SA rev 2: outstanding lines of the customer's approved Memo Outs in the currency (P-03). */
+    memoOutLines: (filter: SourceLineFilter, cursor?: string | null) =>
+      inventoryRequest("/sale/memo-out-lines", { query: sourceLineQuery(filter, cursor), schema: memoOutLinesPageSchema }, deps),
     create: (input: SaleInput) => inventoryRequest("/sale", { method: "POST", body: input, schema: createResultSchema }, deps),
     update: (id: string, input: SaleInput & { expectedVersion: number }) => inventoryRequest(path(id), { method: "PUT", body: input, schema: writeResultSchema }, deps),
     submit: (id: string, expectedVersion: number) => inventoryRequest(`${path(id)}/submit`, { method: "POST", body: versionBody(expectedVersion), schema: writeResultSchema }, deps),
@@ -167,6 +170,7 @@ export function fromSale(detail: SaleOut): SaleFormValues {
     lineId: line.id,
     saleSource: line.source,
     reserveLineId: line.reserveLineId ?? "",
+    memoOutLineId: line.memoOutLineId,
     memoStockId: line.memoStockId,
     lotKey: line.lotKey,
     sourceDocNo: line.sourceDoc.docNo,
@@ -214,7 +218,10 @@ export const saleDeleted = (detail: SaleOut): DeletedInfo | null => (detail.dele
 
 // ---------- hooks ----------
 
-/** After a write: every Sale read, the inventory Approve views, and the stock lists the sale holds or releases. */
+/**
+ * After a write: every Sale read, the inventory Approve views, and the stock lists the sale holds or releases (Memo Out: the
+ * outstanding a Sale changes in Memo Out, Memo Out Return and Memo Outstanding, FE-SL-018).
+ */
 export function invalidateSale(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: KEY }),
@@ -222,6 +229,9 @@ export function invalidateSale(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: [...INVENTORY_QUERY_KEY, "approval-settings"] }),
     queryClient.invalidateQueries({ queryKey: [["memoStock"]] }),
     queryClient.invalidateQueries({ queryKey: [["reserve"]] }),
+    queryClient.invalidateQueries({ queryKey: [["memoOut"]] }),
+    queryClient.invalidateQueries({ queryKey: [["memoOutReturn"]] }),
+    queryClient.invalidateQueries({ queryKey: [["memoOutstanding"]] }),
   ]);
 }
 
@@ -272,11 +282,11 @@ export function useSaleDaybookCounts(daybook: DaybookController) {
   return useInventoryDaybookCounts(saleKeys.all, saleApi.daybookCounts, daybook);
 }
 
-/** P-01: open Reserve lines of the customer in the currency, 50 a page with Load more. */
-export function useReserveLines(filter: ReserveLineFilter, enabled = true) {
+/** The customer pickers' lists: 50 a page with Load more, only once a customer and a currency are chosen. */
+function useSourceLines<R>(key: readonly unknown[], fetch: (cursor: string | null) => Promise<{ items: R[]; nextCursor: string | null }>, filter: SourceLineFilter, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: saleKeys.reserveLines(filter),
-    queryFn: ({ pageParam }) => saleApi.reserveLines(filter, pageParam),
+    queryKey: key,
+    queryFn: ({ pageParam }) => fetch(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 10_000,
@@ -285,10 +295,22 @@ export function useReserveLines(filter: ReserveLineFilter, enabled = true) {
   });
 }
 
-/** Rows of the infinite query as the picker shell's data. */
-export function reserveLinePickerData(query: ReturnType<typeof useReserveLines>) {
+/** P-01: open Reserve lines of the customer in the currency. */
+export function useReserveLines(filter: ReserveLineFilter, enabled = true) {
+  return useSourceLines(saleKeys.reserveLines(filter), (cursor) => saleApi.reserveLines(filter, cursor), filter, enabled);
+}
+
+/** P-03: outstanding Memo Out lines of the customer in the currency. */
+export function useMemoOutLines(filter: SourceLineFilter, enabled = true) {
+  return useSourceLines(saleKeys.memoOutLines(filter), (cursor) => saleApi.memoOutLines(filter, cursor), filter, enabled);
+}
+
+type SourceLinesQuery<R> = Pick<ReturnType<typeof useSourceLines<R>>, "data" | "isPending" | "isError" | "error" | "hasNextPage" | "isFetchingNextPage" | "fetchNextPage">;
+
+/** Rows of a customer picker's infinite query as the picker shell's data. */
+export function sourceLinePickerData<R>(query: SourceLinesQuery<R>) {
   return {
-    rows: (query.data?.pages ?? []).flatMap((page) => page.items) as SaleReserveLineRef[],
+    rows: (query.data?.pages ?? []).flatMap((page) => page.items),
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,
@@ -297,6 +319,7 @@ export function reserveLinePickerData(query: ReturnType<typeof useReserveLines>)
     fetchNextPage: () => void query.fetchNextPage(),
   };
 }
+export const reserveLinePickerData = sourceLinePickerData;
 
 // ---------- errors (error-handling.md, backend error-handling) ----------
 
@@ -336,6 +359,15 @@ function earlierSaleRow(values: SaleFormValues | undefined, path: string): numbe
   return earlier >= 0 ? earlier + 1 : undefined;
 }
 
+/** Row quantity over its cap: open Reserve, pending stock, or (sale SA rev 2) the Memo Out line's outstanding. */
+const EXCEEDS_CODES = new Set(["exceeds_open", "exceeds_pending", "exceeds_outstanding"]);
+const REFERENCE_MESSAGES: Record<string, string> = {
+  required: "Pick this item again.",
+  duplicate: "This item is already on the sale. Remove the row.",
+  invalid: "This item is no longer available. Remove the row.",
+  unavailable: "This item is no longer available. Remove the row.",
+};
+
 const amount = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "?");
 
 /** A refused Save / Send / Delete → field and row errors plus one toast ("Row n: …"); edits are always kept. */
@@ -359,10 +391,10 @@ export function mapSaleSaveError(error: unknown, values?: SaleFormValues): SaveO
     return { fieldErrors: rows.map(({ name, message }) => ({ name, message })), message: first ? `Row ${first.row + 1}: ${first.message}` : fallback };
   };
   const exceeds = (entry: { path: string; code: string; params?: Record<string, unknown> }) =>
-    rowError(entry.path, `Only ${amount(entry.params?.availablePcs)} pcs / ${amount(entry.params?.availableWeightCt)} ct are available`);
+    rowError(entry.path, `Only ${amount(entry.params?.availablePcs)} pcs / ${amount(entry.params?.availableWeightCt)} ct are ${entry.code === "exceeds_outstanding" ? "still out on the Memo Out" : "available"}`);
   switch (domainCode) {
     case "SALE_SOURCE_SHORT":
-      return rowsOutcome(detailed.filter((entry) => entry.code === "exceeds_open" || entry.code === "exceeds_pending").map(exceeds), "Some items no longer have enough available. Lower the quantity and save again.");
+      return rowsOutcome(detailed.filter((entry) => EXCEEDS_CODES.has(entry.code)).map(exceeds), "Some items no longer have enough available. Lower the quantity and save again.");
     // lot-based-stock: a lot with nothing left (or too large to take in one sale).
     case "STOCK_LOT_UNAVAILABLE":
       return rowsOutcome(detailed.map((entry) => rowError(entry.path, "This lot has nothing left. Remove the row.")), "Some lots have nothing left. Remove those rows.");
@@ -387,9 +419,11 @@ export function mapSaleSaveError(error: unknown, values?: SaleFormValues): SaveO
       return { fieldErrors: [], message: "A photo couldn't be used. Remove it and add it again." };
     case "VALIDATION_ERROR": {
       const rows = detailed.flatMap((entry) => {
-        if (entry.code === "exceeds_open" || entry.code === "exceeds_pending") return [exceeds(entry)];
+        if (EXCEEDS_CODES.has(entry.code)) return [exceeds(entry)];
         if (entry.code === "invalid_reference" && lineIndexOf(entry.path) !== null) return [rowError(entry.path, "This item is no longer available. Remove the row.")];
         if (entry.code === "duplicate_lot" && lineIndexOf(entry.path) !== null) return [rowError(entry.path, duplicateLotText(earlierSaleRow(values, entry.path)))];
+        // sale SA rev 2: `lines.N.reference` required | duplicate | invalid | unavailable (a From Memo Out row's Memo Out line).
+        if (/^lines\.\d+\.reference$/.test(entry.path)) return [rowError(entry.path, REFERENCE_MESSAGES[entry.code] ?? REFERENCE_MESSAGES.invalid!)];
         if (lineIndexOf(entry.path) !== null) return [rowError(entry.path, entry.code === "required" ? "Required" : "Check this value")];
         return [];
       });

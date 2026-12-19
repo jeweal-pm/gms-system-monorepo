@@ -56,6 +56,12 @@ export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: Ma
     const query = reserveLinesQuery(c);
     return c.json(await master.saleReserveLines(query, { requestId: c.get("requestId") }));
   });
+  // sale SA rev 2 / ADR-0069 D7: From Memo Out picker (same grant, bounds and 503 mapping as the Reserve picker).
+  api.get("/sale/memo-out-lines", async (c) => {
+    requireGrant(c.get("principal"), "sale", "VIEW");
+    const query = reserveLinesQuery(c);
+    return c.json(await master.saleMemoOutLines(query, { requestId: c.get("requestId") }));
+  });
 
   // ---------- photos (ADR-0054 D9; Memo Receive references, owner 2026-11-24) ----------
   api.post("/sale/photos", async (c) => {

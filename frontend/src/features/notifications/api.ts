@@ -29,7 +29,7 @@ export function invalidateForNotification(queryClient: QueryClient, hint: Notifi
       queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY }),
       // sale FE-SL-009: an approved sale moves Reserve lines and Memo Stock instead of the PUs.
       ...(hint?.type === "document.approved"
-        ? (proc === "sale" ? [[["memoStock"]], [["reserve"]]] : proc === "loadToStock" ? [[["purchase"]]] : []).map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+        ? (proc === "sale" ? [[["memoStock"]], [["reserve"]], [["memoOut"]], [["memoOutReturn"]], [["memoOutstanding"]]] : proc === "loadToStock" ? [[["purchase"]]] : []).map((queryKey) => queryClient.invalidateQueries({ queryKey }))
         : []),
     ]);
   }

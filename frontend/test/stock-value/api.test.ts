@@ -5,7 +5,7 @@ import { isCardMissing, isPermissionDenied, loadErrorMessage, stockValueCalls, s
 import { CARD_MISSING, LIST_ERROR, parseListState, parseTxnState, TXN_ERROR } from "@/features/stock-value/model";
 import { valueCardsPageSchema, valueHeaderSchema, valueTransactionsPageSchema } from "@/features/stock-value/types";
 import { controlledInventory, envelope } from "../load-to-stock/fixtures";
-import { HEADER_A, KEY_A, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, txnPage, valuePage } from "./fixtures";
+import { HEADER_A, KEY_A, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, TXN_TOTALS_WIRE, txnPage, valuePage } from "./fixtures";
 
 /** UT-SV-10 (FE-SV-005): request building, bounds, response validation and error mapping of the Stock Value adapter. */
 const params = (query: string) => new URLSearchParams(query);
@@ -100,6 +100,19 @@ describe("UT-SV-10 response validation", () => {
     expect(page.totals).toMatchObject({ balanceWeightCt: "0.720", amount: "9000.00", price: "12500.0000", priceSourceLabel: "Price list" });
     expect(page.items[0]).toMatchObject({ amount: "15500.00", profitLoss: "-47120.00" });
     expect(valueTransactionsPageSchema.parse({ ...txnPage(), opening: { pcs: 0, weightCt: "0.000" } }).opening.amount).toBeNull();
+  });
+
+  it("owner amendment (Total row \"No price\"): the server's `valuation` fills the Total row's price, unit, source and reference", () => {
+    // The inventory response as served: totals carry quantities, amount and P/L only; the card's price is in `valuation`.
+    const bare = TXN_TOTALS_WIRE;
+    const wire = { ...txnPage(), totals: bare, valuation: { unit: "PCS", price: "880.0000", priceSource: "LAST_SALE", priceSourceLabel: "Last sale", priceRef: { docType: "sale", docId: "s1", docNo: "SL-1", docDate: "2026-12-01" } } };
+    const page = valueTransactionsPageSchema.parse(wire);
+    expect(page.totals).toMatchObject({ price: "880.0000", priceUnit: "PCS", priceSource: "LAST_SALE", priceSourceLabel: "Last sale", priceRef: { docId: "s1", docNo: "SL-1", docDate: "2026-12-01" }, amount: "9000.00" });
+    expect("valuation" in page).toBe(false);
+    // Without a price anywhere the Total row stays "No price"; a totals price from the server is kept.
+    expect(valueTransactionsPageSchema.parse({ ...wire, valuation: { unit: "CT", price: null, priceSource: "NONE", priceSourceLabel: null, priceRef: null } }).totals).toMatchObject({ price: null, priceSource: "NONE" });
+    expect(valueTransactionsPageSchema.parse({ ...txnPage(), valuation: wire.valuation }).totals.price).toBe("12500.0000");
+    expect(valueTransactionsPageSchema.parse({ ...wire, valuation: undefined }).totals).toMatchObject({ price: null, priceSource: "NONE" });
   });
 });
 

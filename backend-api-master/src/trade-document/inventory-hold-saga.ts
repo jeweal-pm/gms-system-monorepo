@@ -100,7 +100,9 @@ export async function returnHoldsOf(client: Tx | typeof prisma, lines: readonly 
   const set: HoldSet = new Map();
   if (lines.length === 0) return set;
   const rows = await client.$queryRaw<{ id: string; line_id: string; seq: number; own_stock_id: string; pcs: number; weight_ct: string; settled_pcs: number; settled_weight_ct: string }[]>(Prisma.sql`
-    SELECT id::text AS id, line_id::text AS line_id, seq, own_stock_id::text AS own_stock_id, pcs, weight_ct::text AS weight_ct, settled_pcs, settled_weight_ct::text AS settled_weight_ct
+    SELECT id::text AS id, line_id::text AS line_id, seq, own_stock_id::text AS own_stock_id, pcs, weight_ct::text AS weight_ct,
+      -- sale SA rev 2 / ADR-0069: what a Sale took From Memo Out is not out any more (as readAllocations("memoOut")).
+      settled_pcs + sold_pcs AS settled_pcs, (settled_weight_ct + sold_weight_ct)::text AS settled_weight_ct
     FROM "partner"."memo_out_line_alloc" WHERE line_id = ANY(${lines.map((line) => line.memoOutLineId)}::uuid[]) AND own_stock_id IS NOT NULL`);
   for (const line of lines) {
     const own = rows.filter((row) => row.line_id === line.memoOutLineId).map((row) => ({

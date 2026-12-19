@@ -19,6 +19,8 @@ export type NormalizedLine = {
   memoStockId: string | null; lotKey: string | null; stockCount: number | null; stockId: string; memoReceiveId: string | null; memoReceiveDocNo: string | null;
   /** OWN_STOCK only: the newest Load of the lot (ADR-0058 D2). */
   loadId: string | null; loadDocNo: string | null;
+  /** MEMO_OUT only (sale SA rev 2): the Memo Out line, its Memo Out, number and net unit price (prefill reference). */
+  memoOutLineId?: string | null; memoOutId?: string | null; memoOutDocNo?: string | null; memoOutNetUnitPrice?: string | null;
   attrs: SaleStoneAttrs; priceUnit: PriceUnit;
   pcs: number; weightCt: string; capPcs: number; capWeightCt: string; reserveNetUnitPrice: string | null;
   unitPrice: string; discount: Discount; discountAmount: string; amount: string; itemNote: string; photoIds: string[];
@@ -43,6 +45,7 @@ export function prepareRequest(input: Pick<SaleInput, "customerId" | "shippingAd
     reserveLineIds: [...new Set(input.lines.flatMap((line) => (line.source === "RESERVE" && line.reserveLineId ? [line.reserveLineId] : [])))],
     memoStockIds: [...new Set(input.lines.flatMap((line) => (line.source === "STOCK" && line.memoStockId ? [line.memoStockId] : [])))],
     lotKeys: [...new Set(input.lines.flatMap((line) => (line.source === "STOCK" && !line.memoStockId && line.lotKey ? [line.lotKey] : [])))],
+    memoOutLineIds: [...new Set(input.lines.flatMap((line) => (line.source === "MEMO_OUT" && line.memoOutLineId ? [line.memoOutLineId] : [])))],
     // Memo Receive photos a From Stock line references (owner 2026-11-24): master confirms each against the line's Memo Stock / lot.
     photoRefs: input.lines.flatMap((line) => (line.source === "STOCK" ? line.photoIds.map((fileId) => ({ fileId, ...(line.memoStockId ? { memoStockId: line.memoStockId } : {}), ...(!line.memoStockId && line.lotKey ? { lotKey: line.lotKey } : {}) })) : [])),
     ...(options.saleId ? { saleId: options.saleId } : {}),
@@ -72,6 +75,7 @@ export function normalizeSale(input: SaleInput, prepared: SalePrepared, options:
   const reserveById = new Map(prepared.reserveLines.map((line) => [line.reserveLineId, line]));
   const stockById = new Map(prepared.memoStocks.map((item) => [item.memoStockId, item]));
   const lotByKey = new Map((prepared.memoLots ?? []).map((lot) => [lot.lotKey, lot]));
+  const memoOutById = new Map((prepared.memoOutLines ?? []).map((line) => [line.memoOutLineId, line]));
   const unavailable: FieldError[] = [];
   const exceeds: FieldError[] = [];
   const lines: Omit<NormalizedLine, "discountAmount" | "amount">[] = [];
@@ -91,6 +95,21 @@ export function normalizeSale(input: SaleInput, prepared: SalePrepared, options:
         ...base, reserveLineId: ref.reserveLineId, reserveId: ref.reserveId, reserveDocNo: ref.reserveNo, memoStockId: ref.memoStockId, lotKey: null, stockCount: null, stockId: ref.stockId,
         memoReceiveId: null, memoReceiveDocNo: null, loadId: null, loadDocNo: null, attrs: { stoneCode, stone, shape, size, color, clarity, cutting, quality, lot, location, cerType, cerNo },
         priceUnit: ref.priceUnit, capPcs: ref.openPcs, capWeightCt: fixed(ref.openWeightCt, 3), reserveNetUnitPrice: fixed(ref.netUnitPrice, 4),
+      });
+    } else if (line.source === "MEMO_OUT") {
+      // sale SA rev 2 / ADR-0069 D1: an approved Memo Out line of this customer and currency with stones still out; the stone fields,
+      // Stock ID (null on a lot line → ""), price unit and caps (outstanding + this Sale's applied quantity) come from master.
+      const ref = memoOutById.get(line.memoOutLineId!);
+      if (!ref || ref.status !== "OPEN" || ref.customerId !== input.customerId || ref.currency !== input.currency) {
+        unavailable.push({ path: `lines.${index}.reference`, code: "unavailable" });
+        return;
+      }
+      const { stoneCode, stone, shape, size, color, clarity, cutting, quality, lot, location, cerType, cerNo } = ref;
+      lines.push({
+        ...base, reserveLineId: null, reserveId: null, reserveDocNo: null, memoStockId: null, lotKey: null, stockCount: null, stockId: ref.stockId ?? "",
+        memoReceiveId: null, memoReceiveDocNo: null, loadId: null, loadDocNo: null, attrs: { stoneCode, stone, shape, size, color, clarity, cutting, quality, lot, location, cerType, cerNo },
+        priceUnit: ref.priceUnit, capPcs: ref.outstandingPcs, capWeightCt: fixed(ref.outstandingWeightCt, 3), reserveNetUnitPrice: null,
+        memoOutLineId: ref.memoOutLineId, memoOutId: ref.memoOutId, memoOutDocNo: ref.memoOutNo, memoOutNetUnitPrice: fixed(ref.netUnitPrice, 4),
       });
     } else if (line.source === "OWN_STOCK") {
       // ADR-0058 D2: the group is re-derived from the database; the Stock ID stays "" (the allocation keeps the Stock IDs).
@@ -135,7 +154,7 @@ export function normalizeSale(input: SaleInput, prepared: SalePrepared, options:
   if (duplicates.length > 0) throw validationError(duplicates);
 
   lines.forEach((line, index) => {
-    const code = line.source === "RESERVE" ? "exceeds_open" : "exceeds_pending";
+    const code = line.source === "RESERVE" ? "exceeds_open" : line.source === "MEMO_OUT" ? "exceeds_outstanding" : "exceeds_pending";
     const params = { availablePcs: line.capPcs, availableWeightCt: line.capWeightCt };
     if (line.pcs > line.capPcs) exceeds.push({ path: `lines.${index}.pcs`, code, params });
     if (new Decimal(line.weightCt).greaterThan(line.capWeightCt)) exceeds.push({ path: `lines.${index}.weightCt`, code, params });
@@ -171,10 +190,13 @@ export function normalizeSale(input: SaleInput, prepared: SalePrepared, options:
 }
 
 /** The consumption set of stored / normalized lines (ADR-0054 D6 set semantics). */
-export function consumptionLines(lines: readonly { id: string; source: SaleSource; reserveLineId: string | null; memoStockId: string | null; lotKey?: string | null; pcs: number; weightCt: string }[]): SaleConsumptionLine[] {
+export function consumptionLines(lines: readonly { id: string; source: SaleSource; reserveLineId: string | null; memoStockId: string | null; lotKey?: string | null; memoOutLineId?: string | null; pcs: number; weightCt: string }[]): SaleConsumptionLine[] {
   // v1 shape for legacy lines (memoStockId); v2 (ADR-0055 D7): `lotKey` for a lot line, no item for a lot Reserve line.
   // OWN_STOCK lines never go to master (ADR-0058 D4): inventory consumes its own stock locally.
-  return lines.filter((line) => line.source !== "OWN_STOCK").map((line) => ({
+  // MEMO_OUT (sale SA rev 2): only the Memo Out line; master settles it on the line's allocation.
+  return lines.filter((line) => line.source !== "OWN_STOCK").map((line) => (line.source === "MEMO_OUT" ? {
+    lineId: line.id, source: "MEMO_OUT" as const, memoOutLineId: line.memoOutLineId!, pcs: line.pcs, weightCt: new Decimal(line.weightCt).toFixed(3),
+  } : {
     lineId: line.id, source: line.source as "RESERVE" | "STOCK", ...(line.source === "RESERVE" ? { reserveLineId: line.reserveLineId! } : {}),
     ...(line.memoStockId ? { memoStockId: line.memoStockId } : line.lotKey ? { lotKey: line.lotKey } : {}),
     pcs: line.pcs, weightCt: new Decimal(line.weightCt).toFixed(3),

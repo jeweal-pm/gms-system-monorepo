@@ -83,7 +83,7 @@ describe("IT-SL-06b Approve Center Sale menu", () => {
     const keys: unknown[] = [];
     const client = { invalidateQueries: vi.fn(async ({ queryKey }: { queryKey: unknown }) => void keys.push(queryKey)) };
     await invalidateAfterReview(client as never, "sale", "approve");
-    expect(keys).toEqual([["inventory"], [["memoStock"]], [["reserve"]]]);
+    expect(keys).toEqual([["inventory"], [["memoStock"]], [["reserve"]], [["memoOut"]], [["memoOutReturn"]], [["memoOutstanding"]]]);
   });
 });
 
@@ -98,7 +98,7 @@ describe("IT-SL-06c notifications for documentType sale", () => {
     const keys: unknown[] = [];
     const client = { invalidateQueries: vi.fn(async ({ queryKey }: { queryKey: unknown }) => void keys.push(queryKey)) };
     await invalidateForNotification(client as never, { type: "document.approved", documentType: "sale" });
-    expect(keys).toEqual([["inventory"], [["memoStock"]], [["reserve"]]]);
+    expect(keys).toEqual([["inventory"], [["memoStock"]], [["reserve"]], [["memoOut"]], [["memoOutReturn"]], [["memoOutstanding"]]]);
     keys.length = 0;
     await invalidateForNotification(client as never, { type: "approval.pending", documentType: "sale" });
     expect(keys).toEqual([["inventory"]]);

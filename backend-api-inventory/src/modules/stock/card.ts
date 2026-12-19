@@ -1,6 +1,6 @@
 import { AppError } from "../../platform/errors";
 import { Decimal, Prisma, type Client, type Dec } from "../../platform/db";
-import { ADJUSTMENT_SOURCED_TYPES, HIDDEN_STOCK_ID_TYPES, MERGE_SPLIT_SOURCED_TYPES, MOVEMENT_KINDS, RESERVE_OUT_KINDS, STOCK_SOURCED_TYPES, TRANSFER_SOURCED_TYPES, documentTypeLabel } from "./card-kinds";
+import { ADJUSTMENT_SOURCED_TYPES, CARD_VIEW_KINDS, HIDDEN_STOCK_ID_TYPES, MEMO_OUT_DOCUMENT_TYPES, MERGE_SPLIT_SOURCED_TYPES, MOVEMENT_KINDS, STOCK_SOURCED_TYPES, TRANSFER_SOURCED_TYPES, documentTypeLabel } from "./card-kinds";
 
 /**
  * Stock Card read functions (stock-card SA rev 1, ADR-0056 D1-D8; architecture.md "Read paths" and "Entry computation").
@@ -176,26 +176,39 @@ function saleAmountsPerStockCte(cardFilter: Prisma.Sql): Prisma.Sql {
 export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null, options: EntriesOptions = {}): Prisma.Sql {
   // Stock Card (2026-12-11 owner change): a Reserve is OUT; the part of it a Sale took is moved off the Reserve row (the Sale row
   // shows it), so a fully sold Reserve leaves only the Sale row and a partly sold one shows both. Stock Value keeps D4 (book stock).
-  const kinds = options.reserveOut ? RESERVE_OUT_KINDS : MOVEMENT_KINDS;
+  const kinds = options.reserveOut ? CARD_VIEW_KINDS : MOVEMENT_KINDS;
   const withPl = options.withPl === true;
+  // Stock Value (withPl) also carries the memo channel: the cost of what is still out on memo (stock-value rev 4 amendment A-2).
+  const memoCost = (pcs: string, weight: string) => Prisma.raw(`-(CASE WHEN s."price_unit" = 'PER_CT' THEN ${weight} ELSE ${pcs}::numeric END) * s."unit_cost_base"`);
+  const extra = (cost: Prisma.Sql, moCost: Prisma.Sql) => (withPl ? Prisma.sql`, ${cost}, ${moCost}` : Prisma.empty);
   const soldFromReserve = options.reserveOut
     ? Prisma.sql`
       UNION ALL
       SELECT s."card_key", s."id", s."stock_id", s."status", s."vendor_id", s."vendor_name_snapshot", s."ref_doc_date", s."ref_doc_no", s."created_at",
-        'reserve'::varchar, l."reserve_id", a."pcs", a."weight_ct", NULL::timestamptz${withPl ? Prisma.sql`, 0::numeric` : Prisma.empty}
+        'reserve'::varchar, l."reserve_id", a."pcs", a."weight_ct", NULL::timestamptz${extra(Prisma.sql`0::numeric`, Prisma.sql`0::numeric`)}
       FROM "inventory"."stock" s JOIN "inventory"."sale_line_alloc" a ON a."own_stock_uuid" = s."id" JOIN "inventory"."sale_line" l ON l."id" = a."sale_line_id"
       WHERE ${cardFilter} AND l."source" = 'RESERVE' AND l."reserve_id" IS NOT NULL`
     : Prisma.empty;
+  // sale SA rev 2 / stock-card rev 3: the part of a Memo Out that a Sale From Memo Out took (own stock: memo_out -> sold, `SALE_OUT`) is
+  // moved off the Memo Out row onto the Sale row, in BOTH views (the Memo Out kinds are book movements, A-1). Live Sales only: the
+  // applied allocation exists only while the Sale is applied. The add-back carries the Memo Out's date (SQ-SL-11 default).
+  const soldFromMemoOut = Prisma.sql`
+      UNION ALL
+      SELECT s."card_key", s."id", s."stock_id", s."status", s."vendor_id", s."vendor_name_snapshot", s."ref_doc_date", s."ref_doc_no", s."created_at",
+        'memo-out'::varchar, l."memo_out_id", a."pcs", a."weight_ct", NULL::timestamptz${extra(Prisma.sql`0::numeric`, Prisma.sql`${memoCost('a."pcs"', 'a."weight_ct"')}`)}
+      FROM "inventory"."stock" s JOIN "inventory"."sale_line_alloc" a ON a."own_stock_uuid" = s."id" JOIN "inventory"."sale_line" l ON l."id" = a."sale_line_id"
+      WHERE ${cardFilter} AND l."source" = 'MEMO_OUT' AND l."memo_out_id" IS NOT NULL`;
   return Prisma.sql`
   mv AS (
     SELECT s."card_key", s."id" AS "stock_uuid", s."stock_id", s."status", s."vendor_id", s."vendor_name_snapshot" AS "vendor_name", s."ref_doc_date", s."ref_doc_no",
-      s."created_at" AS "stock_created", m."document_type", m."document_id", m."pcs_delta", m."weight_delta", m."created_at"${withPl ? Prisma.sql`, m."cost_delta_base" AS "cost"` : Prisma.empty}
+      s."created_at" AS "stock_created", m."document_type", m."document_id", m."pcs_delta", m."weight_delta", m."created_at"${extra(Prisma.sql`m."cost_delta_base" AS "cost"`,
+        Prisma.sql`CASE WHEN m."document_type" = ANY(${[...MEMO_OUT_DOCUMENT_TYPES]}::text[]) THEN ${memoCost('m."pcs_delta"', 'm."weight_delta"')} ELSE 0 END AS "mo_cost"`)}
     FROM "inventory"."stock" s JOIN "inventory"."stock_movement" m ON m."stock_uuid" = s."id"
-    WHERE ${cardFilter} AND m."kind" = ANY(${[...kinds]}::text[])${soldFromReserve}
+    WHERE ${cardFilter} AND m."kind" = ANY(${[...kinds]}::text[])${soldFromReserve}${soldFromMemoOut}
   ),
   ps AS (
     SELECT "card_key", "stock_uuid", "stock_id", "status", "vendor_id", "vendor_name", "ref_doc_date", "ref_doc_no", "stock_created", "document_type", "document_id",
-      sum("pcs_delta")::int AS "pcs", sum("weight_delta") AS "weight", min("created_at") AS "first_at", count("created_at")::int AS "n_mv"${withPl ? Prisma.sql`, sum("cost") AS "cost"` : Prisma.empty}
+      sum("pcs_delta")::int AS "pcs", sum("weight_delta") AS "weight", min("created_at") AS "first_at", count("created_at")::int AS "n_mv"${withPl ? Prisma.sql`, sum("cost") AS "cost", sum("mo_cost") AS "mo_cost"` : Prisma.empty}
     FROM mv
     GROUP BY "card_key", "stock_uuid", "stock_id", "status", "vendor_id", "vendor_name", "ref_doc_date", "ref_doc_no", "stock_created", "document_type", "document_id"
   ),
@@ -204,7 +217,7 @@ export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null, optio
   ),
   doc AS (
     SELECT p."card_key", p."document_type", p."document_id", p."split_key", sum(p."pcs")::int AS "pcs", sum(p."weight") AS "weight",
-      min(min(p."first_at")) OVER (PARTITION BY p."card_key", p."document_type", p."document_id") AS "first_at"${withPl ? Prisma.sql`, sum(p."cost") AS "cost"` : Prisma.empty},
+      min(min(p."first_at")) OVER (PARTITION BY p."card_key", p."document_type", p."document_id") AS "first_at"${withPl ? Prisma.sql`, sum(p."cost") AS "cost", sum(p."mo_cost") AS "mo_cost"` : Prisma.empty},
       min(p."stock_id") FILTER (WHERE (p."pcs" <> 0 OR p."weight" <> 0) AND p."document_type" <> ALL(${[...HIDDEN_STOCK_ID_TYPES]}::text[])) AS "stock_id",
       (count(*) FILTER (WHERE (p."pcs" <> 0 OR p."weight" <> 0) AND p."document_type" <> ALL(${[...HIDDEN_STOCK_ID_TYPES]}::text[])))::int AS "stock_count",
       COALESCE(bool_or(p."stock_id" ILIKE ${pattern}::text AND (p."pcs" <> 0 OR p."weight" <> 0) AND p."document_type" <> ALL(${[...HIDDEN_STOCK_ID_TYPES]}::text[])), false) AS "stock_match",
@@ -218,7 +231,9 @@ export function entriesSql(cardFilter: Prisma.Sql, pattern: string | null, optio
   )${withPl ? saleAmountsCte(cardFilter, true) : Prisma.empty},
   dated AS (
     SELECT d."card_key", d."document_type", d."document_id", d."split_key", d."pcs", d."weight", d."first_at", d."stock_id", d."stock_count", d."stock_match",
-      ${withPl ? Prisma.sql`d."cost", COALESCE(sl."amount", 0) - d."cost" AS "pl_delta",` : Prisma.empty}
+      ${withPl ? Prisma.sql`d."cost", COALESCE(sl."amount", 0) - d."cost" AS "pl_delta", d."mo_cost",
+      CASE WHEN d."document_type" = ANY(${[...MEMO_OUT_DOCUMENT_TYPES]}::text[]) THEN -d."pcs" ELSE 0 END AS "mo_pcs",
+      CASE WHEN d."document_type" = ANY(${[...MEMO_OUT_DOCUMENT_TYPES]}::text[]) THEN -d."weight" ELSE 0 END AS "mo_w",` : Prisma.empty}
       CASE WHEN d."document_type" = ANY(${[...STOCK_SOURCED_TYPES]}::text[]) THEN COALESCE(d."stock_date", (d."first_at" AT TIME ZONE 'Asia/Bangkok')::date)
         WHEN d."document_type" = ANY(${[...TRANSFER_SOURCED_TYPES]}::text[]) THEN COALESCE(t."doc_date", (d."first_at" AT TIME ZONE 'Asia/Bangkok')::date)
         WHEN d."document_type" = ANY(${[...ADJUSTMENT_SOURCED_TYPES]}::text[]) THEN COALESCE(a."doc_date", (d."first_at" AT TIME ZONE 'Asia/Bangkok')::date)
@@ -266,6 +281,13 @@ export function balanceSql(view: CardView): { pcs: Prisma.Sql; weight: Prisma.Sq
 }
 
 /**
+ * Stock Value (stock-value rev 4 A-2/A-4): what the ACTIVE stocks of a card have out on memo now, and its cost (`unit_cost_base` x the
+ * quantity in each stock's own price unit, company currency). Aggregate columns over stock alias `s`.
+ */
+export const MEMO_OUT_NOW = Prisma.sql`sum(s."memo_out_pcs")::int AS "mo_pcs", sum(s."memo_out_weight_ct") AS "mo_w",
+  sum(CASE WHEN s."price_unit" = 'PER_CT' THEN s."memo_out_weight_ct" ELSE s."memo_out_pcs"::numeric END * s."unit_cost_base") AS "mo_cost"`;
+
+/**
  * The CTE `g` of the list: one row per card (card_key, bal_pcs, bal_w, newest_id, vendor_count). `CURRENT` (no Start, no Due)
  * groups the ACTIVE stocks' book balance; `RANGE` builds it from the document entries (balance at Due, cards that moved in
  * the range or still hold a balance). Shared by Stock Card and Stock Value so both lists show the same cards and balances.
@@ -291,7 +313,10 @@ export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "fr
           COALESCE(sum("pcs") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0)::int AS "bal_pcs",
           COALESCE(sum("weight") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0) AS "bal_w",
           COALESCE(bool_or((${start}::date IS NULL OR "doc_date" >= ${start}::date) AND (${due}::date IS NULL OR "doc_date" <= ${due}::date)), false) AS "moved"${view.withPl ? Prisma.sql`,
-          COALESCE(sum("pl_delta") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0) AS "pl"` : Prisma.empty}
+          COALESCE(sum("pl_delta") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0) AS "pl",
+          COALESCE(sum("mo_pcs") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0)::int AS "mo_pcs",
+          COALESCE(sum("mo_w") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0) AS "mo_w",
+          COALESCE(sum("mo_cost") FILTER (WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)), 0) AS "mo_cost"` : Prisma.empty}
         FROM dated GROUP BY "card_key"
       ),
       nv AS (
@@ -299,17 +324,17 @@ export function groupedCardsSql(params: Pick<CardsParams, "q" | "location" | "fr
         FROM "inventory"."stock" s WHERE s."status" = 'ACTIVE' AND s."card_key" IN (SELECT "card_key" FROM agg) GROUP BY s."card_key"
       ),
       g AS (
-        SELECT a."card_key", a."bal_pcs", a."bal_w", nv."newest_id", nv."vendor_count"${view.withPl ? Prisma.sql`, a."pl"` : Prisma.empty}
+        SELECT a."card_key", a."bal_pcs", a."bal_w", nv."newest_id", nv."vendor_count"${view.withPl ? Prisma.sql`, a."pl", a."mo_pcs", a."mo_w", a."mo_cost"` : Prisma.empty}
         FROM agg a JOIN nv ON nv."card_key" = a."card_key"
-        WHERE a."moved" OR a."bal_pcs" <> 0 OR a."bal_w" <> 0
+        WHERE a."moved" OR a."bal_pcs" <> 0 OR a."bal_w" <> 0${view.withPl ? Prisma.sql` OR a."mo_pcs" <> 0 OR a."mo_w" <> 0` : Prisma.empty}
       )`
     : Prisma.sql`
       g AS (
         SELECT s."card_key", sum(${book.pcs})::int AS "bal_pcs", sum(${book.weight}) AS "bal_w",
-          (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"
+          (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"${view.withPl ? Prisma.sql`, ${MEMO_OUT_NOW}` : Prisma.empty}
         FROM "inventory"."stock" s WHERE s."status" = 'ACTIVE' ${location}
         GROUP BY s."card_key"
-        HAVING (sum(${book.pcs}) <> 0 OR sum(${book.weight}) <> 0) ${searchHaving}
+        HAVING (sum(${book.pcs}) <> 0 OR sum(${book.weight}) <> 0${view.withPl ? Prisma.sql` OR sum(s."memo_out_pcs") <> 0 OR sum(s."memo_out_weight_ct") <> 0` : Prisma.empty}) ${searchHaving}
       )`;
 
   return { sql: grouped, ranged };
@@ -347,10 +372,10 @@ export async function readOptions(client: Client): Promise<{ locations: string[]
 // ---------- header ----------
 
 /** The CTE `g` of one card's header (current book balance of its ACTIVE stocks); shared with Stock Value. */
-export const headerGroupSql = (cardKey: string, view: CardView = {}) => Prisma.sql`
+export const headerGroupSql = (cardKey: string, view: EntriesOptions = {}) => Prisma.sql`
   g AS (
     SELECT s."card_key", sum(${balanceSql(view).pcs})::int AS "bal_pcs", sum(${balanceSql(view).weight}) AS "bal_w",
-      (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"
+      (array_agg(s."id" ORDER BY s."created_at" DESC, s."id" DESC))[1] AS "newest_id", count(DISTINCT s."vendor_id")::int AS "vendor_count"${view.withPl ? Prisma.sql`, ${MEMO_OUT_NOW}` : Prisma.empty}
     FROM "inventory"."stock" s WHERE s."card_key" = ${cardKey} AND s."status" = 'ACTIVE' GROUP BY s."card_key"
   )`;
 

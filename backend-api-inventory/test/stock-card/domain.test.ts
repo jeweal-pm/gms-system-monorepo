@@ -8,7 +8,7 @@ import { AppError, errorBody } from "../../src/platform/errors";
 import { type AppEnv, errorResponse, parse } from "../../src/platform/http";
 import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
-import { ADJUSTMENT_SOURCED_TYPES, CARD_KINDS, DOCUMENT_TYPES, HIDDEN_STOCK_ID_TYPES, MOVEMENT_KINDS, RESERVE_OUT_KINDS, STOCK_SOURCED_TYPES, classifyKind, documentTypeLabel, stockIdVisible } from "../../src/modules/stock/card-kinds";
+import { ADJUSTMENT_SOURCED_TYPES, CARD_KINDS, CARD_VIEW_KINDS, MEMO_OUT_KINDS, DOCUMENT_TYPES, HIDDEN_STOCK_ID_TYPES, MOVEMENT_KINDS, RESERVE_OUT_KINDS, STOCK_SOURCED_TYPES, classifyKind, documentTypeLabel, stockIdVisible } from "../../src/modules/stock/card-kinds";
 import { balanceSql, directionOf, entriesSql, likePattern, readCards, readHeader, readTransactions, type CardsParams, type TransactionsParams } from "../../src/modules/stock/card";
 import { ReportGuard, isQueryCanceled, runReport } from "../../src/modules/reports/stock-card/guard";
 import { cardKeyParam, cardsQuerySchema, holdMetadataSchema, transactionsQuerySchema } from "../../src/modules/reports/stock-card/schemas";
@@ -30,8 +30,22 @@ describe("UT-SC-01 CARD_KINDS registry", () => {
     expect(RESERVE_OUT_KINDS).toEqual([...MOVEMENT_KINDS, "HOLD_RESERVE", "RELEASE_RESERVE"].sort());
     expect(balanceSql({}).pcs.sql).toContain("reserved_pcs");
     expect(balanceSql({ reserveOut: true }).pcs.sql).not.toContain("reserved");
-    expect(entriesSql(Prisma.sql`true`, null).sql).not.toContain("sale_line_alloc");
-    expect(entriesSql(Prisma.sql`true`, null, { reserveOut: true }).sql).toContain("sale_line_alloc");
+    expect(entriesSql(Prisma.sql`true`, null).sql).not.toContain("'reserve'::varchar");
+    expect(entriesSql(Prisma.sql`true`, null, { reserveOut: true }).sql).toContain("'reserve'::varchar");
+  });
+
+  it("UT-SC-R3-01 (sale SA rev 2, amendment A-1): the Memo Out kinds stay book movements; both views move the part sold From Memo Out onto the Sale row", () => {
+    expect(MEMO_OUT_KINDS).toEqual(["MEMO_OUT", "MEMO_OUT_RETURN", "MEMO_OUT_RETURN_REVERSAL", "MEMO_OUT_REVERSAL"]);
+    for (const kind of MEMO_OUT_KINDS) expect(MOVEMENT_KINDS).toContain(kind);
+    expect(CARD_VIEW_KINDS).toBe(RESERVE_OUT_KINDS);
+    for (const view of [{}, { reserveOut: true }]) {
+      const sql = entriesSql(Prisma.sql`true`, null, view).sql;
+      expect(sql).toContain("'memo-out'::varchar, l.\"memo_out_id\"");
+      expect(sql).toContain("l.\"source\" = 'MEMO_OUT'");
+      expect(sql).not.toContain("mo_cost");
+    }
+    // Stock Value (withPl) carries the memo channel at cost
+    expect(entriesSql(Prisma.sql`true`, null, { withPl: true }).sql).toContain("\"mo_cost\"");
   });
 
   it("an unknown kind is excluded (no classification) and never reaches the SQL kind array", () => {

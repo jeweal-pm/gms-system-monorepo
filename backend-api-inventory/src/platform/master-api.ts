@@ -48,10 +48,23 @@ export type SaleReference = {
   customers: { id: string; code: string; name: string; active: boolean; currency: string | null; addresses: { id: string; type: string; label: string; isDefault: boolean }[] }[];
   currencies: string[]; companyCurrency: string | null; chargeTypes: string[]; numbering: { configured: boolean }; stone: unknown;
 };
+/**
+ * sale SA rev 2 api-contract `MemoOutLineRef`: an approved Memo Out line of the customer with stones still out. No cost, vendor or
+ * Memo Stock price; `unitPrice` / `netUnitPrice` are the Memo Out line's own (customer document) price.
+ */
+export type MemoOutLineRef = SaleStoneAttrs & {
+  memoOutLineId: string; memoOutId: string; memoOutNo: string; memoOutDate: string; dueDate: string;
+  stockKind: "MEMO_STOCK" | "OWN_STOCK"; stockId: string | null; lotKey: string | null; stockCount: number | null; priceUnit: PriceUnit;
+  sentPcs: number; sentWeightCt: string; returnedPcs: number; returnedWeightCt: string; soldPcs: number; soldWeightCt: string;
+  outstandingPcs: number; outstandingWeightCt: string; unitPrice: string; netUnitPrice: string;
+};
+export type PreparedMemoOutLine = MemoOutLineRef & { status: "OPEN" | "CLOSED" | "UNAVAILABLE"; customerId: string; currency: string };
 export type SaleReserveLineSearch = { customerId: string; currency: string; q?: string; from?: string; to?: string; exclude: string[]; cursor?: string | null; limit: number };
 export type SalePrepareRequest = {
   party?: { customerId: string; shippingAddressId: string; invoiceAddressId: string; keepCustomerId?: string };
   currency: string; reserveLineIds: string[]; memoStockIds: string[]; lotKeys?: string[]; saleId?: string;
+  /** sale SA rev 2: Memo Out lines of From Memo Out lines. */
+  memoOutLineIds?: string[];
 };
 export type PreparedReserveLine = ReserveLineRef & { status: "OPEN" | "CLOSED" | "UNAVAILABLE"; customerId: string; currency: string };
 export type PreparedStock = {
@@ -69,10 +82,13 @@ export type SalePrepared = {
   reserveLines: PreparedReserveLine[]; memoStocks: PreparedStock[];
   /** ADR-0055 D7: Memo Stock lots of From Stock lot lines (group snapshot, available incl. this Sale's own). */
   memoLots?: PreparedLot[];
+  /** sale SA rev 2: Memo Out lines (absent from an older master = none). */
+  memoOutLines?: PreparedMemoOutLine[];
 };
 export type PreparedLot = { lotKey: string; status: "OK" | "UNAVAILABLE"; stockCount?: number; priceUnit?: PriceUnit; attrs?: SaleStoneAttrs; pendingPcs?: number; pendingWeightCt?: string };
 /** v2 (ADR-0055 D7): a STOCK line names `memoStockId` (legacy) or `lotKey`; a RESERVE line may omit `memoStockId`. */
-export type SaleConsumptionLine = { lineId: string; source: "RESERVE" | "STOCK"; reserveLineId?: string; memoStockId?: string; lotKey?: string; pcs: number; weightCt: string };
+/** sale SA rev 2: a MEMO_OUT line names only its Memo Out line. */
+export type SaleConsumptionLine = { lineId: string; source: "RESERVE" | "STOCK" | "MEMO_OUT"; reserveLineId?: string; memoOutLineId?: string; memoStockId?: string; lotKey?: string; pcs: number; weightCt: string };
 /** Master's per-stock allocation of a line (server-to-server only, copied into sale_line_alloc; never returned publicly). */
 export type SaleLineAllocation = { lineId: string; rows: { seq: number; source?: "MEMO_STOCK" | "OWN_STOCK"; stockUuid: string; stockId: string; pcs: number; weightCt: string }[] };
 export type SaleConsumptionRequest = { saleDocNo: string; customerId: string; currency: string; lines: SaleConsumptionLine[] };
@@ -187,6 +203,11 @@ export class MasterApi {
   }
 
   /** Save / Submit / detail validation reads (≤ 4 master queries, no lock). */
+  /** sale SA rev 2 / ADR-0069 D7: the From Memo Out picker page (same search shape as the Reserve picker). */
+  saleMemoOutLines(input: SaleReserveLineSearch, options?: CallOptions) {
+    return this.read(() => this.transport.json<{ items: MemoOutLineRef[]; nextCursor: string | null }>("POST", "/sale/memo-out-lines/search", input, options));
+  }
+
   salePrepare(input: SalePrepareRequest, options?: CallOptions) {
     return this.read(() => this.transport.json<SalePrepared>("POST", "/sale/prepare", input, options));
   }

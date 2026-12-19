@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Decimal, Prisma, type Dec } from "../../src/platform/db";
 import { AppError } from "../../src/platform/errors";
 import { readValueCards } from "../../src/modules/stock/value";
-import { cumulativePl, valuate, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { cumulativePl, memoAmount, valuate, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { canRun, startHarness, type Harness } from "../support/harness";
 import { cleanupLoads, internalApi, seedLoad, type Internal } from "../stock-card/support";
@@ -190,12 +190,15 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       const code = `${tagOf("P2")}${uniq()}X`;
       const load = await seed({ stoneCode: code, pcs: 2, weightCt: "1.240", salePrice: "12500", unitCost: "8000" });
       expect((await internal.hold("memo-out", doc(), [{ stockUuid: load.id, pcs: 2, weightCt: "1.240" }], { docDate: "2026-09-10", party: party() })).status).toBe(200);
-      expect((await list(`?q=${code}`)).total).toBe(0); // nothing left now
+      // stock-value rev 4 (A-2): nothing in hand, but the stones out on memo still count at cost (8,000 x 1.240), so the card stays listed
+      const now = await list(`?q=${code}`);
+      expect(now.total).toBe(1);
+      expect(now.items[0]).toMatchObject({ balancePcs: 0, memoOutPcs: 2, memoOutWeightCt: "1.240", memoOutCost: "9920.00", amount: "9920.00" });
       const past = await list(`?q=${code}&from=2026-09-01&to=2026-09-05`);
       expect(past).toMatchObject({ mode: "RANGE", asOf: "2026-09-05", total: 1 });
       expect(past.items[0]).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.240", price: "12500.0000", amount: "15500.00", profitLoss: "-9920.00" });
       const after = await list(`?q=${code}&from=2026-09-01&to=2026-09-20`);
-      expect(after.items[0]).toMatchObject({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "-9920.00", price: "12500.0000" });
+      expect(after.items[0]).toMatchObject({ balancePcs: 0, balanceWeightCt: "0.000", amount: "9920.00", memoOutPcs: 2, memoOutCost: "9920.00", profitLoss: "-9920.00", price: "12500.0000" });
     });
   });
 
@@ -306,9 +309,9 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(by("1")).toMatchObject({ price: null, priceSource: "NONE", priceSourceLabel: null, amount: null, profitLoss: "0.00", balancePcs: 3, balanceWeightCt: "0.900" });
       expect(by("2")).toMatchObject({ amount: "2000.00", profitLoss: "0.00" });
       expect(by("3")).toMatchObject({ amount: "2000.00", profitLoss: "-800.00" }); // cost 400 x 2.000 ct came in, nothing sold
-      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "-800.00", pricedCards: 2, unpricedCards: 1, noCostCards: 2 });
+      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "-800.00", pricedCards: 2, unpricedCards: 1, noCostCards: 2, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
       const empty = await list(`?q=${tag}-nothing`);
-      expect(empty.totals).toEqual({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 0, noCostCards: 0 });
+      expect(empty.totals).toEqual({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 0, noCostCards: 0, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
       const noneOnly = await list(`?q=${tag}-1`);
       expect(noneOnly.totals).toMatchObject({ amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 1 });
     });
@@ -361,7 +364,13 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
         const { stocks, last } = expected.get(row.stoneCode)!;
         const book = { pcs: stocks.reduce((sum, s) => sum + s.onHandPcs + s.reservedPcs, 0), weightCt: stocks.reduce((sum, s) => sum.plus(s.onHandWeightCt).plus(s.reservedWeightCt), new Decimal(0)).toFixed(3) };
         const mirror = valuate(stocks, last);
-        const value = mirror.value(book);
+        // stock-value rev 4 (A-2): the part of each stock out on memo (loaded - book) at its unit cost, in its own price unit
+        const memo = stocks.reduce((sum, st) => {
+          const pcs = st.pcs - st.onHandPcs - st.reservedPcs;
+          const weight = new Decimal(st.weightCt).minus(st.onHandWeightCt).minus(st.reservedWeightCt);
+          return { pcs: sum.pcs + pcs, weightCt: sum.weightCt.plus(weight), cost: sum.cost.plus(new Decimal(st.unitCostBase).times(st.priceUnit === "PER_CT" ? weight : pcs)) };
+        }, { pcs: 0, weightCt: new Decimal(0), cost: new Decimal(0) });
+        const value = { amount: memoAmount(mirror.price ? mirror.price.toString() : null, mirror.unit === "PCS" ? String(book.pcs) : book.weightCt, { pcs: memo.pcs, weightCt: memo.weightCt.toString(), cost: memo.cost.toString() }) };
         // rev 3: the Load of every stock is one entry of the card; its cost is unit cost x the quantity of the stock's price unit
         const [pl] = cumulativePl([{ costDeltas: stocks.map((s) => new Decimal(s.unitCostBase).times(s.priceUnit === "PER_CT" ? s.weightCt : s.pcs).toDecimalPlaces(2).toFixed(2)), saleAmounts: [] }]);
         expect({ unit: row.unit, price: row.price, priceSource: row.priceSource, amount: row.amount, profitLoss: row.profitLoss }, `${row.stoneCode} ${JSON.stringify(rows.filter((r) => r.code === row.stoneCode))} ${JSON.stringify(last)}`).toEqual({
@@ -444,7 +453,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(pages.map((page) => page.items.length)).toEqual([25, 25, 10]);
       for (const page of pages) {
         expect(page.total).toBe(60);
-        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 40 });
+        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 40, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
         expect(page.totals.pricedCards + page.totals.unpricedCards).toBe(page.total);
       }
       for (const row of pages.flatMap((page) => page.items)) {
@@ -532,19 +541,20 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(value.items.map((row) => [row.docType, row.docDate, row.inPcs, row.inWeightCt, row.outPcs, row.outWeightCt, row.balancePcs, row.balanceWeightCt, row.stockId]))
         .toEqual(card.items.map((row: any) => [row.docType, row.docDate, row.inPcs, row.inWeightCt, row.outPcs, row.outWeightCt, row.balancePcs, row.balanceWeightCt, row.stockId]));
       expect(value.items.map((row) => [row.amount, row.profitLoss, row.price, row.priceSource])).toEqual([
-        ["2000.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1500.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1000.00", "-800.00", "1000.0000", "PRICE_LIST"],
+        // stock-value rev 4 (A-2): in hand at price + what is out on memo at cost (400 / ct)
+        ["2000.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1700.00", "-800.00", "1000.0000", "PRICE_LIST"], ["1400.00", "-800.00", "1000.0000", "PRICE_LIST"],
       ]);
       expect(value.items[1].stockId).toBeNull();
-      expect(value.totals).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.000", amount: "1000.00", profitLoss: "-800.00", inPcs: 4, outPcs: 2 });
+      expect(value.totals).toMatchObject({ balancePcs: 2, balanceWeightCt: "1.000", amount: "1400.00", profitLoss: "-800.00", inPcs: 4, outPcs: 2 });
       expect(value.opening).toEqual({ pcs: 0, weightCt: "0.000", amount: "0.00", profitLoss: "0.00" });
       // a Start after the first document: the opening balance is valued, the rows keep their true value
       const ranged = await detail(key, "?from=2026-09-08&pageSize=50");
       expect(ranged.opening).toEqual({ pcs: 4, weightCt: "2.000", amount: "2000.00", profitLoss: "-800.00" }); // the cost that came in before Start
-      expect(ranged.items.map((row) => row.amount)).toEqual(["1500.00", "1000.00"]);
+      expect(ranged.items.map((row) => row.amount)).toEqual(["1700.00", "1400.00"]);
       // search, sort and paging do not change a row's value
       const searched = await detail(key, `?q=${encodeURIComponent("Nida")}&pageSize=50`);
-      expect(searched.items.map((row) => row.amount)).toEqual(["1500.00", "1000.00"]);
-      expect(searched.totals.amount).toBe("1000.00"); // the closing value is independent of q
+      expect(searched.items.map((row) => row.amount)).toEqual(["1700.00", "1400.00"]);
+      expect(searched.totals.amount).toBe("1400.00"); // the closing value is independent of q
       const byLoss = (dir: string) => detail(key, `?sort=profitLoss&dir=${dir}&pageSize=50`);
       // equal figures: ties stay chronological in both directions
       for (const dir of ["asc", "desc"]) expect((await byLoss(dir)).items.map((row) => [row.docType, row.profitLoss])).toEqual([["load-to-stock", "-800.00"], ["memo-out", "-800.00"], ["memo-out", "-800.00"]]);

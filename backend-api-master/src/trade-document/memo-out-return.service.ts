@@ -107,8 +107,9 @@ async function completeReturnLines(tx: Tx, input: MemoOutReturnInput): Promise<M
       references.push({ path: `lines.${index}.memoOutLineId`, code: "invalid_reference" });
       return line;
     }
-    const outstandingPcs = row.pcs - row.returnedPcs;
-    const outstandingWeight = row.weightCt.minus(row.returnedWeightCt);
+    // sale SA rev 2 / ADR-0069 D4: outstanding = out − returned − sold From Memo Out.
+    const outstandingPcs = row.pcs - row.returnedPcs - row.soldPcs;
+    const outstandingWeight = row.weightCt.minus(row.returnedWeightCt).minus(row.soldWeightCt);
     if (line.pcs > outstandingPcs) quantities.push({ path: `lines.${index}.pcs`, code: "exceeds_outstanding" });
     if (new Decimal(line.weightCt).gt(outstandingWeight)) quantities.push({ path: `lines.${index}.weightCt`, code: "exceeds_outstanding" });
     return {
@@ -203,6 +204,9 @@ type OutstandingRow = {
   weight_ct: Dec | string;
   returned_pcs: number;
   returned_weight_ct: Dec | string;
+  /** sale SA rev 2: sold From Memo Out (absent = 0). */
+  sold_pcs?: number;
+  sold_weight_ct?: Dec | string;
   price_unit: string;
   unit_price: Dec | string;
   amount: Dec | string;
@@ -212,8 +216,8 @@ const dec = (value: Dec | string) => new Decimal(value.toString());
 
 export function toOutstandingItem(row: OutstandingRow) {
   const weight = dec(row.weight_ct);
-  const outstandingPcs = Number(row.pcs) - Number(row.returned_pcs);
-  const outstandingWeight = weight.minus(dec(row.returned_weight_ct));
+  const outstandingPcs = Number(row.pcs) - Number(row.returned_pcs) - Number(row.sold_pcs ?? 0);
+  const outstandingWeight = weight.minus(dec(row.returned_weight_ct)).minus(dec(row.sold_weight_ct ?? "0"));
   const price = netUnitPrice({ priceUnit: row.price_unit, pcs: Number(row.pcs), weightCt: weight, unitPrice: dec(row.unit_price), amount: dec(row.amount) });
   const basis = row.price_unit === "PER_CT" ? outstandingWeight : new Decimal(outstandingPcs);
   return {
@@ -302,7 +306,7 @@ async function addSettled(tx: Tx, parts: readonly { allocId: string; pcs: number
 async function lockOutLines(tx: Tx, lines: ReturnLine[]) {
   const ids = lines.map((line) => line.memoOutLineId);
   const locked = await tx.$queryRaw<OutLineLock[]>(Prisma.sql`
-    SELECT id::text AS id, pcs, weight_ct, returned_pcs, returned_weight_ct, memo_stock_id::text AS memo_stock_id
+    SELECT id::text AS id, pcs, weight_ct, returned_pcs, returned_weight_ct, sold_pcs, sold_weight_ct, memo_stock_id::text AS memo_stock_id
     FROM "partner"."memo_out_line" WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR NO KEY UPDATE`);
   return new Map(locked.map((row) => [row.id, row]));
 }
@@ -341,8 +345,9 @@ const memoOutReturnEffects: DocumentEffects = {
     const short: FieldError[] = [];
     lines.forEach((line, index) => {
       const out = outLines.get(line.memoOutLineId);
-      if (!out || line.pcs > Number(out.pcs) - Number(out.returned_pcs)) short.push({ path: `lines.${index}.pcs`, code: "exceeds_outstanding" });
-      if (!out || line.weightCt.gt(dec(out.weight_ct).minus(dec(out.returned_weight_ct)))) short.push({ path: `lines.${index}.weightCt`, code: "exceeds_outstanding" });
+      // sale SA rev 2 / ADR-0069 D2: never above what is still out (sent − returned − sold), under the same line lock a Sale takes.
+      if (!out || line.pcs > Number(out.pcs) - Number(out.returned_pcs) - Number(out.sold_pcs)) short.push({ path: `lines.${index}.pcs`, code: "exceeds_outstanding" });
+      if (!out || line.weightCt.gt(dec(out.weight_ct).minus(dec(out.returned_weight_ct)).minus(dec(out.sold_weight_ct)))) short.push({ path: `lines.${index}.weightCt`, code: "exceeds_outstanding" });
     });
     if (short.length > 0) throw memoOutReturnOutstandingShort(short);
     const plan = settleReturnLines(lines, allocs);
@@ -583,7 +588,7 @@ export class MemoOutReturnService {
       Prisma.sql`o.customer_id = ${input.customerId}::uuid`,
       Prisma.sql`o.currency_code = ${input.currency}::char(3)`,
       // ADR-0052 D20: lines of Memo Stock and of our stock (Q-LS-P2-04: items carry `source` and `location`).
-      Prisma.sql`(l.memo_stock_id IS NOT NULL OR l.own_stock_id IS NOT NULL OR l.lot_key IS NOT NULL) AND (l.returned_pcs < l.pcs OR l.returned_weight_ct < l.weight_ct)`,
+      Prisma.sql`(l.memo_stock_id IS NOT NULL OR l.own_stock_id IS NOT NULL OR l.lot_key IS NOT NULL) AND (l.returned_pcs + l.sold_pcs < l.pcs OR l.returned_weight_ct + l.sold_weight_ct < l.weight_ct)`,
     ];
     if (input.q) {
       const pattern = `%${escapeLike(input.q)}%`;
@@ -602,7 +607,7 @@ export class MemoOutReturnService {
       const rows = await prisma.$queryRaw<OutstandingRow[]>(Prisma.sql`
         SELECT l.id::text AS id, o.id::text AS memo_out_id, o.doc_no, o.doc_date, o.due_date, o.currency_code,
           l.memo_stock_id::text AS memo_stock_id, l.own_stock_id::text AS own_stock_id, l.stock_id, l.lot_key, l.lot, l.location, l.stone, l.shape, l.size, l.color, l.clarity,
-          l.cutting, l.quality, l.cer_type, l.cer_no, l.item_note, l.pcs, l.weight_ct, l.returned_pcs, l.returned_weight_ct,
+          l.cutting, l.quality, l.cer_type, l.cer_no, l.item_note, l.pcs, l.weight_ct, l.returned_pcs, l.returned_weight_ct, l.sold_pcs, l.sold_weight_ct,
           l.price_unit, l.unit_price, l.amount
         FROM "partner"."memo_out_line" l
         JOIN "partner"."memo_out" o ON o.id = l.memo_out_id
@@ -622,7 +627,7 @@ export class MemoOutReturnService {
 
 }
 
-type OutLineLock = { id: string; pcs: number; weight_ct: Dec | string; returned_pcs: number; returned_weight_ct: Dec | string; memo_stock_id: string | null };
+type OutLineLock = { id: string; pcs: number; weight_ct: Dec | string; returned_pcs: number; returned_weight_ct: Dec | string; sold_pcs: number; sold_weight_ct: Dec | string; memo_stock_id: string | null };
 
 type EngineDetail = Awaited<ReturnType<TradeDocumentEngine<MemoOutReturnInput, CustomerOut, MemoOutReturnStatus>["get"]>>;
 type MemoOutReturnLineOut = Omit<EngineDetail["lines"][number], "stoneCodeId" | "source"> & {
