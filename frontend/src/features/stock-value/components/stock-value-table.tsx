@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import {
   pickerCell,
@@ -56,8 +58,12 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
   const showUnit = isShown(prefs, "unit");
   const showSource = isShown(prefs, "priceSource");
   const labelSpan = 3 + (showLocation ? 1 : 0) + (showLot ? 1 : 0);
+  // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <caption className="sr-only">Stock value: balance valued at the current price, by stone code, location and lot</caption>
         <thead className={pickerHead}>
@@ -68,18 +74,18 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            {showLocation && <SortTh label="LOCATION" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
-            <SortTh label="STONE CODE" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLot && <SortTh label="LOT NO." sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showLocation && <SortTh resizable label="Location" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLot && <SortTh resizable label="Lot No." sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
             <PickerGroupTh title="Balance" span={showUnit ? 5 : 4} tone="purple" />
-            <SortTh label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" title={PL_TOOLTIP} />
+            <SortTh resizable label="Profit/Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-40" title={PL_TOOLTIP} />
           </tr>
           <tr>
-            <GroupSortTh label="Pcs" tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Weight" tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Price" tone="purple" sort={sort} onSort={onSort} />
-            {showUnit && <GroupSortTh label="Unit" tone="purple" sort={sort} onSort={onSort} />}
-            <GroupSortTh label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh resizable label="Pcs" tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Weight" tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Price" tone="purple" sort={sort} onSort={onSort} />
+            {showUnit && <GroupSortTh resizable label="Unit" tone="purple" sort={sort} onSort={onSort} />}
+            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
           </tr>
         </thead>
         <tbody>
@@ -157,6 +163,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
           </tr>
         </tfoot>
       </table>
+    </div>
     </div>
   );
 }

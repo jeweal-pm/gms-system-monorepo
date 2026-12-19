@@ -380,9 +380,11 @@ export function reportDefinition(doc: ReportPrint, images: Images, counter: { pa
   const size = pageSize(doc.paper, doc.orientation);
   const width = size.width - 2 * MARGIN;
   const { pages, signaturesOnOwnPage } = pageReport(doc, fit);
-  const header = reportHeaderRows(doc);
   const content: Node[] = [];
   pages.forEach((rows, page) => {
+    // Owner 2026-12-18: a fresh header for every page's table. pdfmake writes its layout state into the nodes it renders,
+    // so one shared header array printed on page 1 came out blank (labels gone) on every page after it.
+    const header = reportHeaderRows(doc);
     const blocks: Node[] =
       page === 0
         ? [...reportTitle(doc), ...cardsRow(doc)]

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -27,8 +28,9 @@ const inRow = (cell: ReactElement) => html(createElement("table", null, createEl
 
 describe("UT-PK-01 row states (design 136 §1)", () => {
   it("default white with the #F6FAFA hover; ticked #E5F3F2 without hover", () => {
-    expect(pickerRowClass(false)).toBe("cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover");
-    expect(pickerRowClass(true)).toBe("cursor-pointer border-b border-gms-border bg-gms-row-active");
+    // Owner 2026-12-18: a teal layer (.gms-tint, globals.css) over every cell — hover 4 %, ticked (.gms-tint-on) 11 %.
+    expect(pickerRowClass(false)).toBe("gms-tint cursor-pointer border-b border-gms-border bg-white");
+    expect(pickerRowClass(true)).toBe("gms-tint cursor-pointer border-b border-gms-border bg-white gms-tint-on");
   });
 });
 
@@ -81,13 +83,8 @@ describe("UT-SC-10 purple BALANCE group (stock-card FE-SC-001)", () => {
   });
 
   it("hover tints exist for the IN / OUT / BALANCE cells only and need the row to carry group/row; the row class itself is unchanged", () => {
-    expect(pickerGroupHover).toEqual({
-      green: "group-hover/row:bg-gms-group-green-hover",
-      orange: "group-hover/row:bg-gms-group-orange-hover",
-      purple: "group-hover/row:bg-gms-group-purple-hover",
-      blue: "group-hover/row:bg-gms-group-blue-hover",
-    });
-    expect(pickerPurpleTicked).toBe("bg-gms-group-purple-active");
+    expect(pickerGroupHover).toEqual({});
+    expect(pickerPurpleTicked).toBe("bg-gms-group-purple-cell");
     expect(pickerGroupHover.red).toBeUndefined();
     expect(pickerRowClass(false)).not.toContain("group/row");
   });
@@ -142,5 +139,39 @@ describe("UT-MODAL-ANIM (owner 2026-11-30): modals animate in", () => {
     expect(read("src/features/trade-document/picker-ui.tsx")).toContain("gms-scrim-in fixed inset-0");
     for (const f of ["src/features/trade-document/picker-ui.tsx", "src/features/load-to-stock/components/load-mode-dialog.tsx", "src/features/merge-split/components/mode-dialog.tsx", "src/features/purchase/components/merge-dialog.tsx", "src/components/ui/confirm-dialog.tsx"])
       expect(read(f)).toContain("gms-modal-in");
+  });
+});
+
+describe("row tint layer (owner table guide 2026-12-18)", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  it("hover is a 4 % teal layer, ticked/open 11 %, laid over every cell's own colour", () => {
+    expect(css).toContain(".gms-tint > td, .gms-tint > th { background-image: linear-gradient(var(--gms-row-tint, transparent), var(--gms-row-tint, transparent)); }");
+    expect(css).toContain(".gms-tint:hover { --gms-row-tint: rgb(19 146 137 / 0.04); }");
+    expect(css).toContain(".gms-tint.gms-tint-on { --gms-row-tint: rgb(19 146 137 / 0.11); }");
+    expect(css.indexOf(".gms-tint:hover")).toBeLessThan(css.indexOf(".gms-tint.gms-tint-on"));
+  });
+  it("the report tables (Stock Card / Value, Aging, O/S Payable / Receivable, Payable / Receivable) use it", () => {
+    for (const file of [
+      "src/features/stock-card/components/stock-card-transactions-table.tsx",
+      "src/features/stock-value/components/stock-value-transactions-table.tsx",
+      "src/features/aging-stock/components/aging-stock-table.tsx",
+      "src/features/os-payable/components/os-payable-table.tsx",
+      "src/features/os-receivable/components/os-receivable-table.tsx",
+      "src/features/settlement/components/settlement-table.tsx",
+    ]) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).toContain("gms-tint");
+      expect(source, file).not.toContain("hover:bg-gms-row-hover");
+    }
+  });
+});
+
+describe("group cells darken in their own hue (owner 2026-12-18)", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  it("purple / green / orange / blue / red cells take their own colour on hover and ticked, not teal", () => {
+    for (const [tone, rgb] of [["purple", "142 91 200"], ["green", "46 158 91"], ["orange", "224 138 46"], ["blue", "62 123 217"], ["red", "217 83 92"]]) {
+      expect(css).toContain(`.gms-tint:hover > td[class*="bg-gms-group-${tone}-cell"] { --gms-row-tint: rgb(${rgb} / 0.06); }`);
+      expect(css).toContain(`.gms-tint.gms-tint-on > td[class*="bg-gms-group-${tone}-cell"] { --gms-row-tint: rgb(${rgb} / 0.12); }`);
+    }
   });
 });

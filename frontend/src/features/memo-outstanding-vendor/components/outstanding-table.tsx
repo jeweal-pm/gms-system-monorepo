@@ -228,7 +228,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
             ))}
             {showPrice && (
               <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "openValue")} className={cx("relative", headCell, headBg, "gms-th-start text-right")}>
-                <SortButton label="PRICE" sub="UNIT" sortKey="openValue" sort={sort} onSort={onSort} align="right" />
+                <SortButton label="Price" sub="Unit" sortKey="openValue" sort={sort} onSort={onSort} align="right" />
                 {handle("price", "Price")}
               </th>
             )}

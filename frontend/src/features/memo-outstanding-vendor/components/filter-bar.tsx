@@ -224,12 +224,12 @@ export function Toolbar({ mode, onMode, customizeRef, customizeOpen, onCustomize
         <div key="view" className="flex items-center gap-1">
           <SubtasksMenu mode={mode} onMode={onMode} />
           <IconButton ref={customizeRef} label="Customize view" aria-expanded={customizeOpen} onClick={onCustomize}>
-            <Columns3 size={18} aria-hidden />
+            <Columns3 size={18} strokeWidth={1} absoluteStrokeWidth aria-hidden />
           </IconButton>
         </div>,
         (canPrint || excel) && <div key="output" className="flex items-center gap-1"><PrintExcel canPrint={canPrint} printDisabled={printDisabled} onPrint={onPrint} printLabel="Print current page" excel={excel} /></div>,
         <IconButton key="refresh" label="Refresh" onClick={onRefresh} aria-busy={refreshing || undefined}>
-          <RotateCw size={18} className={cx(refreshing && "animate-spin")} aria-hidden />
+          <RotateCw size={18} strokeWidth={1} absoluteStrokeWidth className={cx(refreshing && "animate-spin")} aria-hidden />
         </IconButton>,
       ]}
     />
@@ -242,7 +242,7 @@ export function PrintExcel({ canPrint, printDisabled, onPrint, printLabel, excel
     <>
       {canPrint && (
         <IconButton label={printLabel} onClick={onPrint} disabled={printDisabled}>
-          <Printer size={18} aria-hidden />
+          <Printer size={18} strokeWidth={1} absoluteStrokeWidth aria-hidden />
         </IconButton>
       )}
       {excel && (

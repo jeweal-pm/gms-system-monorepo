@@ -156,7 +156,7 @@ describe("IT-LS-01 Add From Purchase picker (FE-LS-004)", () => {
     // The toolbar also has a "Stone code" filter dropdown (owner 2026-12-16), so compare inside the table header.
     const head = html.slice(html.indexOf("<thead"));
     expect(head.indexOf("PU no.")).toBeLessThan(head.indexOf("Stone code"));
-    expect(html).toContain('<tr class="cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover">');
+    expect(html).toContain('<tr class="gms-tint cursor-pointer border-b border-gms-border bg-white">');
   });
 
   it("empty: 'No purchase lines left to load'", () => {

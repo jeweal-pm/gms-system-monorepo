@@ -102,12 +102,13 @@ describe("UT-AG-07 table (FE-AG-006)", () => {
 
   it("ticked rows: checkbox-active row and purple active cells; header checkbox reflects the page", () => {
     const none = html(table());
-    expect(none).not.toContain("bg-gms-group-purple-active");
+    expect(none).not.toContain("gms-tint-on");
     expect(none).toMatch(/aria-label="Select all rows on this page"(?![^>]*checked="")/);
     const one = html(table({ selected: new Set([ROW_TRANSFER.stockUuid]) }));
     expect(one).toContain('data-state="selected"');
-    expect(one).toContain("bg-gms-row-active");
-    expect(one.match(/bg-gms-group-purple-active/g)).toHaveLength(4);
+    // Owner 2026-12-18: one teal layer (.gms-tint-on) over the row; the purple cells keep their plain tint under it.
+    expect(one.match(/gms-tint-on/g)).toHaveLength(1);
+    expect(one).not.toContain("group-hover/row:");
     const all = html(table({ selected: new Set([ROW_TRANSFER.stockUuid, ROW_OLD.stockUuid, ROW_365.stockUuid]) }));
     expect(all).toMatch(/<input type="checkbox" aria-label="Select all rows on this page"[^>]*checked=""/);
   });

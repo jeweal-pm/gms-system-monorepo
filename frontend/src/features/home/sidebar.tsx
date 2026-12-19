@@ -6,7 +6,7 @@ import { useApprovalTotal } from "@/features/approve-center/api";
 import { capCount } from "@/features/approve-center/model";
 import { GmsMark } from "./gms-mark";
 import { activeDisclosureIds, isNavItemActive, sidebarSections, visibleSections, type NavLink } from "./navigation";
-import { SIDEBAR_ICON_SIZE, SidebarDisclosure, sidebarFocusRing, sidebarRow } from "./sidebar-disclosure";
+import { NavLabel, SIDEBAR_ICON_SIZE, SidebarDisclosure, sidebarFocusRing, sidebarRow, UPCOMING_TEXT } from "./sidebar-disclosure";
 import { type SidebarFocusRequest, type TakeSidebarFocusRequest } from "./sidebar-rail";
 import { useMenuAccess } from "./use-menu-access";
 
@@ -25,9 +25,9 @@ function SidebarLink({ item, pathname, onNavigate, badge }: Readonly<{ item: Nav
   const active = isNavItemActive(item, pathname);
   const Icon = item.icon;
   return (
-    <Link href={item.href} aria-current={active ? "page" : undefined} onNavigate={onNavigate} className={`${sidebarRow} ${active ? "bg-gms-nav-active font-semibold" : ""}`}>
+    <Link href={item.href} aria-current={active ? "page" : undefined} onNavigate={onNavigate} className={`${sidebarRow} ${active ? "bg-gms-nav-active font-semibold" : ""} ${item.stage === "upcoming" ? UPCOMING_TEXT : ""}`}>
       {Icon && <Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />}
-      <span className="gms-nav-label truncate">{item.label}</span>
+      <NavLabel label={item.label} stage={item.stage} className="gms-nav-label truncate" />
       {badge ? <SidebarCountBadge count={badge} /> : null}
     </Link>
   );
