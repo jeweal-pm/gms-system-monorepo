@@ -199,6 +199,11 @@ type TableProps = {
 };
 
 /** C-AP-06: semantic table of the loaded pending rows (FE-AP-004…007). */
+/** A click on a control inside the row (or its label) belongs to that control, not to the row. */
+export function isRowControl(target: EventTarget | null): boolean {
+  return typeof Element !== "undefined" && target instanceof Element && target.closest("button, a, input, select, textarea, label, [role=checkbox], [role=button]") !== null;
+}
+
 export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow, onToggleAll, busyIds, locked, errors, onApprove, onReject, onRevise, onOpen }: TableProps) {
   const format = useNumberFormat();
   return (
@@ -211,7 +216,18 @@ export function ApprovalTable({ menu, rows, sort, onSort, selected, onToggleRow,
           const errorId = `approve-error-${row.id}`;
           const td = "border-b border-gms-border px-3 py-2 align-middle";
           return (
-            <tr key={row.id} className="h-14 bg-gms-surface" data-row-id={row.id}>
+            <tr
+              key={row.id}
+              data-row-id={row.id}
+              // Owner 2026-12-19: rows hover / tick like the other tables (.gms-tint); a click anywhere on the row ticks it,
+              // except on its own controls (document link, checkbox, action buttons) or while text is being selected.
+              className={cx("gms-tint h-14 cursor-pointer bg-gms-surface", selected.has(row.id) && "gms-tint-on")}
+              onClick={(event) => {
+                if (isRowControl(event.target)) return;
+                if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+                onToggleRow(row.id);
+              }}
+            >
               <td className={td}>
                 <TriStateCheckbox label={`Select ${row.docNo}`} state={selected.has(row.id) ? "checked" : "unchecked"} onToggle={() => onToggleRow(row.id)} />
               </td>
