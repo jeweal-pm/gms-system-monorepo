@@ -267,3 +267,54 @@ Remaining stock never appears: Amount (balance x current price) is shown separat
 ### D-R3-6 Frontend
 
 The API does not change. The UI text (P/L header tooltip "Cumulative sales minus cost of goods received", the list "n without cost" caption wording, the "-" cases) and tests change (FE-SV-301). Colour is already implemented (negative red, positive green).
+
+## 2026-12-18 delta: one row per Stock ID
+
+The detail follows the Stock Card change, see [stock-card decisions "Revision 2 delta"](../stock-card/decisions.md#revision-2-delta-one-row-per-stock-id-2026-12-18). The owner approved both reports on 2026-12-18.
+
+- Each row's Profit/Loss is cumulative up to that row.
+- A Sale's amount is rounded once per (card, Sale) and then split over its stocks by share. The last row therefore equals the list and the closing Total.
+
+## SA revision 4 delta: Memo Out counted at cost, Sale From Memo Out (2026-12-18, approved)
+
+- Status **approved** 2026-12-18 with the owner amendment below (chat: "ใช่ อนุมัติ"). **The amendment overrides D-R4-1 / D-R4-2 where they differ.**
+- **Owner amendment (2026-12-18, verbatim):** "ฉันว่ามีไว้ก็ไม่เสียหายแถว 2 (Memo Out 4) และแถว 10 เเค่ตอนออกไปเเล้วเข้ามาคิดด้วยราคาต้นทุน stock price พอ". The owner confirmed this worked example (Price list 2,040/pc, cost 200/pc, 10 pcs): Memo Out 5 → row shown, OUT 5, **Balance 5**, Amount = 5 × 2,040 + 5 × 200 = 11,200, P/L unchanged; Memo Out Return 5 → row shown, IN 5, Balance 10, Amount 20,400, P/L unchanged.
+  - **A-1 Rows:** Memo Out / Memo Out Return rows **stay visible** in the Stock Value detail, and Balance = what is in hand (`on_hand + reserved`, the rev 1 book balance, unchanged). Stock Value therefore uses the **Stock Card view rows for Memo Out** (the Memo Out kinds plus the `soldFromMemoOut` add-back). When a Sale From Memo Out sells part of a Memo Out, that part moves off the Memo Out row onto the Sale row (OUT), as in Stock Card rev 3. The balance never counts the same stones out twice.
+  - **A-2 Amount:** Amount = round(price × balance basis, 2) + round(memoOutCost, 2). `memoOutCost` = the cost (`unit_cost_base` × quantity in the stock's price unit, company currency) of what is **still out on Memo Out** (not returned, not sold) as of the row (detail) or now / Due (list, header, totals).
+    - No price (`NONE`): Amount = `null` when the in-hand basis is > 0; otherwise Amount = round(memoOutCost, 2).
+  - **A-3** P/L is unchanged (D-R4-3): Memo Out / Return stay cost-neutral, and profit is realised at the Sale.
+  - **A-4** The `memoOutPcs` / `memoOutWeightCt` / `memoOutCost` contract fields of D-R4-4 stay.
+  - SQ-SL-05 is superseded by A-1: there is a row.
+- **Also fixed with this revision (owner 2026-12-18):** the detail Total row showed "No price" because the frontend read the price from `totals`, but the server returns it in `valuation`. The Total row must show the card price. Part of the `sale` SA revision 2 bundle ([ADR-0069](../../../../adr/0069-sale-from-memo-out.md) D6); TODO BE-SL-208. Revisions 1–3 and the 2026-12-18 one-row-per-Stock-ID delta stay approved except below.
+- **Owner request (verbatim, 2026-12-18):** "stock value ขาout ออกไปอยากให้คำนวนด้วยราคาต้นทุนหรือ stock price ไม่ใช่ออกไปด้วยราคาในใบ memoout ค่อยมาคิดกำไรจริงๆตอน sale memoout นั้น". Answers the same day: Memo Out counts as on hand ("นับเป็นของในมือ"); valued at **cost** ("ต้นทุน", `unit_cost_base`), not Price list, not the Memo Out price.
+
+- **Implementation note (backend, 2026-12-18, BE-SL-208):**
+  - **Memo channel.** `entriesSql` (withPl) carries a memo channel: `mo_pcs` / `mo_w` = −(net) of `memo-out` / `memo-out-return` rows, including the `soldFromMemoOut` add-back. `mo_cost` = that quantity in each stock's own price unit × `unit_cost_base`. RANGE sums it up to Due; the detail uses running window sums.
+  - **Totals, header and list rows.** CURRENT reads `stock.memo_out_*`. Cards whose balance is 0 but have stones out on memo stay listed, and they count in `noCostCards` when their cost is 0. Totals carry `memoOutPcs`, `memoOutWeightCt` and `memoOutCost`.
+  - **No-price rule.** No price, nothing in hand and something out on memo → Amount = memo cost. Nothing out on memo keeps the rev 1 rule (no price → null).
+  - **Past Due.** The sold part carries the Memo Out's date (SQ-SL-11 default), so a past Due between the Memo Out and the Sale shows only the unsold part as out.
+
+### D-R4-1 Balance
+
+- Book balance = `on_hand + reserved + memo_out` (was `on_hand + reserved`): `balanceSql` book branch and every CURRENT / RANGE path. Memo Out kinds are not book movements any more (stock-card rev 3 registry), so a Memo Out or Memo Out Return produces **no Stock Value row** (SQ-SL-05 default, like Reserve). A Sale From Memo Out is the OUT row (`SALE_OUT`).
+- Price weights (D3) use the new book balance as the remaining quantity.
+
+### D-R4-2 Amount
+
+- `memoOutBasis` = the card's out-on-memo quantity in the card unit; `memoOutCost` = Σ per stock of its out quantity × `unit_cost_base` in the stock's own `price_unit` (PER_CT → weight, PER_PCS → pcs), company currency.
+- **Amount = round(price × (basis − memoOutBasis), 2) + round(memoOutCost, 2)**, half away from zero. No price (`NONE`): Amount stays `null` unless `basis − memoOutBasis = 0`, then Amount = `round(memoOutCost, 2)` (SQ-SL-06 default). `unit_cost_base = 0` → 0.00 and the card counts in `noCostCards` (SQ-SL-08).
+- CURRENT: from `stock.memo_out_*` and `unit_cost_base` directly. RANGE and detail rows: a memo channel carried in the same `entriesSql` pass — Memo Out kinds add `+q` (Return / reversal `−q`), and `sale_line_alloc` rows of `MEMO_OUT` lines subtract `q` **on the Sale row** (at the Sale's date) — summed in the existing running window, including the hidden (zero-balance) Memo Out entries before the visible filter. The Memo Out document price is never read.
+- Worked example (CT card, price 12,000/ct, Stock ID A cost 8,000/ct): 2.000 ct on hand; Memo Out 0.500 ct → Balance 2.000, Amount = 12,000 × 1.500 + 8,000 × 0.500 = 22,000.00; Sale From Memo Out 0.500 ct at 15,000 → Balance 1.500, Amount 18,000.00, P/L row +7,500.00 (Sale amount; Memo Out was cost-neutral).
+
+### D-R4-3 Profit/Loss
+
+Unchanged formula (rev 3): Memo Out / Return remain cost-neutral (`cost_delta_base = 0`, now not even a row); the Sale From Memo Out adds its amount through the existing `sl` CTE (it reads every own-stock `sale_line_alloc`, whatever the line source). Profit is realised at the Sale, as the owner asked.
+
+### D-R4-4 Contract (additive)
+
+- List row and header: `memoOutPcs: number`, `memoOutWeightCt: string` (3 dp), `memoOutCost: Money` (2 dp). Totals: `memoOutCost`. No field removed or renamed; detail rows unchanged in shape (their `amount` follows D-R4-2).
+- Statement counts unchanged (list 1, header 1, options 1, transactions 2); guards `CARD_MAX_ENTRIES` / `CARD_MAX_MOVEMENTS` unchanged; no index, migration, cache, package or container change.
+
+### Tests
+
+UT-SV-R4-01 pure amount mirror (on-hand at price + memo at cost; NONE rule; zero cost); IT-SV-R4-01 CURRENT list/header after Memo Out (balance and amount, no row); IT-SV-R4-02 detail running amount across Memo Out → partial Sale → Return; IT-SV-R4-03 P/L only at the Sale; IT-SV-R4-04 PCS card and mixed price units; PF-SV-R4 re-measure with memo-out cards.

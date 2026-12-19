@@ -131,6 +131,10 @@ export const saleReserveLineSearchSchema = z.object({
 });
 export type SaleReserveLineSearchInput = z.output<typeof saleReserveLineSearchSchema>;
 
+/** sale SA rev 2 / ADR-0069 D7: the From Memo Out picker (same bounds as the Reserve picker). */
+export const saleMemoOutLineSearchSchema = saleReserveLineSearchSchema;
+export type SaleMemoOutLineSearchInput = SaleReserveLineSearchInput;
+
 const memoLotKey = z.string().regex(/^ML[0-9a-f]{32}$|^MS[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 export const salePrepareSchema = z.object({
   party: z.object({ customerId: z.uuid(), shippingAddressId: z.uuid(), invoiceAddressId: z.uuid(), keepCustomerId: z.uuid().optional() }).strict().optional(),
@@ -139,6 +143,8 @@ export const salePrepareSchema = z.object({
   memoStockIds: z.array(z.uuid()).max(SALE_LINES_MAX),
   /** lot-based-stock (ADR-0055 D7): Memo Stock lots of From Stock lines (group snapshot + available, no lock). */
   lotKeys: z.array(memoLotKey).max(SALE_LINES_MAX).default([]),
+  /** sale SA rev 2 / ADR-0069: Memo Out lines of From Memo Out lines (status, caps, stone fields; no lock). */
+  memoOutLineIds: z.array(z.uuid()).max(SALE_LINES_MAX).default([]),
   /** Owner 2026-11-24: Memo Receive photo files a Sale line wants to reference; the answer lists the ones that belong to the line's Memo Stock / lot. */
   photoRefs: z.array(z.object({ fileId: z.uuid(), memoStockId: z.uuid().nullish(), lotKey: memoLotKey.nullish() }).strict()).max(SALE_LINES_MAX * 5).default([]),
   saleId: z.uuid().optional(),
@@ -147,8 +153,10 @@ export type SalePrepareInput = z.output<typeof salePrepareSchema>;
 
 export const saleConsumptionLineSchema = z.object({
   lineId: z.uuid(),
-  source: z.enum(["RESERVE", "STOCK"]),
+  source: z.enum(["RESERVE", "STOCK", "MEMO_OUT"]),
   reserveLineId: z.uuid().nullish(),
+  /** sale SA rev 2 / ADR-0069 D1: a From Memo Out line names its Memo Out line (no item, no lot, no Reserve line). */
+  memoOutLineId: z.uuid().nullish(),
   /** v1: the line's Memo Stock item (RESERVE: the Reserve line's item). v2 (ADR-0055): optional for RESERVE lines. */
   memoStockId: z.uuid().nullish(),
   /** v2 (ADR-0055 D7): a From Stock lot line; master allocates FIFO and returns the allocation. */
@@ -168,17 +176,25 @@ export const saleConsumptionPutSchema = z.object({
   const issue = (path: (string | number)[], code: string) => ctx.addIssue({ code: "custom", path, params: { code }, message: code });
   const lineIds = new Set<string>();
   const reserveLines = new Set<string>();
+  const memoOutLines = new Set<string>();
   const stocks = new Set<string>();
   value.lines.forEach((line, index) => {
     if (lineIds.has(line.lineId)) issue(["lines", index, "lineId"], "duplicate");
     lineIds.add(line.lineId);
-    if (line.source === "RESERVE") {
+    if (line.source === "MEMO_OUT") {
+      if (!line.memoOutLineId) issue(["lines", index, "memoOutLineId"], "required");
+      else if (memoOutLines.has(line.memoOutLineId)) issue(["lines", index, "memoOutLineId"], "duplicate");
+      else memoOutLines.add(line.memoOutLineId);
+      if (line.reserveLineId || line.memoStockId || line.lotKey) issue(["lines", index, "memoOutLineId"], "invalid");
+    } else if (line.source === "RESERVE") {
+      if (line.memoOutLineId) issue(["lines", index, "memoOutLineId"], "invalid");
       if (!line.reserveLineId) issue(["lines", index, "reserveLineId"], "required");
       else if (reserveLines.has(line.reserveLineId)) issue(["lines", index, "reserveLineId"], "duplicate");
       else reserveLines.add(line.reserveLineId);
       if (line.lotKey) issue(["lines", index, "lotKey"], "invalid");
     } else {
       if (line.reserveLineId) issue(["lines", index, "reserveLineId"], "invalid");
+      if (line.memoOutLineId) issue(["lines", index, "memoOutLineId"], "invalid");
       if (Boolean(line.memoStockId) === Boolean(line.lotKey)) issue(["lines", index, "memoStockId"], "required");
       const key = line.memoStockId ?? line.lotKey ?? "";
       if (stocks.has(key)) issue(["lines", index, line.memoStockId ? "memoStockId" : "lotKey"], "duplicate");

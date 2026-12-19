@@ -527,7 +527,7 @@ export function ItemEditorPanel({
             })}
           />
         </Field>
-        <Field label="Weight (ct)" error={stockQuantity ? lineErrors?.weightCt?.message : undefined}>
+        <Field label="Weight (cts)" error={stockQuantity ? lineErrors?.weightCt?.message : undefined}>
           <NumberInput compact decimals={nf.weightInputDecimals} placeholder="0.00" readOnly={quantityReadOnly} {...register(name("weightCt"), { onBlur: (event: { target: { value: string } }) => clampQuantity("weightCt", event.target.value) })} />
         </Field>
         {stockQuantity && (

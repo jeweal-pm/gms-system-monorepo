@@ -7,6 +7,7 @@ import type { SaleConsumptionPutInput } from "./inventory-internal.schemas";
 import { allocateFifo, settleOldestFirst, type AllocRow } from "../trade-document/lot-allocation";
 import { lockLotCandidates, readAllocations } from "../trade-document/lot-apply";
 import { expandOwnReserve, readAppliedOwn, writeOwn, type OwnUse } from "./sale-consumption-own";
+import { expandMemoOut, lockMemoOutLines, memoOutSoldDeltas, writeMemoOutSold } from "./sale-consumption-memo-out";
 
 /**
  * sale SA rev 1 / ADR-0054 D4–D6 (BE-SL-002): the idempotent "set consumption" of one inventory Sale, in ONE master
@@ -23,6 +24,11 @@ import { expandOwnReserve, readAppliedOwn, writeOwn, type OwnUse } from "./sale-
  * (else the Sale is "used", ADR-0054 D7). CHECKs memo_stock_balance, memo_stock_purchased_check, reserve_line_sold_check
  * hold. Statements (independent of the line count): 1 header, 1 applied-lines read, 1 Reserve header lock, 1 Reserve
  * line lock, 1 Memo Stock lock, ≤ 2 bucket updates, 1 delete + 1 insert of lines, 1 header update = ≤ 10. A replay is 1.
+ *
+ * sale SA rev 2 / ADR-0069 (BE-SL-204): a MEMO_OUT line names a Memo Out line. After the Reserve locks: Memo Out headers FOR SHARE →
+ * lines FOR NO KEY UPDATE → allocation rows FOR UPDATE (the order Memo Out Return takes), then Memo Stock. Its Memo Stock rows move
+ * `reserved → sold` like a Reserve line's; its own-stock rows go to `sale_consumption_own_line` and back to inventory as OWN_STOCK
+ * allocations (`memo_out → sold` there); `memo_out_line(_alloc).sold` carry the quantity (+3 lock / read statements, ≤ 2 updates).
  */
 
 const Decimal = Prisma.Decimal;
@@ -30,7 +36,7 @@ type Dec = Prisma.Decimal;
 const ZERO = new Decimal(0);
 
 /** One consumed item of a Sale line (a lot line / lot Reserve line has one per allocated Memo Stock item, ADR-0055 D7). */
-export type ConsumptionLine = { lineId: string; source: "RESERVE" | "STOCK"; reserveLineId?: string | null; memoStockId: string; pcs: number; weightCt: string };
+export type ConsumptionLine = { lineId: string; source: "RESERVE" | "STOCK" | "MEMO_OUT"; reserveLineId?: string | null; memoOutLineId?: string | null; memoStockId: string; pcs: number; weightCt: string };
 export type CapLine = { lineId: string; capPcs: number; capWeightCt: string };
 /** ADR-0055 api-contract `LotAllocation` (server-to-server only; never returned to the browser). */
 export type LotAllocation = { seq: number; source: "MEMO_STOCK" | "OWN_STOCK"; stockUuid: string; stockId: string; pcs: number; weightCt: string; settledPcs: number; settledWeightCt: string };
@@ -38,14 +44,16 @@ export type LineAllocation = { lineId: string; rows: LotAllocation[] };
 export type ConsumptionResult = { revision: number; replayed: boolean; lines: CapLine[]; allocations: LineAllocation[] };
 /** A desired line of the v2 request. */
 type RequestLine = SaleConsumptionPutInput["lines"][number];
-export type ShortLine = { lineId: string; field: "pcs" | "weightCt"; code: "exceeds_open" | "exceeds_pending"; availablePcs: number; availableWeightCt: string };
+export type ShortLine = { lineId: string; field: "pcs" | "weightCt"; code: "exceeds_open" | "exceeds_pending" | "exceeds_outstanding"; availablePcs: number; availableWeightCt: string };
 
 /** Same-revision replays must carry the same payload: sha256 over customer, currency, doc no and the sorted lines. */
 export function consumptionHash(input: Pick<SaleConsumptionPutInput, "saleDocNo" | "customerId" | "currency" | "lines">): string {
   // v1 lines hash exactly as before (stored replays stay valid); a v2 lot line adds its key.
   const lines = [...input.lines]
     .sort((a, b) => (a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0))
-    .map((line) => [line.lineId.toLowerCase(), line.source, (line.reserveLineId ?? "").toLowerCase(), (line.memoStockId ?? "").toLowerCase(), line.pcs, new Decimal(line.weightCt).toFixed(3), ...(line.lotKey ? [line.lotKey] : [])]);
+    .map((line) => [line.lineId.toLowerCase(), line.source, (line.reserveLineId ?? "").toLowerCase(), (line.memoStockId ?? "").toLowerCase(), line.pcs, new Decimal(line.weightCt).toFixed(3), ...(line.lotKey ? [line.lotKey] : []),
+      // sale SA rev 2: only MEMO_OUT lines add their Memo Out line (stored v1 / v2 hashes stay valid).
+      ...(line.source === "MEMO_OUT" ? [`mo:${(line.memoOutLineId ?? "").toLowerCase()}`] : [])]);
   return createHash("sha256").update(JSON.stringify({ d: input.saleDocNo, c: input.customerId.toLowerCase(), k: input.currency, l: lines })).digest("hex");
 }
 
@@ -90,7 +98,7 @@ export function planConsumption(
   const itemById = new Map(items.map((item) => [item.id, item]));
   const unavailable = desired.filter((line) => {
     if (!itemById.has(line.memoStockId)) return true;
-    if (line.source === "STOCK") return false;
+    if (line.source === "STOCK" || line.source === "MEMO_OUT") return false; // MEMO_OUT: checked on the locked Memo Out line (expandMemoOut)
     const reserveLine = line.reserveLineId ? lineById.get(line.reserveLineId) : undefined;
     const stocks = reserveLine ? (reserveLine.stocks ?? (reserveLine.memoStockId ? [reserveLine.memoStockId] : [])) : [];
     return !reserveLine || !reserveLine.live || !stocks.includes(line.memoStockId) || reserveLine.customerId !== sale.customerId || reserveLine.currency !== sale.currency;
@@ -120,7 +128,8 @@ export function planConsumption(
   const short: ShortLine[] = [];
   const reserveDeltas: ReserveDelta[] = [];
   // Per item: the RESERVE rows' delta (a lot Reserve line spreads over several items).
-  const itemReserveKey = (line: ConsumptionLine) => (line.source === "RESERVE" ? line.memoStockId : null);
+  // A From Memo Out line moves its items reserved → sold exactly like a Reserve line (sale SA rev 2).
+  const itemReserveKey = (line: ConsumptionLine) => (line.source === "RESERVE" || line.source === "MEMO_OUT" ? line.memoStockId : null);
   const ownReserveItem = sumBy(applied, itemReserveKey);
   const wantReserveItem = sumBy(desired, itemReserveKey);
   const itemReserveDelta = new Map<string, Qty>();
@@ -168,8 +177,8 @@ export function planConsumption(
     // Reserve lines of this item: their open quantity sits in `reserved`; a Memo Out hold on the same item is never
     // touched, because each increase is bounded by the line's own open quantity (checked above) and by `reserved`.
     if (dReserve.pcs > item.reservedPcs || dReserve.weight.greaterThan(item.reservedWeightCt)) {
-      for (const entry of desired.filter((line) => line.source === "RESERVE" && line.memoStockId === id)) {
-        if (!short.some((s) => s.lineId === entry.lineId)) short.push({ lineId: entry.lineId, field: "pcs", code: "exceeds_open", availablePcs: 0, availableWeightCt: "0.000" });
+      for (const entry of desired.filter((line) => (line.source === "RESERVE" || line.source === "MEMO_OUT") && line.memoStockId === id)) {
+        if (!short.some((s) => s.lineId === entry.lineId)) short.push({ lineId: entry.lineId, field: "pcs", code: entry.source === "MEMO_OUT" ? "exceeds_outstanding" : "exceeds_open", availablePcs: 0, availableWeightCt: "0.000" });
       }
     }
     const soldAfter = { pcs: item.soldPcs + dSold.pcs, weight: item.soldWeightCt.plus(dSold.weight) };
@@ -313,7 +322,7 @@ export function unpackCaps(value: unknown): CapLine[] {
 }
 
 type HeaderRow = { revision: number; request_hash: string; result: unknown };
-type AppliedRow = { line_id: string; source: "RESERVE" | "STOCK"; reserve_line_id: string | null; memo_stock_id: string; pcs: number; weight_ct: string };
+type AppliedRow = { line_id: string; source: "RESERVE" | "STOCK" | "MEMO_OUT"; reserve_line_id: string | null; memo_out_line_id: string | null; memo_stock_id: string; pcs: number; weight_ct: string };
 type LockedLineRow = { id: string; reserve_id: string; memo_stock_id: string | null; pcs: number; weight_ct: string; sold_pcs: number; sold_weight_ct: string };
 type LockedHeaderRow = { id: string; live: boolean; customer_id: string; currency_code: string };
 
@@ -336,9 +345,9 @@ export async function applyConsumption(tx: Tx, saleId: string, input: SaleConsum
 
   // 2. The applied set.
   const appliedRows = await tx.$queryRaw<AppliedRow[]>(Prisma.sql`
-    SELECT "line_id"::text AS "line_id", "source", "reserve_line_id"::text AS "reserve_line_id", "memo_stock_id"::text AS "memo_stock_id", "pcs", "weight_ct"::text AS "weight_ct"
+    SELECT "line_id"::text AS "line_id", "source", "reserve_line_id"::text AS "reserve_line_id", "memo_out_line_id"::text AS "memo_out_line_id", "memo_stock_id"::text AS "memo_stock_id", "pcs", "weight_ct"::text AS "weight_ct"
     FROM "partner"."sale_consumption_line" WHERE "sale_id" = ${saleId}::uuid`);
-  const applied: ConsumptionLine[] = appliedRows.map((row) => ({ lineId: row.line_id, source: row.source, reserveLineId: row.reserve_line_id, memoStockId: row.memo_stock_id, pcs: row.pcs, weightCt: row.weight_ct }));
+  const applied: ConsumptionLine[] = appliedRows.map((row) => ({ lineId: row.line_id, source: row.source, reserveLineId: row.reserve_line_id, memoOutLineId: row.memo_out_line_id, memoStockId: row.memo_stock_id, pcs: row.pcs, weightCt: row.weight_ct }));
   const appliedLot = new Map(unpackLots(header.result));
   // ADR-0058 phase B: what this Sale settled on own-stock Reserve lines (own table) is released / replaced the same way.
   const appliedOwn = await readAppliedOwn(tx, saleId);
@@ -373,14 +382,25 @@ export async function applyConsumption(tx: Tx, saleId: string, input: SaleConsum
   // A Reserve line whose allocation names own stock is settled by the own path below; the Memo Stock path never sees it.
   const ownReserveIds = new Set(reserveAllocRows.filter((row) => row.ownStockId).map((row) => row.lineId));
   const ownInput = input.lines.filter((line) => line.source === "RESERVE" && line.reserveLineId && ownReserveIds.has(line.reserveLineId));
-  const memoLines = input.lines.filter((line) => !ownInput.includes(line));
+  const memoOutInput = input.lines.filter((line) => line.source === "MEMO_OUT");
+  const memoLines = input.lines.filter((line) => !ownInput.includes(line) && line.source !== "MEMO_OUT");
   reserveLines = reserveLines.map((line) => ({ ...line, stocks: reserveAllocs.has(line.id) ? reserveAllocs.get(line.id)!.map((row) => row.memoStockId!) : line.memoStockId ? [line.memoStockId] : [] }));
 
+  // 4c. sale SA rev 2 / ADR-0069: Memo Out headers FOR SHARE → lines FOR NO KEY UPDATE → allocation rows FOR UPDATE (id order).
+  const memoOutLineIds = sortedUnique([...memoOutInput.map((line) => line.memoOutLineId), ...applied.map((line) => line.memoOutLineId), ...appliedOwn.map((row) => row.memoOutLineId)]);
+  const memoOut = await lockMemoOutLines(tx, memoOutLineIds);
+  const memoOutPlan = expandMemoOut({
+    sale: { customerId: input.customerId, currency: input.currency },
+    lines: memoOutInput.map((line) => ({ lineId: line.lineId, memoOutLineId: line.memoOutLineId!, pcs: line.pcs, weightCt: line.weightCt })),
+    appliedStock: applied, appliedOwn, memoOutLines: memoOut.lines, allocs: memoOut.allocs,
+  });
+  if (memoOutPlan.unavailable.length > 0) throw consumptionException("SALE_CONSUMPTION_LINE_UNAVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY, { lineIds: memoOutPlan.unavailable });
+
   // 5. Memo Stock items FOR NO KEY UPDATE (id order, ONE statement): every item named by an applied or desired line, the
-  //    Reserve lines' allocated items and the open items of the desired lots (≤ 500 per lot / 2,000 in all, D6).
+  //    Reserve lines' allocated items, the Memo Out lines' allocated items and the open items of the desired lots (≤ 500 per lot / 2,000 in all, D6).
   const itemIds = sortedUnique([
     ...applied.map((line) => line.memoStockId), ...memoLines.map((line) => line.memoStockId), ...reserveLines.map((line) => line.memoStockId),
-    ...reserveAllocRows.map((row) => row.memoStockId),
+    ...reserveAllocRows.map((row) => row.memoStockId), ...memoOutPlan.stockRows.map((row) => row.memoStockId),
   ]);
   const lotKeys = sortedUnique(memoLines.map((line) => (line.source === "STOCK" ? line.lotKey : null)));
   const locked = await lockLotCandidates(tx, lotKeys, itemIds);
@@ -394,8 +414,8 @@ export async function applyConsumption(tx: Tx, saleId: string, input: SaleConsum
     candidates: locked.filter((row) => lotKeys.includes(row.lotKey)).map((row) => ({ id: row.id, stockId: row.stockId, lotKey: row.lotKey, refDate: row.refDate, pendingPcs: row.pendingPcs, pendingWeight: row.pendingWeight })),
     reserveAllocs, reserveItem,
   });
-  if (expanded.short.length > 0) throw consumptionException("SALE_CONSUMPTION_EXCEEDS_AVAILABLE", HttpStatus.CONFLICT, { lines: expanded.short });
-  const desired = expanded.rows;
+  if (expanded.short.length + memoOutPlan.short.length > 0) throw consumptionException("SALE_CONSUMPTION_EXCEEDS_AVAILABLE", HttpStatus.CONFLICT, { lines: [...expanded.short, ...memoOutPlan.short] });
+  const desired: ConsumptionLine[] = [...expanded.rows, ...memoOutPlan.stockRows];
 
   const plan = planConsumption({ customerId: input.customerId, currency: input.currency }, desired, applied, reserveLines, items);
   if (!plan.ok) {
@@ -411,14 +431,14 @@ export async function applyConsumption(tx: Tx, saleId: string, input: SaleConsum
   for (const row of reserveAllocRows) if (row.ownStockId) ownAllocsOf.set(row.lineId, [...(ownAllocsOf.get(row.lineId) ?? []), row]);
   const ownExpanded = expandOwnReserve(ownInput.map((line) => ({ lineId: line.lineId, reserveLineId: line.reserveLineId!, pcs: line.pcs, weightCt: line.weightCt })), appliedOwn, ownAllocsOf);
   if (ownExpanded.short.length > 0) throw consumptionException("SALE_CONSUMPTION_EXCEEDS_AVAILABLE", HttpStatus.CONFLICT, { lines: ownExpanded.short });
-  const ownDesired: OwnUse[] = ownExpanded.rows;
+  const ownDesired: OwnUse[] = [...ownExpanded.rows, ...memoOutPlan.ownRows];
   const ownCaps: CapLine[] = ownInput.map((line) => {
     const rl = headerOf.get(line.reserveLineId!)!;
     const mine = appliedOwn.filter((row) => row.reserveLineId === rl.id).reduce((acc, row) => ({ pcs: acc.pcs + row.pcs, weight: acc.weight.plus(row.weightCt) }), { pcs: 0, weight: ZERO });
     return { lineId: line.lineId, capPcs: rl.pcs - rl.soldPcs + mine.pcs, capWeightCt: rl.weightCt.minus(rl.soldWeightCt).plus(mine.weight).toFixed(3) };
   });
   const memoCaps = lineCaps(memoLines, plan.caps, locked, applied, desired);
-  const capOf = new Map([...memoCaps, ...ownCaps].map((cap) => [cap.lineId, cap]));
+  const capOf = new Map([...memoCaps, ...ownCaps, ...memoOutPlan.caps].map((cap) => [cap.lineId, cap]));
   const caps = input.lines.map((line) => capOf.get(line.lineId)!);
   // 6. Bucket moves (only what changes), one statement per table.
   if (plan.reserveDeltas.length > 0) {
@@ -460,11 +480,19 @@ export async function applyConsumption(tx: Tx, saleId: string, input: SaleConsum
       WHERE s."id" = d.id`);
   }
   await writeOwn(tx, saleId, ownDesired, appliedOwn);
+  // 6c. sale SA rev 2: what the Sale holds of each Memo Out line and allocation row (Memo Stock and own rows together).
+  const soldRows = (rows: readonly { memoOutLineId?: string | null; memoStockId?: string | null; ownStockId?: string | null; pcs: number; weightCt: string }[]) =>
+    rows.flatMap((row) => (row.memoOutLineId ? [{ memoOutLineId: row.memoOutLineId, memoStockId: row.memoStockId ?? null, ownStockId: row.ownStockId ?? null, pcs: row.pcs, weightCt: row.weightCt }] : []));
+  await writeMemoOutSold(tx, memoOutSoldDeltas(
+    [...soldRows(desired), ...soldRows(ownDesired.map((row) => ({ ...row, memoStockId: null })))],
+    [...soldRows(applied), ...soldRows(appliedOwn.map((row) => ({ ...row, memoStockId: null })))],
+    memoOut.allocs,
+  ));
   // 7. Replace the consumption lines (set semantics).
   if (applied.length > 0) await tx.saleConsumptionLine.deleteMany({ where: { saleId } });
   if (desired.length > 0) {
     await tx.saleConsumptionLine.createMany({
-      data: desired.map((line) => ({ saleId, lineId: line.lineId, source: line.source, reserveLineId: line.source === "RESERVE" ? line.reserveLineId! : null, memoStockId: line.memoStockId, pcs: line.pcs, weightCt: line.weightCt })),
+      data: desired.map((line) => ({ saleId, lineId: line.lineId, source: line.source, reserveLineId: line.source === "RESERVE" ? line.reserveLineId! : null, memoOutLineId: line.source === "MEMO_OUT" ? line.memoOutLineId! : null, memoStockId: line.memoStockId, pcs: line.pcs, weightCt: line.weightCt })),
     });
   }
   // The per-line allocation returned to inventory (copied into sale_line_alloc) and stored for replays.

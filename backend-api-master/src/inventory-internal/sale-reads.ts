@@ -5,15 +5,16 @@ import { fromDbDate, toDbDate } from "../document-setup/document-setup.service";
 import { Prisma } from "../generated/prisma/client";
 import { formatAddress } from "../quotation/quotation.service";
 import { netUnitPrice } from "../trade-document/memo-receive.service";
-import type { SalePrepareInput, SaleReserveLineSearchInput } from "./inventory-internal.schemas";
+import type { SaleMemoOutLineSearchInput, SalePrepareInput, SaleReserveLineSearchInput } from "./inventory-internal.schemas";
 import { readMemoLotGroups, type MemoLotGroup } from "../trade-document/stock-lines";
 
 /**
  * Read paths of the master side of Sale (sale SA rev 1 api-contract "Master internal API", BE-SL-002). None of them
  * returns the vendor memo cost (authorization.md "Data exposure"); none holds a lock.
  * - reserve-lines search: ONE keyset page query (LIMIT limit + 1) over reserve_open_customer_idx ⋈ reserve_line_open_idx;
- * - prepare: ≤ 4 bounded queries (customer + addresses, currency + company currency, Reserve lines + headers, Memo Stock
- *   items), each set-based over ≤ 200 ids.
+ * - prepare: ≤ 5 bounded queries (customer + addresses, currency + company currency, Reserve lines + headers, Memo Stock
+ *   items, Memo Out lines + headers (sale SA rev 2)), each set-based over ≤ 200 ids (+ lots / photo refs when named).
+ * - memo-out-lines search (sale SA rev 2): ONE keyset page query over memo_out_sale_pick_idx ⋈ memo_out_line_open_idx.
  */
 const Decimal = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -109,6 +110,111 @@ export async function searchSaleReserveLines(input: SaleReserveLineSearchInput) 
     items: page.map((row) => toRef(row)),
     nextCursor: rows.length > input.limit && last ? encode({ d: fromDbDate(last.doc_date), r: last.reserve_id, p: last.position }) : null,
   };
+}
+
+// ---------- From Memo Out picker (sale SA rev 2 / ADR-0069 D1, D7) ----------
+
+/**
+ * sale SA rev 2 api-contract `MemoOutLineRef`: an approved Memo Out line of the customer that still has stones out (sent −
+ * returned − sold). Own and Memo stock lines ("ทุกประเภท"). The Memo Out line's own price (the customer's document) is returned as
+ * the Sale Price prefill; never a cost, a vendor or a Memo Stock price. `stockId` is null on a lot line (Stock ID hidden on Memo Out).
+ */
+export type MemoOutLineRef = {
+  memoOutLineId: string; memoOutId: string; memoOutNo: string; memoOutDate: string; dueDate: string;
+  stockKind: "MEMO_STOCK" | "OWN_STOCK"; stockId: string | null; lotKey: string | null; stockCount: number | null; priceUnit: "PER_CT" | "PER_PCS";
+  stoneCode: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string;
+  lot: string; location: string; cerType: string; cerNo: string;
+  sentPcs: number; sentWeightCt: string; returnedPcs: number; returnedWeightCt: string; soldPcs: number; soldWeightCt: string;
+  outstandingPcs: number; outstandingWeightCt: string; unitPrice: string; netUnitPrice: string;
+};
+
+type MemoOutLineRow = {
+  id: string; memo_out_id: string; doc_no: string; doc_date: Date; due_date: Date; position: number;
+  memo_stock_id: string | null; own_stock_id: string | null; lot_key: string | null; stock_id: string | null; stock_count: number | null;
+  price_unit: string; stone_code_snapshot: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string;
+  lot: string; location: string; cer_type: string; cer_no: string;
+  pcs: number; weight_ct: string; returned_pcs: number; returned_weight_ct: string; sold_pcs: number; sold_weight_ct: string;
+  unit_price: string; amount: string; discount_type: string; discount_value: string;
+};
+
+const MEMO_OUT_LINE_COLUMNS = Prisma.sql`
+  l."id"::text AS "id", l."memo_out_id"::text AS "memo_out_id", o."doc_no", o."doc_date", o."due_date", l."position",
+  l."memo_stock_id"::text AS "memo_stock_id", l."own_stock_id"::text AS "own_stock_id", l."lot_key", l."stock_id", l."stock_count"::int AS "stock_count",
+  l."price_unit", l."stone_code_snapshot", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."lot", l."location", l."cer_type", l."cer_no",
+  l."pcs", l."weight_ct"::text AS "weight_ct", l."returned_pcs", l."returned_weight_ct"::text AS "returned_weight_ct", l."sold_pcs", l."sold_weight_ct"::text AS "sold_weight_ct",
+  l."unit_price"::text AS "unit_price", l."amount"::text AS "amount", l."discount_type", l."discount_value"::text AS "discount_value"`;
+/** A line that names stock (Memo Stock item, own stock or a lot); a manual line is never offered. */
+const MEMO_OUT_STOCK_LINE = Prisma.sql`(l."memo_stock_id" IS NOT NULL OR l."own_stock_id" IS NOT NULL OR l."lot_key" IS NOT NULL)`;
+
+/** Memo Out line → picker row; `extraPcs/extraWeight` add back this Sale's own applied quantity (prepare with saleId). */
+export function toMemoOutRef(row: MemoOutLineRow, extraPcs = 0, extraWeight: Dec = new Decimal(0)): MemoOutLineRef {
+  const net = netUnitPrice({ priceUnit: row.price_unit, pcs: row.pcs, weightCt: row.weight_ct, unitPrice: row.unit_price, amount: row.amount, discountType: row.discount_type, discountValue: row.discount_value });
+  const lotLine = !row.memo_stock_id && !row.own_stock_id;
+  return {
+    memoOutLineId: row.id, memoOutId: row.memo_out_id, memoOutNo: row.doc_no, memoOutDate: fromDbDate(row.doc_date), dueDate: fromDbDate(row.due_date),
+    stockKind: row.own_stock_id || row.lot_key?.startsWith("O") ? "OWN_STOCK" : "MEMO_STOCK",
+    stockId: lotLine ? null : row.stock_id, lotKey: lotLine ? row.lot_key : null, stockCount: lotLine ? row.stock_count : null,
+    priceUnit: row.price_unit === "PER_PCS" ? "PER_PCS" : "PER_CT",
+    stoneCode: row.stone_code_snapshot, stone: row.stone, shape: row.shape, size: row.size, color: row.color, clarity: row.clarity, cutting: row.cutting, quality: row.quality,
+    lot: row.lot, location: row.location, cerType: row.cer_type, cerNo: row.cer_no,
+    sentPcs: row.pcs, sentWeightCt: new Decimal(row.weight_ct).toFixed(3), returnedPcs: row.returned_pcs, returnedWeightCt: new Decimal(row.returned_weight_ct).toFixed(3),
+    soldPcs: row.sold_pcs - extraPcs, soldWeightCt: new Decimal(row.sold_weight_ct).minus(extraWeight).toFixed(3),
+    outstandingPcs: row.pcs - row.returned_pcs - row.sold_pcs + extraPcs,
+    outstandingWeightCt: new Decimal(row.weight_ct).minus(row.returned_weight_ct).minus(row.sold_weight_ct).plus(extraWeight).toFixed(3),
+    unitPrice: new Decimal(row.unit_price).toFixed(2), netUnitPrice: net.toFixed(4),
+  };
+}
+
+/** Open stock lines of APPROVED, live Memo Outs of the customer in the currency, oldest Memo Out first, then line position. One query. */
+export async function searchSaleMemoOutLines(input: SaleMemoOutLineSearchInput) {
+  const filters: Prisma.Sql[] = [
+    Prisma.sql`o."customer_id" = ${input.customerId}::uuid`, Prisma.sql`o."currency_code" = ${input.currency}::char(3)`,
+    Prisma.sql`o."status" = 'APPROVED'`, Prisma.sql`o."deleted_at" IS NULL`, MEMO_OUT_STOCK_LINE,
+    Prisma.sql`(l."returned_pcs" + l."sold_pcs" < l."pcs" OR l."returned_weight_ct" + l."sold_weight_ct" < l."weight_ct")`,
+  ];
+  if (input.q) {
+    const pattern = `%${escapeLike(input.q)}%`;
+    filters.push(Prisma.sql`(o."doc_no" ILIKE ${pattern} OR l."stock_id" ILIKE ${pattern} OR l."lot" ILIKE ${pattern} OR l."stone" ILIKE ${pattern} OR l."stone_code_snapshot" ILIKE ${pattern} OR l."cer_no" ILIKE ${pattern})`);
+  }
+  if (input.from) filters.push(Prisma.sql`o."doc_date" >= ${toDbDate(input.from)}::date`);
+  if (input.to) filters.push(Prisma.sql`o."doc_date" <= ${toDbDate(input.to)}::date`);
+  if (input.exclude.length > 0) filters.push(Prisma.sql`l."id" <> ALL(${input.exclude}::uuid[])`);
+  if (input.cursor) {
+    const after = decodeReserveLineCursor(input.cursor);
+    filters.push(Prisma.sql`(o."doc_date", o."id", l."position") > (${toDbDate(after.d)}::date, ${after.r}::uuid, ${after.p}::smallint)`);
+  }
+  const rows = await prisma.$queryRaw<MemoOutLineRow[]>(Prisma.sql`
+    SELECT ${MEMO_OUT_LINE_COLUMNS}
+    FROM "partner"."memo_out" o JOIN "partner"."memo_out_line" l ON l."memo_out_id" = o."id"
+    WHERE ${Prisma.join(filters, " AND ")}
+    ORDER BY o."doc_date", o."id", l."position"
+    LIMIT ${input.limit + 1}`);
+  const page = rows.slice(0, input.limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => toMemoOutRef(row)),
+    nextCursor: rows.length > input.limit && last ? encode({ d: fromDbDate(last.doc_date), r: last.memo_out_id, p: last.position }) : null,
+  };
+}
+
+/** Memo Out lines named by a Save / Submit / detail with this Sale's applied quantity added back (one statement, no lock). */
+async function preparedMemoOutLines(ids: readonly string[], saleId: string | null) {
+  if (ids.length === 0) return [];
+  const rows = await prisma.$queryRaw<(MemoOutLineRow & { status: string; deleted: boolean; customer_id: string; currency_code: string; own_pcs: number; own_weight_ct: string })[]>(Prisma.sql`
+    SELECT ${MEMO_OUT_LINE_COLUMNS}, o."status", (o."deleted_at" IS NOT NULL) AS "deleted", o."customer_id"::text AS "customer_id", o."currency_code",
+      COALESCE(own."pcs", 0)::int AS "own_pcs", COALESCE(own."weight_ct", 0)::text AS "own_weight_ct"
+    FROM "partner"."memo_out_line" l JOIN "partner"."memo_out" o ON o."id" = l."memo_out_id"
+    LEFT JOIN (SELECT u."memo_out_line_id", sum(u."pcs") AS "pcs", sum(u."weight_ct") AS "weight_ct" FROM (
+        SELECT c."memo_out_line_id", c."pcs", c."weight_ct" FROM "partner"."sale_consumption_line" c WHERE c."sale_id" = ${saleId}::uuid AND c."memo_out_line_id" IS NOT NULL
+        UNION ALL SELECT w."memo_out_line_id", w."pcs", w."weight_ct" FROM "partner"."sale_consumption_own_line" w WHERE w."sale_id" = ${saleId}::uuid AND w."memo_out_line_id" IS NOT NULL) u
+      GROUP BY u."memo_out_line_id") own ON own."memo_out_line_id" = l."id"
+    WHERE l."id" = ANY(${[...ids]}::uuid[])`);
+  return rows.map((row) => {
+    const ref = toMemoOutRef(row, row.own_pcs, new Decimal(row.own_weight_ct));
+    const live = row.status === "APPROVED" && !row.deleted && (row.memo_stock_id !== null || row.own_stock_id !== null || row.lot_key !== null);
+    const open = ref.outstandingPcs > 0 || new Decimal(ref.outstandingWeightCt).greaterThan(0);
+    return { ...ref, status: (!live ? "UNAVAILABLE" : open ? "OPEN" : "CLOSED") as "OPEN" | "CLOSED" | "UNAVAILABLE", customerId: row.customer_id, currency: row.currency_code.trim() };
+  });
 }
 
 // ---------- Memo Receive photo references (owner 2026-11-24) ----------
@@ -229,11 +335,12 @@ export async function prepareSale(input: SalePrepareInput) {
       status: (pendingPcs > 0 || pendingWeight.gt(0) ? "OK" : "UNAVAILABLE") as "OK" | "UNAVAILABLE",
     }];
   });
+  const [photoRefsOk, memoOutLines] = await Promise.all([okPhotoRefs(input.photoRefs ?? []), preparedMemoOutLines([...new Set(input.memoOutLineIds ?? [])], saleId)]);
   return {
     party, partyErrors,
     currencyActive: currencyRow[0]?.active === true,
     companyCurrency: currencyRow[0]?.company ?? null,
-    reserveLines, memoStocks, memoLots,
-    photoRefsOk: await okPhotoRefs(input.photoRefs ?? []),
+    reserveLines, memoStocks, memoLots, memoOutLines,
+    photoRefsOk,
   };
 }

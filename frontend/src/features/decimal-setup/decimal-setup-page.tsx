@@ -122,7 +122,7 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
         {shown && (
           <Card className="flex-1" title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text">
             <div className="flex flex-col gap-4" aria-live={editing ? "polite" : undefined}>
-              <PlacesField id="decimal-weight" label="Weight (ct) decimals" kind="weight" value={shown.weightPlaces} disabled={!editing || saving}
+              <PlacesField id="decimal-weight" label="Weight (cts) decimals" kind="weight" value={shown.weightPlaces} disabled={!editing || saving}
                 onChange={(weightPlaces) => setDraft((current) => (current ? { ...current, weightPlaces } : current))} />
               <PlacesField id="decimal-price" label="Price decimals" kind="price" value={shown.pricePlaces} disabled={!editing || saving}
                 onChange={(pricePlaces) => setDraft((current) => (current ? { ...current, pricePlaces } : current))} />

@@ -587,7 +587,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                         <dd className="text-right">{totals.rowCount}</dd>
                         <dt className="text-[#6B7480]">Pcs</dt>
                         <dd className="text-right tabular-nums">{totals.pcs}</dd>
-                        <dt className="text-[#6B7480]">Weight (ct)</dt>
+                        <dt className="text-[#6B7480]">Weight (cts)</dt>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
                         <dt className="font-medium">Amount</dt>
                         <dd className="text-right font-medium tabular-nums">

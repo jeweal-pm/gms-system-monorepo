@@ -17,8 +17,11 @@ import { DocumentForm, type DocumentApi, type DocumentFormConfig, type PickerRen
 import type { DocumentPhotos } from "@/features/trade-document/document-photos";
 import type { DocFlow, DocumentApprovalType } from "@/features/trade-document/flow-status";
 import {
-  clearReserveRows,
+  clearSourceRows,
   emptySale,
+  memoOutLineToSaleLine,
+  memoOutRowCount,
+  pickedMemoOutLineIds,
   pickedReserveLineIds,
   reserveLineToSaleLine,
   reserveRowCount,
@@ -48,7 +51,7 @@ import {
   useSaleDetail,
   type SaleOptions,
 } from "../api";
-import { ReserveLinePicker, SaleStockPicker } from "./sale-pickers";
+import { MemoOutLinePicker, ReserveLinePicker, SaleStockPicker } from "./sale-pickers";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 
 export { SALE_HREF };
@@ -61,7 +64,7 @@ export function canViewSale(mine: Parameters<typeof documentAccess>[0]): boolean
 }
 
 /** T-07 (Q-SL-07): every row is picked; an empty row opens From Reserve. */
-export const SALE_EMPTY_ROW_TEXT = "Empty row · click to pick From Reserve, or use From Stock";
+export const SALE_EMPTY_ROW_TEXT = "Empty row · click to pick From Reserve, or use From Memo Out or From Stock";
 export const SALE_NOTE_HINT = "Printed on the sale for the customer";
 export const SALE_NOTE_PLACEHOLDER = "e.g. Paid in full by transfer.";
 export const SALE_DENIED = "You don't have permission to view sales.";
@@ -107,6 +110,8 @@ export type SaleBinding = {
   daybook: ReactNode;
   /** P-01 "Add From Reserve" (FE-SL-004). */
   fromReserve: PickerRender<SaleFormValues>;
+  /** P-03 "Add From Memo Out" (UI rev 2, FE-SL-014). */
+  fromMemoOut: PickerRender<SaleFormValues>;
   /** P-02 "Add From Stock" (FE-SL-005, `SaleStockPicker`). */
   fromStock: PickerRender<SaleFormValues>;
 };
@@ -172,6 +177,15 @@ export const SALE_BINDING: SaleBinding = {
       onConfirm={(rows) => onAdd(rows.map(reserveLineToSaleLine))}
     />
   ),
+  fromMemoOut: ({ values, onClose, onAdd }) => (
+    <MemoOutLinePicker
+      customerId={values.customerId}
+      currency={values.currency}
+      excluded={pickedMemoOutLineIds(values.lines)}
+      onCancel={onClose}
+      onConfirm={(rows) => onAdd(rows.map(memoOutLineToSaleLine))}
+    />
+  ),
   // P-02 (ADR-0058): the shared "Add From Stock" lot dialog, own stock (Load to Stock) first, then Memo Stock lots, no prices.
   fromStock: ({ values, onClose, onAdd }) => <SaleStockPicker values={values} onClose={onClose} onAdd={onAdd} />,
 };
@@ -184,8 +198,8 @@ type MoneyField = "lines" | "discount" | "serviceCharges" | "labor";
 type WatchInfo = { name?: string; type?: string };
 
 /**
- * Q-SL-05 / TC-SL-07: a user change of the customer or currency asks first when From Reserve rows would go; OK empties
- * them (From Stock rows stay), Cancel puts the customer, addresses, currency and rate back. INV-20261214-002 (owner
+ * Q-SL-05 / TC-SL-07 / I-02b: a user change of the customer or currency asks first when From Reserve or From Memo Out rows
+ * would go; OK empties them (From Stock rows stay), Cancel puts the customer, addresses, currency and rate back. INV-20261214-002 (owner
  * 2026-12-15): a currency change with money on the sale also asks to Recalculate it (old price × old rate ÷ new rate) in the
  * same question. The check runs after the header's own follow-up updates (default addresses and currency), so it sees the
  * whole change. Resets and loads are not user changes and only record the new header.
@@ -213,16 +227,17 @@ export function createReserveRowGuard(form: {
 
   const handle = async (field: "customer" | "currency", previous: HeaderSnapshot) => {
     const values = form.getValues();
-    const count = reserveRowCount(values.lines);
+    const counts = { reserve: reserveRowCount(values.lines), memoOut: memoOutRowCount(values.lines) };
+    const count = counts.reserve + counts.memoOut;
     const customerChanged = values.customerId !== previous.customerId;
     const currencyChanged = values.currency !== previous.currency;
     const book = form.rates?.();
     const from = currencyChanged ? rateOf(previous.currency, book, { currency: previous.currency, exchangeRate: previous.exchangeRate }) : null;
     const to = currencyChanged ? rateOf(values.currency, book, { currency: values.currency, exchangeRate: values.exchangeRate ?? "" }) : null;
-    // What stays after OK: From Reserve rows go, the rest is converted.
+    // What stays after OK: From Reserve and From Memo Out rows go, the rest is converted.
     const remaining = () => {
       const current = form.getValues();
-      return { ...current, lines: (count > 0 ? clearReserveRows(current.lines) : null) ?? current.lines };
+      return { ...current, lines: (count > 0 ? clearSourceRows(current.lines) : null) ?? current.lines };
     };
     const recalc = previous.currency && currencyChanged ? convertDocumentMoney(remaining() as DocumentMoney, from, to) !== null : false;
     if ((count === 0 || !(customerChanged || currencyChanged)) && !recalc) {
@@ -231,7 +246,7 @@ export function createReserveRowGuard(form: {
       return;
     }
     const kind = customerChanged ? "customer" : field;
-    const ok = await form.confirm(saleHeaderChangeConfirm(count, kind, recalc ? { from: previous.currency, to: values.currency } : undefined));
+    const ok = await form.confirm(saleHeaderChangeConfirm(counts, kind, recalc ? { from: previous.currency, to: values.currency } : undefined));
     await afterClose();
     if (ok) {
       const next = remaining();
@@ -290,7 +305,7 @@ export function SaleInfoForm({ options }: { options: SaleOptions | undefined }) 
   );
 }
 
-/** T-06: the shared item table with "from {Reserve No. / Memo Receive No.}" under the Stock ID (display only). */
+/** T-06 / T-06b: the shared item table with "from {Reserve / Memo Out / Memo Receive No.}" under the Stock ID (display only). */
 export function SaleItemTable(props: ComponentProps<typeof ItemTable>) {
   const lines = useMemo(() => props.lines.map(saleTableLine), [props.lines]);
   return <ItemTable {...props} lines={lines} />;
@@ -298,8 +313,9 @@ export function SaleItemTable(props: ComponentProps<typeof ItemTable>) {
 
 /**
  * sale UI rev 1 + SA rev 1 (owner 2026-11-18): a customer document in the shared transaction layout, number from
- * Document Setup › Sale (SL). Items come only from two dark buttons, in this order: **From Reserve** (`picker`, blocked
- * until a customer and currency are chosen; an empty row opens it) and **From Stock** (`secondaryPicker`).
+ * Document Setup › Sale (SL). Items come only from dark buttons, in this order (Q-SL-17): **From Reserve** (`picker`, blocked
+ * until a customer and currency are chosen; an empty row opens it), **From Memo Out** (`middlePicker`, UI rev 2, blocked the
+ * same way) and **From Stock** (`secondaryPicker`).
  */
 export function saleConfig(binding: SaleBinding): DocumentFormConfig<SaleFormValues, SaleInput, SaleOptions> {
   return {
@@ -321,6 +337,13 @@ export function saleConfig(binding: SaleBinding): DocumentFormConfig<SaleFormVal
       blockedReason: salePickerBlocked,
       render: binding.fromReserve,
       addedToast: added("Reserve"),
+    },
+    middlePicker: {
+      label: "From Memo Out",
+      hint: "Pick outstanding lines from this customer's approved memo outs",
+      blockedReason: salePickerBlocked,
+      render: binding.fromMemoOut,
+      addedToast: added("Memo Out"),
     },
     secondaryPicker: {
       label: "From Stock",

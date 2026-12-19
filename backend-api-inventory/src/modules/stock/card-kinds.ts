@@ -74,6 +74,16 @@ export const MOVEMENT_KINDS: readonly string[] = Object.entries(CARD_KINDS).filt
  * on hand only. Stock Value keeps MOVEMENT_KINDS (book stock, D4).
  */
 export const RESERVE_OUT_KINDS: readonly string[] = [...MOVEMENT_KINDS, ...Object.entries(CARD_KINDS).filter(([, kind]) => kind.documentType === "reserve").map(([name]) => name)].sort();
+/** stock-card rev 3 name of the Stock Card view set (book movements + Reserve kinds); `RESERVE_OUT_KINDS` stays as the same array. */
+export const CARD_VIEW_KINDS: readonly string[] = RESERVE_OUT_KINDS;
+/**
+ * Memo Out document types (sale SA rev 2, stock-card rev 3, stock-value rev 4 amendment A-1). Their kinds stay book MOVEMENTS: the owner
+ * kept the Memo Out / Memo Out Return rows in Stock Value with balance = on hand + reserved, so the rev 3 "held" registry change is not
+ * applied; the part a Sale From Memo Out took is moved onto the Sale row by the `soldFromMemoOut` add-back in `entriesSql` (both views).
+ * Stock Value carries what is still out on memo (-(net) of these rows) at cost.
+ */
+export const MEMO_OUT_DOCUMENT_TYPES: readonly string[] = ["memo-out", "memo-out-return"];
+export const MEMO_OUT_KINDS: readonly string[] = Object.entries(CARD_KINDS).filter(([, kind]) => MEMO_OUT_DOCUMENT_TYPES.includes(kind.documentType)).map(([name]) => name).sort();
 export const HIDDEN_STOCK_ID_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => !info.stockIdVisible).map(([name]) => name).sort();
 export const STOCK_SOURCED_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => info.source === "STOCK").map(([name]) => name).sort();
 export const TRANSFER_SOURCED_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => info.source === "TRANSFER").map(([name]) => name).sort();

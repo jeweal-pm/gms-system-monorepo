@@ -23,7 +23,7 @@ import type {
 } from "./inventory-internal.schemas";
 import { lineBatch, loadableVendors, searchLoadableLines } from "./purchase-lines";
 import { applyConsumption, consumptionException, unpackAllocations, unpackCaps, type ConsumptionResult } from "./sale-consumption";
-import { prepareSale, searchSaleReserveLines } from "./sale-reads";
+import { prepareSale, searchSaleMemoOutLines, searchSaleReserveLines } from "./sale-reads";
 import { activeBankAccounts, PAYMENT_ACCOUNT_SELECT, toPaymentOption } from "../company-profile/bank-accounts";
 
 const PURCHASE_PHOTO = LINE_PHOTO_DOCUMENTS.purchase;
@@ -165,7 +165,12 @@ export class InventoryInternalService {
     return this.read("sale_reserve_lines", () => searchSaleReserveLines(input));
   }
 
-  /** Save / Submit / detail validation reads (≤ 4 queries, no lock). */
+  /** sale SA rev 2: From Memo Out picker page (one keyset query, no count, no cost / vendor fields). */
+  saleMemoOutLines(input: SaleReserveLineSearchInput) {
+    return this.read("sale_memo_out_lines", () => searchSaleMemoOutLines(input));
+  }
+
+  /** Save / Submit / detail validation reads (≤ 5 queries, no lock). */
   salePrepare(input: SalePrepareInput) {
     return this.read("sale_prepare", () => prepareSale(input));
   }

@@ -33,12 +33,14 @@ export type PriceRef = { docType: "sale"; docId: string; docNo: string; docDate:
 export type Valuation = {
   unit: ValueUnit; price: UnitPrice | null; priceSource: PriceSource; priceSourceLabel: "Price list" | "Last sale" | null; priceRef: PriceRef | null;
 };
-export type ValueRow = CardRow & Valuation & { amount: Money | null; profitLoss: Money | null };
-export type ValueTotals = {
+/** stock-value rev 4 D-R4-4 (additive): what is still out on Memo Out (not returned, not sold) and its cost, now or at Due. */
+export type MemoOutFields = { memoOutPcs: number; memoOutWeightCt: string; memoOutCost: Money };
+export type ValueRow = CardRow & Valuation & MemoOutFields & { amount: Money | null; profitLoss: Money | null };
+export type ValueTotals = MemoOutFields & {
   balancePcs: number; balanceWeightCt: string; amount: Money; profitLoss: Money; pricedCards: number; unpricedCards: number; noCostCards: number;
 };
 export type ValueCardsPage = { items: ValueRow[]; total: number; page: number; pageSize: number; mode: "CURRENT" | "RANGE"; asOf: string | null; totals: ValueTotals };
-export type ValueHeader = CardHeader & Valuation & { currentAmount: Money | null; currentProfitLoss: Money | null };
+export type ValueHeader = CardHeader & Valuation & MemoOutFields & { currentAmount: Money | null; currentProfitLoss: Money | null };
 export type ValueTxn = Txn & { price: UnitPrice | null; priceSource: PriceSource; amount: Money | null; profitLoss: Money | null };
 export type ValueTransactionsPage = {
   items: ValueTxn[]; total: number; page: number; pageSize: number;
@@ -114,6 +116,19 @@ export function valuate(stocks: StockForValue[], lastSale: LastSaleLine | null):
       return { amount: amount ? amount.toFixed(2) : null };
     },
   };
+}
+
+// ---------- Memo Out at cost (stock-value rev 4, owner amendment A-2; the SQL `memoAmountOf` is the engine of record) ----------
+
+/**
+ * Amount of a balance with stones out on memo: round(price x in-hand basis, 2) + round(memo cost, 2). No price: the memo cost alone
+ * when nothing is in hand and something is out on memo, else `null` (nothing out on memo keeps the rev 1 rule: no price, no amount).
+ */
+export function memoAmount(price: string | null, basis: string, memo: { pcs: number; weightCt: string; cost: string }): string | null {
+  const memoOut = memo.pcs !== 0 || !new D(memo.weightCt).isZero();
+  const cost = new D(memo.cost).toDecimalPlaces(2);
+  if (price !== null) return new D(price).times(basis).toDecimalPlaces(2).plus(cost).toFixed(2);
+  return new D(basis).isZero() && memoOut ? cost.toFixed(2) : null;
 }
 
 // ---------- cumulative Profit/Loss (SA rev 3, D-R3-1 / D-R3-2; the SQL is the engine of record, IT-SV-R3-1 compares both) ----------
@@ -223,7 +238,10 @@ const LAST_SALE_JOIN = lastSaleJoin('v."pl_price" IS NULL', 'v."item_key"', 'v."
 /** Static expression fragments over column names (never user text). */
 const raw = (text: string) => Prisma.raw(text);
 const basisOf = (isPcs: string, pcs: string, weight: string) => `(CASE WHEN ${isPcs} THEN ${pcs}::numeric ELSE ${weight}::numeric END)`;
-const amountOf = (price: string, basis: string) => `(CASE WHEN ${price} IS NOT NULL THEN round(${price} * ${basis}, 2) END)`;
+/** stock-value rev 4 A-2: on-hand basis at price plus what is still out on memo at cost (see `memoAmount`, the pure mirror). */
+const memoAmountOf = (price: string, basis: string, moPcs: string, moW: string, moCost: string) =>
+  `(CASE WHEN ${price} IS NOT NULL THEN round(${price} * ${basis}, 2) + round(COALESCE(${moCost}, 0), 2)
+    WHEN ${basis} = 0 AND (COALESCE(${moPcs}, 0) <> 0 OR COALESCE(${moW}, 0) <> 0) THEN round(COALESCE(${moCost}, 0), 2) END)`;
 
 /**
  * SA rev 3 D-R3-4, CURRENT mode (no Start / Due): CTEs `sl` (Sale amounts per card and Sale), `pdoc` (net cost per card and document, a
@@ -252,7 +270,7 @@ function currentPlCtes(): Prisma.Sql {
  */
 const calcCtes = (ranged: boolean) => Prisma.sql`
   valued AS (
-    SELECT g."card_key", g."bal_pcs", g."bal_w", g."newest_id", g."vendor_count", v."is_pcs", v."no_cost", v."rate_gap",
+    SELECT g."card_key", g."bal_pcs", g."bal_w", g."newest_id", g."vendor_count", v."is_pcs", v."no_cost", v."rate_gap", g."mo_pcs", g."mo_w", g."mo_cost",
       ${ranged ? Prisma.sql`g."pl"` : Prisma.sql`COALESCE(plc."pl", 0)`} AS "pl",
       COALESCE(v."pl_price", ls."price") AS "price",
       CASE WHEN v."pl_price" IS NOT NULL THEN 'PRICE_LIST' WHEN ls."price" IS NOT NULL THEN 'LAST_SALE' ELSE 'NONE' END AS "source",
@@ -261,13 +279,16 @@ const calcCtes = (ranged: boolean) => Prisma.sql`
     FROM g JOIN v ON v."card_key" = g."card_key" ${ranged ? Prisma.empty : Prisma.sql`LEFT JOIN plc ON plc."card_key" = g."card_key"`} ${LAST_SALE_JOIN}
   ),
   calc AS (
-    SELECT valued.*, ${raw(amountOf('"price"', '"basis"'))} AS "amount", "pl" AS "profit_loss" FROM valued
+    SELECT valued.*, ${raw(memoAmountOf('"price"', '"basis"', '"mo_pcs"', '"mo_w"', '"mo_cost"'))} AS "amount", "pl" AS "profit_loss" FROM valued
   )`;
 
 const VALUE_COLUMNS = Prisma.sql`
-  g."is_pcs", round(g."price", 4)::text AS "price_t", g."source", g."sale_id", g."ref_no", g."ref_date", g."amount"::text AS "amount_t", g."profit_loss"::text AS "profit_loss_t"`;
+  g."is_pcs", round(g."price", 4)::text AS "price_t", g."source", g."sale_id", g."ref_no", g."ref_date", g."amount"::text AS "amount_t", g."profit_loss"::text AS "profit_loss_t",
+  COALESCE(g."mo_pcs", 0)::int AS "mo_pcs", COALESCE(g."mo_w", 0)::text AS "mo_w", round(COALESCE(g."mo_cost", 0), 2)::text AS "mo_cost"`;
 
 type ValueFields = { is_pcs: boolean; price_t: string | null; source: PriceSource; sale_id: string | null; ref_no: string | null; ref_date: string | null; amount_t: string | null; profit_loss_t: string | null };
+type MemoFields = { mo_pcs: number; mo_w: string; mo_cost: string };
+const memoOutOf = (row: Partial<MemoFields>): MemoOutFields => ({ memoOutPcs: row.mo_pcs ?? 0, memoOutWeightCt: w3(row.mo_w), memoOutCost: m2(row.mo_cost ?? "0")! });
 
 const m2 = (value: string | null | undefined) => (value === null || value === undefined ? null : new Decimal(value).toFixed(2));
 const p4 = (value: string | null | undefined) => (value === null || value === undefined ? null : new Decimal(value).toFixed(4));
@@ -282,8 +303,9 @@ function valuationOf(row: Omit<ValueFields, "profit_loss_t">): Valuation {
 
 // ---------- list ----------
 
-type ValueListRow = ListRow & ValueFields & {
+type ValueListRow = ListRow & ValueFields & MemoFields & {
   t_pcs: number; t_w: string; t_amount: string; t_pl: string; priced: number; unpriced: number; no_cost: number; gap_codes: string | null;
+  t_mo_pcs: number; t_mo_w: string; t_mo_cost: string;
 };
 
 const VALUE_ORDER = { price: '"price"', amount: '"amount"', profitLoss: '"profit_loss"' } as const;
@@ -309,7 +331,9 @@ export async function readValueCards(client: Client, params: ValueCardsParams, f
     t AS (
       SELECT count(*)::int AS "total", COALESCE(sum("bal_pcs"), 0)::int AS "t_pcs", COALESCE(sum("bal_w"), 0)::text AS "t_w",
         COALESCE(sum("amount"), 0)::text AS "t_amount", COALESCE(sum("profit_loss"), 0)::text AS "t_pl", count("amount")::int AS "priced",
-        (count(*) FILTER (WHERE "price" IS NULL))::int AS "unpriced", (count(*) FILTER (WHERE "no_cost" AND ("bal_pcs" <> 0 OR "bal_w" <> 0)))::int AS "no_cost",
+        (count(*) FILTER (WHERE "price" IS NULL))::int AS "unpriced",
+        (count(*) FILTER (WHERE "no_cost" AND ("bal_pcs" <> 0 OR "bal_w" <> 0 OR "mo_pcs" <> 0 OR "mo_w" <> 0)))::int AS "no_cost",
+        COALESCE(sum("mo_pcs"), 0)::int AS "t_mo_pcs", COALESCE(sum("mo_w"), 0)::text AS "t_mo_w", COALESCE(sum(round("mo_cost", 2)), 0)::text AS "t_mo_cost",
         string_agg(DISTINCT "rate_gap", ',') FILTER (WHERE "rate_gap" IS NOT NULL) AS "gap_codes"
       FROM calc
     )
@@ -323,13 +347,14 @@ export async function readValueCards(client: Client, params: ValueCardsParams, f
   const head = rows[0];
   reportGaps([{ rate_gap: head?.gap_codes ?? null }], onMissing);
   const items = rows.filter((row): row is ValueListRow & { card_key: string } => row.card_key !== null).map((row): ValueRow => ({
-    ...mapCard(row), ...valuationOf(row), amount: m2(row.amount_t), profitLoss: m2(row.profit_loss_t),
+    ...mapCard(row), ...valuationOf(row), ...memoOutOf(row), amount: m2(row.amount_t), profitLoss: m2(row.profit_loss_t),
   }));
   return {
     items, total: head?.total ?? 0, page: params.page, pageSize: params.pageSize, mode: ranged ? "RANGE" : "CURRENT", asOf: params.to ?? null,
     totals: {
       balancePcs: head?.t_pcs ?? 0, balanceWeightCt: w3(head?.t_w), amount: m2(head?.t_amount ?? "0")!, profitLoss: m2(head?.t_pl ?? "0")!,
       pricedCards: head?.priced ?? 0, unpricedCards: head?.unpriced ?? 0, noCostCards: head?.no_cost ?? 0,
+      ...memoOutOf({ mo_pcs: head?.t_mo_pcs, mo_w: head?.t_mo_w, mo_cost: head?.t_mo_cost }),
     },
   };
 }
@@ -337,8 +362,8 @@ export async function readValueCards(client: Client, params: ValueCardsParams, f
 // ---------- header ----------
 
 export async function readValueHeader(client: Client, cardKey: string, fx: FxRates = NO_FX, onMissing?: RateMissing): Promise<ValueHeader> {
-  const [row] = await client.$queryRaw<(ListRow & ValueFields & { card_key: string; rate_gap: string | null })[]>(Prisma.sql`
-    WITH ${headerGroupSql(cardKey)}${currentPlCtes()},
+  const [row] = await client.$queryRaw<(ListRow & ValueFields & MemoFields & { card_key: string; rate_gap: string | null })[]>(Prisma.sql`
+    WITH ${headerGroupSql(cardKey, { withPl: true })}${currentPlCtes()},
     ${valuationCtes(Prisma.sql`s."card_key" = ${cardKey}`, fx)},
     ${calcCtes(false)}
     SELECT ${CARD_COLUMNS}, ${VALUE_COLUMNS}, g."rate_gap"
@@ -346,7 +371,7 @@ export async function readValueHeader(client: Client, cardKey: string, fx: FxRat
   if (!row) throw new AppError(404, "STOCK_VALUE_NOT_FOUND");
   reportGaps([row], onMissing);
   const { balancePcs, balanceWeightCt, ...rest } = mapCard(row);
-  return { ...rest, currentBalancePcs: balancePcs, currentBalanceWeightCt: balanceWeightCt, ...valuationOf(row), currentAmount: m2(row.amount_t), currentProfitLoss: m2(row.profit_loss_t) };
+  return { ...rest, currentBalancePcs: balancePcs, currentBalanceWeightCt: balanceWeightCt, ...valuationOf(row), ...memoOutOf(row), currentAmount: m2(row.amount_t), currentProfitLoss: m2(row.profit_loss_t) };
 }
 
 // ---------- transactions ----------
@@ -355,7 +380,7 @@ type ValueTxnRow = TxnRow & { amount_t: string | null; profit_loss_t: string | n
 
 /** Detail ORDER BY: Stock Card's keys plus `profitLoss` (missing values last in both directions; ties chronological). */
 export function valueTxnOrderBy(sort: ValueTransactionSort, dir: Dir): Prisma.Sql {
-  if (sort === "profitLoss") return Prisma.raw(`"profit_loss" ${DIRECTION[dir]} NULLS LAST, "doc_date", "first_at", "document_id", "document_type"`);
+  if (sort === "profitLoss") return Prisma.raw(`"profit_loss" ${DIRECTION[dir]} NULLS LAST, "doc_date", "first_at", "document_id", "document_type", "stock_id"`);
   return txnOrderBy(sort, dir);
 }
 
@@ -389,12 +414,22 @@ export async function readValueTransactions(client: Client, cardKey: string, par
         ls."sale_id", ls."doc_no" AS "ref_no", ls."doc_date" AS "ref_date"
       FROM v ${LAST_SALE_JOIN}
     ),
-    x AS (SELECT st.*, vl.* FROM st LEFT JOIN vl ON true)
+    -- stock-value rev 4 A-2: what is still out on memo at Due (close) and before Start (open), with its cost.
+    mo AS (
+      SELECT COALESCE(sum("mo_pcs") FILTER (WHERE ${due}::date IS NULL OR "doc_date" <= ${due}::date), 0) AS "close_mo_pcs",
+        COALESCE(sum("mo_w") FILTER (WHERE ${due}::date IS NULL OR "doc_date" <= ${due}::date), 0) AS "close_mo_w",
+        COALESCE(sum("mo_cost") FILTER (WHERE ${due}::date IS NULL OR "doc_date" <= ${due}::date), 0) AS "close_mo_cost",
+        COALESCE(sum("mo_pcs") FILTER (WHERE ${start}::date IS NOT NULL AND "doc_date" < ${start}::date), 0) AS "open_mo_pcs",
+        COALESCE(sum("mo_w") FILTER (WHERE ${start}::date IS NOT NULL AND "doc_date" < ${start}::date), 0) AS "open_mo_w",
+        COALESCE(sum("mo_cost") FILTER (WHERE ${start}::date IS NOT NULL AND "doc_date" < ${start}::date), 0) AS "open_mo_cost"
+      FROM dated
+    ),
+    x AS (SELECT st.*, vl.*, mo.* FROM st LEFT JOIN vl ON true CROSS JOIN mo)
     SELECT x."card_exists", x."entries", x."movements", x."total", x."opening_pcs", x."opening_w", x."in_pcs", x."in_w", x."out_pcs", x."out_w", x."bal_pcs", x."bal_w",
       COALESCE(x."is_pcs", false) AS "is_pcs", round(x."price", 4)::text AS "price_t", x."price"::text AS "price_exact", COALESCE(x."source", 'NONE') AS "source",
       x."sale_id", x."ref_no", x."ref_date", x."rate_gap",
-      ${raw(amountOf('x."price"', closing))}::text AS "amount_t",
-      ${raw(amountOf('x."price"', opening))}::text AS "open_amount",
+      ${raw(memoAmountOf('x."price"', closing, 'x."close_mo_pcs"', 'x."close_mo_w"', 'x."close_mo_cost"'))}::text AS "amount_t",
+      ${raw(memoAmountOf('x."price"', opening, 'x."open_mo_pcs"', 'x."open_mo_w"', 'x."open_mo_cost"'))}::text AS "open_amount",
       (SELECT COALESCE(sum("pl_delta"), 0)::text FROM dated WHERE ${start}::date IS NOT NULL AND "doc_date" < ${start}::date) AS "open_pl",
       (SELECT COALESCE(sum("pl_delta"), 0)::text FROM dated WHERE (${due}::date IS NULL OR "doc_date" <= ${due}::date)) AS "close_pl"
     FROM x`);
@@ -409,13 +444,14 @@ export async function readValueTransactions(client: Client, cardKey: string, par
   const rows = stats.total === 0 || offset >= stats.total ? [] : await client.$queryRaw<ValueTxnRow[]>(Prisma.sql`
     WITH ${entries},
     ordered AS (
-      SELECT dated.*, sum("pcs") OVER w AS "bal_pcs", sum("weight") OVER w AS "bal_w", sum("pl_delta") OVER w AS "pl"
+      SELECT dated.*, sum("pcs") OVER w AS "bal_pcs", sum("weight") OVER w AS "bal_w", sum("pl_delta") OVER w AS "pl",
+        sum("mo_pcs") OVER w AS "run_mo_pcs", sum("mo_w") OVER w AS "run_mo_w", sum("mo_cost") OVER w AS "run_mo_cost"
       FROM dated
-      WINDOW w AS (ORDER BY "doc_date", "first_at", "document_id", "document_type" ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      WINDOW w AS (ORDER BY "doc_date", "first_at", "document_id", "document_type", "stock_id" ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
     ),
     pv AS (SELECT ${stats.price_exact}::numeric AS "price", ${stats.is_pcs}::boolean AS "is_pcs"),
     valued AS (
-      SELECT o.*, ${raw(amountOf('pv."price"', basisOf('pv."is_pcs"', 'o."bal_pcs"', 'o."bal_w"')))} AS "amount",
+      SELECT o.*, ${raw(memoAmountOf('pv."price"', basisOf('pv."is_pcs"', 'o."bal_pcs"', 'o."bal_w"'), 'o."run_mo_pcs"', 'o."run_mo_w"', 'o."run_mo_cost"'))} AS "amount",
         o."pl" AS "profit_loss"
       FROM ordered o CROSS JOIN pv
     )

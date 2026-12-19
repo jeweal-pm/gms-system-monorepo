@@ -59,8 +59,14 @@ export type SaveOutcome = { fieldErrors: { name: string; message: string }[]; me
 export type PickerRender<V> = (props: { values: V; onClose: () => void; onAdd: (lines: QuotationLine[]) => void }) => ReactNode;
 
 export type SecondaryPicker<V> = { label: string; hint: string } & (
-  | { disabledReason: string; render?: undefined; addedToast?: undefined }
-  | { disabledReason?: undefined; render: PickerRender<V>; addedToast: (count: number) => string }
+  | { disabledReason: string; render?: undefined; addedToast?: undefined; blockedReason?: undefined }
+  | {
+      disabledReason?: undefined;
+      render: PickerRender<V>;
+      addedToast: (count: number) => string;
+      /** Why it can't open yet (sale From Memo Out: no customer / currency): a click shows it as a toast instead. */
+      blockedReason?: (values: V) => string | null;
+    }
 );
 
 type Saved = { id?: string; docNo?: string; version?: number; status?: string };
@@ -105,6 +111,11 @@ export type DocumentFormConfig<V extends FieldValues & Saved, Input, Options ext
    * are added like the first picker's. Without it the form shows one item button, as before.
    */
   secondaryPicker?: SecondaryPicker<V>;
+  /**
+   * An optional dark item button between the first and the second (sale UI rev 2: From Memo Out between From Reserve and From
+   * Stock). Same rules as `secondaryPicker`.
+   */
+  middlePicker?: SecondaryPicker<V>;
   /** A saved document in view mode shows this instead of the disabled header fields (memo return design, view). */
   viewHeader?: (args: { values: V; options: Options | undefined }) => ReactNode;
   /**
@@ -152,12 +163,15 @@ type ToolButton = { label: string; onClick: () => void };
  * placeholder. A second button with `disabledReason` can't take focus while disabled, so its reason is also given as
  * `aria-describedby` text besides the tooltip.
  */
-export function ItemToolButtons({ primary, secondary, readOnly }: {
+type ExtraToolButton = ToolButton & { hint: string; disabledReason?: string };
+
+export function ItemToolButtons({ primary, middle, secondary, readOnly }: {
   primary: ToolButton & { title: string; disabled: boolean };
-  secondary?: ToolButton & { hint: string; disabledReason?: string };
+  /** sale UI rev 2: a button between the first and the second. */
+  middle?: ExtraToolButton;
+  secondary?: ExtraToolButton;
   readOnly: boolean;
 }) {
-  const reasonId = useId();
   return (
     <>
       <span title={primary.title}>
@@ -165,29 +179,49 @@ export function ItemToolButtons({ primary, secondary, readOnly }: {
           {primary.label}
         </Button>
       </span>
-      {secondary &&
-        (secondary.disabledReason ? (
-          <span title={secondary.disabledReason}>
-            <Button variant="dark" className="px-4" disabled aria-describedby={reasonId}>
-              {secondary.label}
-            </Button>
-            <span id={reasonId} className="sr-only">
-              {secondary.disabledReason}
-            </span>
-          </span>
-        ) : (
-          <span title={secondary.hint}>
-            <Button variant="dark" className="px-4" disabled={readOnly} onClick={secondary.onClick}>
-              {secondary.label}
-            </Button>
-          </span>
-        ))}
+      {middle && <ExtraItemButton button={middle} readOnly={readOnly} />}
+      {secondary && <ExtraItemButton button={secondary} readOnly={readOnly} />}
       {/* TODO: scan barcode เพื่อเพิ่มรายการ */}
       <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
         <ScanIcon />
       </IconButton>
     </>
   );
+}
+
+/** A second / middle item button: disabled with its reason (tooltip + `aria-describedby`), or opening its picker. */
+function ExtraItemButton({ button, readOnly }: { button: ExtraToolButton; readOnly: boolean }) {
+  const reasonId = useId();
+  return button.disabledReason ? (
+    <span title={button.disabledReason}>
+      <Button variant="dark" className="px-4" disabled aria-describedby={reasonId}>
+        {button.label}
+      </Button>
+      <span id={reasonId} className="sr-only">
+        {button.disabledReason}
+      </span>
+    </span>
+  ) : (
+    <span title={button.hint}>
+      <Button variant="dark" className="px-4" disabled={readOnly} onClick={button.onClick}>
+        {button.label}
+      </Button>
+    </span>
+  );
+}
+
+/** A second / middle picker's button: it opens its dialog unless its `blockedReason` says why not (then a toast). */
+export function extraPickerButton<V>(picker: SecondaryPicker<V>, values: () => V, open: () => void, toast: (message: string) => void): ExtraToolButton {
+  return {
+    label: picker.label,
+    hint: picker.hint,
+    disabledReason: picker.disabledReason,
+    onClick: () => {
+      const reason = picker.blockedReason?.(values()) ?? null;
+      if (reason) toast(reason);
+      else open();
+    },
+  };
 }
 
 /** A document without its own photo routes: the row panel says photos come in a later update. */
@@ -225,6 +259,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [secondaryOpen, setSecondaryOpen] = useState(false);
+  const [middleOpen, setMiddleOpen] = useState(false);
 
   const form = useForm<V>({ resolver: zodResolver(config.schema as never) as unknown as Resolver<V>, defaultValues: (initial ?? config.empty()) as DefaultValues<V> });
   const { control, reset, resetField, getValues, handleSubmit, formState, setError } = form;
@@ -403,9 +438,11 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
     lineArray.replace([...merged, ...queue] as never);
     setPickerOpen(false);
     setSecondaryOpen(false);
+    setMiddleOpen(false);
     if (addedToast) setToast(addedToast(picked.length));
   };
-  const { secondaryPicker } = config;
+  const { secondaryPicker, middlePicker } = config;
+  const extraButton = (picker: SecondaryPicker<V>, open: () => void) => extraPickerButton(picker, () => values as unknown as V, open, setToast);
 
   const openRow = (index: number) => {
     setSelectedIndex(index);
@@ -534,14 +571,8 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                           disabled: !config.picker || readOnly,
                           onClick: openPicker,
                         }}
-                        secondary={
-                          secondaryPicker && {
-                            label: secondaryPicker.label,
-                            hint: secondaryPicker.hint,
-                            disabledReason: secondaryPicker.disabledReason,
-                            onClick: () => setSecondaryOpen(true),
-                          }
-                        }
+                        middle={middlePicker && extraButton(middlePicker, () => setMiddleOpen(true))}
+                        secondary={secondaryPicker && extraButton(secondaryPicker, () => setSecondaryOpen(true))}
                       />
                     )}
                     {!readOnly && (
@@ -628,6 +659,12 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
 
           </div>
           {pickerOpen && config.picker?.render({ values: values as unknown as V, onClose: () => setPickerOpen(false), onAdd: addPicked })}
+          {middleOpen &&
+            middlePicker?.render?.({
+              values: values as unknown as V,
+              onClose: () => setMiddleOpen(false),
+              onAdd: (picked) => addPicked(picked, middlePicker.addedToast),
+            })}
           {secondaryOpen &&
             secondaryPicker?.render?.({
               values: values as unknown as V,

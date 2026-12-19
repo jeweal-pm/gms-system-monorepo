@@ -112,3 +112,45 @@ Each has a recommended default; approving "with the defaults" accepts them. "= Q
 | SQ-SC-12 | Print and Excel (= Q-SC-11) | **Print current page, Excel unavailable** | Server Excel later with its own library review and bounds |
 | SQ-SC-13 | Existing Reserve / Memo Out / Memo Out Return documents that already hold own stock | **Run the one-off metadata backfill** (re-runnable script). Without it they show the first-movement date and an empty account | Accept the fallback; re-save the few documents by hand |
 | SQ-SC-14 | Is the report allowed to read the whole movement table when a date is set | **Yes, bounded:** ≤ 5,000 entries per card, 5 s timeout, 2 concurrent; p95 targets measured at 200,000 movements before sign-off | Add a balance snapshot table now (more write paths; the Closing Stock feature will need it anyway) |
+
+## Revision 2 delta: one row per Stock ID (2026-12-18)
+
+- **Owner decision:** "อนุมัติให้แยก 1 แถวต่อ 1 Stock ID ทั้งใน Stock Card และ Stock Value" (chat, 2026-12-18), after seeing `260027 +1` on LS-3.
+- **Detail rows** (`GET …/cards/{key}/transactions` and the Stock Value detail): one row per (document, stock) instead of per document.
+  - The net is now taken per stock, and a stock with zero net has no row.
+  - Documents whose Stock ID is hidden (`HIDDEN_STOCK_ID_TYPES`, e.g. Memo Out) keep one row per document.
+  - A Merge/Split now shows its source stock as OUT and its new stock as IN. Before this change they were netted into one row.
+- **Contract:**
+  - `Txn.id` is `${docType}:${docId}:${stockId}` when a Stock ID is shown, else `${docType}:${docId}`.
+  - `stockIdExtra` is always `0`. It is kept so that clients don't break.
+  - No other field changes.
+- **Order:** every sort and the running-balance window add `stock_id` as the last tie-break, so the rows of one document stay together in Stock ID order.
+  - `first_at` is the document's earliest movement, so all rows of a document share it.
+- **Totals:** IN / OUT totals add up the rows, so a Merge/Split on one card now counts its OUT and its IN separately. The balance and the closing figures are unchanged.
+- **Stock Value Profit/Loss:** the Sale amount is still rounded once per (card, Sale), as in rev 3.
+  - That amount is split over the Sale's stocks by their allocated share, without rounding again (`saleAmountsCte(…, perStock)`).
+  - So the cumulative figure on the last row still equals the list.
+- **Unchanged:**
+  - The list stays one row per card.
+  - The lot pickers (same lot and same details are merged, oldest first, ADR-0055) are unchanged.
+  - No migration and no new index. Statement counts are unchanged.
+- **Tests:**
+  - Stock Card: IT-SC "one row per Stock ID".
+  - Stock Value: IT-SV-R3-11.
+  - The updated tests are UT-SC-04/05 and UT-SV-03/R3-10.
+
+## Revision 3 delta: Memo Out like Reserve, Sale From Memo Out (2026-12-18, approved)
+
+- Status **approved** 2026-12-18 (owner chat "ใช่ อนุมัติ").
+- Note for Stock Value: it keeps the Memo Out rows (see the stock-value "SA revision 4 delta", amendment A-1). The registry change below must leave Stock Value with the Memo Out kinds and this add-back, and with balance = `on_hand + reserved`. Part of the `sale` SA revision 2 bundle ([ADR-0069](../../../../adr/0069-sale-from-memo-out.md) D5, [sale decisions](../sale/decisions.md#sa-revision-2-pending-review-from-memo-out-2026-12-18)); TODO BE-SL-207. Revisions 1 and 2 stay as approved except below.
+- **Owner request (verbatim, 2026-12-18):** "เรื่อง stock card เหมือน reserve เช่นกัน คือมีบอกว่า out ไป เเล้วจะมาเเค่ที่ถ้า sale หมด".
+- **What the Stock Card user sees (unchanged where not listed):**
+  - Memo Out stays an **OUT** row (one row, Stock ID hidden, customer as Account); Memo Out Return stays IN.
+  - When a Sale takes stones From Memo Out, that quantity is **moved off the Memo Out row onto the Sale row** (Sale row: OUT, one row per Stock ID, customer). Partly sold → both rows; fully sold → only the Sale row. Exactly the 2026-12-11 Reserve rule.
+  - Card balance in the Stock Card view stays `on_hand` (a stone out on memo is not in the vault; sold stones are gone).
+- **Registry (`card-kinds.ts`, code only, no migration):** `MEMO_OUT`, `MEMO_OUT_REVERSAL`, `MEMO_OUT_RETURN`, `MEMO_OUT_RETURN_REVERSAL` change effect from `MOVEMENT` to **held** (as `HOLD_RESERVE` / `RELEASE_RESERVE`): the Stock Card view set (`RESERVE_OUT_KINDS`, renamed `CARD_VIEW_KINDS`) = book movements + Reserve kinds + Memo Out kinds; the book set (`MOVEMENT_KINDS`) used by Stock Value excludes them. UT-SC-02 coverage stays exhaustive.
+- **Entries (`entriesSql`, Stock Card view only):** a second add-back branch `soldFromMemoOut` next to `soldFromReserve`: `sale_line_alloc` (own rows) → `sale_line` where `source = 'MEMO_OUT'`, attributed to `('memo-out', sale_line.memo_out_id)` with `+pcs / +weight`. Live Sales only (applied rows exist only while the Sale is applied; a reversal deletes them). Same statement, bounded by the card's allocations through the existing own-stock index; statement counts unchanged (list 1, header 1, options 1, transactions 2).
+- **Balance at a date:** the add-back carries the Memo Out's date (Reserve rule, SQ-SL-11 default): a past Due between the Memo Out and the Sale shows the sold part on the Sale row only.
+- **Invariants (tests):** Stock Card view: Σ view-kind deltas + add-backs = `on_hand`; book: Σ `MOVEMENT_KINDS` deltas = `on_hand + reserved + memo_out` (was `on_hand + reserved`).
+- **Implementation note (backend, 2026-12-18, BE-SL-207):** following the note above and amendment A-1, the Memo Out kinds were **kept as book `MOVEMENT`s** instead of moving to held. A Memo Out is already OUT in both views (on hand → memo_out), so Stock Value keeps its rows and balance `on_hand + reserved` with no balance change. `soldFromMemoOut` runs in **both** views because a Sale From Memo Out writes `SALE_OUT` (memo_out → sold), and without the add-back the book would count it twice. The invariants hold as Stock Card view = `on_hand`, book = `on_hand + reserved`. `CARD_VIEW_KINDS` is the new name of the view set (`RESERVE_OUT_KINDS` stays an alias). `MEMO_OUT_KINDS` / `MEMO_OUT_DOCUMENT_TYPES` are exported. Statement counts are unchanged.
+- **Tests:** UT-SC-R3-01 registry classification; IT-SC-R3-01 Memo Out 4, Sale From Memo Out 3 → Memo Out row OUT 1, Sale row OUT 3 (per Stock ID), balance unchanged by the Sale; IT-SC-R3-02 fully sold → Memo Out row gone; IT-SC-R3-03 Sale released → Memo Out row back to OUT 4; IT-SC-R3-04 Memo Out Return of the unsold 1 → IN 1, Memo Out row unchanged; IT-SC-R3-05 invariants above on a mixed card.

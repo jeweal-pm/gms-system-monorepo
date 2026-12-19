@@ -13,6 +13,7 @@ import {
   receivableReferenceQuerySchema,
   saleConsumptionPutSchema,
   salePrepareSchema,
+  saleMemoOutLineSearchSchema,
   saleReferenceQuerySchema,
   saleReserveLineSearchSchema,
   stockIdIssuePutSchema,
@@ -131,6 +132,15 @@ export class InventoryInternalController {
   saleReserveLines(@Req() request: Request, @Body() body: unknown) {
     requireJson(request);
     return this.service.saleReserveLines(parseOrThrow(saleReserveLineSearchSchema, body));
+  }
+
+  /** sale SA rev 2 / ADR-0069 D7: the From Memo Out picker page. */
+  @Post("sale/memo-out-lines/search")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  saleMemoOutLines(@Req() request: Request, @Body() body: unknown) {
+    requireJson(request);
+    return this.service.saleMemoOutLines(parseOrThrow(saleMemoOutLineSearchSchema, body));
   }
 
   @Post("sale/prepare")

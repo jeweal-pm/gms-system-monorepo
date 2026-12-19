@@ -151,6 +151,9 @@ export const TXN_TOTALS: ValueTxnTotals = {
   profitLoss: "120.50",
 };
 
+/** `totals` as the inventory server sends them (stock-value rev 4): no price fields; the card's price is in `valuation`. */
+export const TXN_TOTALS_WIRE = { inPcs: 5, inWeightCt: "1.340", outPcs: 2, outWeightCt: "0.620", balancePcs: 3, balanceWeightCt: "0.720", amount: "9000.00", profitLoss: "120.50" };
+
 export const txnPage = (items: ValueTxn[] = [TXN_LOAD, TXN_OUT, TXN_NEW_TYPE], extra: Partial<ValueTransactionsPage> = {}): ValueTransactionsPage => ({
   items,
   total: items.length,

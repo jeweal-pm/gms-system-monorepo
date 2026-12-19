@@ -2,6 +2,7 @@
 
 - Feature ID / revision: `sale` / **1**
 - Status: **approved** 2026-11-18 (owner "อนุมัติทั้งสอง" in chat, 2026-11-18 (UI rev 1 + SA rev 1 / ADR-0054; Q-SL-01…16 and SQ-SL-01…04 take their defaults; Sale in backend-api-inventory); see the [TODO](../../../task/todo/sale.md)).
+- **Revision 2 (2026-12-18): status pending-review, approval unset.** Adds the **From Memo Out** picker (section "Revision 2: From Memo Out" at the end of this file, Q-SL-17…23 in [open-questions](open-questions.md), TODO FE-SL-013…020). Rev 1 stays approved and unchanged; rev 2 supersedes only Q-SL-14 ("not in rev 1") and the matching out-of-scope bullet.
 - Owner request (2026-11-17, verbatim): "sa uxui เขียน adr และ ui spec หน้า sale โดย ui หน้าเหมือนหน้า transaction อื่นๆ โดยจะนำของออกมาขายได้จาก 2 ปุ่มคือ from stock ที่ของมาจากหน้า load และ memo อีกปุ่มนึงคือ reserve เอาของมาจากของที่จองไว้ เรียงปุ่มเป็น from reserve และ from stock"
 - Meaning used in this spec (**O**):
   - The Sale page looks like the other transaction document pages.
@@ -137,9 +138,35 @@ No new packages ([dependencies.md](dependencies.md)). SA handoff: [sale-sa.md](.
 ## Out of scope (revision 1)
 
 - Own stock (Load to Stock) in From Stock until the read/consume API exists (phase 2, Q-SL-01).
-- Selling stones the customer already holds on Memo Out (Q-SL-14).
+- ~~Selling stones the customer already holds on Memo Out (Q-SL-14)~~: brought into scope by revision 2 (pending-review, below).
 - Print / Excel / tax invoice output (Q-SL-13).
 - Receivable / payment posting, Sale Person, commission (Q-SL-15).
 - Releasing a Reserve's unsold remainder (Reserve Q-RS-03, a Reserve revision).
 - Cancelling or reversing an approved Sale (Q-SL-16).
 - Barcode scan.
+
+## Revision 2: From Memo Out (2026-12-18, pending-review, approval unset)
+
+- Owner request 2026-12-18 (verbatim): "ปุ่ม from memo out ใน sale คือว่าตอนนี้เมื่อทำ memout ออกไปสามารถทำกลับมาได้ใน memooutreturn เเต่ถ้าลูกค้าซื้อของนั้นไปหละ เลยจะมีปุ่ม from memo out ขายของที่ memoout ออกไปถ้าลูกค้าอยากซื้อ ทำเหมือน from reserve เเต่มาจาก memoout  ดึงมาเเก้ไขข้อมูลได้เเค่ จำนวน น้ำหนัก ราคา. เรื่อง stock card เหมือน reserve เช่นกัน คือมีบอกว่า out ไป เเล้วจะมาเเค่ที่ถ้า sale หมด. stock value ขาout ออกไปอยากให้คำนวนด้วยราคาต้นทุนหรือ stock price ไม่ใช่ออกไปด้วยราคาในใบ memoout ค่อยมาคิดกำไรจริงๆตอน sale memoout นั้น"
+- Owner answers 2026-12-18 (O): the picker lists approved Memo Out lines of the **same customer** as the Sale with an outstanding quantity (not returned, not sold), **both own stock and memo (consignment) stock**; Stock Value counts memo-out goods as still on hand at **cost**; profit is recognised only at the Sale.
+- Source: owner text only, no design. Mirrors the shipped From Reserve picker (**C**): `ReserveLinePicker` / `reserveLinePickerProps` / `ReserveLineCells` / `RESERVE_LINE_COLUMNS` in `frontend/src/features/sale/components/sale-pickers.tsx` on `StockPicker` (`features/trade-document/stock-picker.tsx`); `createReserveRowGuard`, `clearReserveRows`, `pickedReserveLineIds` in `SalePage.tsx` / `form.ts`; `SALE_BINDING.fromReserve`.
+
+| ID | Component | Rule | Evidence |
+|---|---|---|---|
+| T-02b | **From Memo Out** button (dark) | Order **From Reserve, From Memo Out, From Stock** (Q-SL-17). Blocked with the same toasts until a customer and a currency are chosen. Opens P-03 | O, C |
+| P-03 | "Add From Memo Out" dialog | Same shell, size, search debounce, paging, focus return and OK rules as P-01. Title "Add From Memo Out"; search "Search Memo Out No., Stock ID, Lot, Stone, Cer No."; Start → Due filters the Memo Out Doc Date. Lists approved Memo Out lines of the Sale's customer (and currency, Q-SL-18) with outstanding Pcs / Weight > 0, oldest first. Lines already on the document are left out. Toast "Added N items from Memo Out". Empty: "No outstanding Memo Out for this customer in {currency}." | O, C |
+| P-03c | P-03 columns | As P-01 with **Memo Out No.** (Memo Out date · Return due) instead of Reserve No.; **Outstanding Pcs / Weight**; **Sale Price** prefilled with the Memo Out line price (editable); Amount. No Own / Memo tag: the Location column already tells them apart (owner 2026-12-18). In the Sale Item table the row keeps the small source line **"from {Memo Out No.}"** under the Stock ID | O, A |
+| T-06b | Item table source line | **"from {Memo Out No.}"** under the Stock ID. Location shows the row's own Location, or `Memo` for consignment stock. No other column changes | O, C |
+| T-09b | Row panel (Memo Out rows) | Only **Pcs, Weight and Sale Price** are editable (O). Pcs / Weight > 0 and ≤ outstanding; Pcs fills Weight in proportion; panel text "Out x pcs / y ct · {Memo Out No.}". Stone, lot, certificate, location read-only. Line discount and Item Note editable as the other rows (Q-SL-20) | O, C |
+| I-02b | Customer / currency change | Clears From Memo Out rows exactly as From Reserve rows; the existing `createReserveRowGuard` confirm is reused and its text names both kinds | O, C |
+
+### Behaviour expectations for other pages (no new UI, SA to confirm)
+
+- **Memo Out Return and Memo Outstanding (Customer)** (dependency): after an approved Sale, a Memo Out line's outstanding = out − returned − sold. Return Add-From-Memo-Out and the outstanding report must show the reduced figure and cap Return at it; a fully sold line disappears from both.
+- **Stock Card**: a Memo Out shows as "out" (as Reserve does) and the goods come back to "sold" only when the Sale is approved; no new columns. Rows stay one per Stock ID (owner 2026-12-18).
+- **Stock Value**: Memo Out out-movement is valued at **cost / stock price**, not the Memo Out price; the goods remain counted on hand while out; Sale then relieves stock and the profit is the Sale price minus cost. No new columns.
+- Approve / stock effect (requires-sa): Sale Approve moves the Memo Out line's sold quantity up and relieves own stock or the memo `reserved`/out bucket in one transaction with row locks; short stock gives the same "Some items no longer have enough available" error.
+
+### Out of scope for revision 2
+
+Selling without a Memo Out; changing stone, lot or location on a Memo Out row; a cross-customer Memo Out; reversing a Sale; Print / Excel.
