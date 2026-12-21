@@ -20,6 +20,7 @@ import {
   saleLineSource,
   salePickerBlocked,
   saleSchema,
+  saleSourceTag,
   saleStockNote,
   saleTableLine,
   toSaleInput,
@@ -263,6 +264,9 @@ describe("UT-SL-10 From Memo Out caps and Save (T-09b, api-contract rev 2)", () 
 
   it("row panel note: Out x pcs / y ct · Memo Out No.", () => {
     expect(saleStockNote(memoOutLineToSaleLine(memoOutLine()))).toBe("Out 2 pcs / 1.400 ct · MO-26120004");
+    expect(saleSourceTag(memoOutLineToSaleLine(memoOutLine()))).toBe("From Memo Out");
+    expect(saleSourceTag(lotToSaleLine(stockItem()))).toBeNull();
+    expect(saleSourceTag(emptySale().lines[0]!)).toBeNull();
   });
 });
 

@@ -31,6 +31,7 @@ import {
   saleHref,
   salePickerBlocked,
   saleSchema,
+  saleSourceTag,
   saleStockNote,
   saleTableLine,
   toSaleInput,
@@ -80,6 +81,7 @@ export const SALE_KIND: DocumentKind = {
   pickOnly: true,
   emptyRowText: SALE_EMPTY_ROW_TEXT,
   stockNote: (line) => saleStockNote(line),
+  sourceTag: (line) => saleSourceTag(line),
   documentNote: { max: SALE_NOTE_MAX, hint: SALE_NOTE_HINT },
   // FE-SL-007: the page's `photos` (SALE_PHOTOS) replace this; a sale never uploads to the Quotation photo route.
   uploadPhoto: () => Promise.reject(new Error("Sale photos need the sale photo route")),
