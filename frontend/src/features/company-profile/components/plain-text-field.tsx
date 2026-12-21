@@ -3,6 +3,7 @@
 import type { Ref, TextareaHTMLAttributes } from "react";
 import { cx } from "@/components/ui/button";
 import { fieldFocusClass, readOnlyControlClass } from "@/components/ui/outlined-field";
+import { useDocText } from "@/i18n/doc-text";
 
 type PlainTextFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id"> & {
   id: string;
@@ -20,6 +21,7 @@ type PlainTextFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id
  */
 export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, className, ref, ...props }: PlainTextFieldProps) {
   const errorId = `${id}-error`;
+  const tx = useDocText();
   const description = [describedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   return (
     <div className={className}>
@@ -42,7 +44,7 @@ export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, c
       />
       {error && (
         <p id={errorId} className="mt-1 pl-4 text-gms-label italic text-gms-danger">
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>

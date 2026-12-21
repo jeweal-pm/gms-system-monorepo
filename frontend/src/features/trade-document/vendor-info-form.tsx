@@ -9,6 +9,7 @@ import { masterTrpc } from "@/lib/master-trpc";
 import { retryTransient } from "@/lib/trpc-error";
 import type { CurrencyBoundRows, DocumentMoney } from "./document-currency";
 import { useCurrencyChange } from "./use-currency-change";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Header fields every vendor document form has (memo out return, memo return). */
 export type VendorHeaderValues = { docDate: string; dueDate: string; vendorId: string; addressId: string; currency: string; exchangeRate: string; ref: string };
@@ -52,6 +53,7 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
   const vendorOptions = vendors.map((v) => ({ value: v.id, label: `${v.code} · ${v.name}${v.active ? "" : " (inactive)"}` }));
   const addressOptions = (vendors.find((v) => v.id === vendorId)?.addresses ?? []).map((a) => ({ value: a.id, label: a.label }));
 
+  const tx = useDocText();
   const { changed, dialog } = useCurrencyChange({
     getValues: () => getValues(),
     setValue: (name, value, opts) => setValue(name as "currency", value, opts),
@@ -100,29 +102,29 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
   return (
     <div className="@container flex flex-col gap-5 px-6 py-6">
       <div className="grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 @4xl:grid-cols-[200px_1fr_1fr]">
-        <Field label="Doc Date" required error={errors.docDate?.message}>
+        <Field label={tx("Doc Date")} required error={errors.docDate?.message}>
           <FormDateInput<VendorHeaderValues> name="docDate" />
         </Field>
-        <Field label="Vendor" required error={errors.vendorId?.message}>
+        <Field label={tx("Vendor")} required error={errors.vendorId?.message}>
           <FormSelect<VendorHeaderValues> name="vendorId" options={vendorOptions} onValueChange={(id) => void onVendorChange(id)} />
         </Field>
-        <Field label="Address" required error={errors.addressId?.message}>
+        <Field label={tx("Address")} required error={errors.addressId?.message}>
           <FormSelect<VendorHeaderValues> name="addressId" options={addressOptions} />
         </Field>
       </div>
       <div className={`grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 ${showDueDate ? "@4xl:grid-cols-[200px_1fr_1fr_1fr]" : "@4xl:grid-cols-3"}`}>
         {showDueDate && (
-          <Field label="Due Date" required error={errors.dueDate?.message}>
+          <Field label={tx("Due Date")} required error={errors.dueDate?.message}>
             <FormDateInput<VendorHeaderValues> name="dueDate" notBefore="docDate" />
           </Field>
         )}
-        <Field label="Currency" required error={errors.currency?.message}>
+        <Field label={tx("Currency")} required error={errors.currency?.message}>
           <FormSelect<VendorHeaderValues> name="currency" options={quotationCurrencyOptions(items, currency)} onValueChange={onCurrencyChange} />
         </Field>
-        <Field label={exchangeRateLabel(baseCode, currency)} error={errors.exchangeRate?.message}>
+        <Field label={tx(exchangeRateLabel(baseCode, currency))} error={errors.exchangeRate?.message}>
           <TextInput readOnly tabIndex={-1} placeholder="Exchange Rate" {...register("exchangeRate")} />
         </Field>
-        <Field label="Ref.">
+        <Field label={tx("Ref.")}>
           <TextInput maxLength={100} {...register("ref")} />
         </Field>
       </div>
@@ -138,6 +140,7 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
 export function VendorDocumentDetails({ title, values, options, showDueDate = true }: { title: string; values: VendorHeaderValues; options: VendorOptions | undefined; showDueDate?: boolean }) {
   const vendor = options?.vendors.find((v) => v.id === values.vendorId);
   const address = vendor?.addresses.find((a) => a.id === values.addressId);
+  const tx = useDocText();
   const items: [string, string][] = [
     ["Doc Date", values.docDate ? formatDate(values.docDate) : "—"],
     ...(showDueDate ? [["Due Date", values.dueDate ? formatDate(values.dueDate) : "—"] as [string, string]] : []),
@@ -148,8 +151,8 @@ export function VendorDocumentDetails({ title, values, options, showDueDate = tr
     ["Ref.", values.ref || "—"],
   ];
   return (
-    <section className="mx-6 my-6 rounded-[8px] border border-[#E3E6EA]" aria-label={title}>
-      <h2 className="border-b border-[#E3E6EA] px-5 py-5 text-gms-body font-semibold text-[#1C252E]">{title}</h2>
+    <section className="mx-6 my-6 rounded-[8px] border border-[#E3E6EA]" aria-label={tx(title)}>
+      <h2 className="border-b border-[#E3E6EA] px-5 py-5 text-gms-body font-semibold text-[#1C252E]">{tx(title)}</h2>
       <dl
         className={`grid grid-cols-2 gap-x-6 gap-y-4 px-5 pt-3 pb-[18px] ${
           showDueDate
@@ -159,7 +162,7 @@ export function VendorDocumentDetails({ title, values, options, showDueDate = tr
       >
         {items.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-xs text-[#656B71]">{label}</dt>
+            <dt className="text-xs text-[#656B71]">{tx(label)}</dt>
             <dd className="mt-1 truncate text-gms-body text-[#1C252E]" title={value}>{value}</dd>
           </div>
         ))}

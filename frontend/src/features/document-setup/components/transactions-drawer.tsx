@@ -4,9 +4,15 @@ import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { CountBadge } from "@/components/ui/card";
+import { useDocText } from "@/i18n/doc-text";
 import type { DocumentTransaction } from "../schema";
 
 export const TRANSACTIONS_DRAWER_ID = "document-setup-drawer";
+
+/** The document type "Purchase Order" shares its English name with the menu group, so it is shown as its menu item "Purchase Order (PO)". */
+export function transactionDisplayLabel(label: string): string {
+  return label === "Purchase Order" ? "Purchase Order (PO)" : label;
+}
 
 /** Search by transaction name, saved code or default code (client-side; the list is ≤ 30). */
 export function filterTransactions(items: readonly DocumentTransaction[], query: string): DocumentTransaction[] {
@@ -30,10 +36,12 @@ type TransactionsDrawerProps = {
 export function TransactionsDrawer({ open, items, status, errorMessage, onRetry, selectedKey, onSelect, onClose }: TransactionsDrawerProps) {
   const [query, setQuery] = useState("");
   const visible = useMemo(() => filterTransactions(items ?? [], query), [items, query]);
+  // FE-I18N-004: panel text in the chosen language; document type names use the menu names, codes stay.
+  const tx = useDocText();
   return (
     <aside
       id={TRANSACTIONS_DRAWER_ID}
-      aria-label="Transactions"
+      aria-label={tx("Transactions")}
       hidden={!open}
       className={cx(
         "absolute inset-y-0 right-0 z-30 w-full shrink-0 flex-col border-l border-gms-border-drawer bg-gms-surface shadow-gms-overlay sm:w-80 print:hidden",
@@ -42,28 +50,28 @@ export function TransactionsDrawer({ open, items, status, errorMessage, onRetry,
     >
       <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-gms-border px-4">
         <div className="flex items-center gap-3">
-          <h2 className="text-gms-heading font-semibold text-gms-text">Transactions</h2>
+          <h2 className="text-gms-heading font-semibold text-gms-text">{tx("Transactions")}</h2>
           {items && <CountBadge>{items.length}</CountBadge>}
         </div>
-        <button type="button" aria-label="Close transactions panel" onClick={onClose} className={cx("rounded-gms-sm p-1 text-gms-text hover:bg-gms-surface-sunken", focusRing)}>
+        <button type="button" aria-label={tx("Close transactions panel")} onClick={onClose} className={cx("rounded-gms-sm p-1 text-gms-text hover:bg-gms-surface-sunken", focusRing)}>
           <X size={20} aria-hidden />
         </button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
         <label className="relative block">
-          <span className="sr-only">Search transactions</span>
+          <span className="sr-only">{tx("Search transactions")}</span>
           <Search size={18} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gms-text" />
           <input
             type="search"
             value={query}
             maxLength={100}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search transaction..."
+            placeholder={tx("Search transaction...")}
             autoComplete="off"
             className="h-10 w-full rounded-gms-md border border-gms-border bg-gms-surface pl-11 pr-3 text-gms-body text-gms-text outline-none placeholder:text-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20"
           />
         </label>
-        <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto pb-4" aria-label="Transaction list" aria-busy={status === "pending" || undefined}>
+        <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto pb-4" aria-label={tx("Transaction list")} aria-busy={status === "pending" || undefined}>
           {status === "pending" &&
             Array.from({ length: 4 }, (_, index) => (
               <li key={index} aria-hidden className="space-y-2 px-3 py-3">
@@ -73,11 +81,11 @@ export function TransactionsDrawer({ open, items, status, errorMessage, onRetry,
             ))}
           {status === "error" && (
             <li role="alert" className="space-y-2 px-3 py-3">
-              <p className="text-gms-body text-gms-text">{errorMessage ?? "Couldn't load transactions."}</p>
+              <p className="text-gms-body text-gms-text">{tx(errorMessage ?? "Couldn't load transactions.")}</p>
               <Button onClick={onRetry}>Retry</Button>
             </li>
           )}
-          {status === "success" && visible.length === 0 && <li className="px-3 py-3 text-gms-body text-gms-text-secondary">{`No transactions match "${query.trim()}"`}</li>}
+          {status === "success" && visible.length === 0 && <li className="px-3 py-3 text-gms-body text-gms-text-secondary">{tx(`No transactions match "${query.trim()}"`)}</li>}
           {visible.map((item) => {
             const selected = item.transactionKey === selectedKey;
             return (
@@ -93,9 +101,9 @@ export function TransactionsDrawer({ open, items, status, errorMessage, onRetry,
                   )}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-gms-text">{item.label}</span>
+                    <span className="block truncate font-semibold text-gms-text">{tx(transactionDisplayLabel(item.label))}</span>
                     <span className={cx("block truncate text-gms-body", item.configured ? "text-gms-text-secondary" : "text-gms-text-placeholder")}>
-                      {item.configured ? item.code : "Not set up"}
+                      {item.configured ? item.code : tx("Not set up")}
                     </span>
                   </span>
                 </button>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Ref } from "react";
+import { useTranslations } from "next-intl";
 import type { IconComponent } from "@/components/ui/design-icon";
 import type { SetupTileColor } from "./setup-destinations";
 
@@ -58,8 +59,9 @@ export function SetupTileLink({ href, onNavigate, ...content }: Readonly<TileCon
 
 /** Not available yet (faded as in the design): not a link, announced as disabled, tooltip on hover. */
 export function SetupTileUnavailable(content: Readonly<TileContentProps>) {
+  const t = useTranslations("setup");
   return (
-    <span role="link" aria-disabled="true" title={`${content.label} isn't available yet`} className="flex w-full cursor-not-allowed flex-col items-center rounded-gms-lg px-1 py-2 text-gms-text opacity-25">
+    <span role="link" aria-disabled="true" title={t("unavailable", { label: content.label })} className="flex w-full cursor-not-allowed flex-col items-center rounded-gms-lg px-1 py-2 text-gms-text opacity-25">
       <TileContent {...content} />
     </span>
   );

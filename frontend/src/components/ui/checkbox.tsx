@@ -2,6 +2,7 @@
 
 import { Check, Minus } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { cx, focusRing } from "./button";
 
 export type CheckState = "checked" | "unchecked" | "indeterminate";
@@ -18,6 +19,7 @@ type TriStateCheckboxProps = {
  */
 export function TriStateCheckbox({ label, state, onToggle }: TriStateCheckboxProps) {
   const ref = useRef<HTMLInputElement>(null);
+  const tx = useDocText();
 
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = state === "indeterminate";
@@ -30,7 +32,7 @@ export function TriStateCheckbox({ label, state, onToggle }: TriStateCheckboxPro
       <input
         ref={ref}
         type="checkbox"
-        aria-label={label}
+        aria-label={tx(label)}
         checked={state === "checked"}
         onChange={onToggle}
         className={cx(

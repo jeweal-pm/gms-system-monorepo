@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { REVIEW_REASON_MAX, reviewReasonError, reviewText, type ReviewKind } from "../model";
 
 type Props = {
@@ -56,6 +57,8 @@ export function ReviewDialog({ target, pending, error, onCancel, onSubmit }: Pro
 
   const text = target ? reviewText(target.kind, target.docNo) : null;
   const shownError = localError ?? error;
+  // FE-I18N-004: dialog text in the chosen language (the buttons translate in Button).
+  const tx = useDocText();
 
   function submit() {
     if (!target || pending) return;
@@ -88,14 +91,14 @@ export function ReviewDialog({ target, pending, error, onCancel, onSubmit }: Pro
           }}
         >
           <h2 id={titleId} className="border-b border-gms-divider-dialog px-5 py-4 text-gms-heading font-bold">
-            {text.title}
+            {tx(text.title)}
           </h2>
           <div className="border-b border-gms-divider-dialog px-5 py-4">
             <p id={bodyId} className="text-gms-body">
-              {text.body}
+              {tx(text.body)}
             </p>
             <label htmlFor={fieldId} className="mt-4 block text-gms-label font-medium text-gms-text">
-              {text.label} <span aria-hidden className="text-gms-danger">*</span>
+              {tx(text.label)} <span aria-hidden className="text-gms-danger">*</span>
             </label>
             <textarea
               ref={fieldRef}
@@ -120,7 +123,7 @@ export function ReviewDialog({ target, pending, error, onCancel, onSubmit }: Pro
             />
             <div className="mt-1 flex items-start justify-between gap-3 text-gms-label">
               <span id={errorId} role={shownError ? "alert" : undefined} className="text-gms-danger">
-                {shownError}
+                {shownError ? tx(shownError) : null}
               </span>
               <span className="shrink-0 text-gms-text-secondary tabular-nums">
                 {reason.length}/{REVIEW_REASON_MAX}

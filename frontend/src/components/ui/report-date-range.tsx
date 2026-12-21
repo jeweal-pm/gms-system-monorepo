@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ArrowRight, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { formatDateText, maskDateText, parseDateText } from "./date-input";
@@ -46,11 +47,12 @@ function Half({
     if ((parseDateText(text) ?? "") !== value) setText(formatDateText(value));
   }
   const shown = text || placeholder;
+  const t = useTranslations("calendar");
   return (
     <div className={part} data-active={active ? "" : undefined} data-side={side}>
       <button
         type="button"
-        aria-label="Open calendar"
+        aria-label={t("open")}
         aria-expanded={active}
         className="shrink-0 rounded text-gms-text focus-visible:outline-2 focus-visible:outline-gms-primary"
         onClick={() => onOpen(side)}
@@ -129,8 +131,8 @@ export function ReportDateRange({
   onTo,
   fromLabel = `${label} from`,
   toLabel = `${label} to`,
-  fromPlaceholder = "Start",
-  toPlaceholder = "Due",
+  fromPlaceholder: fromPlaceholderProp,
+  toPlaceholder: toPlaceholderProp,
   invalid,
   className,
   defaultSide = null,
@@ -154,6 +156,9 @@ export function ReportDateRange({
   onClose?: () => void;
 }) {
   const [side, setSideState] = useState<Side | null>(defaultSide);
+  const t = useTranslations("calendar");
+  const fromPlaceholder = fromPlaceholderProp ?? t("start");
+  const toPlaceholder = toPlaceholderProp ?? t("due");
   const setSide = (next: Side | null) => {
     setSideState(next);
     if (next === null) onClose?.();

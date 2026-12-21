@@ -32,6 +32,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "./item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Everything the form needs from a document's API, read through the document's own hooks. */
 export type DocumentApi<Input, Options extends LineOptions = LineOptions> = {
@@ -257,6 +258,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
   const { toast, setToast, refuse } = useDocumentToast(() => peekNotice(initial?.id));
   const [deleted, setDeleted] = useState<DeletedInfo | null>(initialDeleted);
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const tx = useDocText();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [secondaryOpen, setSecondaryOpen] = useState(false);
   const [middleOpen, setMiddleOpen] = useState(false);
@@ -559,8 +561,8 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
               <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className={ITEM_SECTION_HEAD}>
-                    <h2 className={ITEM_SECTION_TITLE}>Item</h2>
-                    <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
+                    <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
+                    <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${lines.length} rows`)}</span>
                     {/* A view-mode header (memo return design) hides the item tools too. */}
                     {!(readOnly && config.viewHeader) && (
                       <ItemToolButtons
@@ -584,7 +586,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                         onRemove={() => removeChecked()}
                       />
                     )}
-                    {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+                    {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{tx(String(formState.errors.lines.message))}</span>}
                   </div>
 
                   <div className="flex items-start gap-4">
@@ -618,7 +620,7 @@ export function DocumentForm<V extends FieldValues & Saved, Input, Options exten
                   <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                     <DocumentNote placeholder={config.notePlaceholder} hint={config.noteHint} max={config.noteMax} />
                     <div className="ml-auto min-w-0 flex-[0_1_440px]">
-                      <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
+                      <h2 className="mb-2 text-lg font-medium text-[#1C252E]">{tx("Summary Value")}</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>
                   </fieldset>

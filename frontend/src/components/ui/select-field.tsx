@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useDocText } from "@/i18n/doc-text";
 import { ChevronDown } from "lucide-react";
 import type { Ref, SelectHTMLAttributes } from "react";
 import { cx } from "./button";
@@ -40,7 +42,7 @@ export function SelectField({
   readOnly = false,
   disabled = false,
   status = "ready",
-  loadErrorMessage = "Couldn't load the list.",
+  loadErrorMessage,
   onRetry,
   labelPosition,
   className,
@@ -49,6 +51,8 @@ export function SelectField({
   ...props
 }: SelectFieldProps) {
   const empty = value === undefined || value === null || value === "";
+  const common = useTranslations("common");
+  const tx = useDocText();
   const loading = status === "loading";
   const describedBy = [error ? `${id}-error` : null, status === "error" ? `${id}-load-error` : null].filter(Boolean).join(" ") || undefined;
   return (
@@ -76,12 +80,12 @@ export function SelectField({
         >
           {loading ? (
             <option value="" disabled>
-              Loading…
+              {common("loading")}
             </option>
           ) : (
             <>
               <option value="" disabled className="bg-gms-surface">
-                {placeholder}
+                {tx(placeholder)}
               </option>
               {options.map((option) => (
                 // The open list keeps a white background while the field itself is red (owner 2026-10-19).
@@ -103,10 +107,10 @@ export function SelectField({
       </div>
       {status === "error" && (
         <p id={`${id}-load-error`} className="mt-1 flex flex-wrap items-center gap-x-2 pl-4 text-gms-label text-gms-danger">
-          {loadErrorMessage}
+          {loadErrorMessage ?? common("loadListError")}
           {onRetry && (
             <button type="button" onClick={onRetry} className="font-medium text-gms-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-gms-primary">
-              Retry
+              {common("retry")}
             </button>
           )}
         </p>

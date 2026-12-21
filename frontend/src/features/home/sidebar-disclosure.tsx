@@ -2,6 +2,8 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useNavText } from "./nav-text";
 import { isNavItemActive, type NavDisclosure, type NavLink, type NavStage } from "./navigation";
 
 export const sidebarFocusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gms-primary";
@@ -14,17 +16,20 @@ export const sidebarRow = `flex h-9 w-full items-center gap-2 rounded-gms-md px-
 // Important (!): it must beat the row's own text colour (sidebarRow sets text-gms-text).
 export const UPCOMING_TEXT = "text-[#A9A9A9]!";
 export function NavLabel({ label, stage, className = "" }: Readonly<{ label: string; stage?: NavStage | undefined; className?: string }>) {
+  // i18n FE-I18N-002: the English label is translated here, so every sidebar, context-panel and disclosure row follows the language.
+  const text = useNavText();
+  const t = useTranslations("shell");
   return (
     <span className={className}>
-      {label}
+      {text.label(label)}
       {stage === "building" && (
         <>
           {/* align-top (not a raised sup): the label truncates, so anything above its line box would be clipped. */}
           <span aria-hidden className="ml-0.5 align-top text-[13px] leading-[14px] font-semibold text-[#DF1016]">*</span>
-          <span className="sr-only"> (in development)</span>
+          <span className="sr-only">{t("inDevelopment")}</span>
         </>
       )}
-      {stage === "upcoming" && <span className="sr-only"> (coming soon)</span>}
+      {stage === "upcoming" && <span className="sr-only">{t("comingSoon")}</span>}
     </span>
   );
 }

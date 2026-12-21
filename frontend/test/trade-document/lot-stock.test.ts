@@ -100,7 +100,7 @@ describe("UT-LOT-FE-04 row panel (FE-LOT-006)", () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/features/quotation/components/items/ItemEditorPanel.tsx", "utf8");
     expect(source).toContain('kind.stockId === "lot" ? null : kind.stockId === "from-stock"');
-    expect(source).toContain('kind.stockId === "lot" ? line.stoneCode || line.lot || "Item"');
+    expect(source).toContain('kind.stockId === "lot" ? line.stoneCode || line.lot || tx("Item")');
     expect(source).toContain("ct${line.lot ? ` in lot ${line.lot}` : \" in this lot\"}`");
   });
 });

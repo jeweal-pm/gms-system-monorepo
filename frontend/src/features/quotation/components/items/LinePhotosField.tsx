@@ -10,6 +10,7 @@ import { useLinePhotoTarget } from "../../options-context";
 import { MAX_LINE_PHOTOS, type PhotoRef, type QuotationFormValues } from "../../schema";
 import { cx } from "../ui";
 import { animateRemoval, usePhotoMotion } from "./photo-motion";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Tile border: a fine dotted line (owner design 2026-11-10). */
 const DOTTED = "border-[#C4CDD5]";
@@ -69,6 +70,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const tx = useDocText();
   // The slot under the pointer while files or a photo are dragged over it.
   const [overSlot, setOverSlot] = useState<number | null>(null);
   // The photo being dragged: lifted for one frame (the browser's drag image), then faded while it moves.
@@ -157,7 +159,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
   const emptySlots = readOnly ? 0 : Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
 
   if (readOnly && photos.length === 0) {
-    return <div className={cx("flex h-24 items-center justify-center rounded-lg border border-dotted text-xs text-[#6B7480]", DOTTED)}>No photos</div>;
+    return <div className={cx("flex h-24 items-center justify-center rounded-lg border border-dotted text-xs text-[#6B7480]", DOTTED)}>{tx("No photos")}</div>;
   }
   return (
     // Owner 2026-11-30: a narrow panel (< 360 px of content) puts the main tile on its own row over 4 small tiles,
@@ -185,9 +187,9 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
           ) : (
             <div className={cx(mainTile, "flex-col gap-3 px-3 text-center transition-colors", overSlot === 0 ? "border-[#0E5E63] bg-[#E6F1F1]" : DOTTED)}>
               <button type="button" disabled={!canAdd} onClick={openPicker} className="rounded-lg bg-[#EEF0F2] px-4 py-2 text-sm font-medium text-[#1C252E] transition-[background-color,transform] enabled:hover:bg-[#DCE2E2] enabled:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none">
-                {uploading ? "Uploading…" : "Add files"}
+                {tx(uploading ? "Uploading…" : "Add files")}
               </button>
-              <p className="text-xs text-[#6B7480]">Drag and drop images here.<br />Up to {MAX_LINE_PHOTOS} photos per item (JPEG/PNG, 5 MB).</p>
+              <p className="text-xs text-[#6B7480]">{tx("Drag and drop images here.")}<br />{tx(`Up to ${MAX_LINE_PHOTOS} photos per item (JPEG/PNG, 5 MB).`)}</p>
             </div>
           )}
         </div>
@@ -210,7 +212,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
           <button
             key={`slot-${i}`}
             type="button"
-            aria-label="Add photo"
+            aria-label={tx("Add photo")}
             disabled={!canAdd}
             onClick={openPicker}
             {...dropProps(photos.length + i)}
@@ -225,9 +227,9 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
           </button>
         ))}
       </div>
-      {uploading && main && <p className="mt-2 text-xs text-[#6B7480]">Uploading…</p>}
-      {error && <p role="alert" className="mt-2 text-xs text-[#E5484D]">{error}</p>}
-      {!upload && <p className="mt-2 text-xs text-[#6B7480]">Photos for this document come in a later update.</p>}
+      {uploading && main && <p className="mt-2 text-xs text-[#6B7480]">{tx("Uploading…")}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-[#E5484D]">{tx(error)}</p>}
+      {!upload && <p className="mt-2 text-xs text-[#6B7480]">{tx("Photos for this document come in a later update.")}</p>}
       <input
         ref={inputRef}
         type="file"
@@ -268,6 +270,7 @@ function PhotoTile({
   onDragEnd: () => void;
   className: string;
 }) {
+  const tx = useDocText();
   return (
     <div
       data-photo-id={photo.id}
@@ -278,7 +281,7 @@ function PhotoTile({
         onDragStart(photo.id);
       }}
       onDragEnd={onDragEnd}
-      title={readOnly ? undefined : "Drag to reorder. The first photo is the main photo."}
+      title={readOnly ? undefined : tx("Drag to reorder. The first photo is the main photo.")}
       className={cx(
         className,
         "group transition-[transform,box-shadow,opacity] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none",
@@ -304,11 +307,11 @@ function PhotoTile({
         // Owner 2026-11-10 (PhotoGrid sample): the main photo carries a "Default" badge at the top left, always shown.
         <span
           data-crown
-          title="Default photo"
+          title={tx("Default photo")}
           className="pointer-events-none absolute top-1.5 left-1.5 z-[1] inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#9A5B00] shadow-[0_1px_3px_rgba(0,0,0,.12)]"
         >
           <CrownIcon aria-hidden className="size-3.5 text-[#FFAB00]" />
-          Default
+          {tx("Default")}
         </span>
       )}
       {!readOnly && (
@@ -321,8 +324,8 @@ function PhotoTile({
         // Keyboard users can still promote a photo: the button appears when it has keyboard focus.
         <button
           type="button"
-          aria-label="Set as main photo"
-          title="Set as main photo"
+          aria-label={tx("Set as main photo")}
+          title={tx("Set as main photo")}
           disabled={readOnly}
           onClick={() => onSetMain(photo.id)}
           className="sr-only rounded-full bg-white/90 p-1 text-[#95A0A9] hover:text-[#FFAB00] focus:not-sr-only focus:absolute focus:bottom-1.5 focus:left-1.5"
@@ -333,7 +336,7 @@ function PhotoTile({
       {!readOnly && (
         <button
           type="button"
-          aria-label="Remove photo"
+          aria-label={tx("Remove photo")}
           onClick={() => onRemove(photo.id)}
           className={cx(
             "absolute rounded-full bg-white/90 p-1 text-[#6B7480] opacity-0 transition-opacity group-hover:opacity-100 hover:text-[#E5484D] focus:opacity-100",

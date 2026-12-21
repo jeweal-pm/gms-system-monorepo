@@ -6,6 +6,7 @@ import { Button, cx, focusRing } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date-input";
 import { fieldFocusClass } from "@/components/ui/outlined-field";
+import { useDocText } from "@/i18n/doc-text";
 import { compareRowDates, displayDate, formatDocumentNumber, rowStatuses } from "../numbering";
 import { newRowValues, ROWS_MAX, type DocumentSetupFormValues } from "../schema";
 
@@ -27,6 +28,8 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
   const { fields, append, remove, move } = useFieldArray({ control, name: "rows", keyName: "fieldKey" });
   const rows = useWatch({ control, name: "rows" }) ?? [];
   const { errors } = useFormState({ control, name: "rows" });
+  // FE-I18N-004: headers, badges, labels, tooltips and help text in the chosen language.
+  const tx = useDocText();
 
   /** Moves rows into Date order without recreating them, so focus and errors stay with their row. */
   function sortRows() {
@@ -78,13 +81,13 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
           </colgroup>
           <thead>
             <tr>
-              <th scope="col" className={th}>SNo</th>
-              <th scope="col" className={th}>Date<span aria-hidden className="ml-0.5 text-gms-danger">*</span></th>
-              <th scope="col" className={th}>Prefix</th>
-              <th scope="col" className={th} title="Placed between Prefix and the number">Suffix</th>
-              <th scope="col" className={cx(th, "text-right")}>Start No<span aria-hidden className="ml-0.5 text-gms-danger">*</span></th>
-              <th scope="col" className={th}>Example</th>
-              {!readOnly && <th scope="col" className={th}><span className="sr-only">Remove</span></th>}
+              <th scope="col" className={th}>{tx("SNo")}</th>
+              <th scope="col" className={th}>{tx("Date")}<span aria-hidden className="ml-0.5 text-gms-danger">*</span></th>
+              <th scope="col" className={th}>{tx("Prefix")}</th>
+              <th scope="col" className={th} title={tx("Placed between Prefix and the number")}>{tx("Suffix")}</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Start No")}<span aria-hidden className="ml-0.5 text-gms-danger">*</span></th>
+              <th scope="col" className={th}>{tx("Example")}</th>
+              {!readOnly && <th scope="col" className={th}><span className="sr-only">{tx("Remove")}</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -99,7 +102,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
               const errorText = (name: "effectiveDate" | "prefix" | "separator" | "startNo") => rowErrors?.[name]?.message;
               const cellError = (name: "effectiveDate" | "prefix" | "separator" | "startNo") => {
                 const message = errorText(name);
-                return message ? <p id={id(`${name}-error`)} className="mt-1 text-gms-label italic text-gms-danger">{message}</p> : null;
+                return message ? <p id={id(`${name}-error`)} className="mt-1 text-gms-label italic text-gms-danger">{tx(message)}</p> : null;
               };
               const describedBy = (name: "effectiveDate" | "prefix" | "separator" | "startNo") => (errorText(name) ? id(`${name}-error`) : undefined);
               return (
@@ -123,7 +126,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                             ref={date.ref}
                             id={id("date")}
                             name={date.name}
-                            aria-label={`Date, row ${position + 1}`}
+                            aria-label={tx(`Date, row ${position + 1}`)}
                             aria-required
                             aria-invalid={errorText("effectiveDate") ? true : undefined}
                             aria-describedby={describedBy("effectiveDate")}
@@ -143,7 +146,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                   <td className={td}>
                     <input
                       id={id("prefix")}
-                      aria-label={`Prefix, row ${position + 1}`}
+                      aria-label={tx(`Prefix, row ${position + 1}`)}
                       aria-invalid={errorText("prefix") ? true : undefined}
                       aria-describedby={describedBy("prefix")}
                       disabled={locked}
@@ -158,7 +161,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                   <td className={td}>
                     <input
                       id={id("separator")}
-                      aria-label={`Suffix (between Prefix and number), row ${position + 1}`}
+                      aria-label={tx(`Suffix (between Prefix and number), row ${position + 1}`)}
                       aria-invalid={errorText("separator") ? true : undefined}
                       aria-describedby={describedBy("separator")}
                       disabled={locked}
@@ -174,7 +177,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                     <input
                       id={id("start")}
                       inputMode="numeric"
-                      aria-label={`Start No, row ${position + 1}`}
+                      aria-label={tx(`Start No, row ${position + 1}`)}
                       aria-required
                       aria-invalid={errorText("startNo") ? true : undefined}
                       aria-describedby={describedBy("startNo")}
@@ -191,7 +194,7 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                     {cellError("startNo")}
                   </td>
                   <td className={td}>
-                    <span className="flex h-10 items-center truncate font-medium tabular-nums" aria-label={`Example number, row ${position + 1}`}>
+                    <span className="flex h-10 items-center truncate font-medium tabular-nums" aria-label={tx(`Example number, row ${position + 1}`)}>
                       {/* A row being added or reset can be read before its fields are filled; it shows "—" instead of failing. */}
                       {String(row.startNo ?? "").trim() === "" ? "—" : formatDocumentNumber(row.prefix ?? "", row.separator ?? "", row.startNo)}
                     </span>
@@ -200,9 +203,9 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
                     <td className={td}>
                       <button
                         type="button"
-                        aria-label={`Remove row ${position + 1}`}
+                        aria-label={tx(`Remove row ${position + 1}`)}
                         disabled={fields.length <= 1 || row.used}
-                        title={row.used ? "This row is already used by documents" : fields.length <= 1 ? "At least one row is needed" : undefined}
+                        title={row.used ? tx("This row is already used by documents") : fields.length <= 1 ? tx("At least one row is needed") : undefined}
                         onClick={() => remove(index)}
                         className={cx("flex size-10 items-center justify-center rounded-gms-md text-gms-danger hover:bg-gms-danger-subtle disabled:cursor-not-allowed disabled:text-gms-text-placeholder disabled:hover:bg-transparent", focusRing)}
                       >
@@ -216,8 +219,8 @@ export function NumberingCard({ form, readOnly }: { form: UseFormReturn<Document
           </tbody>
         </table>
       </div>
-      {rowsError && <p role="alert" className="mt-2 text-gms-label italic text-gms-danger">{rowsError}</p>}
-      <p className="mt-3 text-gms-label text-gms-text-secondary">A row is used from its date until the next row&apos;s date. Example = Prefix + Suffix + number.</p>
+      {rowsError && <p role="alert" className="mt-2 text-gms-label italic text-gms-danger">{tx(rowsError)}</p>}
+      <p className="mt-3 text-gms-label text-gms-text-secondary">{tx("A row is used from its date until the next row's date. Example = Prefix + Suffix + number.")}</p>
     </Card>
   );
 }

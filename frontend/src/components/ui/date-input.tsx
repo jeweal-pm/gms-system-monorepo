@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { MonthCalendar } from "./month-calendar";
 import { CalendarIcon } from "./report-icons";
@@ -71,6 +72,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const [text, setText] = useState(() => formatDateText(value));
   const [seenValue, setSeenValue] = useState(value);
   const [open, setOpen] = useState(false);
+  const t = useTranslations("calendar");
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new value from outside (reset, calendar, load) replaces the text unless the text already means it.
@@ -104,7 +106,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const calendarButton = (
     <button
       type="button"
-      aria-label="Open calendar"
+      aria-label={t("open")}
       aria-expanded={open}
       disabled={locked}
       // No hover background on an invalid or locked (disabled / read-only) field (owner 2026-10-29).

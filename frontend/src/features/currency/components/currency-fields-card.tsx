@@ -5,6 +5,7 @@ import { cx } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldShell, fieldFocusClass, readOnlyControlClass, TextField } from "@/components/ui/outlined-field";
 import { Switch } from "@/components/ui/switch";
+import { useDocText } from "@/i18n/doc-text";
 import { formatRate, sanitizeRate } from "../rates";
 import { DESCRIPTION_MAX, type CurrencyFormValues } from "../schema";
 
@@ -28,6 +29,7 @@ export function CurrencyFieldsCard({ form, readOnly, codeLocked, baseCode, isBas
   const { control, register } = form;
   const { errors } = useFormState({ control });
   const description = useWatch({ control, name: "description" }) ?? "";
+  const tx = useDocText();
 
   return (
     <Card
@@ -69,7 +71,7 @@ export function CurrencyFieldsCard({ form, readOnly, codeLocked, baseCode, isBas
             className="[&_input]:uppercase [&_input]:placeholder:normal-case"
             {...register("code")}
           />
-          {codeLocked && !readOnly && <p className="mt-1 pl-4 text-gms-label text-gms-text-secondary">Code can&apos;t be changed after saving</p>}
+          {codeLocked && !readOnly && <p className="mt-1 pl-4 text-gms-label text-gms-text-secondary">{tx("Code can't be changed after saving")}</p>}
         </div>
         <TextField id={`${ID}-name`} label="Name" required autoComplete="off" placeholder="e.g. US Dollar" readOnly={readOnly} error={errors.name?.message} {...register("name")} />
         <FieldShell id={`${ID}-description`} label="Description" error={errors.description?.message} readOnly={readOnly}>
@@ -83,7 +85,7 @@ export function CurrencyFieldsCard({ form, readOnly, codeLocked, baseCode, isBas
               disabled={readOnly}
               rows={3}
               maxLength={DESCRIPTION_MAX}
-              placeholder="Notes for your team, e.g. which vendors use this currency"
+              placeholder={tx("Notes for your team, e.g. which vendors use this currency")}
               className={cx(
                 "block min-h-[86px] w-full resize-y rounded-gms-md border px-4 pt-4 pb-7 text-gms-body text-gms-text transition-colors placeholder:text-gms-text-placeholder",
                 errors.description ? "border-gms-danger bg-gms-danger-subtle" : readOnly ? "border-gms-border bg-gms-field-disabled" : "border-gms-border bg-gms-surface hover:border-gms-text-placeholder",
@@ -101,7 +103,7 @@ export function CurrencyFieldsCard({ form, readOnly, codeLocked, baseCode, isBas
         {/* Owner 2026-10-27: one Exchange Rate (no separate selling/buying); 2026-10-28: a plain outlined field like Name. */}
         {isBase ? (
           <p className="pl-4 text-gms-label text-gms-text-secondary">
-            {`Base currency — other currencies' rates are set against ${baseCode}. Change it in Company Profile.`}
+            {tx(`Base currency — other currencies' rates are set against ${baseCode}. Change it in Company Profile.`)}
           </p>
         ) : (
           <div>
@@ -130,7 +132,7 @@ export function CurrencyFieldsCard({ form, readOnly, codeLocked, baseCode, isBas
               )}
             />
             <p className="mt-1 pl-4 text-gms-label text-gms-text-secondary">
-              {baseCode ? `1 unit of this currency in ${baseCode}` : "Set the company currency in Company Profile."}
+              {tx(baseCode ? `1 unit of this currency in ${baseCode}` : "Set the company currency in Company Profile.")}
             </p>
           </div>
         )}

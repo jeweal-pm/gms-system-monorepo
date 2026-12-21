@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { cx } from "./button";
@@ -74,13 +75,14 @@ export function ComboboxField({
   readOnly = false,
   disabled = false,
   status = "ready",
-  loadErrorMessage = "Couldn't load the list.",
+  loadErrorMessage,
   onRetry,
   labelPosition,
   className,
   ref,
 }: ComboboxFieldProps) {
   const listId = `${id}-listbox`;
+  const common = useTranslations("common");
   const optionIdPrefix = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
@@ -176,7 +178,7 @@ export function ComboboxField({
           readOnly={readOnly}
           disabled={disabled || readOnly}
           value={loading ? "" : shownText}
-          placeholder={readOnly ? undefined : loading ? "Loading…" : placeholder}
+          placeholder={readOnly ? undefined : loading ? common("loading") : placeholder}
           onChange={(event) => {
             setQuery(event.target.value);
             if (!open) setOpen(true);
@@ -222,7 +224,7 @@ export function ComboboxField({
             className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-auto rounded-gms-md border border-gms-border bg-gms-surface py-1 text-gms-body text-gms-text shadow-lg"
           >
             {visible.length === 0 ? (
-              <li className="px-4 py-2 text-gms-text-placeholder">No matches</li>
+              <li className="px-4 py-2 text-gms-text-placeholder">{common("noMatches")}</li>
             ) : (
               visible.map((option, index) => (
                 <li
@@ -254,10 +256,10 @@ export function ComboboxField({
       </div>
       {status === "error" && (
         <p id={`${id}-load-error`} className="mt-1 flex flex-wrap items-center gap-x-2 pl-4 text-gms-label text-gms-danger">
-          {loadErrorMessage}
+          {loadErrorMessage ?? common("loadListError")}
           {onRetry && (
             <button type="button" onClick={onRetry} className="font-medium text-gms-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-gms-primary">
-              Retry
+              {common("retry")}
             </button>
           )}
         </p>

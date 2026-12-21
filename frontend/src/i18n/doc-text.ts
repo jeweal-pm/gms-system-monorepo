@@ -1,0 +1,93 @@
+import { useLocale, useTranslations } from "next-intl";
+import en from "../../messages/en.json";
+import { NAV_TEXT_KEYS, type NavTextKey } from "@/features/home/nav-text";
+
+/**
+ * i18n FE-I18N-003/004 (owner 2026-12-21): the document pages build much of their text in plain functions (toasts, confirm
+ * requests, error mappers, status notes, column titles), and tests and logic read that English. As with the shell
+ * (`nav-text`), the English stays the data and is translated only where it is shown: `tx(text)` looks the English up in the
+ * `doc` messages. A message without `{…}` matches exactly; one with placeholders matches as a pattern ("Saved {docNo}"),
+ * and each captured part is translated again (a status, "this memo receive"). A document name ("memo receive",
+ * "Memo Receives") falls back to its `nav` menu name, then an exact text in another letter case ("stone group"). Anything
+ * unknown is shown as given. English returns the text as is.
+ */
+export type DocTextKey = keyof typeof en.doc;
+type Values = Record<string, string>;
+type DocTranslate = (key: DocTextKey, values?: Values) => string;
+
+const EXACT = new Map<string, DocTextKey>();
+const PATTERNS: { key: DocTextKey; re: RegExp; names: string[]; literal: number }[] = [];
+
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+for (const [key, template] of Object.entries(en.doc) as [DocTextKey, string][]) {
+  if (!template.includes("{")) {
+    if (!EXACT.has(template)) EXACT.set(template, key);
+    continue;
+  }
+  const names: string[] = [];
+  const source = template
+    .split(/(\{\w+\})/)
+    .map((part) => {
+      const name = /^\{(\w+)\}$/.exec(part)?.[1];
+      if (!name) return escapeRe(part);
+      names.push(name);
+      return "([\\s\\S]+?)";
+    })
+    .join("");
+  PATTERNS.push({ key, re: new RegExp(`^${source}$`), names, literal: template.replace(/\{\w+\}/g, "").length });
+}
+/** Exact text by lower case, tried last: "Print saved stone group" finds "Stone Group"; "Manual code" finds "Manual Code". */
+const EXACT_LOWER = new Map<string, DocTextKey>();
+for (const [text, key] of EXACT) if (!EXACT_LOWER.has(text.toLowerCase())) EXACT_LOWER.set(text.toLowerCase(), key);
+// The most specific pattern first: "Saved {docNo} as Draft" before "Saved {docNo}".
+PATTERNS.sort((a, b) => b.literal - a.literal);
+
+/** Menu names by lower case, so "memo receive" / "Memo Receives" find `nav.memoReceive`. */
+const NAV_BY_LOWER = new Map(Object.entries(NAV_TEXT_KEYS).map(([english, key]) => [english.toLowerCase(), key]));
+
+function navNoun(text: string): NavTextKey | undefined {
+  const lower = text.trim().toLowerCase();
+  return NAV_BY_LOWER.get(lower) ?? (lower.endsWith("s") ? NAV_BY_LOWER.get(lower.slice(0, -1)) : undefined);
+}
+
+export const TX_MAX_LENGTH = 500;
+
+/** Placeholders that hold typed or sample data ("e.g. {example}", a search text, a code): shown as given, never translated. */
+const RAW_VALUES = new Set(["example", "search", "code"]);
+
+/** The plain translator behind `useDocText` (tested without React). */
+export function docTextOf(t: DocTranslate, nav: (key: NavTextKey) => string): (text: string) => string {
+  const tx = (text: string): string => {
+    // Long text (e.g. a server message) is shown as sent: bounds the pattern matching (security review advisory 2026-12-21).
+    if (!text || text.length > TX_MAX_LENGTH) return text;
+    const exact = EXACT.get(text);
+    if (exact) return t(exact);
+    for (const pattern of PATTERNS) {
+      const match = pattern.re.exec(text);
+      if (!match) continue;
+      const values: Values = {};
+      pattern.names.forEach((name, index) => {
+        const part = match[index + 1] ?? "";
+        values[name] = RAW_VALUES.has(name) ? part : tx(part);
+      });
+      return t(pattern.key, values);
+    }
+    const noun = navNoun(text);
+    if (noun) return nav(noun);
+    const lower = EXACT_LOWER.get(text.trim().toLowerCase());
+    return lower ? t(lower) : text;
+  };
+  return tx;
+}
+
+const same = (text: string) => text;
+
+/** `tx(english)`: the shown text in the chosen language; English is returned unchanged. */
+export function useDocText(): (text: string) => string {
+  const locale = useLocale();
+  const t = useTranslations("doc");
+  const nav = useTranslations("nav");
+  // No memo: building the closure is cheap, and callers never depend on its identity.
+  return locale === "en" ? same : docTextOf((key, values) => t(key, values), (key) => nav(key));
+}
