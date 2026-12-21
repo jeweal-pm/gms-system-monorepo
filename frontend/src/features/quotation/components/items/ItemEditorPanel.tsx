@@ -430,7 +430,7 @@ export function ItemEditorPanel({
           {!isFilledLine(line) ? "New item" : kind.stockId === "lot" ? line.stoneCode || line.lot || "Item" : kind.stoneCode ? line.stoneCode || line.stockId || "Item" : line.stockId ? `Stock ID ${line.stockId}` : "Item"}
           {fromStock && (
             <span className="inline-flex items-center gap-1 rounded bg-[#EEF0F2] px-2 py-0.5 text-xs font-normal text-[#6B7480]">
-              <Lock className="size-3" /> From stock
+              <Lock className="size-3" /> {kind.sourceTag?.(line) ?? "From stock"}
             </span>
           )}
         </>

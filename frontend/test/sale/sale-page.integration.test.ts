@@ -284,6 +284,9 @@ describe("UT-SL-05 SALE config (FE-SL-003)", () => {
     expect(isValidElement(memo.render!({ values, onClose: () => undefined, onAdd: () => undefined }))).toBe(true);
     expect(picked.at(-1)).toBe("memo-out");
     expect(SALE_KIND.stockNote!(memoOutLineToSaleLine(memoOutLine()))).toBe("Out 2 pcs / 1.400 ct · MO-26120004");
+    // The row panel tag names the Memo Out source; other rows keep the shared "From stock".
+    expect(SALE_KIND.sourceTag!(memoOutLineToSaleLine(memoOutLine()))).toBe("From Memo Out");
+    expect(SALE_KIND.sourceTag!(reserveLineToSaleLine(reserveLine()))).toBeNull();
   });
 
   it("pick-only stock-quantity kind (no Add row; empty row opens From Reserve), 250 note, schema and mapping from form.ts", async () => {

@@ -40,6 +40,8 @@ export type DocumentKind = {
    * Sold and merged rows explain their Sold part).
    */
   stockNote?: (line: QuotationLine) => string | null;
+  /** Row panel title tag of a From Stock row; null or absent keeps "From stock" (Sale: "From Memo Out"). */
+  sourceTag?: (line: QuotationLine) => string | null;
   /**
    * Rows come only from the picker (memo-out rev 3, owner 2026-10-31): no Add row button, and clicking an empty row opens
    * the picker instead of the row panel, so nothing can be keyed in by hand.

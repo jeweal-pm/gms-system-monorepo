@@ -375,6 +375,11 @@ export function saleStockNote(line: Partial<SaleLine>): string | null {
   return null;
 }
 
+/** Row panel title tag: "From Memo Out" on a Memo Out row; null keeps the shared "From stock". */
+export function saleSourceTag(line: Partial<SaleLine>): string | null {
+  return line.saleSource === "MEMO_OUT" ? "From Memo Out" : null;
+}
+
 /** The table's first column (T-06, T-06b): the Stock ID (none on a lot line) with "from {Reserve / Memo Out / Memo Receive No.}". Display only. */
 export function saleTableLine<T extends QuotationLine>(line: T): T {
   const row = line as T & Partial<SaleLine>;
