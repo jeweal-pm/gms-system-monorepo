@@ -8,7 +8,7 @@ import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { pickerCell, pickerGroupHover, pickerGroupTone, pickerHead, pickerSub, PickerGroupTh } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { docHref, formatPcs, formatShortDate, formatWeight, pcsCell, PL_TOOLTIP, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
+import { AMOUNT_TOOLTIP, docHref, formatPcs, formatShortDate, formatWeight, pcsCell, PL_TOOLTIP, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
 import type { ValueTxn, ValueTxnTotals } from "../types";
 import { AmountText, PriceBlock, ProfitLossText } from "./value-cells";
 
@@ -63,7 +63,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
               <GroupSortTh<TxnSortKey> resizable key={`${tone}-weight`} label="Weight" tone={tone} sort={sort} onSort={onSort} />,
             ])}
             <GroupSortTh<TxnSortKey> resizable label="Price" tone="blue" sort={sort} onSort={onSort} />
-            <GroupSortTh<TxnSortKey> resizable label="Amount" tone="blue" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh<TxnSortKey> resizable label="Amount" tone="blue" sort={sort} onSort={onSort} title={AMOUNT_TOOLTIP} />
           </tr>
         </thead>
         <tbody>

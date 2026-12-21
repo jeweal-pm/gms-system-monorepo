@@ -20,10 +20,10 @@ import {
   PickerGroupTh,
 } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { cardName, detailLine, formatPcs, formatWeight, noCostNote, PL_TOOLTIP, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
+import { AMOUNT_TOOLTIP, cardName, detailLine, formatPcs, formatWeight, noCostNote, PL_TOOLTIP, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
 import type { ValueRow, ValueTotals } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
-import { AmountText, PriceBlock, ProfitLossText, UnitText } from "./value-cells";
+import { AmountText, PriceBlock, ProfitLossText, ReservedNote, UnitText } from "./value-cells";
 
 type TableProps = {
   rows: readonly ValueRow[];
@@ -85,7 +85,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <GroupSortTh resizable label="Weight" tone="purple" sort={sort} onSort={onSort} />
             <GroupSortTh resizable label="Price" tone="purple" sort={sort} onSort={onSort} />
             {showUnit && <GroupSortTh resizable label="Unit" tone="purple" sort={sort} onSort={onSort} />}
-            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title={AMOUNT_TOOLTIP} />
           </tr>
         </thead>
         <tbody>
@@ -135,6 +135,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
                 )}
                 <td className={cx(numCell, group, "font-semibold")}>
                   <AmountText value={row.amount} />
+                  <ReservedNote part={row} unit={row.priceUnit} className="font-normal" />
                 </td>
                 <td className={cx(numCell)}>
                   <ProfitLossText value={row.profitLoss} />
@@ -155,6 +156,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <td className={numCell}>
               <AmountText value={totals.amount} />
               {totals.unpricedCards > 0 && <div className={cx(pickerSub, "font-normal")}>{unpricedNote(totals.unpricedCards)}</div>}
+              <ReservedNote part={totals} unit={null} className="font-normal" />
             </td>
             <td className={numCell}>
               <ProfitLossText value={totals.profitLoss} />

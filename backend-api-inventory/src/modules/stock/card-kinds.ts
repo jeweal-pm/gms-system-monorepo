@@ -71,7 +71,7 @@ export const DOCUMENT_TYPES: Readonly<Record<string, DocumentTypeInfo>> = {
 export const MOVEMENT_KINDS: readonly string[] = Object.entries(CARD_KINDS).filter(([, kind]) => kind.effect === "MOVEMENT").map(([name]) => name).sort();
 /**
  * Stock Card view (owner change 2026-12-11): the Reserve kinds also count, so a Reserve shows as OUT and the card balance is
- * on hand only. Stock Value keeps MOVEMENT_KINDS (book stock, D4).
+ * on hand only. Stock Value uses the same view since stock-value rev 6 (D-R6-1); P/L still reads MOVEMENT_KINDS only.
  */
 export const RESERVE_OUT_KINDS: readonly string[] = [...MOVEMENT_KINDS, ...Object.entries(CARD_KINDS).filter(([, kind]) => kind.documentType === "reserve").map(([name]) => name)].sort();
 /** stock-card rev 3 name of the Stock Card view set (book movements + Reserve kinds); `RESERVE_OUT_KINDS` stays as the same array. */
@@ -83,6 +83,8 @@ export const CARD_VIEW_KINDS: readonly string[] = RESERVE_OUT_KINDS;
  * Stock Value carries what is still out on memo (-(net) of these rows) at cost.
  */
 export const MEMO_OUT_DOCUMENT_TYPES: readonly string[] = ["memo-out", "memo-out-return"];
+/** stock-value SA rev 5 (INV-20261221-001): kinds whose `cost_delta_base` never counts in Profit/Loss (a lost stone gives no cost back). */
+export const PL_NEUTRAL_KINDS: readonly string[] = ["ADJUST", "ADJUST_REVERSAL"];
 export const MEMO_OUT_KINDS: readonly string[] = Object.entries(CARD_KINDS).filter(([, kind]) => MEMO_OUT_DOCUMENT_TYPES.includes(kind.documentType)).map(([name]) => name).sort();
 export const HIDDEN_STOCK_ID_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => !info.stockIdVisible).map(([name]) => name).sort();
 export const STOCK_SOURCED_TYPES: readonly string[] = Object.entries(DOCUMENT_TYPES).filter(([, info]) => info.source === "STOCK").map(([name]) => name).sort();

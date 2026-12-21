@@ -6,6 +6,8 @@ export const KEY_B = `SC${"b".repeat(32)}`;
 export const KEY_C = `SC${"c".repeat(32)}`;
 
 const blank = { stone: "", shape: "", size: "", color: "", clarity: "", cutting: "", quality: "" };
+/** stock-value SA rev 6 (D-R6-5): nothing reserved. */
+export const NOT_RESERVED = { reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" };
 const none = { price: null, priceUnit: null, priceSource: "NONE", priceSourceLabel: null, priceRef: null, amount: null, profitLoss: null };
 
 export const ROW_LIST: ValueRow = {
@@ -31,6 +33,7 @@ export const ROW_LIST: ValueRow = {
   priceRef: null,
   amount: "15500.00",
   profitLoss: "5580.00",
+  ...NOT_RESERVED,
 };
 export const ROW_LAST_SALE: ValueRow = {
   ...ROW_LIST,
@@ -51,7 +54,22 @@ export const ROW_LAST_SALE: ValueRow = {
 export const ROW_NO_PRICE: ValueRow = { ...ROW_LIST, ...blank, ...none, stoneCode: "SPN-1", stone: "Spinel", cardKey: KEY_C, location: "Vault B", lot: "X1", balancePcs: 3, balanceWeightCt: "0.900" };
 export const ROW_LOSS: ValueRow = { ...ROW_LIST, stoneCode: "LOSS-1", cardKey: `SC${"d".repeat(32)}`, profitLoss: "-47120.00" };
 
-export const LIST_TOTALS: ValueTotals = { balancePcs: 15, balanceWeightCt: "6.640", amount: "59600.00", profitLoss: "5580.00", pricedCards: 2, unpricedCards: 1, noCostCards: 1 };
+export const LIST_TOTALS: ValueTotals = { balancePcs: 15, balanceWeightCt: "6.640", amount: "59600.00", profitLoss: "5580.00", pricedCards: 2, unpricedCards: 1, noCostCards: 1, ...NOT_RESERVED };
+
+/** D-R6-6 worked example (B-RESERVE, THB): Balance 5 ct at 2,000 + 2 ct reserved at the Reserve price 3,000 = 16,000. */
+export const ROW_RESERVED: ValueRow = {
+  ...ROW_LIST,
+  stoneCode: "B-RESERVE",
+  cardKey: `SC${"e".repeat(32)}`,
+  balancePcs: 5,
+  balanceWeightCt: "5.000",
+  price: "2000.0000",
+  amount: "16000.00",
+  profitLoss: "-1000.00",
+  reservedPcs: 2,
+  reservedWeightCt: "2.000",
+  reservedValue: "6000.00",
+};
 
 export const valuePage = (items: ValueRow[] = [ROW_LIST, ROW_LAST_SALE, ROW_NO_PRICE], extra: Partial<ValueCardsPage> = {}): ValueCardsPage => ({
   items,
@@ -87,6 +105,7 @@ export const HEADER_A: ValueHeader = {
   priceRef: null,
   amount: "15500.00",
   profitLoss: "5580.00",
+  ...NOT_RESERVED,
 };
 
 const rowValue = { price: "12500.0000", priceUnit: "CT", priceSource: "PRICE_LIST", priceSourceLabel: null, priceRef: null };

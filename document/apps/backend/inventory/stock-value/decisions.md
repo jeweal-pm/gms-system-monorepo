@@ -318,3 +318,94 @@ Unchanged formula (rev 3): Memo Out / Return remain cost-neutral (`cost_delta_ba
 ### Tests
 
 UT-SV-R4-01 pure amount mirror (on-hand at price + memo at cost; NONE rule; zero cost); IT-SV-R4-01 CURRENT list/header after Memo Out (balance and amount, no row); IT-SV-R4-02 detail running amount across Memo Out → partial Sale → Return; IT-SV-R4-03 P/L only at the Sale; IT-SV-R4-04 PCS card and mixed price units; PF-SV-R4 re-measure with memo-out cards.
+
+## SA revision 5 (approved): Stock Adjustment is P/L-neutral (INV-20261221-001)
+
+- Status: **approved 2026-12-21** (owner: "อนุมัติ revision 5"), implemented the same day. Ticket [INV-20261221-001](../../../../task/investigation/INV-20261221-001-stock-value-adjustment-pl-cost-back.md). Owner concept (2026-12-21, verbatim): "ฉันอยากดูว่าเมื่อไหร่ถึงจุดเท่าทุ่นเเล้วกำไรหลังจากนั้น" — P/L is the break-even view of rev 3, kept.
+- **D-R5-1 Rule.** Replaces the D-R3-1 row "Stock Adjustment `ADJUST` / reversal": the row effect on P/L is **0.00** for both a minus and a plus adjustment (and their reversals). A lost stone does not give back purchase cost (more must be sold to break even); a found stone costs nothing extra. The row stays visible (quantity and balance change as today), its cumulative P/L is unchanged.
+- **D-R5-2 Where.** Only the P/L cost side: the cost sum of `pdoc` (CURRENT list/header) and of the `withPl` path of `entriesSql` (detail rows, `opening`, RANGE `dated`) reads `CASE WHEN m."kind" IN ('ADJUST','ADJUST_REVERSAL') THEN 0 ELSE m."cost_delta_base" END`. The pure mirror `cumulativePl` is fed the same rule. `stock_movement.cost_delta_base`, `stock.cost_amount_base`, Amount, Price, Balance, memo channel, Stock Card and every other report are **unchanged**.
+- **D-R5-3 Contract / bounds.** No schema, migration, response shape, frontend, cache, package or container change. Statement counts and guards unchanged. Transfer and Merge/Split keep moving cost between cards (rev 3, unchanged).
+- **Worked example (clean demo F-ADJUST):** LS-1 IN 10 ct × 1,000 → −10,000; AJ-1 −1 ct → **−10,000** (was −9,000); a later Sale of 9 ct at 3,000 → +17,000 (break-even after about 3.33 ct sold).
+- **Tests:** UT-SV-R5-01 pure mirror ignores adjustment cost (minus, plus, reversal); IT-SV-R5-01 detail row / list / header agree after a minus adjustment and after its reversal; IT-SV-R5-02 RANGE with Due before and after the adjustment; regression IT-SV-R3-* / R4-* other kinds byte-identical.
+- **TODO:** BE-SV-501 (SQL + mirror), BE-SV-502 (tests), BE-SV-503 (suites, both security reviews, close the ticket). FE: P/L tooltip text unchanged ("Cumulative sales minus cost of goods received" still true).
+
+## SA revision 6 (approved): Reserve shown as OUT, reserved goods valued at the Reserve price (2026-12-21)
+
+- Status: **approved 2026-12-21** (owner: "อนุมัติ revision 6 เริ่มแก้โค้ดได้เลย"). Owner request (2026-12-21, verbatim): "Reserve เหมือน Memo Out มีแถว RS-1 OUT 2 ของที่จองคิดเป็นราคาที่ทำ reserve ออกไปดีไหม" and "ร่าง revision 6 Reserve ตามค่าที่แนะนำเลย". Problem seen in the clean demo (lot B-RESERVE): Stock Card balance 5 (Reserve is OUT), Stock Value balance 7 (reserved counted in hand at Price list), no Reserve row.
+- Revisions 1–5 stay approved except where this revision says otherwise.
+
+### D-R6-1 Rows and Balance (Stock Value follows Stock Card)
+
+- Stock Value uses the **Stock Card view rows for Reserve**, as rev 4 A-1 did for Memo Out: the `reserve` kinds (`RESERVE_OUT_KINDS`) plus the `soldFromReserve` add-back. A Reserve row shows **OUT** the part still reserved; when a Sale From Reserve sells part of it, that part moves onto the Sale row (Stock Card 2026-12-11 rule). A released / cancelled Reserve nets to zero and its row is dropped.
+- **Balance = in hand and free** = `on_hand` (no longer `on_hand + reserved`). Stock Card and Stock Value show the same Balance for every row and card.
+- Cards whose Balance is 0 but still have stones reserved (or out on memo) stay listed (same rule as rev 4 for memo).
+- Price weights (D3) are unchanged: the card's Price list stays weighted by the quantity we still own (`on_hand + reserved + memo_out`).
+
+### D-R6-2 Amount
+
+**Amount = round(price × balance basis, 2) + round(memoOutCost, 2) + round(reservedValue, 2)**, half away from zero.
+
+- `reservedValue` = Σ per stock of `reserved quantity (stock price unit) × hold.unit_price_base`, as of the row (detail) or now / Due (list, header, totals).
+- `unit_price_base` (D-R6-3) is the Reserve's own price in company currency:
+  - **Currency:** converted with the rate stored on the Reserve (`reserve.exchange_rate`, NULL = company currency = 1). Never today's rate.
+  - **Discount:** the line `amount` (after its own line discount). Document-level discount, tax, charges and labor are **excluded** (same as Sale P/L, D-R3-2).
+  - One stock held by several lines of one Reserve: amount-weighted (Σ amount share ÷ Σ held basis).
+- **Fallback:** a hold with `unit_price_base` NULL (saved before rev 6 and not yet re-sent) is valued at the card price, which is today's behaviour; no wrong zero.
+- **No price (`NONE`) card:** the reserved part still uses `unit_price_base`. Amount is `null` only when the in-hand basis > 0 and the card has no price.
+- **Cancelled Reserve:** the hold is released, the stones return to Balance and are valued at the card price.
+- **P/L unchanged:** a Reserve has no cost effect; profit is realised at the Sale (rev 3 / rev 5).
+
+### D-R6-3 Where the Reserve price comes from (contract, additive)
+
+- The Reserve lives in master (`partner.reserve_line`). Inventory's `stock_hold` has quantities only. Inventory must not read the partner schema.
+- **Hold API (master → inventory, internal, additive):** each `holds[]` entry of a `reserve` hold request may carry `unitPriceBase` (decimal string, 4 dp, ≥ 0, company currency per the stock's `price_unit`).
+  - Master computes it in the hold saga from the applied lines: Σ(line.amount × allocated basis ÷ line basis × reserve rate) ÷ held basis on that stock.
+  - Other document types (Memo Out, Memo Out Return) never send it. Absent = NULL.
+- **Request hash:** the price is **not** part of `holdRequestHash`. A price-only change (the Reserve line price is edited while its quantity stays the same) updates `unit_price_base` without changing the hold, so no new quantity check runs.
+- **Schema (inventory, additive migration):** `stock_hold.unit_price_base numeric(18,4) NULL` with CHECK ≥ 0. No index (it is read through `stock_hold_stock_idx`).
+- **Back-fill:** a one-off master script re-sends the current price for applied, live Reserves (bounded pages of 200, idempotent). Until it runs, the fallback in D-R6-2 applies.
+
+### D-R6-4 Bounds (4 GB RAM / 2 vCPU)
+
+- **List / header:** one more aggregate join of `stock_hold` (`document_type = 'reserve'`) per card set, in the same statement. Statement counts stay list 1, header 1, transactions 2.
+- **Detail:** a reserve channel in the same `entriesSql` pass (like the rev 4 memo channel), with a running window sum of reserved quantity × price.
+- Existing guards `CARD_MAX_ENTRIES` / `CARD_MAX_MOVEMENTS` and `STOCK_VALUE_TOO_LARGE` are unchanged.
+- No cache, package, container or infra change. PF-SV-R6 re-measures with reserve-heavy cards.
+
+### D-R6-5 Contract to the frontend (additive)
+
+- List row, header and totals gain `reservedPcs: number`, `reservedWeightCt: string` (3 dp) and `reservedValue: Money` (2 dp). No field is removed or renamed.
+- The detail row shape is unchanged: its `balance*` and `amount` follow D-R6-1 / D-R6-2.
+- Frontend: show the reserved part the same way as the memo part (caption / tooltip "incl. reserved n at Reserve price"). The Amount header tooltip mentions Reserve.
+
+### D-R6-6 Worked example (clean demo B-RESERVE, THB)
+
+Setup: Price list 2,000/ct, cost 1,000/ct, Reserve price 3,000/ct.
+
+| Row | Movement | Balance | Reserved | Amount | P/L |
+|---|---|---|---|---|---|
+| LS-1 | IN 10 | 10 | 0 | 20,000 | −10,000 |
+| RS-1 | OUT 2 (5 reserved − 3 sold) | 8 | 2 | 8 × 2,000 + 2 × 3,000 = 22,000 | −10,000 |
+| SL2 | OUT 3 (sold from RS-1) | 5 | 2 | 5 × 2,000 + 2 × 3,000 = **16,000** | −1,000 |
+
+Before this revision: Balance 7, Amount 14,000. AED example: a Reserve line of 300 AED/ct at a stored rate of 10 → `unit_price_base` 3,000.0000.
+
+### D-R6-7 Tests
+
+- **UT-SV-R6-01** pure amount mirror: in hand at price + memo at cost + reserved at the Reserve price. Covers the NULL fallback and NONE cards.
+- **UT-SV-R6-02** master unit-price computation: lot allocation, two lines on one stock, AED rate, line discount, document discount ignored.
+- **IT-SV-R6-01** CURRENT list / header / totals after a Reserve; Balance = Stock Card.
+- **IT-SV-R6-02** detail across Reserve → partial Sale From Reserve → release.
+- **IT-SV-R6-03** RANGE with a Due between the Reserve and the Sale.
+- **IT-SV-R6-04** hold API stores, updates on a price-only change, and clears `unitPriceBase`; the hash is unchanged.
+- **IT-SV-R6-05** back-fill script is idempotent.
+- **Regression:** R3 / R4 / R5 and Stock Card byte-identical. **PF-SV-R6.**
+
+### Implementation note (backend, BE-SV-601…603, 2026-12-21)
+
+- **Inventory migration `20261221090000_stock_hold_unit_price`:** `stock_hold.unit_price_base DECIMAL(18,4) NULL` + `stock_hold_unit_price_check` (NULL or ≥ 0). No index, no back-fill in SQL. Rollback `prisma/rollback/20261221090000_stock_hold_unit_price.down.sql`.
+- **Hold API (internal, additive):** `PUT /internal/v1/master/stock-holds/{type}/{id}` entry field `unitPriceBase` (optional, nullable, `^\d{1,14}(\.\d{1,4})?$`; invalid → 422 `VALIDATION_ERROR`). Stored for `reserve` only (other types store NULL). A new revision writes it with the rows; a replay of the applied revision (same hash) rewrites it on the stored rows in one statement (absent → NULL), no lock, no quantity check, no movement. Hash, result and `GET` shape unchanged.
+- **Master:** `reserve-hold-price.ts` computes the price (D-R6-3 formula over the full allocation of each applied line, stored rate, 4 dp half up; mixed line units or no basis → no price). Every Reserve PUT is priced at send time (acquire from the stored lines, so an approval needs one PUT; release / compensate / re-drive from the applied lines). A save without a release PUT sends one replay PUT (`refreshReservePrices`, applied revision) **only when a price changed** against what inventory has; nothing for a note / date edit. Back-fill: `node dist/scripts/reserve-price-backfill.js [--dry-run]` (no `package.json` alias added: shared manifest).
+- **Stock Value SQL:** `VALUE_VIEW = { reserveOut, withPl }` for list, header and detail. Reserve channel in `entriesSql` (withPl only): `rs_val` (priced part, `rh` = the Reserve's hold row on the stock) and `rs_np_pcs` / `rs_np_w` (part without a price); CURRENT reads `stock.reserved_*` + one indexed LATERAL of priced holds per stock (`RESERVE_PRICED_JOIN`). Stock Card SQL text and bound values are byte-identical (hash-compared before / after).
+- **No-price rule with a NULL Reserve price (D-R6-2 fallback):** the unpriced reserved basis counts with the in-hand basis, so a NONE card with an unpriced Reserve keeps today's `null` Amount; with a card price it is `price × unpriced basis` inside `round(reservedValue, 2)`.
+- **Known limit:** when a Sale From Reserve takes a whole hold row, inventory deletes the row (existing CHECK), so a later void of that Sale re-inserts it without a price until the next Reserve save or a back-fill run (card-price fallback meanwhile).
