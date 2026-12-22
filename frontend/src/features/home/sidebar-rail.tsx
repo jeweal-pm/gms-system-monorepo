@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { NavIcon } from "./nav-icons";
 import { GmsMark } from "./gms-mark";
+import { useNavText } from "./nav-text";
 import { RAIL_ICON_SIZE } from "./rail-icons";
 import { isNavItemActive, isNavSectionActive, railModules, sidebarSections, visibleRailModules, visibleSections, type NavLink, type NavSection } from "./navigation";
 import { useMenuAccess } from "./use-menu-access";
@@ -161,19 +163,21 @@ const menuLink =
 
 function MenuLink({ item, pathname, nested = false }: Readonly<{ item: NavLink; pathname: string; nested?: boolean }>) {
   const active = isNavItemActive(item, pathname);
+  const text = useNavText();
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={`${menuLink} ${nested ? "pl-5" : ""} ${active ? "bg-gms-on-primary/15 font-semibold" : "text-gms-on-primary/85"}`}
     >
-      {item.label}
+      {text.label(item.label)}
     </Link>
   );
 }
 
 function RailSectionMenu({ section, pathname }: Readonly<{ section: NavSection; pathname: string }>) {
-  const label = section.title ?? section.id;
+  const text = useNavText();
+  const label = text.label(section.title ?? section.id);
   return (
     <>
       <p aria-hidden className="px-2.5 pt-1 pb-1.5 font-semibold">
@@ -187,7 +191,7 @@ function RailSectionMenu({ section, pathname }: Readonly<{ section: NavSection; 
             </li>
           ) : (
             <li key={item.id}>
-              <p className="px-2.5 py-1.5 whitespace-nowrap text-gms-on-primary/60">{item.label}</p>
+              <p className="px-2.5 py-1.5 whitespace-nowrap text-gms-on-primary/60">{text.label(item.label)}</p>
               <ul className="flex flex-col gap-px">
                 {item.children.map((child) => (
                   <li key={child.id}>
@@ -294,6 +298,8 @@ export function SidebarRail({
   toggle?: ReactNode;
 }>) {
   const railRef = useRef<HTMLDivElement>(null);
+  const t = useTranslations("shell");
+  const text = useNavText();
   // Same visibility as the expanded sidebar: no VIEW, no button (owner 2026-10-17).
   const canView = useMenuAccess();
   const sections = visibleSections(sidebarSections, canView);
@@ -316,13 +322,13 @@ export function SidebarRail({
       <Link href="/" className={`mx-auto flex size-[31px] shrink-0 rounded-gms-sm ${toggle ? "mt-[15px]" : "mt-5"} ${railFocusRing}`}>
         <GmsMark variant="mark" />
       </Link>
-      <nav aria-label="Main menu" className={`scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-4 ${toggle ? "pt-[15px]" : "pt-[26px]"}`}>
+      <nav aria-label={t("mainMenu")} className={`scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-4 ${toggle ? "pt-[15px]" : "pt-[26px]"}`}>
         <ul className="flex flex-col gap-1.5">
           {modules.map((module) => {
             if (module.kind === "link") {
               return (
                 <li key={module.id}>
-                  <RailLink href={module.link.href} label={module.label} icon={module.icon} active={isNavItemActive(module.link, pathname)} />
+                  <RailLink href={module.link.href} label={text.label(module.label)} icon={module.icon} active={isNavItemActive(module.link, pathname)} />
                 </li>
               );
             }
@@ -332,10 +338,10 @@ export function SidebarRail({
             return (
               <li key={module.id}>
                 <RailActionButton
-                  label={module.label}
+                  label={text.label(module.label)}
                   icon={module.icon}
                   active={active}
-                  srSuffix={active ? "(current section)" : undefined}
+                  srSuffix={active ? t("currentSection") : undefined}
                   onClick={() => onExpand({ target: "section", sectionId: module.sectionId })}
                   menu={section ? <RailSectionMenu section={section} pathname={pathname} /> : undefined}
                 />

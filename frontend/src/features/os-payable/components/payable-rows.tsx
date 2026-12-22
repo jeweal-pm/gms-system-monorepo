@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { formatShortDate, hasRate, isForeign, payableHref, PAYABLES_EMPTY, PAYABLES_ERROR, truncatedNote, type Money } from "../model";
 import type { OsPayableRow, PurchaseHistory } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
@@ -38,6 +39,7 @@ const caption = "block text-gms-label text-gms-text-secondary";
 const noteCell = "px-12 py-2.5 text-gms-label text-gms-text-secondary whitespace-normal";
 
 export function PayableRows({ id, row, history, loading, failed, onRetry, colSpan, prefs, companyCurrency, canOpenPayable, money }: Props) {
+  const tx = useDocText();
   const note = (content: ReactNode, rowId = id) => (
     <tr id={rowId} className={childRow}>
       <td colSpan={colSpan} className={noteCell}>
@@ -49,15 +51,15 @@ export function PayableRows({ id, row, history, loading, failed, onRetry, colSpa
     return failed && !loading
       ? note(
           <span role="alert">
-            {`${PAYABLES_ERROR} `}
+            {`${tx(PAYABLES_ERROR)} `}
             <button type="button" onClick={onRetry} className={cx("font-medium text-gms-primary underline", focusRing)}>
-              Retry
+              {tx("Retry")}
             </button>
           </span>,
         )
-      : note(<span aria-busy="true">Loading payables…</span>);
+      : note(<span aria-busy="true">{tx("Loading payables…")}</span>);
   }
-  if (history.payables.length === 0) return note(PAYABLES_EMPTY);
+  if (history.payables.length === 0) return note(tx(PAYABLES_EMPTY));
 
   const foreign = hasRate(row) && isForeign(row, companyCurrency);
   return (
@@ -74,7 +76,7 @@ export function PayableRows({ id, row, history, loading, failed, onRetry, colSpa
             ) : (
               <span className="block truncate font-semibold">{item.docNo}</span>
             )}
-            <span className={caption}>Payable</span>
+            <span className={caption}>{tx("Payable")}</span>
           </td>
           {isShown(prefs, "date") && <td className={childCell}>{formatShortDate(item.docDate)}</td>}
           <td className={cx(childCell, "max-w-0")}>
@@ -98,7 +100,7 @@ export function PayableRows({ id, row, history, loading, failed, onRetry, colSpa
           )}
         </tr>
       ))}
-      {history.truncated && note(truncatedNote(history.payables.length), `${id}-truncated`)}
+      {history.truncated && note(tx(truncatedNote(history.payables.length)), `${id}-truncated`)}
     </>
   );
 }

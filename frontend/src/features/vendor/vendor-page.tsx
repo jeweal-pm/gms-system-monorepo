@@ -44,6 +44,7 @@ import {
 } from "./hooks";
 import { VENDOR_ADDRESS_ARRAYS, emptyVendorForm, vendorFormSchema, type VendorFormValues } from "./schema";
 import { useSlowFlag } from "@/components/ui/use-slow-flag";
+import { useDocText } from "@/i18n/doc-text";
 
 const FORM_ID = "vendor-form";
 /** Permission menu key `vendor` (FE-VEN-003; existing catalog leaf); wording for the shared Partner Master components. */
@@ -72,6 +73,7 @@ type FocusRequest = { name: Path<VendorFormValues>; seq: number } | null;
 
 function VendorWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  const tx = useDocText();
   const cache = useVendorCache();
   /** `null` = the new-vendor draft (with ADD) or nothing selected (without ADD). */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -425,7 +427,7 @@ function VendorWorkspace({ access }: { access: PartnerAccess }) {
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={mode === "create" ? "Create vendor" : mode === "edit" ? "Edit vendor" : "Vendor details"}
+              aria-label={tx(mode === "create" ? "Create vendor" : mode === "edit" ? "Edit vendor" : "Vendor details")}
               className="space-y-4 print:hidden"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}

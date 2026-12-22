@@ -63,6 +63,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { partyRefOf, tradeSource } from "@/features/export-print/targets/document-sources";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 export const MEMO_RECEIVE_HREF = "/memo/memo-receive";
 const APPROVAL_TYPE = "memo-receive";
@@ -91,6 +92,8 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
   // FE-AS-010: the saved document's `Flow` (status, Edit / Delete / Send to approve flags), refreshed on every reload.
   const [flow, setFlow] = useState<DocFlow | null>(initialFlow);
   const { confirm, dialog: confirmDialog } = useConfirm();
+  // FE-I18N-004: shown text in the chosen language (state, toasts and tests keep the English).
+  const tx = useDocText();
 
   const form = useForm<MemoReceiveFormValues>({ resolver: zodResolver(memoReceiveSchema), defaultValues: initial ?? emptyMemoReceive() });
   const { control, reset, trigger, getValues, handleSubmit, formState, setError } = form;
@@ -367,9 +370,9 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
               <div className="relative mx-6 rounded-gms-md bg-gms-surface mt-4 mb-6 flex gap-4 px-6 pt-4 pb-6">
                 <div className="min-w-0 flex-1">
                   <div className={ITEM_SECTION_HEAD}>
-                    <h2 className={ITEM_SECTION_TITLE}>Item</h2>
-                    <span className="-ml-2 text-xs text-[#6B7480]">{lines.length} rows</span>
-                    <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]">
+                    <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
+                    <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${lines.length} rows`)}</span>
+                    <IconButton label={tx("Scan to add")} disabled={readOnly} className="bg-[#F6F7F8]">
                       <ScanIcon />
                     </IconButton>
                     {!readOnly && (
@@ -381,7 +384,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
                         onRemove={() => removeChecked()}
                       />
                     )}
-                    {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{formState.errors.lines.message}</span>}
+                    {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{tx(formState.errors.lines.message)}</span>}
                   </div>
 
                   <div className="flex items-start gap-4">
@@ -414,7 +417,7 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
                   <fieldset disabled={readOnly} className="mt-6 flex flex-wrap gap-x-20 gap-y-10 pb-6">
                     <DocumentNote />
                     <div className="ml-auto min-w-0 flex-[0_1_440px]">
-                      <h2 className="mb-2 text-lg font-medium text-[#1C252E]">Summary Value</h2>
+                      <h2 className="mb-2 text-lg font-medium text-[#1C252E]">{tx("Summary Value")}</h2>
                       <SummaryValue totals={totals} currency={values.currency ?? ""} />
                     </div>
                   </fieldset>

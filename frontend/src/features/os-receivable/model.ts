@@ -279,6 +279,12 @@ export function lineSummary(row: Pick<OsReceivableRow, "lineCount" | "firstStone
   return `${lines} · ${stone}${row.extraStoneCodes > 0 ? ` +${row.extraStoneCodes}` : ""}`;
 }
 
+/** lineSummary split for display: the count ("3 lines", translated on screen) and the stone part (data, shown as given). */
+export function lineSummaryParts(row: Pick<OsReceivableRow, "lineCount" | "firstStoneCode" | "extraStoneCodes">): { count: string; stone: string } {
+  const count = `${row.lineCount} ${row.lineCount === 1 ? "line" : "lines"}`;
+  return { count, stone: lineSummary(row).slice(count.length) };
+}
+
 export const STATUS_LABEL: Readonly<Record<string, string>> = { OVERDUE: "Overdue", OPEN: "Upcoming", SETTLED: "Received" };
 
 /** A fully received Sale (rev 2, listed only with a Due range): Balance "-", no pending line, no due caption. */

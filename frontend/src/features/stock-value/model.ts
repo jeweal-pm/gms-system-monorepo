@@ -144,6 +144,34 @@ export function profitTone(value: string | null): "negative" | "positive" | "nor
   return value.startsWith("-") ? "negative" : "positive";
 }
 
+/** Amount header hover text (FE-SV-601, D-R6-2): what the server adds into Amount. */
+export const AMOUNT_TOOLTIP = "Balance weight x price, plus goods on Memo Out at cost and reserved goods at the Reserve price, rounded by the system";
+
+type ReservedPart = { reservedPcs: number; reservedWeightCt: string };
+
+/** True when some stones of the card (or the set) are still reserved. */
+export const hasReserved = (part: ReservedPart) => part.reservedPcs > 0 || /[1-9]/.test(part.reservedWeightCt);
+
+/** The reserved quantity in the card's price unit: "1.24 ct" by weight, "2 pcs" by piece, both when mixed or unknown. */
+export function reservedQuantity(part: ReservedPart, unit: string | null, weightPlaces: number): string {
+  const ct = `${formatWeight(part.reservedWeightCt, weightPlaces)} ct`;
+  const pcs = `${formatPcs(part.reservedPcs)} pcs`;
+  if (unit === "CT") return ct;
+  if (unit === "PCS") return pcs;
+  return `${pcs}, ${ct}`;
+}
+
+/** The line under Amount (D-R6-5): "incl. reserved 2 pcs at Reserve price"; empty when nothing is reserved. */
+export function reservedCaption(part: ReservedPart, unit: string | null, weightPlaces: number): string {
+  return hasReserved(part) ? `incl. reserved ${reservedQuantity(part, unit, weightPlaces)} at Reserve price` : "";
+}
+
+/** Hover text of that line: the reserved quantity and its value at the Reserve price (server money, formatted only). */
+export function reservedTooltip(part: ReservedPart & { reservedValue: string }, weightPlaces: number, money: (value: string) => string): string | undefined {
+  if (!hasReserved(part)) return undefined;
+  return `Reserved ${reservedQuantity(part, null, weightPlaces)} valued at the Reserve price: ${money(part.reservedValue)}`;
+}
+
 export const asOfNote = (asOf: string) => `Balance as at ${formatDate(asOf)} at current prices`;
 export const unpricedNote = (count: number) => (count > 0 ? `${count} without price` : "");
 export const noCostNote = (count: number) => (count > 0 ? `${count} without cost` : "");

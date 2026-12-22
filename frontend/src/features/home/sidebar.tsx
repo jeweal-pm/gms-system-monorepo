@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useApprovalTotal } from "@/features/approve-center/api";
 import { capCount } from "@/features/approve-center/model";
 import { GmsMark } from "./gms-mark";
+import { useNavText } from "./nav-text";
 import { activeDisclosureIds, isNavItemActive, sidebarSections, visibleSections, type NavLink } from "./navigation";
 import { NavLabel, SIDEBAR_ICON_SIZE, SidebarDisclosure, sidebarFocusRing, sidebarRow, UPCOMING_TEXT } from "./sidebar-disclosure";
 import { type SidebarFocusRequest, type TakeSidebarFocusRequest } from "./sidebar-rail";
@@ -12,11 +14,12 @@ import { useMenuAccess } from "./use-menu-access";
 
 /** C-AP-01: the Approve total pill (26 × 20, #E2F0F0 / #1C7B80), capped at 99+. */
 export function SidebarCountBadge({ count }: { count: number }) {
+  const t = useTranslations("shell");
   return (
     <span className="ml-auto inline-flex h-5 min-w-[26px] shrink-0 items-center justify-center rounded-full bg-gms-count-badge px-1.5 text-gms-label font-medium text-gms-count-badge-text tabular-nums">
       <span className="sr-only">, </span>
       {capCount(count)}
-      <span className="sr-only"> waiting for approval</span>
+      <span className="sr-only">{t("waitingForApproval")}</span>
     </span>
   );
 }
@@ -63,6 +66,8 @@ export function Sidebar({
   className?: string;
 }>) {
   const idPrefix = useId();
+  const t = useTranslations("shell");
+  const text = useNavText();
   const listRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // Menus without VIEW are not shown at all (owner 2026-10-17).
@@ -115,14 +120,14 @@ export function Sidebar({
   return (
     <div ref={rootRef} className={`flex h-full w-gms-sidebar shrink-0 flex-col gap-[15px] border-r border-gms-border bg-gms-surface-muted px-[14px] py-4 ${className}`}>
       <div className="flex shrink-0 items-start justify-between gap-2">
-        <Link href="/" onNavigate={onNavigate} aria-label="GMS home" className={`flex h-[52px] shrink-0 items-start self-start rounded-gms-sm pt-0.5 ${sidebarFocusRing}`}>
+        <Link href="/" onNavigate={onNavigate} aria-label={t("gmsHome")} className={`flex h-[52px] shrink-0 items-start self-start rounded-gms-sm pt-0.5 ${sidebarFocusRing}`}>
           <GmsMark />
         </Link>
         {/* Owner 2026-12-04: the toggle lines up with the Home tab pin (centre 22 px below the top, as the 36 px tab in the
             40 px tab bar): 6 px from the top, so 10 px above the 16 px padding. */}
         {headerAction && <div data-sidebar-toggle-slot className="-mt-2.5">{headerAction}</div>}
       </div>
-      <nav aria-label="Main menu" className="flex min-h-0 flex-1 flex-col">
+      <nav aria-label={t("mainMenu")} className="flex min-h-0 flex-1 flex-col">
         <div ref={listRef} className="scrollbar-none flex min-h-0 flex-1 flex-col gap-[15px] overflow-y-auto">
           {sections.map((section) => {
             const headingId = section.title ? `${idPrefix}-section-${section.id}` : undefined;
@@ -130,7 +135,7 @@ export function Sidebar({
               <div key={section.id} data-nav-section={section.id}>
                 {section.title && (
                   <h2 id={headingId} className="mb-1 text-gms-label font-normal text-gms-text-subtle">
-                    {section.title}
+                    {text.label(section.title)}
                   </h2>
                 )}
                 <ul aria-labelledby={headingId} className="flex flex-col gap-1">

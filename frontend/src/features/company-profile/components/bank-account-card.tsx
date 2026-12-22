@@ -5,6 +5,7 @@ import { Controller, type Control, type FieldErrors } from "react-hook-form";
 import { cx } from "@/components/ui/button";
 import { LabeledCheckbox } from "@/components/ui/checkbox";
 import { TextField } from "@/components/ui/outlined-field";
+import { useDocText } from "@/i18n/doc-text";
 import { ACCOUNT_DETAILS_MAX, BANK_NAME_MAX, bankAccountSummary, NO_ACCOUNT_DETAILS } from "../bank-accounts";
 import type { BankAccountFormValue, CompanyProfileFormValues } from "../schema";
 import { PlainTextField } from "./plain-text-field";
@@ -40,16 +41,17 @@ export function BankAccountCard({
   onToggle: () => void;
   onRemove: () => void;
 }>) {
+  const tx = useDocText();
   const number = index + 1;
   const bankName = value.bankName.trim();
-  const summary = bankAccountSummary(value.accountDetails) ?? NO_ACCOUNT_DETAILS;
+  const summary = bankAccountSummary(value.accountDetails) ?? tx(NO_ACCOUNT_DETAILS);
   const bodyId = bankAccountDomId(index, "body");
   const detailsLabelId = `${bankAccountDomId(index, "details")}-label`;
   return (
     <div className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-2 md:grid-cols-[64px_minmax(0,1fr)]" data-bank-account={number}>
       {/* Owner 2026-12-15: the same size as the Invoice Address "#n" (address-item, 14 px semibold). */}
       <div className="pt-5 text-gms-body font-semibold text-gms-text">#{number}</div>
-      <div role="group" aria-label={`Bank account #${number}`} className={cx("min-w-0 rounded-[16px] border bg-gms-surface-sunken", highlighted ? "border-gms-primary" : "border-transparent")}>
+      <div role="group" aria-label={tx(`Bank account #${number}`)} className={cx("min-w-0 rounded-[16px] border bg-gms-surface-sunken", highlighted ? "border-gms-primary" : "border-transparent")}>
         <div className="flex min-h-16 items-center gap-2 py-2 pr-3 pl-2">
           <button
             type="button"
@@ -60,15 +62,15 @@ export function BankAccountCard({
             className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[10px] px-2 py-1 text-left hover:bg-gms-upload-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary md:flex-nowrap"
           >
             <ChevronRight size={18} aria-hidden className={cx("shrink-0 text-gms-text transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} />
-            <span className={cx("max-w-full truncate text-[15px] leading-6 md:max-w-[40%]", bankName ? "font-medium text-gms-text" : "font-normal text-gms-text-subtle")}>{bankName || "New bank account"}</span>
+            <span className={cx("max-w-full truncate text-[15px] leading-6 md:max-w-[40%]", bankName ? "font-medium text-gms-text" : "font-normal text-gms-text-subtle")}>{bankName || tx("New bank account")}</span>
             <span className="order-last w-full min-w-0 truncate text-sm text-gms-text-secondary md:order-none md:w-auto md:flex-1">{summary}</span>
-            <span className="ml-auto text-sm font-medium text-gms-primary md:ml-0">{open ? "Hide" : "Show"}</span>
+            <span className="ml-auto text-sm font-medium text-gms-primary md:ml-0">{tx(open ? "Hide" : "Show")}</span>
           </button>
-          {value.showOnInvoice && <span className="shrink-0 rounded-full bg-gms-count-badge px-2 py-0.5 text-xs font-semibold text-gms-primary-strong">On invoice</span>}
+          {value.showOnInvoice && <span className="shrink-0 rounded-full bg-gms-count-badge px-2 py-0.5 text-xs font-semibold text-gms-primary-strong">{tx("On invoice")}</span>}
           {!readOnly && (
             <button
               type="button"
-              aria-label={`Remove bank account #${number}`}
+              aria-label={tx(`Remove bank account #${number}`)}
               onClick={onRemove}
               className="group inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] text-gms-text-muted hover:bg-gms-danger-subtle hover:text-gms-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
             >
@@ -111,7 +113,7 @@ export function BankAccountCard({
             />
             <div>
               <label id={detailsLabelId} htmlFor={bankAccountDomId(index, "details")} className="mb-1.5 block pl-1 text-gms-label leading-4 font-medium text-gms-text">
-                Account details
+                {tx("Account details")}
               </label>
               <Controller
                 control={control}

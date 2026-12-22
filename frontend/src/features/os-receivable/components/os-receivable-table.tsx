@@ -4,12 +4,13 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type MouseEvent, useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { headCase, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
 import { pickerCheckbox, pickerHead } from "@/features/trade-document/picker-ui";
-import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummary, pendingCaption, rowNumber, saleHref, type Money, type SortDir, type SortKey } from "../model";
+import { excludedCaption, EXPAND_TOOLTIP, isSettled, formatShortDate, lineSummaryParts, pendingCaption, rowNumber, saleHref, type Money, type SortDir, type SortKey } from "../model";
 import type { OsReceivableRow, OsReceivableSummary, SaleHistory } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
 import { AmountCell, BalanceCell, DueCell, ReceivedCell, StatusBadge } from "./cells";
@@ -88,21 +89,22 @@ export function OsReceivableTable(props: TableProps) {
   const allTicked = rows.length > 0 && rows.every((row) => selected.has(row.saleId));
   const someTicked = !allTicked && rows.some((row) => selected.has(row.saleId));
   const band = useRef<HTMLDivElement>(null);
+  const tx = useDocText();
   useHeadBand(band);
   useStickyGroups(band);
   return (
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
-      <table key={JSON.stringify(prefs)} aria-label="O/S Receivable" className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
+      <table key={JSON.stringify(prefs)} aria-label={tx("O/S Receivable")} className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-10">
-              <span className="sr-only">Expand</span>
+              <span className="sr-only">{tx("Expand")}</span>
             </th>
             <PlainTh className="w-12">
               <input
                 type="checkbox"
-                aria-label="Select all rows on this page"
+                aria-label={tx("Select all rows on this page")}
                 checked={allTicked}
                 ref={(input) => {
                   if (input) input.indeterminate = someTicked;
@@ -138,8 +140,8 @@ export function OsReceivableTable(props: TableProps) {
                       type="button"
                       aria-expanded={open}
                       aria-controls={open ? panelId : undefined}
-                      aria-label={`${EXPAND_TOOLTIP} ${row.docNo}`}
-                      title={EXPAND_TOOLTIP}
+                      aria-label={`${tx(EXPAND_TOOLTIP)} ${row.docNo}`}
+                      title={tx(EXPAND_TOOLTIP)}
                       onClick={() => onToggleOpen(row.saleId)}
                       className={cx("inline-flex h-7 w-7 items-center justify-center rounded-gms-sm hover:bg-gms-surface-sunken", focusRing)}
                     >
@@ -147,7 +149,7 @@ export function OsReceivableTable(props: TableProps) {
                     </button>
                   </td>
                   <td className="w-12 px-3 py-2.5 align-middle leading-none">
-                    <input type="checkbox" aria-label={`Select ${row.docNo}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
+                    <input type="checkbox" aria-label={tx(`Select ${row.docNo}`)} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                   </td>
                   <td className="py-2.5 pr-3 align-middle text-right text-gms-text-muted">{rowNumber(page, pageSize, index)}</td>
                   <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
@@ -158,14 +160,14 @@ export function OsReceivableTable(props: TableProps) {
                     ) : (
                       <span className="block truncate font-semibold">{row.docNo}</span>
                     )}
-                    <span className="block text-gms-label text-gms-text-secondary">Sale</span>
+                    <span className="block text-gms-label text-gms-text-secondary">{tx("Sale")}</span>
                   </th>
                   {showDate && <td className={cell}>{formatShortDate(row.docDate)}</td>}
                   <td className={cx(cell, "max-w-0")}>
                     <span className="block truncate font-medium" title={row.customerCode ? `${row.customerCode} · ${row.customerName}` : row.customerName}>
                       {row.customerName || row.customerCode || "—"}
                     </span>
-                    {showLines && <span className="block truncate text-gms-label text-gms-text-secondary">{lineSummary(row)}</span>}
+                    {showLines && <span className="block truncate text-gms-label text-gms-text-secondary">{tx(lineSummaryParts(row).count)}{lineSummaryParts(row).stone}</span>}
                   </td>
                   <td className={cell}>
                     <DueCell dueDate={row.dueDate} overdueDays={row.overdueDays} settled={isSettled(row)} />
@@ -218,14 +220,15 @@ function TotalRow({ summary, prefs, money }: { summary: OsReceivableSummary; pre
   const { totals, excludedNoRate } = summary;
   const caption = excludedCaption(excludedNoRate);
   const pending = pendingCaption(totals.pending, money);
+  const tx = useDocText();
   return (
     // Owner 2026-12-14: the Total stays at the bottom of the scroll box while rows scroll.
     <tfoot className="gms-foot sticky bottom-0 z-[2]">
       <tr className="h-10 bg-gms-surface-sunken font-semibold">
         <td colSpan={3} />
         <th scope="row" className={cx(cell, "text-left")}>
-          Total
-          {caption && <span className="mt-1 block text-xs font-normal text-gms-text-secondary">{caption}</span>}
+          {tx("Total")}
+          {caption && <span className="mt-1 block text-xs font-normal text-gms-text-secondary">{tx(caption)}</span>}
         </th>
         {isShown(prefs, "date") && <td />}
         <td />
@@ -234,7 +237,7 @@ function TotalRow({ summary, prefs, money }: { summary: OsReceivableSummary; pre
         {isShown(prefs, "received") && (
           <td className={numCell}>
             <span className="block">{money(totals.received)}</span>
-            {pending && <span className="mt-1 block text-xs font-normal text-gms-warning-text">{pending}</span>}
+            {pending && <span className="mt-1 block text-xs font-normal text-gms-warning-text">{tx(pending)}</span>}
           </td>
         )}
         <td className={numCell}>{money(totals.balance)}</td>

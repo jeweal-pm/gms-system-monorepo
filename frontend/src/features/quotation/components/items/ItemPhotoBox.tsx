@@ -62,6 +62,7 @@ function useViewerPlacement(panelRef: RefObject<HTMLDivElement | null>, anchorRe
   }, [panelRef, anchorRef]);
 }
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
+import { useDocText } from "@/i18n/doc-text";
 
 /**
  * Photos of the selected row, view only (owner 2026-10-26): browse one by one and open a larger view. Adding, removing
@@ -73,6 +74,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
   const { control } = useFormContext<QuotationFormValues>();
   const lines = useWatch({ control, name: "lines" });
   const canAdd = useLinePhotoTarget().upload !== null;
+  const tx = useDocText();
   // Owner 2026-11-30: before a row is picked the box shows the first row, so a row with photos shows its first one.
   const line = lines[index ?? 0];
   const photos = line?.photos ?? [];
@@ -83,7 +85,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
   const current = view.key === line?.key ? view.index : 0;
   const shown = Math.min(current, Math.max(0, photos.length - 1));
   const photo = photos[shown];
-  const title = line?.stoneCode || line?.stockId || line?.lot || "New item";
+  const title = line?.stoneCode || line?.stockId || line?.lot || tx("New item");
   const go = (step: number) => setView({ key: line?.key ?? "", index: (shown + step + photos.length) % photos.length });
   const card = useRef<HTMLDivElement>(null);
 
@@ -99,7 +101,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
                 2026-10-31: no second, Windows zoom cursor on top of it), so the photo hides the cursor. */}
             <button
               type="button"
-              aria-label="View larger"
+              aria-label={tx("View larger")}
               onClick={() => setZoomed(true)}
               onMouseMove={(event) => {
                 const box = event.currentTarget.getBoundingClientRect();
@@ -122,21 +124,21 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
                 </span>
               )}
             </button>
-            {shown === 0 && <CrownIcon aria-label="Main photo" className="pointer-events-none absolute top-2.5 right-2.5 z-10 size-5 text-[#FFAB00]" />}
+            {shown === 0 && <CrownIcon aria-label={tx("Main photo")} className="pointer-events-none absolute top-2.5 right-2.5 z-10 size-5 text-[#FFAB00]" />}
             {photos.length > 1 && <ArrowButtons onPrev={() => go(-1)} onNext={() => go(1)} />}
-            <IconButton label="Zoom in" onClick={() => setZoomed(true)} className="absolute right-2.5 bottom-2.5 z-10 size-8 bg-white shadow-sm">
+            <IconButton label={tx("Zoom in")} onClick={() => setZoomed(true)} className="absolute right-2.5 bottom-2.5 z-10 size-8 bg-white shadow-sm">
               <ZoomIn className="size-4" />
             </IconButton>
           </div>
         ) : (
           <div className="flex aspect-[4/3] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480] w-full">
             <span aria-hidden className="size-12 rounded-full border-2 border-dashed border-[#A9B1B9]" />
-            {canAdd ? "Add up to 5 photos" : "No photos"}
+            {tx(canAdd ? "Add up to 5 photos" : "No photos")}
           </div>
         )}
 
         <div>
-          <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
+          <p className="text-xs font-medium text-[#1C252E]">{tx("Item Note")}</p>
           <p className="mt-1 text-sm break-words text-[#A9B1B9]">{line?.itemNote || "-"}</p>
         </div>
       </div>
@@ -150,12 +152,13 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
 
 function ArrowButtons({ onPrev, onNext, large = false }: { onPrev: () => void; onNext: () => void; large?: boolean }) {
   const size = large ? "size-6" : "size-5";
+  const tx = useDocText();
   return (
     <>
-      <IconButton label="Previous photo" onClick={onPrev} className="absolute top-1/2 left-1.5 z-10 -translate-y-1/2">
+      <IconButton label={tx("Previous photo")} onClick={onPrev} className="absolute top-1/2 left-1.5 z-10 -translate-y-1/2">
         <ChevronLeft className={size} />
       </IconButton>
-      <IconButton label="Next photo" onClick={onNext} className="absolute top-1/2 right-1.5 z-10 -translate-y-1/2">
+      <IconButton label={tx("Next photo")} onClick={onNext} className="absolute top-1/2 right-1.5 z-10 -translate-y-1/2">
         <ChevronRight className={size} />
       </IconButton>
     </>
@@ -184,6 +187,7 @@ function PhotoViewer({
   const photo = photos[index];
   const panelRef = useRef<HTMLDivElement>(null);
   useViewerPlacement(panelRef, anchorRef);
+  const tx = useDocText();
   const go = (step: number) => onIndexChange((index + step + photos.length) % photos.length);
 
   useEffect(() => {
@@ -207,7 +211,7 @@ function PhotoViewer({
     <div
       ref={panelRef}
       role="dialog"
-      aria-label={`${title} photos`}
+      aria-label={tx(`${title} photos`)}
       popover="manual"
       // Owner 2026-12-16: placed by useViewerPlacement (top layer); the 520 px width is only the first paint.
       className="fixed inset-auto z-40 m-0 flex w-[520px] flex-col overflow-hidden rounded-xl border border-[#E3E6EA] bg-white p-0 shadow-xl"
@@ -216,9 +220,9 @@ function PhotoViewer({
         <p className="min-w-0 truncate text-sm text-[#1C252E]">
           <span className="font-semibold">{title}</span>
           {/* Owner 2026-10-31: the design's wording, "Side view · 2 / 3". */}
-          <span className="text-[#6B7480]"> · Side view · {index + 1} / {photos.length}</span>
+          <span className="text-[#6B7480]"> · {tx("Side view")} · {index + 1} / {photos.length}</span>
         </p>
-        <IconButton label="Close" onClick={onClose}>
+        <IconButton label={tx("Close")} onClick={onClose}>
           <X className="size-4" />
         </IconButton>
       </header>
@@ -226,7 +230,7 @@ function PhotoViewer({
         {/* Owner 2026-12-16: square 1:1 area, the whole photo (contain), scaled up when small. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {photo && <img src={photo.url} alt={photo.name} className="absolute inset-0 size-full object-contain" />}
-        {index === 0 && <CrownIcon aria-label="Main photo" className="absolute top-4 right-4 size-6 text-[#FFAB00]" />}
+        {index === 0 && <CrownIcon aria-label={tx("Main photo")} className="absolute top-4 right-4 size-6 text-[#FFAB00]" />}
         {photos.length > 1 && <ArrowButtons onPrev={() => go(-1)} onNext={() => go(1)} large />}
       </div>
     </div>

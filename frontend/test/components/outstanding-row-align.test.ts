@@ -52,8 +52,8 @@ describe("report dropdowns (Status, Location)", () => {
     expect(html).toContain("absolute top-1/2 right-2 -translate-y-1/2");
   });
   it("is used by O/S Status and the Stock Card / Stock Value / Aging Location filter", () => {
-    for (const file of ["src/features/os-payable/components/filters.tsx", "src/features/os-receivable/components/filters.tsx"]) expect(readFileSync(file, "utf8"), file).toContain('<ReportSelect aria-label="Status"');
-    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain('<ReportSelect aria-label="Location"');
+    for (const file of ["src/features/os-payable/components/filters.tsx", "src/features/os-receivable/components/filters.tsx"]) expect(readFileSync(file, "utf8"), file).toContain('<ReportSelect aria-label={tx("Status")}');
+    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain('<ReportSelect aria-label={tx("Location")}');
   });
 });
 

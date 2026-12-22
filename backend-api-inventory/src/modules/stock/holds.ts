@@ -27,9 +27,22 @@ const MOVEMENT: Record<HoldDocumentType, { up: string; down: string }> = {
   "memo-out-return": { up: "MEMO_OUT_RETURN", down: "MEMO_OUT_RETURN_REVERSAL" },
 };
 
-export type HoldInput = { stockUuid: string; pcs: number; weightCt: string };
+/**
+ * stock-value SA rev 6 D-R6-3: `unitPriceBase` (optional, `reserve` only) is the Reserve's own unit price of the stock in company currency,
+ * per the stock's price_unit. It is NOT part of the request hash and never changes a quantity: it is stored on the hold row (new
+ * revision) or written over the stored rows (replay of the same revision = a price-only change, no quantity check). Absent = NULL.
+ */
+export type HoldInput = { stockUuid: string; pcs: number; weightCt: string; unitPriceBase?: string | null };
 export type HoldRequest = { documentType: HoldDocumentType; documentId: string; revision: number; documentNo: string | null; holds: HoldInput[]; actorId: string };
 type Qty = { pcs: number; weight: Dec };
+
+/** Per stock (lower-case id): the Reserve unit price at 4 dp, or null. Other document types never store a price. */
+export function holdPrices(documentType: HoldDocumentType, holds: readonly HoldInput[]): Map<string, string | null> {
+  return new Map(holds.map((hold) => [
+    hold.stockUuid.toLowerCase(),
+    documentType === "reserve" && hold.unitPriceBase !== undefined && hold.unitPriceBase !== null ? new Decimal(hold.unitPriceBase).toFixed(4) : null,
+  ]));
+}
 
 /** Canonical request hash: document number + the non-zero holds sorted by stock (weight at 3 dp). */
 export function holdRequestHash(documentNo: string | null, holds: readonly HoldInput[]): string {
@@ -106,13 +119,17 @@ export type HoldResult = {
 export async function applyHolds(tx: Tx, request: HoldRequest): Promise<HoldResult> {
   const holds = normalizeHolds(request.holds);
   const hash = holdRequestHash(request.documentNo, holds);
+  const prices = holdPrices(request.documentType, request.holds);
   const [doc] = await tx.$queryRaw<{ applied_revision: number; request_hash: string; inserted: boolean }[]>`
     INSERT INTO "inventory"."stock_hold_document" ("document_type", "document_id", "applied_revision", "request_hash", "document_no", "result", "updated_at")
     VALUES (${request.documentType}, ${request.documentId}::uuid, ${request.revision}::int, ${hash}, ${request.documentNo}, '{}'::jsonb, now())
     ON CONFLICT ("document_type", "document_id") DO UPDATE SET "updated_at" = "stock_hold_document"."updated_at"
     RETURNING "applied_revision", "request_hash", (xmax = 0) AS "inserted"`;
   if (!doc.inserted) {
-    if (request.revision === doc.applied_revision && hash === doc.request_hash) return replay(tx, request);
+    if (request.revision === doc.applied_revision && hash === doc.request_hash) {
+      if (request.documentType === "reserve") await setHoldPrices(tx, request, prices);
+      return replay(tx, request);
+    }
     if (request.revision <= doc.applied_revision) throw new AppError(409, "STOCK_HOLD_STALE", { appliedRevision: doc.applied_revision });
   }
   const wanted = new Map(holds.map((hold) => [hold.stockUuid, hold]));
@@ -165,7 +182,7 @@ export async function applyHolds(tx: Tx, request: HoldRequest): Promise<HoldResu
     await tx.stock_hold.createMany({
       data: holds.map((hold) => ({
         id: uuidV7(), document_type: request.documentType, document_id: request.documentId, stock_uuid: hold.stockUuid, kind: KIND[request.documentType],
-        pcs: hold.pcs, weight_ct: hold.weightCt, revision: request.revision, document_no: request.documentNo,
+        pcs: hold.pcs, weight_ct: hold.weightCt, revision: request.revision, document_no: request.documentNo, unit_price_base: prices.get(hold.stockUuid) ?? null,
       })),
     });
   }
@@ -190,6 +207,20 @@ function movementRows(request: HoldRequest, delta: Delta) {
   const row = (pcs: number, weight: Dec) => ({ ...base, id: uuidV7(), kind: (pcs > 0 || weight.gt(0) ? MOVEMENT[request.documentType].up : MOVEMENT[request.documentType].down), pcs_delta: sign * pcs, weight_delta: weight.times(sign).toFixed(3) });
   const opposite = (delta.pcs > 0 && delta.weight.lt(0)) || (delta.pcs < 0 && delta.weight.gt(0));
   return opposite ? [row(delta.pcs, new Decimal(0)), row(0, delta.weight)] : [row(delta.pcs, delta.weight)];
+}
+
+/**
+ * stock-value SA rev 6: a replay of the applied revision (same quantities, same hash) writes the Reserve prices of the request over the
+ * stored hold rows (absent = NULL). One statement, no stock lock and no quantity check; a row a Sale From Reserve already removed is skipped.
+ */
+async function setHoldPrices(tx: Tx, request: HoldRequest, prices: ReadonlyMap<string, string | null>): Promise<void> {
+  if (prices.size === 0) return;
+  const values = [...prices].map(([stockUuid, price]) => Prisma.sql`(${stockUuid}::uuid, ${price}::numeric)`);
+  await tx.$executeRaw(Prisma.sql`
+    UPDATE "inventory"."stock_hold" h SET "unit_price_base" = v.price, "updated_at" = now()
+    FROM (VALUES ${Prisma.join(values)}) AS v(stock, price)
+    WHERE h."document_type" = ${request.documentType} AND h."document_id" = ${request.documentId}::uuid AND h."stock_uuid" = v.stock
+      AND h."unit_price_base" IS DISTINCT FROM v.price`);
 }
 
 async function replay(tx: Tx, request: HoldRequest): Promise<HoldResult> {

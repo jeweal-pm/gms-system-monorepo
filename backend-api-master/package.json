@@ -13,7 +13,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "go-live:approve-pending": "node dist/scripts/approve-pending.js",
     "inventory-sync:redrive": "node dist/scripts/inventory-sync-redrive.js",
-    "stock-card:backfill": "node dist/scripts/stock-card-backfill.js"
+    "stock-card:backfill": "node dist/scripts/stock-card-backfill.js",
+    "reserve-price:backfill": "node dist/scripts/reserve-price-backfill.js"
   },
   "dependencies": {
     "@gms/storage": "workspace:*",

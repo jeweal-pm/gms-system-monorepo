@@ -19,6 +19,7 @@ import {
   type DocumentApprovalType,
   type StatusNote,
 } from "./flow-status";
+import { useDocText } from "@/i18n/doc-text";
 
 /**
  * `approvalSetting.list` (api-contract): read by every document page to choose its buttons. Cached for the session,
@@ -107,9 +108,10 @@ export function useDocumentFlow(input: {
     }
   };
 
+  const tx = useDocText();
   const sendButton = actions.showSend ? (
     <Button variant="primary" onClick={() => void onSend()} disabled={!actions.canSend || busy || sending} className="min-w-24">
-      <Send className="size-4" /> {sending ? "Sending…" : "Send to approve"}
+      <Send className="size-4" /> {tx(sending ? "Sending…" : "Send to approve")}
     </Button>
   ) : null;
 

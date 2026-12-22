@@ -7,6 +7,7 @@ import { aggregateState, applicableKeys, editableKeys, leafNodes, toggleCells, t
 import { cx, focusRing } from "@/components/ui/button";
 import { DisabledCheckbox, TriStateCheckbox } from "@/components/ui/checkbox";
 import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
+import { useDocText } from "@/i18n/doc-text";
 
 type PermissionMatrixProps = {
   /** Visible (search/filter-applied) catalog tree. */
@@ -52,6 +53,7 @@ const narrowLabel = "truncate @max-[720px]:whitespace-normal";
  */
 export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleGroup, forceExpand, lockedDescriptionId, grantable }: PermissionMatrixProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const tx = useDocText();
   useStickyGroups(wrapRef, STICKY_GROUP);
 
   /** One row of cells aggregating the leaves under `scope`. */
@@ -60,13 +62,13 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
       const keys = applicableKeys(scope, action);
       const state = aggregateState(keys, values);
       const editable = editableKeys(keys, grantable);
-      const name = `${label} ${action}`;
+      const name = `${tx(label)} ${tx(action)}`;
       return (
         <td key={action} className={cx("h-full text-center align-middle", className)}>
           {state === null ? (
             <>
               <span aria-hidden className="text-gms-text-placeholder">—</span>
-              <span className="sr-only">{`${name}: not applicable`}</span>
+              <span className="sr-only">{tx(`${name}: not applicable`)}</span>
             </>
           ) : onChange && editable.length > 0 ? (
             <TriStateCheckbox
@@ -95,7 +97,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
               : "h-[50px] pl-[50px] font-semibold text-gms-text @max-[720px]:pl-8",
           )}
         >
-          <span className={cx("block", narrowLabel)}>{node.label}</span>
+          <span className={cx("block", narrowLabel)}>{tx(node.label)}</span>
         </th>
         {cells(node.label, [node], cellBorder)}
       </tr>
@@ -114,14 +116,14 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
               <button
                 type="button"
                 aria-expanded={!isCollapsed}
-                aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${node.label}`}
+                aria-label={tx(`${isCollapsed ? "Expand" : "Collapse"} ${node.label}`)}
                 onClick={() => onToggleGroup(node.id)}
                 className={cx("mr-2 shrink-0 rounded-gms-sm p-0.5 text-gms-text", focusRing)}
               >
                 <ChevronDown size={18} aria-hidden className={cx("transition-transform", isCollapsed && "-rotate-90")} />
               </button>
-              <span className={narrowLabel}>{node.label}</span>
-              <span className="ml-4 shrink-0 text-gms-label font-normal text-gms-text @max-[720px]:hidden">{`${count} sub-menu${count === 1 ? "" : "s"}`}</span>
+              <span className={narrowLabel}>{tx(node.label)}</span>
+              <span className="ml-4 shrink-0 text-gms-label font-normal text-gms-text @max-[720px]:hidden">{tx(`${count} sub-menu${count === 1 ? "" : "s"}`)}</span>
             </div>
           </th>
           {cells(node.label, [node], cellBorder)}
@@ -139,7 +141,7 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
         <tr data-group-head="" className="bg-gms-surface">
           {/* Labels are rendered as delivered by the catalog (SETUP… in caps, "Memo" in title case per design). */}
           <th scope="rowgroup" colSpan={MATRIX_ACTIONS.length + 1} className={cx("h-[42px] pl-4 text-left font-semibold text-gms-primary", cellBorder)}>
-            {node.label}
+            {tx(node.label)}
           </th>
         </tr>
         {node.children.map((child) => (child.kind === "group" ? groupRows(child) : leafRow(child, false)))}
@@ -163,18 +165,18 @@ export function PermissionMatrix({ nodes, values, onChange, collapsed, onToggleG
         <thead>
           <tr>
             <th scope="col" className={cx(stickyHeader, "h-[42px] border-b border-gms-border bg-gms-page pl-3 text-left text-gms-body font-medium uppercase")}>
-              Menu
+              {tx("Menu")}
             </th>
             {MATRIX_ACTIONS.map((action) => (
               <th key={action} scope="col" className={cx(stickyHeader, actionHeadText, "h-[42px] border-b border-gms-border bg-gms-page text-center font-medium")}>
-                {action}
+                {tx(action)}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           <tr data-select-all="" className="bg-gms-surface-muted">
-            <th scope="row" className={cx("h-[42px] pl-[46px] text-left font-semibold", cellBorder, stickySelectAll)}>Select All</th>
+            <th scope="row" className={cx("h-[42px] pl-[46px] text-left font-semibold", cellBorder, stickySelectAll)}>{tx("Select All")}</th>
             {cells("Select All", nodes, cx(cellBorder, stickySelectAll))}
           </tr>
           {nodes.map((node) => nodeRows(node))}

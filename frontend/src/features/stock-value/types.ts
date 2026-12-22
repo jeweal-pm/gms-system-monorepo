@@ -31,6 +31,17 @@ export const valuedShape = {
 };
 
 /**
+ * stock-value SA rev 6 (D-R6-5, FE-SV-601): the still-reserved part of a list row, the header and the list totals; its value
+ * (`reservedValue`, at the Reserve price) is already inside `amount`. Additive: an older server without them reads as none reserved.
+ */
+export const reservedShape = {
+  reservedPcs: z.number().int().optional().transform((value) => value ?? 0),
+  reservedWeightCt: decimal.optional().transform((value) => value ?? "0.000"),
+  reservedValue: decimal.optional().transform((value) => value ?? "0.00"),
+};
+export type Reserved = { reservedPcs: number; reservedWeightCt: string; reservedValue: string };
+
+/**
  * INV-20261204-002 E-5: the stock-value contract names the price unit `unit` (CT / PCS); Aging Stock names it `priceUnit`.
  * The Stock Value schemas read either key and give the UI one `priceUnit`.
  */
@@ -42,7 +53,7 @@ function withUnit<T extends { priceUnit: string | null; unit: string | null }>({
 export { optionsSchema };
 export type StockValueOptions = z.infer<typeof optionsSchema>;
 
-export const valueRowSchema = cardRowSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
+export const valueRowSchema = cardRowSchema.extend({ ...valuedShape, ...reservedShape, ...unitWire }).transform(withUnit);
 export type ValueRow = z.output<typeof valueRowSchema>;
 
 export const valueTotalsSchema = z.object({
@@ -53,6 +64,7 @@ export const valueTotalsSchema = z.object({
   pricedCards: z.number().int().min(0),
   unpricedCards: z.number().int().min(0),
   noCostCards: z.number().int().min(0),
+  ...reservedShape,
 });
 export type ValueTotals = z.output<typeof valueTotalsSchema>;
 
@@ -67,7 +79,7 @@ export const valueCardsPageSchema = z.object({
 });
 export type ValueCardsPage = z.output<typeof valueCardsPageSchema>;
 
-export const valueHeaderSchema = cardHeaderSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);
+export const valueHeaderSchema = cardHeaderSchema.extend({ ...valuedShape, ...reservedShape, ...unitWire }).transform(withUnit);
 export type ValueHeader = z.output<typeof valueHeaderSchema>;
 
 export const valueTxnSchema = txnSchema.extend({ ...valuedShape, ...unitWire }).transform(withUnit);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 import { flagLoaders } from "@/lib/flag-loaders";
@@ -111,6 +112,7 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const t = useTranslations("phone");
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -184,7 +186,7 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          aria-label={`Country code: ${country.name} ${country.dial}`}
+          aria-label={t("countryCode", { name: country.name, dial: country.dial })}
           disabled={readOnly}
           onClick={() => (open ? close(false) : openPicker())}
           onKeyDown={(event) => {
@@ -205,7 +207,7 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
           type="tel"
           inputMode="numeric"
           autoComplete="tel-national"
-          placeholder="Phone number"
+          placeholder={t("number")}
           maxLength={20}
           value={value.number}
           readOnly={readOnly}
@@ -221,7 +223,7 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
           <div className="absolute top-full left-0 z-30 mt-2 w-full min-w-[300px] rounded-gms-lg border border-gms-border bg-gms-surface p-2 shadow-gms-overlay">
             <label className="flex h-11 items-center gap-2 rounded-gms-md bg-gms-surface-sunken px-3">
               <Search size={18} aria-hidden className="shrink-0 text-gms-text" />
-              <span className="sr-only">Search countries</span>
+              <span className="sr-only">{t("searchCountries")}</span>
               <input
                 ref={searchRef}
                 type="search"
@@ -232,7 +234,7 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
                 aria-activedescendant={matches[active] ? `${optionId}-${matches[active].code}` : undefined}
                 value={query}
                 autoComplete="off"
-                placeholder="Search ..."
+                placeholder={t("search")}
                 onChange={(event) => {
                   setQuery(event.target.value);
                   setActive(0);
@@ -241,8 +243,8 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, required
                 className="h-full min-w-0 flex-1 bg-transparent text-gms-body text-gms-text outline-none placeholder:text-gms-text-placeholder"
               />
             </label>
-            <ul ref={listRef} id={listId} role="listbox" aria-label="Countries" className="mt-2 max-h-[340px] overflow-y-auto">
-              {matches.length === 0 && <li className="px-3 py-2.5 text-gms-body text-gms-text-secondary">No countries match</li>}
+            <ul ref={listRef} id={listId} role="listbox" aria-label={t("countries")} className="mt-2 max-h-[340px] overflow-y-auto">
+              {matches.length === 0 && <li className="px-3 py-2.5 text-gms-body text-gms-text-secondary">{t("noCountries")}</li>}
               {matches.map((entry, index) => {
                 const selected = entry.code === country.code;
                 return (

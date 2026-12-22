@@ -22,6 +22,7 @@ import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
 import { useController, useFormContext, useWatch, type FieldValues, type Path } from "react-hook-form";
 import { sanitizeDecimal } from "../lib/number";
 import { DUE_BEFORE_DOC_MESSAGE } from "../schema";
+import { useDocText } from "@/i18n/doc-text";
 
 export const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 
@@ -98,6 +99,8 @@ export function Field({
   className?: string;
   children: ReactNode;
 }) {
+  // FE-I18N-004: validation messages stay English in the form state; shown in the chosen language.
+  const tx = useDocText();
   // Same label as the shared FieldShell (owner 2026-10-23/2026-10-29): transparent above the field's top border,
   // the control's own fill from the border line (8 px) down — read from the control (invalid / disabled /
   // read-only), so no colored strip or patch shows around the label in any state.
@@ -124,7 +127,7 @@ export function Field({
         {required && <span className="text-gms-danger"> *</span>}
       </span>
       <FieldInvalidContext.Provider value={Boolean(error)}>{children}</FieldInvalidContext.Provider>
-      {error && <span className="mt-1 block pl-4 text-gms-label italic text-gms-danger">{error}</span>}
+      {error && <span className="mt-1 block pl-4 text-gms-label italic text-gms-danger">{tx(error)}</span>}
     </label>
   );
 }
@@ -160,7 +163,8 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   function TextInput({ className, compact, ...props }, ref) {
     const invalid = useFieldInvalid(props["aria-invalid"]);
     const view = useViewMode();
-    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, controlSize(compact), className)} {...props} placeholder={view ? viewEmpty(props.inputMode) : props.placeholder} aria-invalid={invalid} />;
+    const tx = useDocText();
+    return <input ref={ref} className={cx(controlClass, readOnlyInputClass, controlSize(compact), className)} {...props} placeholder={view ? viewEmpty(props.inputMode) : props.placeholder && tx(props.placeholder)} aria-invalid={invalid} />;
   },
 );
 
@@ -172,6 +176,7 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
   function NumberInput({ decimals = 2, onChange, onKeyDown, className, suffix, ...props }, ref) {
     const inner = useRef<HTMLInputElement | null>(null);
     const view = useViewMode();
+    const tx = useDocText();
     const setRef = (el: HTMLInputElement | null) => {
       inner.current = el;
       if (typeof ref === "function") ref(el);
@@ -220,10 +225,10 @@ export const NumberInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTML
             data-number-stepper
             className="invisible absolute inset-y-0 right-2 flex flex-col items-center justify-center group-focus-within/number:visible group-hover/number:visible peer-disabled:hidden peer-read-only:hidden"
           >
-            <button type="button" tabIndex={-1} aria-label="Increase" onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
+            <button type="button" tabIndex={-1} aria-label={tx("Increase")} onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
               <ChevronUp className="size-3.5" />
             </button>
-            <button type="button" tabIndex={-1} aria-label="Decrease" onMouseDown={(e) => e.preventDefault()} onClick={() => step(-1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
+            <button type="button" tabIndex={-1} aria-label={tx("Decrease")} onMouseDown={(e) => e.preventDefault()} onClick={() => step(-1)} className="flex h-4 w-5 items-center justify-center rounded text-[#637381] hover:bg-[#F3F4F5] hover:text-[#1C252E]">
               <ChevronDown className="size-3.5" />
             </button>
           </span>
@@ -258,6 +263,7 @@ export function stepNumber(current: string, direction: 1 | -1, limits: { decimal
 /** กล่องสีเทาแสดงค่าอย่างเดียว (กรอกไม่ได้) */
 export function ReadonlyBox({ value, placeholder = "—", compact }: { value?: string; placeholder?: string; compact?: boolean }) {
   const view = useViewMode();
+  const tx = useDocText();
   if (view) placeholder = "-";
   return (
     <div
@@ -269,7 +275,7 @@ export function ReadonlyBox({ value, placeholder = "—", compact }: { value?: s
         value ? "text-gms-text" : "text-gms-text-placeholder",
       )}
     >
-      <span className="truncate">{value || placeholder}</span>
+      <span className="truncate">{value || tx(placeholder)}</span>
     </div>
   );
 }
@@ -306,6 +312,7 @@ export function SelectMenu({
   portal?: boolean;
 }) {
   const view = useViewMode();
+  const tx = useDocText();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -390,7 +397,7 @@ export function SelectMenu({
           isInvalid && open && "ring-2 ring-gms-danger/20",
         )}
       >
-        <span className={cx("truncate", !selected && !view && "text-gms-text-placeholder")}>{selected?.label ?? (view ? "-" : placeholder)}</span>
+        <span className={cx("truncate", !selected && !view && "text-gms-text-placeholder")}>{selected?.label ?? (view ? "-" : tx(placeholder))}</span>
         <ChevronDown className={cx("size-4 shrink-0 transition-transform", open && "rotate-180", disabled ? "text-gms-checkbox-readonly" : "text-gms-text")} />
       </button>
       {open && (!portal || place) && (() => {
@@ -408,7 +415,7 @@ export function SelectMenu({
             portal ? "z-[60]" : "absolute right-0 left-0 z-30 mt-2",
           )}
         >
-          {options.length === 0 && <li className="px-5 py-2.5 text-sm text-gms-text-placeholder">No options</li>}
+          {options.length === 0 && <li className="px-5 py-2.5 text-sm text-gms-text-placeholder">{tx("No options")}</li>}
           {options.map((o, i) => (
             <li
               key={o.value}
@@ -490,6 +497,7 @@ export function AutocompleteInput({
   className?: string;
 }) {
   const view = useViewMode();
+  const tx = useDocText();
   const [open, setOpen] = useState(false);
   /** null = list everything (just opened); text = filter by what was typed. */
   const [query, setQuery] = useState<string | null>(null);
@@ -553,7 +561,7 @@ export function AutocompleteInput({
         disabled={disabled}
         readOnly={readOnly}
         maxLength={maxLength}
-        placeholder={view ? "-" : placeholder}
+        placeholder={view ? "-" : tx(placeholder)}
         value={value}
         onClick={openList}
         onChange={(e) => {
@@ -597,7 +605,7 @@ export function AutocompleteInput({
           onClick={(e) => e.preventDefault()}
           className="absolute right-0 left-0 z-30 mt-2 max-h-64 overflow-y-auto rounded-gms-lg border border-gms-border bg-gms-surface py-2 shadow-gms-overlay"
         >
-          {visible.length === 0 && <li className="px-5 py-2.5 text-sm text-gms-text-placeholder">No matches</li>}
+          {visible.length === 0 && <li className="px-5 py-2.5 text-sm text-gms-text-placeholder">{tx("No matches")}</li>}
           {visible.map((o, i) => (
             <li
               key={o.value}
@@ -618,7 +626,7 @@ export function AutocompleteInput({
           ))}
           {matches.length > visible.length && (
             <li aria-hidden className="border-t border-gms-border px-5 py-2 text-xs text-gms-text-placeholder italic">
-              {`Showing ${visible.length} of ${matches.length} — keep typing to narrow`}
+              {tx(`Showing ${visible.length} of ${matches.length} — keep typing to narrow`)}
             </li>
           )}
         </ul>
@@ -731,14 +739,15 @@ export function SidePanel({
   children: ReactNode;
   className?: string;
 }) {
+  const tx = useDocText();
   return (
     <section className={cx("flex flex-col overflow-hidden rounded-2xl border border-[#E3E6EA] bg-white shadow-xl", className)}>
       <header className="flex items-start justify-between border-b border-[#E3E6EA] px-5 py-5">
         <div>
-          <h2 className="text-lg font-medium text-[#1C252E]">{title}</h2>
-          {subtitle && <p className="mt-1 text-sm text-[#6B7480]">{subtitle}</p>}
+          <h2 className="text-lg font-medium text-[#1C252E]">{tx(title)}</h2>
+          {subtitle && <p className="mt-1 text-sm text-[#6B7480]">{tx(subtitle)}</p>}
         </div>
-        <IconButton label="Close" onClick={onClose} className="rounded-full bg-[#F6F7F8]">
+        <IconButton label={tx("Close")} onClick={onClose} className="rounded-full bg-[#F6F7F8]">
           <X className="size-4" />
         </IconButton>
       </header>

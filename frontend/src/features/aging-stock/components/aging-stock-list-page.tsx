@@ -33,6 +33,7 @@ import { AgingStockTable } from "./aging-stock-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { AgingStockViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -45,13 +46,15 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/aging-stock`: needs aging-stock VIEW (the server checks every call). */
 export function AgingStockListPage() {
   const access = useAgingStockAccess();
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  if (!access.view) return <p className={message}>{tx(NO_ACCESS)}</p>;
   return <AgingStockList canPrint={access.print} canExcel={access.excel} canOpenLoad={access.loadView} />;
 }
 
 function AgingStockList({ canPrint, canExcel, canOpenLoad }: { canPrint: boolean; canExcel: boolean; canOpenLoad: boolean }) {
   const router = useRouter();
+  const tx = useDocText();
   const pathname = usePathname();
   const params = useSearchParams();
   const state = useMemo(() => parseListState(params), [params]);
@@ -122,13 +125,13 @@ function AgingStockList({ canPrint, canExcel, canOpenLoad }: { canPrint: boolean
     navigate(clearFilters(state));
   };
 
-  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
+  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{tx(NO_ACCESS)}</p>;
 
   const loadFailed = page.isError && !page.data;
 
   return (
     <div className={REPORT_PAGE}>
-      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Aging Stock</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{tx("Aging Stock")}</h1>
       <CustomizeViewLayout panel={<AgingStockViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className={`${REPORT_CARD} print:hidden`}>
           <div className="flex flex-wrap items-start justify-between gap-3">

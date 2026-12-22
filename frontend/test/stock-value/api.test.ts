@@ -5,7 +5,7 @@ import { isCardMissing, isPermissionDenied, loadErrorMessage, stockValueCalls, s
 import { CARD_MISSING, LIST_ERROR, parseListState, parseTxnState, TXN_ERROR } from "@/features/stock-value/model";
 import { valueCardsPageSchema, valueHeaderSchema, valueTransactionsPageSchema } from "@/features/stock-value/types";
 import { controlledInventory, envelope } from "../load-to-stock/fixtures";
-import { HEADER_A, KEY_A, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, TXN_TOTALS_WIRE, txnPage, valuePage } from "./fixtures";
+import { HEADER_A, KEY_A, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, ROW_RESERVED, TXN_TOTALS_WIRE, txnPage, valuePage } from "./fixtures";
 
 /** UT-SV-10 (FE-SV-005): request building, bounds, response validation and error mapping of the Stock Value adapter. */
 const params = (query: string) => new URLSearchParams(query);
@@ -85,6 +85,21 @@ describe("UT-SV-10 response validation", () => {
     expect(parsed.items[0]).toMatchObject({ price: null, priceSource: "NONE", priceRef: null, amount: null, profitLoss: null });
     expect(parsed.items[1]).toMatchObject({ priceSource: "CONTRACT", priceUnit: "KG" });
     expect("extra" in parsed.items[0]).toBe(false);
+  });
+
+  it("FE-SV-601: list rows, totals and the header carry the reserved part; an older server without it reads as none reserved", () => {
+    const page = valueCardsPageSchema.parse(valuePage([ROW_RESERVED], { totals: { ...valuePage().totals, reservedPcs: 2, reservedWeightCt: "2.000", reservedValue: "6000.00" } }));
+    expect(page.items[0]).toMatchObject({ reservedPcs: 2, reservedWeightCt: "2.000", reservedValue: "6000.00", amount: "16000.00" });
+    expect(page.totals).toMatchObject({ reservedPcs: 2, reservedWeightCt: "2.000", reservedValue: "6000.00" });
+    expect(valueHeaderSchema.parse({ ...HEADER_A, reservedPcs: 1, reservedWeightCt: "0.500", reservedValue: "1500.00" })).toMatchObject({ reservedPcs: 1, reservedValue: "1500.00" });
+    const { reservedPcs, reservedWeightCt, reservedValue, ...old } = ROW_LIST;
+    void [reservedPcs, reservedWeightCt, reservedValue];
+    const { reservedPcs: tp, reservedWeightCt: tw, reservedValue: tv, ...oldTotals } = valuePage().totals;
+    void [tp, tw, tv];
+    const legacy = valueCardsPageSchema.parse({ ...valuePage([]), items: [old], totals: oldTotals });
+    expect(legacy.items[0]).toMatchObject({ reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" });
+    expect(legacy.totals).toMatchObject({ reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" });
+    expect(valueCardsPageSchema.safeParse(valuePage([{ ...ROW_RESERVED, reservedValue: "6,000" }])).success).toBe(false);
   });
 
   it("a total without Profit/Loss is null; a money value that is not a decimal is rejected", () => {

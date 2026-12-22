@@ -40,6 +40,7 @@ import type { StonePage } from "./kinds";
 import { emptyStoneForm, FIELD_ORDER, STONE_SEARCH_MAX, stoneFormSchema, type StoneFormValues } from "./schema";
 import { buildAutoCode, PART_FIELD, PART_KEYS, PART_LABEL } from "./stone-code";
 import { useSlowFlag } from "@/components/ui/use-slow-flag";
+import { useDocText } from "@/i18n/doc-text";
 
 
 /**
@@ -64,6 +65,8 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
   // `form=` target) and the field ids are unique per page instead of fixed strings.
   const formId = `stone-master-form-${useId()}`;
   const toast = useToast();
+  // FE-I18N-004: page text in the chosen language (toasts, dialogs and fields translate in the shared components).
+  const tx = useDocText();
   const cache = useStoneCache(kind);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
@@ -418,7 +421,7 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
             <DetailLoadError message={loadErrorMessage(detail.error, `this ${entity.singular.toLowerCase()}`)} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
           {slowDetail && (
-            <div aria-busy="true" aria-label={`Loading ${entity.singular.toLowerCase()}`} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
+            <div aria-busy="true" aria-label={tx(`Loading ${entity.singular.toLowerCase()}`)} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
@@ -430,7 +433,7 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
               id={formId}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={mode === "create" ? `Create ${entity.singular.toLowerCase()}` : mode === "edit" ? `Edit ${entity.singular.toLowerCase()}` : `${entity.singular} details`}
+              aria-label={tx(mode === "create" ? `Create ${entity.singular.toLowerCase()}` : mode === "edit" ? `Edit ${entity.singular.toLowerCase()}` : `${entity.singular} details`)}
               className="flex flex-1 flex-col gap-4"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}
@@ -464,7 +467,11 @@ function StoneWorkspace({ page, access }: { page: StonePage; access: PartnerAcce
           }}
           onClose={closeDrawer}
           searchPlaceholder={page.searchPlaceholder}
-          rowText={(item) => rowText(fields, item)}
+          rowText={(item) => {
+            const text = rowText(fields, item);
+            // "Ruby · DIA · Diamond · HSN 7103" / "Round · 3 sizes" / "Ruby · Auto code": names stay, app words translate.
+            return { primary: text.primary, secondary: text.secondary.split(" · ").map(tx).join(" · ") };
+          }}
         />
       </div>
 

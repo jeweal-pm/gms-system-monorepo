@@ -11,6 +11,7 @@ import { DEFAULT_PRICE_TITLE, useDocumentKind } from "../../document-kind";
 import { isFilledLine, type QuotationLine } from "../../schema";
 import { Badge, Button, cx } from "../ui";
 import { headCase, rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 type Column = { title: string; sub?: string; align?: "right"; className?: string };
 
@@ -62,6 +63,12 @@ export function ItemTable({
 }) {
   const kind = useDocumentKind();
   const nf = useNumberFormat();
+  // FE-I18N-004: column titles stay English data (keys, tests); a translated title is shown as written, English keeps headCase.
+  const tx = useDocText();
+  const head = (text: string) => {
+    const shown = tx(text);
+    return shown === text ? headCase(text) : shown;
+  };
   const COLUMNS = itemColumns(kind.stoneCode, kind.location, kind.stockId === "lot" ? "lot" : kind.stockId !== "none", kind.priceTitle);
   const allChecked = lines.length > 0 && lines.every((l) => checkedKeys.has(l.key));
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -111,7 +118,7 @@ export function ItemTable({
                   <th className="w-11 px-3 py-3">
                     <input
                       type="checkbox"
-                      aria-label="Select all rows"
+                      aria-label={tx("Select all rows")}
                       className="size-5 accent-[#0E5E63]"
                       checked={allChecked}
                       onChange={(e) => onToggleAll(e.target.checked)}
@@ -125,15 +132,15 @@ export function ItemTable({
                 <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
                     <span className="leading-tight">
-                      <span className="block">{headCase(c.title)}</span>
-                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
+                      <span className="block">{head(c.title)}</span>
+                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{head(c.sub)}</span>}
                     </span>
                     {/* TODO: sorting */}
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                   </span>
                 </th>
               ))}
-              <th className="gms-end w-14 bg-[#E9EDED] px-3 font-medium">More</th>
+              <th className="gms-end w-14 bg-[#E9EDED] px-3 font-medium">{tx("More")}</th>
             </tr>
           </thead>
             {lines.map((line, index) => {
@@ -154,7 +161,7 @@ export function ItemTable({
                       <td className="px-3 py-4" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={`Select row ${index + 1}`}
+                          aria-label={tx(`Select row ${index + 1}`)}
                           className="size-5 accent-[#0E5E63]"
                           checked={checked}
                           onChange={() => onToggleCheck(line.key)}
@@ -163,7 +170,7 @@ export function ItemTable({
                       <td className="py-4">
                         <button
                           type="button"
-                          aria-label={`Remove row ${index + 1}`}
+                          aria-label={tx(`Remove row ${index + 1}`)}
                           className="text-[#E5484D]"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -182,7 +189,7 @@ export function ItemTable({
                   ) : (
                     <>
                       <td colSpan={COLUMNS.length - 1} className="px-3 py-4 text-[#A9B1B9]">
-                        {emptyRowText ?? kind.emptyRowText}
+                        {tx(emptyRowText ?? kind.emptyRowText)}
                       </td>
                       <td className="gms-end2" />
                     </>
@@ -190,7 +197,7 @@ export function ItemTable({
 
                   <td className="gms-end px-3 py-3" onClick={(e) => e.stopPropagation()}>
                     {/* Owner 2026-12-02: More opens the row panel on the right (no dropdown). */}
-                    <button type="button" aria-label={`More details of row ${index + 1}`} className="rounded p-1 hover:bg-[#EEF0F2]" onClick={() => onSelectRow(index)}>
+                    <button type="button" aria-label={tx(`More details of row ${index + 1}`)} className="rounded p-1 hover:bg-[#EEF0F2]" onClick={() => onSelectRow(index)}>
                       <Ellipsis className="size-5" />
                     </button>
                   </td>
@@ -198,7 +205,7 @@ export function ItemTable({
                 {rowError && (
                   <tr onClick={() => onSelectRow(index)} className="cursor-pointer border-b border-[#EEF0F2] bg-white">
                     <td colSpan={COLUMNS.length + (readOnly ? 2 : 4)} className="px-3 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
-                      {`Row ${index + 1}: ${rowError}`}
+                      {tx(`Row ${index + 1}: ${rowError}`)}
                     </td>
                   </tr>
                 )}
@@ -209,7 +216,7 @@ export function ItemTable({
             {/* QA 2026-11-30 (TC-31, Figma): 40 px, #F9F9F9, 14 / 600; Weight and Amount totals only, no unit. */}
             <tr className="h-10 bg-[#F9F9F9] font-semibold">
               <td colSpan={readOnly ? 1 : 3} />
-              <td className="px-3">Totals</td>
+              <td className="px-3">{tx("Totals")}</td>
               <td colSpan={kind.location ? 4 : 3} />
               <td />
               <td className="px-3 text-right">{formatWeight(totals.totalWeight, nf.weightPlaces)}</td>
@@ -228,7 +235,7 @@ export function ItemTable({
           className="mt-3 h-8 gap-1 rounded-lg border border-[#EDEDED] bg-[#F3F3F3] px-2 py-1 text-xs font-normal"
           onClick={addRow}
         >
-          <Plus className="size-3.5" /> Add row
+          <Plus className="size-3.5" /> {tx("Add row")}
         </Button>
       )}
     </div>
@@ -249,6 +256,7 @@ function fitVisibleRows(box: HTMLDivElement) {
 
 function FilledCells({ line, currency, stoneCode, location, lotView }: { line: QuotationLine; currency: string; stoneCode: boolean; location: boolean; lotView: boolean }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   return (
     <>
       <td className="px-3 py-4">
@@ -271,7 +279,7 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
         ) : (
           // Memo Receive (owner 2026-10-28): the running Stock ID leads; it is assigned on save.
           <>
-            <div className={cx("font-medium", !line.stockId && "text-[#A9B1B9]")}>{line.stockId || "Auto"}</div>
+            <div className={cx("font-medium", !line.stockId && "text-[#A9B1B9]")}>{line.stockId || tx("Auto")}</div>
             {line.lot && (
               <div className="mt-1">
                 <Badge variant="lot">{line.lot}</Badge>
@@ -305,7 +313,7 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
         <div>
           {formatMoneyText(line.unitPrice, nf.pricePlaces)} {currency}
         </div>
-        <div className="mt-1 text-xs text-[#6B7480]">{line.priceUnit === "PER_CT" ? "per cts" : "per pcs"}</div>
+        <div className="mt-1 text-xs text-[#6B7480]">{tx(line.priceUnit === "PER_CT" ? "per cts" : "per pcs")}</div>
       </td>
       {/* Owner 2026-10-27: amounts carry the currency code; a line discount shows under the amount.
           Owner 2026-11-13: the line amount is medium (500). */}
@@ -313,7 +321,7 @@ function FilledCells({ line, currency, stoneCode, location, lotView }: { line: Q
         <div data-line-amount className="font-medium">
           {formatMoney(lineAmount(line), nf.pricePlaces)} {currency}
         </div>
-        {lineDiscount(line) > ZERO && <div className="mt-1 text-xs text-[#E5484D]">Disc −{formatMoney(lineDiscount(line), nf.pricePlaces)}</div>}
+        {lineDiscount(line) > ZERO && <div className="mt-1 text-xs text-[#E5484D]">{tx(`Disc −${formatMoney(lineDiscount(line), nf.pricePlaces)}`)}</div>}
       </td>
     </>
   );

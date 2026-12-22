@@ -33,6 +33,7 @@ import { LocationFieldsCard } from "./components/location-fields-card";
 import { useLocationCache, useLocationDetail, useLocationList, useLocationListsFetching, useLocationLoader, useLocationMutations, useLocationTotal } from "./hooks";
 import { emptyLocationForm, FIELD_ORDER, LOCATION_SEARCH_MAX, locationFormSchema, type LocationFormValues } from "./schema";
 import { useSlowFlag } from "@/components/ui/use-slow-flag";
+import { useDocText } from "@/i18n/doc-text";
 
 const FORM_ID = "location-form";
 const entity = LOCATION_ENTITY;
@@ -54,6 +55,8 @@ type FocusRequest = { name: Path<LocationFormValues>; seq: number } | null;
 
 function LocationWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  // FE-I18N-004: page text in the chosen language (toasts, dialogs and fields translate in the shared components).
+  const tx = useDocText();
   const cache = useLocationCache();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
@@ -357,7 +360,7 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
             <DetailLoadError message={loadErrorMessage(detail.error, "this location")} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
           {slowDetail && (
-            <div aria-busy="true" aria-label="Loading location" className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
+            <div aria-busy="true" aria-label={tx("Loading location")} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
@@ -369,7 +372,7 @@ function LocationWorkspace({ access }: { access: PartnerAccess }) {
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={mode === "create" ? "Create location" : mode === "edit" ? "Edit location" : "Location details"}
+              aria-label={tx(mode === "create" ? "Create location" : mode === "edit" ? "Edit location" : "Location details")}
               className="flex flex-1 flex-col gap-4"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}

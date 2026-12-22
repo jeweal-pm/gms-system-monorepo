@@ -12,6 +12,7 @@ import type { AddressTypeConfig } from "../address-types";
 import type { OptionsState } from "../options";
 import type { AddressFormValue, AddressArrayName, DefaultRule, PartnerAddressValues } from "../schema";
 import { RegionField, type RegionValue } from "./region-field";
+import { useDocText } from "@/i18n/doc-text";
 
 /**
  * Item body grid.
@@ -99,6 +100,7 @@ export function AddressItem<TForm extends FieldValues & PartnerAddressValues>({
   defaultInputRef,
 }: AddressItemProps<TForm>) {
   const { control, register, setValue } = form as unknown as UseFormReturn<AddressForm>;
+  const tx = useDocText();
   const arrayName = type.arrayName;
   const base = `${arrayName}.${index}` as const;
   const { errors: formErrors, isSubmitted } = useFormState({ control, name: base });
@@ -126,7 +128,7 @@ export function AddressItem<TForm extends FieldValues & PartnerAddressValues>({
     <div className="flex min-w-0 items-start gap-3 @min-[28rem]:gap-4">
       <span aria-hidden className="w-7 shrink-0 pt-4 text-gms-body font-semibold text-gms-text @min-[28rem]:w-9">{`#${index + 1}`}</span>
       <fieldset className={cx("@container min-w-0 flex-1 rounded-gms-lg border bg-gms-page px-4 pb-4 pt-3", hasErrors ? "border-gms-danger" : "border-transparent")}>
-        <legend className="sr-only">{title}</legend>
+        <legend className="sr-only">{tx(title)}</legend>
         <div className="mb-4 flex min-h-[38px] items-center justify-between gap-3">
           <LabeledCheckbox
             id={`${itemId}-default`}
@@ -140,8 +142,8 @@ export function AddressItem<TForm extends FieldValues & PartnerAddressValues>({
           />
           <button
             type="button"
-            aria-label={removeLabel}
-            title={removeHint ?? removeLabel}
+            aria-label={tx(removeLabel)}
+            title={tx(removeHint ?? removeLabel)}
             disabled={!canRemove}
             onClick={canRemove ? onRemove : undefined}
             className={cx(

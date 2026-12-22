@@ -6,7 +6,8 @@ import { TextField } from "@/components/ui/outlined-field";
 import { PhoneField } from "@/components/ui/phone-field";
 import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
-import { currencyChoices, type OptionsState } from "../options";
+import { localizedCurrencyChoices, type OptionsState } from "../options";
+import { useDocText } from "@/i18n/doc-text";
 import type { PartnerInfoValues } from "../schema";
 
 type PartnerInformationCardProps<TForm extends FieldValues & PartnerInfoValues> = {
@@ -26,6 +27,7 @@ const grid = "grid max-w-[1290px] grid-cols-1 items-start gap-x-[17px] gap-y-5 @
 export function PartnerInformationCard<TForm extends FieldValues & PartnerInfoValues>({ form, title, idPrefix, readOnly, options }: PartnerInformationCardProps<TForm>) {
   const { control, register } = form as unknown as UseFormReturn<PartnerInfoValues>;
   const { errors } = useFormState({ control });
+  const tx = useDocText();
 
   return (
     <Card
@@ -54,7 +56,7 @@ export function PartnerInformationCard<TForm extends FieldValues & PartnerInfoVa
               label="Currency"
               required
               placeholder="Select currency"
-              options={currencyChoices(options.currencies, field.value)}
+              options={localizedCurrencyChoices(options.currencies, field.value, tx)}
               status={options.status}
               onRetry={options.onRetry}
               readOnly={readOnly}
@@ -69,7 +71,7 @@ export function PartnerInformationCard<TForm extends FieldValues & PartnerInfoVa
         />
       </div>
 
-      <h3 className="mb-5 mt-6 text-gms-body font-medium text-gms-text">Basic Information</h3>
+      <h3 className="mb-5 mt-6 text-gms-body font-medium text-gms-text">{tx("Basic Information")}</h3>
       <div className={grid}>
         <TextField id={`${idPrefix}-first-name`} label="First name" required autoComplete="given-name" readOnly={readOnly} error={errors.firstName?.message} {...register("firstName")} />
         <TextField id={`${idPrefix}-middle-name`} label="Middle name" autoComplete="additional-name" readOnly={readOnly} error={errors.middleName?.message} {...register("middleName")} />

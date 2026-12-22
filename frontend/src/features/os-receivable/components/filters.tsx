@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { ReportDateRange } from "@/components/ui/report-date-range";
 import { ReportSelect } from "@/components/ui/report-select";
 import { PartyIcon } from "@/components/ui/report-icons";
@@ -33,11 +34,12 @@ const control = "h-9 rounded-gms-md border bg-white px-3 text-sm";
  * 7 days, plus Not settled / Settled while a range is applied; each with its count from `rows.summary.counts`.
  */
 export function StatusSelect({ value, counts, ranged, onChange }: { value: StatusFilter; counts: OsReceivableSummary["counts"] | undefined; ranged: boolean; onChange: (status: StatusFilter) => void }) {
+  const tx = useDocText();
   return (
-    <ReportSelect aria-label="Status" value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} active={value !== DEFAULT_STATUS}>
+    <ReportSelect aria-label={tx("Status")} value={value} onChange={(event) => onChange(event.target.value as StatusFilter)} active={value !== DEFAULT_STATUS}>
       {statusOptions(ranged).map((status) => (
         <option key={status} value={status}>
-          {statusOptionLabel(status, counts, ranged)}
+          {tx(statusOptionLabel(status, counts, ranged))}
         </option>
       ))}
     </ReportSelect>
@@ -65,6 +67,7 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
     onChange(next.slice(0, CUSTOMER_FILTER_MAX));
   };
   const full = selected.length >= CUSTOMER_FILTER_MAX;
+  const tx = useDocText();
   return (
     <div className="relative">
       <button
@@ -76,32 +79,32 @@ export function CustomerFilter({ customers, loading, failed, onRetry, selected, 
         className={cx("inline-flex max-w-[240px] items-center gap-2", control.replace("px-3", "px-2"), selected.length ? "border-gms-primary text-gms-primary" : "border-gms-border text-gms-text", focusRing)}
       >
         <PartyIcon className="shrink-0" />
-        <span className="truncate">{customerFilterLabel(selected, customers)}</span>
+        <span className="truncate">{selected.length === 1 ? customerFilterLabel(selected, customers) : tx(customerFilterLabel(selected, customers))}</span>
         <ChevronDown size={16} aria-hidden className="shrink-0" />
       </button>
       {open && (
         <div
           ref={box}
           role="dialog"
-          aria-label="Filter by customer"
+          aria-label={tx("Filter by customer")}
           onKeyDown={(event) => trapTab(event, box.current)}
           className="absolute top-full left-0 z-40 mt-1 w-[260px] rounded-gms-md border border-gms-border bg-gms-surface py-2 shadow-lg"
         >
           <div className="flex items-center justify-between px-3 pb-1">
-            <span className="text-gms-label text-gms-text-secondary">Customers</span>
+            <span className="text-gms-label text-gms-text-secondary">{tx("Customers")}</span>
             <button type="button" className={cx("rounded px-1 text-gms-label font-medium text-gms-primary disabled:opacity-40", focusRing)} disabled={selected.length === 0} onClick={() => onChange([])}>
-              Clear
+              {tx("Clear")}
             </button>
           </div>
           {failed ? (
             <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-gms-body">
-              <span>{CUSTOMERS_ERROR}</span>
+              <span>{tx(CUSTOMERS_ERROR)}</span>
               <Button onClick={onRetry}>Retry</Button>
             </div>
           ) : (
             <ul className="max-h-[260px] overflow-y-auto">
-              {loading && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">Loading…</li>}
-              {!loading && (customers?.length ?? 0) === 0 && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">No customers</li>}
+              {loading && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">{tx("Loading…")}</li>}
+              {!loading && (customers?.length ?? 0) === 0 && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">{tx("No customers")}</li>}
               {customers?.map((customer, index) => {
                 const checked = selected.includes(customer.id);
                 return (
@@ -170,6 +173,7 @@ export function DueDateRange({
 }) {
   const problem = rangeProblem(dueFrom, dueTo) ?? serverProblem ?? null;
   const hint = rangeHint(dueFrom, dueTo);
+  const tx = useDocText();
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -177,12 +181,12 @@ export function DueDateRange({
       </div>
       {problem ? (
         <p role="alert" className="mt-1 text-gms-label text-gms-danger">
-          {problem}
+          {tx(problem)}
         </p>
       ) : (
         hint && (
           <p role="status" className="mt-1 text-gms-label text-gms-text-secondary">
-            {hint}
+            {tx(hint)}
           </p>
         )
       )}

@@ -12,6 +12,7 @@ import { ReviewActions } from "./ApprovalTable";
 import { payableAsSettlement, type PayablePreview } from "../payable";
 import type { SettlementPreview } from "../settlement-preview";
 import { SlipPreview } from "@/features/settlement/components/slip-attachment";
+import { useDocText } from "@/i18n/doc-text";
 
 type Props = {
   menu: AvailableMenu;
@@ -64,6 +65,8 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
   const stale = Boolean(detail) && !pending;
   const view = detail && pending ? previewView(menu, detail, baseCurrency, format.pricePlaces) : null;
   const canApprove = Boolean(view && detail) && !busy && !preview.isFetching;
+  // FE-I18N-004: labels in the chosen language; document data is shown as saved.
+  const tx = useDocText();
 
   return (
     <dialog
@@ -79,9 +82,9 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
       {row && (
         <div className="flex max-h-[calc(var(--app-vh)*0.9)] flex-col">
           <header className="relative border-b border-gms-border px-6 pt-6 pb-4">
-            <span className="inline-flex h-6 items-center rounded-gms-sm bg-gms-warning-subtle px-2 text-gms-label font-medium text-gms-warning-text">Pending approval</span>
+            <span className="inline-flex h-6 items-center rounded-gms-sm bg-gms-warning-subtle px-2 text-gms-label font-medium text-gms-warning-text">{tx("Pending approval")}</span>
             <h2 id={titleId} className="mt-2 text-gms-heading font-semibold">
-              {menu.label}
+              {tx(menu.label)}
               <span className="ml-2">{row.docNo}</span>
             </h2>
             <p id={subId} className="mt-1 text-gms-label text-gms-text-secondary">
@@ -90,7 +93,7 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
             <button
               ref={closeRef}
               type="button"
-              aria-label="Close"
+              aria-label={tx("Close")}
               disabled={busy}
               onClick={() => onClose(stale)}
               className={cx("absolute top-5 right-5 inline-flex size-9 items-center justify-center rounded-gms-md text-gms-text hover:bg-gms-surface-sunken disabled:opacity-40", focusRing)}
@@ -104,12 +107,12 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
               <PreviewSkeleton />
             ) : preview.isError && !detail ? (
               <div role="alert" className="flex flex-col items-center gap-3 py-12 text-center text-gms-body">
-                {PREVIEW_LOAD_ERROR(row.docNo)}
+                {tx(PREVIEW_LOAD_ERROR(row.docNo))}
                 <Button onClick={() => void preview.refetch()}>Try again</Button>
               </div>
             ) : !view ? (
               <p role="status" className="py-12 text-center text-gms-body">
-                {NO_LONGER_PENDING(row.docNo)}
+                {tx(NO_LONGER_PENDING(row.docNo))}
               </p>
             ) : detail?.payable ? (
               <PayablePreviewBody preview={detail.payable} docDate={view.docDate} note={view.note} docNo={row.docNo} />
@@ -152,15 +155,17 @@ export function DocumentPreviewModal({ menu, row, busy, error, onClose, onApprov
 type Format = ReturnType<typeof useNumberFormat>;
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
+  const tx = useDocText();
   return (
     <div className="min-w-0">
-      <dt className="text-gms-label text-gms-text-secondary">{label}</dt>
+      <dt className="text-gms-label text-gms-text-secondary">{tx(label)}</dt>
       <dd className="mt-1 truncate text-gms-body">{children}</dd>
     </div>
   );
 }
 
 export function PreviewBody({ view, docNo, format }: { view: PreviewView; docNo: string; format: Format }) {
+  const tx = useDocText();
   const th = "h-14 px-4 text-left text-gms-body font-medium whitespace-nowrap";
   const td = "border-t border-gms-border px-4 py-3 align-middle";
   return (
@@ -177,15 +182,15 @@ export function PreviewBody({ view, docNo, format }: { view: PreviewView; docNo:
           <thead className="bg-gms-page">
             <tr>
               <th scope="col" className={cx(th, "w-12")}>#</th>
-              <th scope="col" className={th}>Stone code</th>
+              <th scope="col" className={th}>{tx("Stone code")}</th>
               <th scope="col" className={th}>
                 Stone
-                {view.orderedBy && <span className="block text-gms-label font-normal text-gms-text-secondary">Ordered by</span>}
+                {view.orderedBy && <span className="block text-gms-label font-normal text-gms-text-secondary">{tx("Ordered by")}</span>}
               </th>
-              <th scope="col" className={cx(th, "text-right")}>Pcs</th>
-              <th scope="col" className={cx(th, "text-right")}>Weight</th>
-              <th scope="col" className={cx(th, "text-right")}>Value ({view.valueCurrency})</th>
-              <th scope="col" className={th}>Location</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Pcs")}</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Weight")}</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Value")} ({view.valueCurrency})</th>
+              <th scope="col" className={th}>{tx("Location")}</th>
             </tr>
           </thead>
           <tbody>
@@ -207,7 +212,7 @@ export function PreviewBody({ view, docNo, format }: { view: PreviewView; docNo:
           <tfoot className="bg-gms-page font-semibold">
             <tr>
               <td className={td} />
-              <td className={td} colSpan={2}>Total</td>
+              <td className={td} colSpan={2}>{tx("Total")}</td>
               <td className={cx(td, "text-right tabular-nums")}>{view.totals.pcs}</td>
               <td className={cx(td, "text-right whitespace-nowrap tabular-nums")}>{format.weight(view.totals.weightCt)} cts</td>
               <td className={cx(td, "text-right tabular-nums")}>{format.money(view.totals.value)}</td>
@@ -222,8 +227,8 @@ export function PreviewBody({ view, docNo, format }: { view: PreviewView; docNo:
         </p>
       )}
 
-      <h3 className="mt-6 text-gms-heading font-semibold">Document Note</h3>
-      <p className={cx("mt-2 text-gms-body whitespace-pre-line", !view.note && "text-gms-text-secondary")}>{view.note || "No note"}</p>
+      <h3 className="mt-6 text-gms-heading font-semibold">{tx("Document Note")}</h3>
+      <p className={cx("mt-2 text-gms-body whitespace-pre-line", !view.note && "text-gms-text-secondary")}>{view.note || tx("No note")}</p>
     </>
   );
 }
@@ -239,6 +244,7 @@ export function PayablePreviewBody({ preview, ...props }: { preview: PayablePrev
  * Total; payment methods (Bank · Date & Time, slip, notes); Document Note. Amounts arrive formatted (2 dp).
  */
 export function SettlementPreviewBody({ preview, docDate, note, docNo }: { preview: SettlementPreview; docDate: string; note: string; docNo: string }) {
+  const tx = useDocText();
   const [slip, setSlip] = useState<{ url: string; name: string } | null>(null);
   const th = "h-14 px-4 text-left text-gms-body font-medium whitespace-nowrap";
   const td = "border-t border-gms-border px-4 py-3 align-top";
@@ -260,11 +266,11 @@ export function SettlementPreviewBody({ preview, docDate, note, docNo }: { previ
               <th scope="col" className={th}>
                 {preview.documentLabel}
               </th>
-              <th scope="col" className={cx(th, "text-right")}>Outstanding</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Outstanding")}</th>
               <th scope="col" className={cx(th, "text-right")}>
                 {preview.amountLabel}
               </th>
-              <th scope="col" className={cx(th, "text-right")}>Balance</th>
+              <th scope="col" className={cx(th, "text-right")}>{tx("Balance")}</th>
             </tr>
           </thead>
           <tbody>
@@ -284,7 +290,7 @@ export function SettlementPreviewBody({ preview, docDate, note, docNo }: { previ
           <tfoot className="bg-gms-page font-semibold">
             <tr>
               <td className={td} />
-              <td className={td}>Total</td>
+              <td className={td}>{tx("Total")}</td>
               <td className={cx(td, "text-right tabular-nums")}>{preview.totals.outstanding}</td>
               <td className={cx(td, "text-right tabular-nums")}>{preview.totals.amount} {preview.currency}</td>
               <td className={cx(td, "text-right tabular-nums")}>{preview.totals.balance}</td>
@@ -292,7 +298,7 @@ export function SettlementPreviewBody({ preview, docDate, note, docNo }: { previ
           </tfoot>
         </table>
       </div>
-      <h3 className="mt-6 text-gms-heading font-semibold">Payment methods</h3>
+      <h3 className="mt-6 text-gms-heading font-semibold">{tx("Payment methods")}</h3>
       <ul className="mt-2 divide-y divide-gms-border rounded-gms-lg border border-gms-border">
         {preview.payments.map((payment) => (
           <li key={payment.method} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-gms-body">
@@ -302,7 +308,7 @@ export function SettlementPreviewBody({ preview, docDate, note, docNo }: { previ
             </span>
             <span className="flex items-center gap-3">
               {payment.slip && (
-                <button type="button" onClick={() => setSlip(payment.slip)} aria-label={`View slip of ${payment.label}`} className={cx("rounded", focusRing)}>
+                <button type="button" onClick={() => setSlip(payment.slip)} aria-label={tx(`View slip of ${payment.label}`)} className={cx("rounded", focusRing)}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin slip route */}
                   <img src={payment.slip.url} alt="" className="size-8 rounded object-cover" />
                 </button>
@@ -314,16 +320,17 @@ export function SettlementPreviewBody({ preview, docDate, note, docNo }: { previ
           </li>
         ))}
       </ul>
-      <h3 className="mt-6 text-gms-heading font-semibold">Document Note</h3>
-      <p className={cx("mt-2 text-gms-body whitespace-pre-line", !note && "text-gms-text-secondary")}>{note || "No note"}</p>
+      <h3 className="mt-6 text-gms-heading font-semibold">{tx("Document Note")}</h3>
+      <p className={cx("mt-2 text-gms-body whitespace-pre-line", !note && "text-gms-text-secondary")}>{note || tx("No note")}</p>
       {slip && <SlipPreview slip={slip} onClose={() => setSlip(null)} />}
     </>
   );
 }
 
 function PreviewSkeleton() {
+  const tx = useDocText();
   return (
-    <div aria-busy="true" aria-label="Loading document" className="space-y-3">
+    <div aria-busy="true" aria-label={tx("Loading document")} className="space-y-3">
       <div className="h-10 w-2/3 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
       {Array.from({ length: 5 }, (_, index) => (
         <div key={index} className="h-12 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />

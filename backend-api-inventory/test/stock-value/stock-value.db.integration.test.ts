@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Decimal, Prisma, type Dec } from "../../src/platform/db";
 import { AppError } from "../../src/platform/errors";
 import { readValueCards } from "../../src/modules/stock/value";
-import { cumulativePl, memoAmount, valuate, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { cumulativePl, valuate, valueAmount, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { canRun, startHarness, type Harness } from "../support/harness";
 import { cleanupLoads, internalApi, seedLoad, type Internal } from "../stock-card/support";
@@ -309,9 +309,9 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(by("1")).toMatchObject({ price: null, priceSource: "NONE", priceSourceLabel: null, amount: null, profitLoss: "0.00", balancePcs: 3, balanceWeightCt: "0.900" });
       expect(by("2")).toMatchObject({ amount: "2000.00", profitLoss: "0.00" });
       expect(by("3")).toMatchObject({ amount: "2000.00", profitLoss: "-800.00" }); // cost 400 x 2.000 ct came in, nothing sold
-      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "-800.00", pricedCards: 2, unpricedCards: 1, noCostCards: 2, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
+      expect(result.totals).toEqual({ balancePcs: 5, balanceWeightCt: "4.900", amount: "4000.00", profitLoss: "-800.00", pricedCards: 2, unpricedCards: 1, noCostCards: 2, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00", reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" });
       const empty = await list(`?q=${tag}-nothing`);
-      expect(empty.totals).toEqual({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 0, noCostCards: 0, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
+      expect(empty.totals).toEqual({ balancePcs: 0, balanceWeightCt: "0.000", amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 0, noCostCards: 0, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00", reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" });
       const noneOnly = await list(`?q=${tag}-1`);
       expect(noneOnly.totals).toMatchObject({ amount: "0.00", profitLoss: "0.00", pricedCards: 0, unpricedCards: 1 });
     });
@@ -370,7 +370,13 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
           const weight = new Decimal(st.weightCt).minus(st.onHandWeightCt).minus(st.reservedWeightCt);
           return { pcs: sum.pcs + pcs, weightCt: sum.weightCt.plus(weight), cost: sum.cost.plus(new Decimal(st.unitCostBase).times(st.priceUnit === "PER_CT" ? weight : pcs)) };
         }, { pcs: 0, weightCt: new Decimal(0), cost: new Decimal(0) });
-        const value = { amount: memoAmount(mirror.price ? mirror.price.toString() : null, mirror.unit === "PCS" ? String(book.pcs) : book.weightCt, { pcs: memo.pcs, weightCt: memo.weightCt.toString(), cost: memo.cost.toString() }) };
+        // stock-value rev 6 D-R6-1/D-R6-2: Balance = on hand; the reserved piece (seeded without a Reserve hold, so no Reserve price) is valued at the card price
+        const onHand = { pcs: stocks.reduce((sum, s) => sum + s.onHandPcs, 0), weightCt: stocks.reduce((sum, s) => sum.plus(s.onHandWeightCt), new Decimal(0)).toFixed(3) };
+        const reserved = { pcs: book.pcs - onHand.pcs, weightCt: new Decimal(book.weightCt).minus(onHand.weightCt).toFixed(3) };
+        const value = {
+          amount: valueAmount(mirror.price ? mirror.price.toString() : null, mirror.unit === "PCS" ? String(onHand.pcs) : onHand.weightCt, { pcs: memo.pcs, weightCt: memo.weightCt.toString(), cost: memo.cost.toString() },
+            { pcs: reserved.pcs, weightCt: reserved.weightCt, priced: "0", unpricedBasis: mirror.unit === "PCS" ? String(reserved.pcs) : reserved.weightCt }),
+        };
         // rev 3: the Load of every stock is one entry of the card; its cost is unit cost x the quantity of the stock's price unit
         const [pl] = cumulativePl([{ costDeltas: stocks.map((s) => new Decimal(s.unitCostBase).times(s.priceUnit === "PER_CT" ? s.weightCt : s.pcs).toDecimalPlaces(2).toFixed(2)), saleAmounts: [] }]);
         expect({ unit: row.unit, price: row.price, priceSource: row.priceSource, amount: row.amount, profitLoss: row.profitLoss }, `${row.stoneCode} ${JSON.stringify(rows.filter((r) => r.code === row.stoneCode))} ${JSON.stringify(last)}`).toEqual({
@@ -453,7 +459,7 @@ describe.runIf(canRun)("IT-SV stock value on PostgreSQL", () => {
       expect(pages.map((page) => page.items.length)).toEqual([25, 25, 10]);
       for (const page of pages) {
         expect(page.total).toBe(60);
-        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 40, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00" });
+        expect(page.totals).toEqual({ balancePcs: sums.pcs, balanceWeightCt: sums.weight.toFixed(3), amount: sums.amount.toFixed(2), profitLoss: sums.pl.toFixed(2), pricedCards: 40, unpricedCards: 20, noCostCards: 40, memoOutPcs: 0, memoOutWeightCt: "0.000", memoOutCost: "0.00", reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" });
         expect(page.totals.pricedCards + page.totals.unpricedCards).toBe(page.total);
       }
       for (const row of pages.flatMap((page) => page.items)) {

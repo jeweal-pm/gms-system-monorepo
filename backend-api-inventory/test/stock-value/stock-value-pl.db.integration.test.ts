@@ -190,6 +190,34 @@ describe.runIf(canRun)("IT-SV-R3 cumulative Profit/Loss on PostgreSQL", () => {
     expect(Number(byLocation("Safe A")) + Number(byLocation("Vault B"))).toBe(-7650); // = the single load cost
   });
 
+  it("IT-SV-R5-01 / R5-02 a Stock Adjustment (minus, plus, reversal) leaves Profit/Loss unchanged in the detail, list, header and with Due", async () => {
+    const stoneCode = code("ADJ");
+    const load = await seed({ stoneCode, pcs: 10, weightCt: "10.000", unitCost: "1000", priceUnit: "PER_PCS", docDate: "2026-10-01" });
+    const adjustment = (kind: string, documentId: string, pcs: number, cost: string, day: string) =>
+      h.ownerDb.stock_movement.create({
+        data: {
+          id: randomUUID(), stock_uuid: load.id, kind, document_type: "stock-adjustment", document_id: documentId, revision: 1, pcs_delta: pcs, weight_delta: `${pcs}.000`,
+          cost_delta_base: cost, created_by: "test", created_at: new Date(`${day}T12:00:00Z`),
+        },
+      });
+    const lost = randomUUID();
+    const found = randomUUID();
+    await adjustment("ADJUST", lost, -1, "-1000.00", "2026-10-02"); // one stone lost
+    await adjustment("ADJUST", found, 2, "2000.00", "2026-10-03"); // two found
+    await adjustment("ADJUST_REVERSAL", found, -2, "-2000.00", "2026-10-04"); // the found count is reversed: nets to zero, row dropped
+    await sale({ docDate: "2026-10-05", lines: [{ stoneCode, priceUnit: "PER_PCS", unitPrice: "3000", pcs: 9, weightCt: "9.000", amount: "27000.00", alloc: [{ stockUuid: load.id, pcs: 9, weightCt: "9.000" }] }] });
+    const key = await cardKeyOf(load.id);
+    const page = await detail(key, "?pageSize=50");
+    expect(page.items.map((row) => row.docType)).toEqual(["load-to-stock", "stock-adjustment", "sale"]);
+    expect(pl(page)).toEqual(["-10000.00", "-10000.00", "17000.00"]);
+    expect(page.totals.profitLoss).toBe("17000.00");
+    expect((await header(key)).currentProfitLoss).toBe("17000.00");
+    expect((await list(`?q=${stoneCode}`)).items[0].profitLoss).toBe("17000.00");
+    // RANGE: Due after the loss, before the Sale
+    expect((await list(`?q=${stoneCode}&to=2026-10-02`)).items[0].profitLoss).toBe("-10000.00");
+    expect((await detail(key, "?to=2026-10-04&pageSize=50")).totals.profitLoss).toBe("-10000.00");
+  });
+
   it("IT-SV-R3-7 a card with no cost and no Sale reads 0.00 (never null) and a holding card with every cost 0 is counted in noCostCards", async () => {
     const stoneCode = code("G");
     await seed({ stoneCode, pcs: 2, weightCt: "1.000", salePrice: "500" });

@@ -6,11 +6,12 @@ import { partnerException, type FieldError } from "../common/errors";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { Prisma } from "../generated/prisma/client";
-import { inventoryClient, InventoryRefusal, InventoryUnavailable, type HoldDocType, type HoldEntry, type HoldMetadata } from "../inventory-client/inventory-client";
+import { inventoryClient, InventoryRefusal, InventoryUnavailable, type CallOptions, type HoldDocType, type HoldEntry, type HoldMetadata, type InventoryClient } from "../inventory-client/inventory-client";
 import type { DocumentErrors } from "./document-errors";
 import type { EngineWriteAction } from "./document-engine";
 import { inventoryUnavailable, type Qty } from "./own-stock-lines";
 import { settleOldestFirst } from "./lot-allocation";
+import { applyPrices, reservePrices, samePrices, withReservePrices } from "./reserve-hold-price";
 
 /**
  * ADR-0052 D19 / SA-LS-P2-05/06/09: master saga "acquire → local → release" that keeps inventory's holds of a Reserve,
@@ -34,6 +35,12 @@ import { settleOldestFirst } from "./lot-allocation";
  * the op payload so a re-driven op sends them too). When the run needs no release (acquire-only, or no quantity change at all,
  * e.g. a date or customer edit) a best-effort `PATCH …/metadata` follows the commit for documents that hold or held our stock.
  * A metadata failure is logged and never fails the saved document. Queued payloads without `meta` keep working.
+ *
+ * Reserve price (stock-value SA rev 6 D-R6-3, additive): every Reserve PUT carries `unitPriceBase` per stock, read from the Reserve's
+ * applied lines at send time (`withReservePrices`; not stored in the op payload, not in the request hash). A run that sends no release PUT
+ * (acquire-only, or no quantity change, e.g. a price-only edit) is followed by a best-effort price refresh when the applied prices differ
+ * from what inventory was last sent (the acquire PUT, priced from the stored lines, or the applied lines before the call): the applied
+ * revision is sent again (inventory replays it and only rewrites the prices). A price failure is logged and never fails the saved document.
  */
 const Decimal = Prisma.Decimal;
 export type HoldSet = Map<string, Qty>;
@@ -210,6 +217,8 @@ type Ctx = {
   type: HoldDocType; id: string; actorId: string; old: HoldSet; mid: HoldSet;
   op: { id: string; revision: number; docNo: string | null } | null;
   release: { opId: string; revision: number; holds: HoldEntry[]; docNo: string | null } | null;
+  /** stock-value rev 6 (Reserve): the price per stock inventory has (or was last sent); undefined = unknown, refresh after the save. */
+  prices?: Map<string, string>;
 };
 const storage = new AsyncLocalStorage<Ctx>();
 
@@ -260,6 +269,7 @@ export class InventoryHoldSaga {
     const next = await spec.next(old);
     const { mid, acquire } = next ? splitHolds(doc.acquireUp, old, next) : { mid: old, acquire: false };
     const ctx: Ctx = { type: spec.type, id: spec.id, actorId: spec.actorId, old, mid, op: null, release: null };
+    if (spec.type === "reserve") ctx.prices = spec.isCreate ? new Map() : await this.readPrices(spec.id, true);
 
     if (acquire) {
       const revision = (header?.hold_revision ?? 0) + 1;
@@ -287,7 +297,14 @@ export class InventoryHoldSaga {
       }
       ctx.op = { id: opId, revision, docNo };
       try {
-        await inventoryClient().putHolds(spec.type, spec.id, { revision, documentNo: docNo, holds }, { requestId: spec.requestId, actorId: spec.actorId });
+        // An approval prices the stored lines it is about to apply (not only the applied ones), so the common case needs no refresh.
+        let sent = holds;
+        if (spec.type === "reserve") {
+          const prices = await this.readPrices(spec.id, false);
+          if (prices) sent = applyPrices(holds, prices);
+          ctx.prices = prices ? new Map(sent.filter((hold) => hold.unitPriceBase !== undefined).map((hold) => [hold.stockUuid, hold.unitPriceBase!])) : undefined;
+        }
+        await inventoryClient().putHolds(spec.type, spec.id, { revision, documentNo: docNo, holds: sent }, { requestId: spec.requestId, actorId: spec.actorId });
       } catch (error) {
         if (error instanceof InventoryRefusal) {
           const lineIndex = typeof spec.lineIndex === "function" ? await spec.lineIndex() : spec.lineIndex;
@@ -308,8 +325,45 @@ export class InventoryHoldSaga {
     }
     // The document is saved: a release that fails here is re-driven later and never fails the request.
     if (ctx.release) await this.driveRelease(ctx.release.opId).catch(() => this.logger.warn({ event: "master.inventory_release_deferred", documentType: ctx.type, documentId: ctx.id }));
-    else await this.syncMetadata(ctx, spec.requestId);
+    else {
+      await this.syncMetadata(ctx, spec.requestId);
+      if (ctx.type === "reserve") await this.syncReservePrices(ctx, spec.requestId);
+    }
     return result;
+  }
+
+  /** The PUT entries with the Reserve prices; a read failure sends them without prices (inventory then uses the card price). */
+  private async priced(type: HoldDocType, id: string, holds: HoldEntry[]): Promise<HoldEntry[]> {
+    try {
+      return await withReservePrices(type, id, holds);
+    } catch (error) {
+      this.logger.warn({ event: "master.reserve_price_read_failed", documentType: type, documentId: id, reason: error instanceof Error ? error.name : "unknown" });
+      return holds;
+    }
+  }
+
+  /** Reserve prices per stock, or undefined when they cannot be read (best effort: the refresh then runs after the save). */
+  private async readPrices(id: string, appliedOnly: boolean): Promise<Map<string, string> | undefined> {
+    try {
+      return await reservePrices(id, appliedOnly);
+    } catch (error) {
+      this.logger.warn({ event: "master.reserve_price_read_failed", documentType: "reserve", documentId: id, reason: error instanceof Error ? error.name : "unknown" });
+      return undefined;
+    }
+  }
+
+  /** stock-value SA rev 6: best-effort price refresh after a Reserve save that sent no release PUT, only when a price changed. */
+  private async syncReservePrices(ctx: Ctx, requestId: string | undefined): Promise<void> {
+    try {
+      const known = ctx.prices;
+      if (known) {
+        const now = await reservePrices(ctx.id);
+        if (samePrices(toEntries(await DOC_SPECS.reserve.lines(prisma, ctx.id, true)), known, now)) return;
+      }
+      await refreshReservePrices(ctx.id, { requestId, actorId: ctx.actorId });
+    } catch (error) {
+      this.logger.warn({ event: "master.reserve_price_sync_failed", documentType: ctx.type, documentId: ctx.id, reason: error instanceof InventoryRefusal ? error.code.slice(0, 64) : error instanceof Error ? error.name : "unknown" });
+    }
   }
 
   /**
@@ -486,7 +540,8 @@ export class InventoryHoldSaga {
       current = { ...current, stage: "COMPENSATE", revision, payload };
     }
     try {
-      await inventoryClient().putHolds(current.document_type, current.document_id, { revision: current.revision, documentNo: current.payload.docNo, holds: current.payload.holds, ...(current.payload.meta ?? {}) });
+      const holds = await this.priced(current.document_type, current.document_id, current.payload.holds);
+      await inventoryClient().putHolds(current.document_type, current.document_id, { revision: current.revision, documentNo: current.payload.docNo, holds, ...(current.payload.meta ?? {}) });
     } catch (error) {
       if (error instanceof InventoryRefusal) {
         this.logger.error({ event: "master.inventory_sync_stuck", documentType: current.document_type, documentId: current.document_id, revision: current.revision, code: error.code.slice(0, 64) });
@@ -553,6 +608,26 @@ export class InventoryHoldSaga {
     const [op] = await prisma.$queryRaw<{ state: string; stage: string }[]>`SELECT state, stage FROM "partner"."inventory_sync_op" WHERE document_type = ${type} AND document_id = ${id}::uuid ORDER BY revision DESC LIMIT 1`;
     return op ? `${op.stage} ${op.state}` : "none";
   }
+}
+
+// ---------- Reserve price refresh (stock-value SA rev 6) ----------
+
+export type PriceRefresh = "sent" | "skipped";
+
+/**
+ * Re-sends the applied hold set of a Reserve at its applied revision with the current Reserve prices: inventory sees the same revision and
+ * request hash, replays it and only rewrites `stock_hold.unit_price_base` (no quantity check, no movement). Skipped while the Reserve is
+ * SYNCING (the pending PUT carries the prices), never held our stock, or holds none now. Two reads + one PUT; idempotent. Used after a save
+ * without a release PUT and by the one-off back-fill.
+ */
+export async function refreshReservePrices(id: string, options: CallOptions = {}, client: Pick<InventoryClient, "putHolds"> = inventoryClient()): Promise<PriceRefresh> {
+  const [header] = await prisma.$queryRaw<{ sync_state: string; hold_revision: number; doc_no: string }[]>(Prisma.sql`
+    SELECT sync_state, hold_revision, doc_no FROM "partner"."reserve" WHERE id = ${id}::uuid`);
+  if (!header || header.sync_state !== "IDLE" || header.hold_revision <= 0) return "skipped";
+  const holds = toEntries(await DOC_SPECS.reserve.lines(prisma, id, true));
+  if (holds.length === 0) return "skipped";
+  await client.putHolds("reserve", id, { revision: header.hold_revision, documentNo: header.doc_no, holds: await withReservePrices("reserve", id, holds) }, options);
+  return "sent";
 }
 
 // ---------- process registry ----------

@@ -9,6 +9,7 @@ import { authTrpc } from "@/lib/auth-trpc";
 import { isCallerLicenseCode, readDomainError, retryTransient } from "@/lib/trpc-error";
 import type { SaveOutcome } from "./document-form";
 import { daybookNote, flowDot, type DaybookDot, type DocReview } from "./flow-status";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Helpers shared by the memo documents (ADR-0033): permissions, error messages and the daybook list. */
 
@@ -151,12 +152,13 @@ export function useDeletedByName(by: string | null): string {
 
 /** FE-SD-002: the read-only banner of a deleted document; Restore only with `access.delete`. */
 export function DeletedBanner({ text, canRestore, busy, onRestore }: { text: string; canRestore: boolean; busy: boolean; onRestore: () => void }) {
+  const tx = useDocText();
   return (
     <div className="mx-6 mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[#E3E6EA] bg-[#F6F7F8] px-4 py-3 text-sm text-[#1C252E]">
       <Trash2 aria-hidden className="size-4 shrink-0 text-[#6B7480]" />
       <p role="status" tabIndex={0} className="min-w-0 flex-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-[#0E5E63]">
-        <span className="font-medium">{text}</span>
-        <span className="text-[#6B7480]"> · Read-only</span>
+        <span className="font-medium">{tx(text)}</span>
+        <span className="text-[#6B7480]"> · {tx("Read-only")}</span>
       </p>
       {canRestore && (
         <button
@@ -165,7 +167,7 @@ export function DeletedBanner({ text, canRestore, busy, onRestore }: { text: str
           disabled={busy}
           className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0E5E63] px-4 text-sm font-medium text-white hover:bg-[#0B4B4F] disabled:opacity-50"
         >
-          <RotateCcw aria-hidden className="size-4" /> Restore
+          <RotateCcw aria-hidden className="size-4" /> {tx("Restore")}
         </button>
       )}
     </div>

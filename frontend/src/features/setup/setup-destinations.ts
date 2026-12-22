@@ -1,4 +1,5 @@
 import type { IconComponent } from "@/components/ui/design-icon";
+import type { Messages } from "@/i18n/messages";
 import { MASTER_CODE_MENU_KEYS, menuKeyFor, setupPlaceholderLink } from "@/features/home/navigation";
 import { DEFAULT_STONE_SLUG, STONE_MENU_KEY, stonePageHref } from "@/features/stone-master/kinds";
 import {
@@ -80,3 +81,26 @@ export const masterCodeDestinations: SetupLinkDestination[] = [
   placeholder("labor-name", ServiceFeeIcon, "neutral"),
   placeholder("sale-person", SalePersonIcon, "neutral"),
 ];
+
+export type SetupTextKey = Exclude<keyof Messages["setup"], "title" | "unavailable" | "close">;
+
+/**
+ * i18n FE-I18N-004 (owner glossary 2026-12-21): each tile id → its `setup.*` message. The tiles keep their English
+ * `label` as data (tests, permissions); the page shows the message.
+ */
+export const SETUP_TEXT_KEYS: Readonly<Record<string, SetupTextKey>> = {
+  "company-profile": "companyProfile",
+  "user-permission": "userPermission",
+  "master-code": "masterCode",
+  "document-setup": "documentSetup",
+  "approval-setup": "approvalSetup",
+  "decimal-setup": "decimalSetup",
+  "stone-factory": "stoneFactory",
+  "partner-master": "partnerMaster",
+  currency: "currency",
+  "stone-master": "stoneMaster",
+  "location-master": "locationMaster",
+  "certificate-master": "certificateMaster",
+  "labor-name": "serviceFee",
+  "sale-person": "salePerson",
+};

@@ -36,7 +36,11 @@ export class InventoryUnavailable extends Error {
 }
 
 export type HoldDocType = "reserve" | "memo-out" | "memo-out-return";
-export type HoldEntry = { stockUuid: string; pcs: number; weightCt: string };
+/**
+ * stock-value SA rev 6 D-R6-3: `unitPriceBase` (Reserve only, optional) = the Reserve's own unit price of the stock in company currency per
+ * the stock's price_unit, 4 dp. Not part of the request hash; absent = NULL in inventory (Stock Value falls back to the card price).
+ */
+export type HoldEntry = { stockUuid: string; pcs: number; weightCt: string; unitPriceBase?: string };
 export type OwnStockRow = {
   stockUuid: string; stockId: string; location: string; priceUnit: "PER_CT" | "PER_PCS";
   stoneCode: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string; lot: string; cerType: string; cerNo: string;

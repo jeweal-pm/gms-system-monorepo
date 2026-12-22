@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { Button } from "./button";
 
 type ConfirmDialogProps = {
@@ -26,6 +27,8 @@ type ConfirmDialogProps = {
  */
 export function ConfirmDialog({ open, title, body, cancelLabel, confirmLabel, pendingLabel, pending, error, onCancel, onConfirm, confirmVariant = "danger" }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // FE-I18N-004: callers pass English (or already translated) text; it is shown in the chosen language.
+  const tx = useDocText();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -56,17 +59,17 @@ export function ConfirmDialog({ open, title, body, cancelLabel, confirmLabel, pe
       }}
       className="gms-modal-in m-auto w-[min(640px,calc(var(--app-vw)-32px))] rounded-gms-xl bg-gms-surface p-0 text-gms-text shadow-gms-overlay backdrop:bg-black/30"
     >
-      <h2 id={titleId} className="border-b border-gms-divider-dialog px-5 py-4 text-gms-heading font-bold">{title}</h2>
+      <h2 id={titleId} className="border-b border-gms-divider-dialog px-5 py-4 text-gms-heading font-bold">{tx(title)}</h2>
       <div className="border-b border-gms-divider-dialog px-5 py-4">
-        <div id={bodyId} className="text-gms-body">{body}</div>
-        {error && <p role="alert" className="mt-3 text-gms-body text-gms-danger">{error}</p>}
+        <div id={bodyId} className="text-gms-body">{typeof body === "string" ? tx(body) : body}</div>
+        {error && <p role="alert" className="mt-3 text-gms-body text-gms-danger">{tx(error)}</p>}
       </div>
       <div className="flex justify-end gap-3 px-5 py-3.5">
         <Button ref={cancelRef} variant="secondary" disabled={pending} onClick={onCancel} className="disabled:opacity-100">
-          {cancelLabel}
+          {tx(cancelLabel)}
         </Button>
-        <Button variant={confirmVariant} loading={pending} loadingLabel={pendingLabel} onClick={onConfirm} className="min-w-[118px]">
-          {confirmLabel}
+        <Button variant={confirmVariant} loading={pending} loadingLabel={tx(pendingLabel)} onClick={onConfirm} className="min-w-[118px]">
+          {tx(confirmLabel)}
         </Button>
       </div>
     </dialog>

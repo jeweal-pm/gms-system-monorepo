@@ -8,7 +8,7 @@ describe("UT-CP-LAYOUT-1204", () => {
   it("section titles 14 / 500 / 20 #1C252E, 30 px to the fields (14 px label padding + 16 px); fields 16 px apart in a row, 20 px between rows", () => {
     expect(sectionTitle).toBe("mb-[30px] text-sm leading-5 font-medium text-[#1C252E]");
     expect(fieldGrid).toContain("gap-x-4 gap-y-5");
-    expect(page).toContain("<p className={sectionTitle}>Company Logo</p>");
+    expect(page).toContain('<p className={sectionTitle}>{tx("Company Logo")}</p>');
   });
   it("grey page, heading 20 / 16 px, white card 48 px top (owner 2026-12-04: +24 px), 24 px bottom, 40 px sides, logo column 200 px + 40 px", () => {
     expect(page).toContain('className="min-h-full bg-gms-page px-4 pb-6 sm:px-6"');

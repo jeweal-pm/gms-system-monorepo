@@ -4,6 +4,7 @@ import type { Ref } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ACTION_BUTTON_CLASS, ACTION_ROW_CLASS, ActionDivider, DuplicateIcon, EXCEL_BUTTON_CLASS, ExcelIcon, PrintIcon, RefreshIcon } from "@/components/ui/document-actions";
 import { Button, IconButton, cx } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 
 export type PageMode = "create" | "view" | "edit";
 
@@ -71,12 +72,13 @@ export function PageHeader({
   // VIEW-only users land on a disabled Add page: "create" without ADD is not an editing state.
   const editing = mode === "edit" || (mode === "create" && canAdd);
   const busy = saving || deleting;
+  const tx = useDocText();
   return (
     <div className="mb-4 space-y-3 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h1 className="text-gms-title font-medium text-gms-text-heading">Add User and Permission</h1>
-          <span className="text-gms-body text-gms-text-secondary">{total === undefined ? "User List" : `User List ${total}`}</span>
+          <h1 className="text-gms-title font-medium text-gms-text-heading">{tx("Add User and Permission")}</h1>
+          <span className="text-gms-body text-gms-text-secondary">{tx(total === undefined ? "User List" : `User List ${total}`)}</span>
         </div>
         {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
         <div className={ACTION_ROW_CLASS}>

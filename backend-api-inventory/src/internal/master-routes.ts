@@ -69,10 +69,12 @@ const lotsSchema = z.object({ lotKeys: z.array(z.string().regex(OWN_LOT_KEY)).mi
 const batchSchema = z.object({ ids: z.array(z.uuid()).min(1).max(HOLD_MAX_STOCKS) }).strict()
   .refine((value) => new Set(value.ids.map((id) => id.toLowerCase())).size === value.ids.length, { path: ["ids"], params: { code: "duplicate" }, message: "duplicate" });
 const weight = z.string().regex(/^\d{1,9}(\.\d{1,3})?$/);
+const unitPrice = z.string().regex(/^\d{1,14}(\.\d{1,4})?$/);
 const holdsSchema = z.object({
   revision: z.number().int().min(1).max(2_000_000_000),
   documentNo: z.string().trim().min(1).max(40).nullable(),
-  holds: z.array(z.object({ stockUuid: z.uuid(), pcs: z.number().int().min(0).max(999_999), weightCt: weight }).strict()).max(HOLD_MAX_STOCKS),
+  // stock-value SA rev 6 D-R6-3: optional Reserve unit price (company currency, 4 dp, >= 0); outside the request hash, ignored for other types.
+  holds: z.array(z.object({ stockUuid: z.uuid(), pcs: z.number().int().min(0).max(999_999), weightCt: weight, unitPriceBase: unitPrice.nullable().optional() }).strict()).max(HOLD_MAX_STOCKS),
   // stock-card ADR-0056 D7: optional document date and account; absent leaves the stored value, null clears it.
   ...holdMetadataFields,
 }).strict().refine((value) => new Set(value.holds.map((hold) => hold.stockUuid.toLowerCase())).size === value.holds.length, { path: ["holds"], params: { code: "duplicate" }, message: "duplicate" });

@@ -4,6 +4,7 @@ import { LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button, cx, focusRing } from "@/components/ui/button";
 import { Badge, CountBadge } from "@/components/ui/card";
+import { useDocText } from "@/i18n/doc-text";
 import { lowerPlural, lowerSingular, type PartnerEntity } from "../entity";
 
 /** Row data the drawer needs from an entity's list item. */
@@ -97,6 +98,8 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = list;
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const plural = lowerPlural(entity);
+  // FE-I18N-004: panel text in the chosen language; record names and codes are shown as saved.
+  const tx = useDocText();
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -116,7 +119,7 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
   return (
     <aside
       id={partnerDrawerId(entity)}
-      aria-label={entity.plural}
+      aria-label={tx(entity.plural)}
       hidden={!open}
       className={cx(
         "absolute inset-y-0 right-0 z-30 w-full shrink-0 flex-col border-l border-gms-border-drawer bg-gms-surface shadow-gms-overlay sm:w-80 print:hidden",
@@ -125,37 +128,37 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
     >
       <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-gms-border px-4">
         <div className="flex items-center gap-3">
-          <h2 className="text-gms-heading font-semibold text-gms-text">{entity.plural}</h2>
+          <h2 className="text-gms-heading font-semibold text-gms-text">{tx(entity.plural)}</h2>
           {total !== undefined && <CountBadge>{total}</CountBadge>}
         </div>
-        <button type="button" aria-label={`Close ${plural} panel`} onClick={onClose} className={cx("rounded-gms-sm p-1 text-gms-text hover:bg-gms-surface-sunken", focusRing)}>
+        <button type="button" aria-label={tx(`Close ${plural} panel`)} onClick={onClose} className={cx("rounded-gms-sm p-1 text-gms-text hover:bg-gms-surface-sunken", focusRing)}>
           <X size={20} aria-hidden />
         </button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
         <label className="relative block">
-          <span className="sr-only">{`Search ${plural}`}</span>
+          <span className="sr-only">{tx(`Search ${plural}`)}</span>
           <Search size={18} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gms-text" />
           <input
             type="search"
             value={query}
             maxLength={maxSearchLength}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder={searchPlaceholder}
+            placeholder={tx(searchPlaceholder)}
             autoComplete="off"
             className="h-10 w-full rounded-gms-md border border-gms-border bg-gms-surface pl-11 pr-3 text-gms-body text-gms-text outline-none placeholder:text-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20"
           />
         </label>
 
-        <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto pb-4" aria-label={`${entity.singular} list`} aria-busy={list.isPending || isFetchingNextPage || undefined}>
+        <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto pb-4" aria-label={tx(`${entity.singular} list`)} aria-busy={list.isPending || isFetchingNextPage || undefined}>
           {draft && (
             <li>
               <button type="button" aria-current={draftSelected ? "true" : undefined} onClick={onSelectDraft} className={cx(rowBase, rowState(draftSelected), focusRing)}>
                 <Plus size={18} className="mt-0.5 shrink-0 text-gms-text" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-gms-text">{draftRowTitle(entity)}</span>
-                  <span className="block truncate text-gms-body text-gms-text-secondary">Not saved yet</span>
+                  <span className="block truncate font-medium text-gms-text">{tx(draftRowTitle(entity))}</span>
+                  <span className="block truncate text-gms-body text-gms-text-secondary">{tx("Not saved yet")}</span>
                 </span>
                 <Badge variant="draft">Draft</Badge>
               </button>
@@ -172,7 +175,7 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
 
           {list.isError && items.length === 0 && (
             <li role="alert" className="space-y-2 px-3 py-3">
-              <p className="text-gms-body text-gms-text">{loadErrorMessage(list.error, plural)}</p>
+              <p className="text-gms-body text-gms-text">{tx(loadErrorMessage(list.error, plural))}</p>
               <Button onClick={() => void list.refetch()}>Retry</Button>
             </li>
           )}
@@ -187,8 +190,8 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
                   <span className="min-w-0 flex-1">
                     {/* ADR-0021 §4: Code Name (bold) first, Name second. Legacy rows without a code fall back to a placeholder. */}
                     <span className={cx("block truncate font-semibold", text || item.code ? "text-gms-text" : "text-gms-text-placeholder")}>
-                      {text ? text.primary : item.code || "No code name"}
-                      <span className="sr-only">{item.active ? ", active" : ", inactive"}</span>
+                      {text ? text.primary : item.code || tx("No code name")}
+                      <span className="sr-only">{tx(item.active ? ", active" : ", inactive")}</span>
                     </span>
                     {(text ? text.secondary : item.name) && <span className="block truncate text-gms-body text-gms-text-secondary">{text ? text.secondary : item.name}</span>}
                   </span>
@@ -199,19 +202,19 @@ export function PartnerDrawer<TItem extends PartnerListItem>({
           })}
 
           {list.isSuccess && items.length === 0 && (
-            <li className="px-3 py-3 text-gms-body text-gms-text-secondary">{search ? `No ${plural} match "${search}"` : `No ${plural} yet`}</li>
+            <li className="px-3 py-3 text-gms-body text-gms-text-secondary">{search ? tx(`No ${plural} match "${search}"`) : tx(`No ${plural} yet`)}</li>
           )}
 
           {isFetchingNextPage && (
             <li className="flex items-center gap-2 px-3 py-3 text-gms-body text-gms-text-secondary">
               <LoaderCircle size={16} className="animate-spin" aria-hidden />
-              Loading more…
+              {tx("Loading more…")}
             </li>
           )}
 
           {list.isError && items.length > 0 && (
             <li role="alert" className="space-y-2 px-3 py-3">
-              <p className="text-gms-body text-gms-text">{loadErrorMessage(list.error, `more ${plural}`)}</p>
+              <p className="text-gms-body text-gms-text">{tx(loadErrorMessage(list.error, `more ${plural}`))}</p>
               <Button onClick={loadMore}>Retry</Button>
             </li>
           )}

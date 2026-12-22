@@ -100,6 +100,28 @@ All frontend items may start now. Items that read the API (FE-SV-005…008) are 
 | [ ] | BE-SV-305 | backend -> parent | Run inventory suites (`typecheck`, `lint`, `test`, `build`) and PF-SV-R3; record results in `testing.md`; both security reviews once on one source revision; deliver the unchanged contract to frontend | `document/apps/backend/inventory/stock-value/testing.md`, investigation record if a finding | BE-SV-301...304 | All IDs pass; PF targets met or BE-SV-101 raised; reviews recorded | review records |
 | [x] | FE-SV-301 | frontend | UI text and tests only: P/L header tooltip on the list and detail ("Cumulative sales minus cost of goods received (0 = break-even)"); no "-" for P/L when the server sends a value; `noCostCards` caption "n without cost" keeps; update fixtures / tests (`frontend/test/stock-value/**`) to cumulative semantics, zero uses normal text colour; model/formatting unchanged | `frontend/src/features/stock-value/components/**`, `frontend/src/features/stock-value/model.ts`, `frontend/test/stock-value/**`, [ui-spec](../../apps/frontend/stock-value/ui-spec.md) | none (API unchanged; may run in parallel; live check after BE-SV-303) | Tooltip present on both P/L headers; negative red, positive green, zero neutral; tests pass; no API type change | component + model tests |
 
+### SA revision 5 (approved): Stock Adjustment is P/L-neutral (INV-20261221-001)
+
+- **Status:** approved 2026-12-21 ("อนุมัติ revision 5"); BE-SV-501…503 done; both security reviews CLEAR. Design: [decisions — SA revision 5](../../apps/backend/inventory/stock-value/decisions.md#sa-revision-5-approved-stock-adjustment-is-pl-neutral-inv-20261221-001). Ticket: [INV-20261221-001](../investigation/INV-20261221-001-stock-value-adjustment-pl-cost-back.md). No contract or frontend change.
+
+| Done | ID | Owner | Work | Paths | Depends | Acceptance | Tests |
+|---|---|---|---|---|---|---|---|
+| [x] | BE-SV-501 | backend (inventory) | P/L cost side ignores `ADJUST` / `ADJUST_REVERSAL` (`pdoc`, `withPl` path, RANGE `dated`); pure mirror same rule | `backend-api-inventory/src/modules/stock/value.ts` (and `card.ts` only where the `withPl` SQL lives) | approval | Adjustment row P/L delta 0.00; list = detail Total = header; other kinds unchanged | UT-SV-R5-01, IT-SV-R5-01/02 |
+| [x] | BE-SV-502 | backend (inventory) | Unit + DB integration tests on the disposable PG | `backend-api-inventory/test/**` | BE-SV-501 | New IDs pass; R3/R4 regression passes | as above |
+| [x] | BE-SV-503 | backend -> parent | typecheck / lint / test / build; both security reviews once; close the ticket | testing.md, the ticket | BE-SV-502 | All pass; reviews recorded | — |
+
+### SA revision 6 (approved): Reserve shown as OUT, valued at the Reserve price
+
+- **Status:** approved 2026-12-21 ("อนุมัติ revision 6 เริ่มแก้โค้ดได้เลย"); BE-SV-601…603 implemented 2026-12-21 (inventory migration `20261221090000_stock_hold_unit_price`); BE-SV-604 suites and PF-SV-R6 run ([testing](../../apps/backend/inventory/stock-value/testing.md#sa-revision-6-results-be-sv-601604-2026-12-21)), the two security reviews remain with the parent. Design: [decisions — SA revision 6](../../apps/backend/inventory/stock-value/decisions.md#sa-revision-6-approved-reserve-shown-as-out-reserved-goods-valued-at-the-reserve-price-2026-12-21). Contract change (additive): hold API `unitPriceBase`, `stock_hold.unit_price_base`, list/header/totals `reserved*` fields.
+
+| Done | ID | Owner | Work | Paths | Depends | Acceptance | Tests |
+|---|---|---|---|---|---|---|---|
+| [x] | BE-SV-601 | backend (inventory) | Migration `stock_hold.unit_price_base numeric(18,4) NULL CHECK >= 0`; hold apply accepts optional `unitPriceBase` per entry (reserve only), stored outside the request hash | `backend-api-inventory/prisma/**`, `src/modules/stock/holds.ts`, internal hold schema | approval | Price stored / updated / cleared; hash unchanged | IT-SV-R6-04 |
+| [x] | BE-SV-602 | backend (master) | Reserve hold saga sends `unitPriceBase` per stock (line amount × share × stored rate ÷ held basis); one-off back-fill script, pages of 200, idempotent | `backend-api-master/src/trade-document/**`, `src/inventory-client/**`, `src/scripts/**` | BE-SV-601 | Correct price for lot / multi-line / AED; doc discount ignored | UT-SV-R6-02, IT-SV-R6-05 |
+| [x] | BE-SV-603 | backend (inventory) | Stock Value: Reserve view rows + `soldFromReserve`; Balance = on hand; reserve channel; Amount + reservedValue (NULL → card price); `reserved*` fields on list/header/totals | `src/modules/stock/value.ts`, `card.ts` (shared view SQL only), report schemas | BE-SV-601 | Balance = Stock Card; worked example D-R6-6; statement counts unchanged | UT-SV-R6-01, IT-SV-R6-01..03, regression |
+| [x] | BE-SV-604 | backend -> parent | Suites on disposable PG, PF-SV-R6, both security reviews once; verified contract to frontend | testing.md | BE-SV-601..603 | All pass; reviews recorded | — |
+| [x] | FE-SV-601 | frontend | Types for `reserved*`; Amount tooltip / caption "incl. reserved n at Reserve price"; tests | `frontend/src/features/stock-value/**`, `frontend/test/stock-value/**` | BE-SV-603 contract | Caption shown when reserved > 0; tests pass | component + model |
+
 ## Approval and revisions
 
 | Revision | Date | Change | Affected IDs | Status |

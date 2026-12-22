@@ -24,10 +24,10 @@ describe("UT-QA-1130 Quotation body matches Figma", () => {
     expect(form).toContain("<h2 className={ITEM_SECTION_TITLE}>Item</h2>"); // owner 2026-12-15: same heading as every item section
     expect(form).toContain('<h2 className="mb-2 text-base font-semibold text-[#1C252E]">Summary Value</h2>');
     expect(read("src/features/quotation/components/items/ItemTable.tsx")).toContain('<tr className="h-10 bg-[#F9F9F9] font-semibold">');
-    expect(read("src/features/quotation/components/note/DocumentNote.tsx")).toContain('text-sm font-medium text-[#1C252E]">Document Note');
+    expect(read("src/features/quotation/components/note/DocumentNote.tsx")).toContain('text-sm font-medium text-[#1C252E]">{tx("Document Note")}');
     const summary = read("src/features/quotation/components/summary/SummaryValue.tsx");
     expect(summary).toContain("text-[#DF1016]");
-    expect(summary).toContain('label="Service Charge"');
+    expect(summary).toContain('label={tx("Service Charge")}'); // FE-I18N-004: shown in the chosen language
     expect(summary).toContain("h-20 items-center justify-between rounded-lg bg-[#1C252E]");
   });
 });

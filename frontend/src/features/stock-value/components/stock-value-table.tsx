@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
@@ -20,10 +21,10 @@ import {
   PickerGroupTh,
 } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { cardName, detailLine, formatPcs, formatWeight, noCostNote, PL_TOOLTIP, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
+import { AMOUNT_TOOLTIP, cardName, detailLine, formatPcs, formatWeight, noCostNote, PL_TOOLTIP, rowNumber, stockValueHref, unpricedNote, type ListSortKey, type SortDir } from "../model";
 import type { ValueRow, ValueTotals } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
-import { AmountText, PriceBlock, ProfitLossText, UnitText } from "./value-cells";
+import { AmountText, PriceBlock, ProfitLossText, ReservedNote, UnitText } from "./value-cells";
 
 type TableProps = {
   rows: readonly ValueRow[];
@@ -53,6 +54,7 @@ const fromControl = (event: MouseEvent) => (event.target as HTMLElement).closest
  */
 export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onSort, selected, onToggle, onOpen }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const showLocation = isShown(prefs, "location");
   const showLot = isShown(prefs, "lot");
   const showUnit = isShown(prefs, "unit");
@@ -65,11 +67,11 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1200px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Stock value: balance valued at the current price, by stone code, location and lot</caption>
+        <caption className="sr-only">{tx("Stock value: balance valued at the current price, by stone code, location and lot")}</caption>
         <thead className={pickerHead}>
           <tr>
             <PlainTh rowSpan={2} className="w-14">
-              <span className="sr-only">Select</span>
+              <span className="sr-only">{tx("Select")}</span>
             </PlainTh>
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
@@ -85,7 +87,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             <GroupSortTh resizable label="Weight" tone="purple" sort={sort} onSort={onSort} />
             <GroupSortTh resizable label="Price" tone="purple" sort={sort} onSort={onSort} />
             {showUnit && <GroupSortTh resizable label="Unit" tone="purple" sort={sort} onSort={onSort} />}
-            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh resizable label="Amount" tone="purple" sort={sort} onSort={onSort} title={AMOUNT_TOOLTIP} />
           </tr>
         </thead>
         <tbody>
@@ -104,7 +106,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
                 className={cx(pickerRowClass(checked), "group/row h-[66px]")}
               >
                 <td className={pickerCheckCell}>
-                  <input type="checkbox" aria-label={`Select ${name}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
+                  <input type="checkbox" aria-label={tx(`Select ${name}`)} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                 </td>
                 <td className={cx(pickerIndexCell, "pr-3 text-right")}>{rowNumber(page, pageSize, index)}</td>
                 {showLocation && (
@@ -135,6 +137,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
                 )}
                 <td className={cx(numCell, group, "font-semibold")}>
                   <AmountText value={row.amount} />
+                  <ReservedNote part={row} unit={row.priceUnit} className="font-normal" />
                 </td>
                 <td className={cx(numCell)}>
                   <ProfitLossText value={row.profitLoss} />
@@ -146,7 +149,7 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
         <tfoot>
           <tr className="border-t border-gms-border bg-gms-table-total font-semibold">
             <th scope="row" colSpan={labelSpan} className="px-3 py-2 text-left align-middle">
-              <span className="pl-[60px]">Total</span>
+              <span className="pl-[60px]">{tx("Total")}</span>
             </th>
             <td className={numCell}>{formatPcs(totals.balancePcs)}</td>
             <td className={numCell}>{formatWeight(totals.balanceWeightCt, nf.weightPlaces)}</td>
@@ -154,11 +157,12 @@ export function StockValueTable({ rows, totals, page, pageSize, prefs, sort, onS
             {showUnit && <td />}
             <td className={numCell}>
               <AmountText value={totals.amount} />
-              {totals.unpricedCards > 0 && <div className={cx(pickerSub, "font-normal")}>{unpricedNote(totals.unpricedCards)}</div>}
+              {totals.unpricedCards > 0 && <div className={cx(pickerSub, "font-normal")}>{tx(unpricedNote(totals.unpricedCards))}</div>}
+              <ReservedNote part={totals} unit={null} className="font-normal" />
             </td>
             <td className={numCell}>
               <ProfitLossText value={totals.profitLoss} />
-              {totals.noCostCards > 0 && <div className={cx(pickerSub, "font-normal")}>{noCostNote(totals.noCostCards)}</div>}
+              {totals.noCostCards > 0 && <div className={cx(pickerSub, "font-normal")}>{tx(noCostNote(totals.noCostCards))}</div>}
             </td>
           </tr>
         </tfoot>

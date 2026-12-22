@@ -64,6 +64,11 @@ export type LocationOption = { id: string; label: string };
 /** ADR-0068 D1: the single key for every location (including ones added later); never combined with ids. */
 export const ALL_LOCATIONS = "all";
 export const ALL_LOCATIONS_LABEL = "All locations";
+
+/** i18n FE-I18N-004: "All locations" is shown in the chosen language; Location Master names stay as saved. */
+export function localizedLocationLabel(option: LocationOption, tx: (text: string) => string): string {
+  return option.id === ALL_LOCATIONS ? tx(option.label) : option.label;
+}
 /** backend-api-master `locationMaster.userOptions`: the active Location Master rows. */
 export type LocationOptionsOutput = { items: readonly { id: string; name: string }[] };
 

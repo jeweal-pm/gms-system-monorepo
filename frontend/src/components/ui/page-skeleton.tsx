@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 
 /**
@@ -11,10 +12,12 @@ export function Bone({ className = "", style }: { className?: string; style?: CS
   return <span aria-hidden className={`gms-bone block rounded-gms-sm ${className}`} style={style} />;
 }
 
-function Frame({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
+function Frame({ label, className = "", children }: { label?: string; className?: string; children: ReactNode }) {
+  // i18n FE-I18N-003: the default screen-reader label follows the language.
+  const t = useTranslations("common");
   return (
     <div role="status" aria-busy="true" aria-live="polite" data-page-skeleton className={`h-full min-h-0 bg-gms-page ${className}`}>
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? t("loading")}</span>
       {children}
     </div>
   );
@@ -63,7 +66,7 @@ function TableBones({ rows, columns = 8, rowHeight = "h-14" }: { rows: number; c
  * Transaction document (Quotation, Memo, PO, Purchase, Load to Stock, …): number + status and the action buttons,
  * the header fields, the item table with its photo tile, then Document Note beside Summary Value.
  */
-export function DocumentFormSkeleton({ label = "Loading…" }: { label?: string }) {
+export function DocumentFormSkeleton({ label }: { label?: string }) {
   return (
     <Frame label={label} className="flex flex-col gap-4 px-6 py-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -120,7 +123,7 @@ export function DocumentFormSkeleton({ label = "Loading…" }: { label?: string 
 }
 
 /** Report / outstanding list: title, the filter toolbar, a table of rows and the pager. */
-export function ReportListSkeleton({ label = "Loading…", title = true }: { label?: string; title?: boolean }) {
+export function ReportListSkeleton({ label, title = true }: { label?: string; title?: boolean }) {
   return (
     <Frame label={label} className="flex flex-col gap-4 px-6 py-6">
       {title && <Bone className="h-7 w-48" />}
@@ -150,7 +153,7 @@ export function ReportListSkeleton({ label = "Loading…", title = true }: { lab
 }
 
 /** Setup / master data pages: title, a search + add bar, and a list of records. */
-export function SetupPageSkeleton({ label = "Loading…" }: { label?: string }) {
+export function SetupPageSkeleton({ label }: { label?: string }) {
   return (
     <Frame label={label} className="flex flex-col gap-4 px-6 py-6">
       <div className="flex items-center justify-between">
@@ -166,7 +169,7 @@ export function SetupPageSkeleton({ label = "Loading…" }: { label?: string }) 
 }
 
 /** Home and the Setup hub: a grid of menu cards. */
-export function CardGridSkeleton({ label = "Loading…" }: { label?: string }) {
+export function CardGridSkeleton({ label }: { label?: string }) {
   return (
     <Frame label={label} className="px-6 py-8 md:px-12">
       <div className="mx-auto flex max-w-[1035px] flex-col gap-6">
