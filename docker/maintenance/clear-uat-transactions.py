@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import shutil
 import subprocess
 import uuid
@@ -68,7 +69,7 @@ def checked_target(root: Path, bucket: str, key: str) -> Path | None:
             info = current.lstat()
         except FileNotFoundError:
             return None
-        if info.is_symlink():
+        if stat.S_ISLNK(info.st_mode):
             raise RuntimeError("A transaction attachment path contains a symbolic link; no cleanup was performed.")
     if not target.is_file():
         raise RuntimeError("A transaction attachment path is not a regular file; no cleanup was performed.")
