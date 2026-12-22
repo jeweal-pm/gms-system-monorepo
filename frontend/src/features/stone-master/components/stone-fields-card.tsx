@@ -11,6 +11,7 @@ import { optionLabel, PART_OPTION, sizeAfterShapeChange, sizesForShape, type Sto
 import type { StonePage } from "../kinds";
 import type { StoneFormValues } from "../schema";
 import { isPartRequired, PART_FIELD, PART_LABEL, type PartKey } from "../stone-code";
+import { useDocText } from "@/i18n/doc-text";
 import { CopyCodeButton } from "./copy-code-button";
 import { PartOrderList } from "./part-order-list";
 
@@ -45,6 +46,7 @@ export function StoneFieldsCard({ idPrefix: ID, page, form, readOnly, options, a
   const { errors } = useFormState({ control });
   const [mode, shapeId, manualCode, partOrder] = useWatch({ control, name: ["mode", "shapeId", "code", "partOrder"] });
   const status = options.status;
+  const tx = useDocText();
 
   const textFields = page.fields !== "stoneCode" && (
     <>
@@ -119,7 +121,7 @@ export function StoneFieldsCard({ idPrefix: ID, page, form, readOnly, options, a
             name="mode"
             render={({ field }) => (
               <fieldset className="flex items-center gap-6" disabled={readOnly}>
-                <legend className="sr-only">Code mode</legend>
+                <legend className="sr-only">{tx("Code mode")}</legend>
                 {(["MANUAL", "AUTO"] as const).map((value) => (
                   <label key={value} className={cx("inline-flex items-center gap-2 text-gms-body text-gms-text", readOnly ? "cursor-default" : "cursor-pointer")}>
                     <input
@@ -136,7 +138,7 @@ export function StoneFieldsCard({ idPrefix: ID, page, form, readOnly, options, a
                       }}
                       className="h-5 w-5 accent-[var(--color-gms-primary)]"
                     />
-                    {value === "MANUAL" ? "Manual Code" : "Auto Code"}
+                    {tx(value === "MANUAL" ? "Manual Code" : "Auto Code")}
                   </label>
                 ))}
               </fieldset>
@@ -154,9 +156,9 @@ export function StoneFieldsCard({ idPrefix: ID, page, form, readOnly, options, a
               <CopyCodeButton value={mode === "AUTO" ? autoCode : (manualCode ?? "").toUpperCase()} />
             </div>
             <p className="mt-1 text-gms-label text-gms-text-secondary">
-              {mode === "AUTO"
+              {tx(mode === "AUTO"
                 ? 'Auto Code: built from the parts below, in their order: the first two together, then "-", then the rest (e.g. RUB1.0-RDDEX). Choose Manual Code to type your own.'
-                : "Manual Code: you can change the code freely. Choosing Auto Code again replaces it with the code built from the parts."}
+                : "Manual Code: you can change the code freely. Choosing Auto Code again replaces it with the code built from the parts.")}
             </p>
           </div>
           <Controller

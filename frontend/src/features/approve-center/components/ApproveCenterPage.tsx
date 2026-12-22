@@ -54,6 +54,8 @@ import { ApproveMenuSelect } from "./ApprovePanel";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 import { ReviewDialog } from "./ReviewDialog";
 import type { PreviewDetail } from "../preview";
+import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 /** `/approve` (Q-AP-04): opens the first visible menu with pending documents, else the first visible menu, in this tab. */
 export function ApproveLanding() {
@@ -61,6 +63,7 @@ export function ApproveLanding() {
   const { countOf, counts } = useApprovalCounts(mine);
   const replace = useTabReplace();
   const settled = !isPending && counts.every((count) => count.status !== "pending");
+  const tx = useDocText();
   const target = settled ? landingMenu(menus, countOf) : null;
   useEffect(() => {
     if (target) replace(approveMenuHref(target.slug));
@@ -75,16 +78,18 @@ export function ApproveLanding() {
     );
   }
   return (
-    <ReportListSkeleton label="Opening Approve…" />
+    <ReportListSkeleton label={tx("Opening Approve…")} />
   );
 }
 
 /** The Approve panel itself is drawn by the App Shell (ShellApprovePanel), full height beside the sidebar (sources 01/02). */
 function PageFrame({ beforeTitle, title, children }: { beforeTitle?: ReactNode; title: string; children: ReactNode }) {
+  // FE-I18N-004: "Approve" / the menu name in the chosen language.
+  const tx = useDocText();
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-gms-page px-4 py-6 lg:pl-6">
       {beforeTitle}
-      <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{title}</h1>
+      <h1 className="mb-4 text-gms-title font-semibold text-gms-text">{tx(title)}</h1>
       {children}
     </div>
   );
@@ -95,16 +100,17 @@ function PageFrame({ beforeTitle, title, children }: { beforeTitle?: ReactNode; 
  * same; it is disabled because there is nothing to search.
  */
 function IdleSearch({ menu }: { menu: ApproveMenu }) {
+  const tx = useDocText();
   return (
     <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
       <label className="relative block w-full sm:w-[360px]">
-        <span className="sr-only">Search {menu.label} approvals</span>
+        <span className="sr-only">{tx(`Search ${menu.label} approvals`)}</span>
         <Search aria-hidden size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gms-text-placeholder" />
         <input
           type="search"
           disabled
           data-idle-search
-          placeholder={searchPlaceholder(menu)}
+          placeholder={tx(searchPlaceholder(menu))}
           className="h-9 w-full cursor-not-allowed rounded-gms-md border border-gms-border bg-gms-surface pr-9 pl-10 text-gms-body text-gms-text placeholder:text-gms-text-placeholder"
         />
       </label>
@@ -189,6 +195,8 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<string, RowError>>(new Map());
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  // FE-I18N-004: page text in the chosen language (buttons, dialogs and toasts also translate in the shared components).
+  const tx = useDocText();
   const [confirmPending, setConfirmPending] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   // Rev 2 (FE-AP-013): the row whose document preview modal is open.
@@ -376,7 +384,7 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
     content = (
       <HeadedEmpty>
         <div role="alert" className="flex flex-col items-center gap-3 px-4 py-16 text-center text-gms-body text-gms-text">
-          {loadError.message}
+          {tx(loadError.message)}
           {loadError.retry && <Button onClick={() => void list.refetch()}>Retry</Button>}
         </div>
       </HeadedEmpty>
@@ -404,9 +412,9 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
       <>
         {loadError && (
           <p role="alert" className="mb-2 text-gms-body text-gms-danger">
-            {loadError.message}{" "}
+            {tx(loadError.message)}{" "}
             <button type="button" className={cx("underline", focusRing)} onClick={() => void list.refetch()}>
-              Retry
+              {tx("Retry")}
             </button>
           </p>
         )}
@@ -429,7 +437,7 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 text-gms-label text-gms-text-secondary">
-          <span>{showingText(rows.length, q, count)}</span>
+          <span>{tx(showingText(rows.length, q, count))}</span>
           {list.hasNextPage && (
             <Button loading={list.isFetchingNextPage} loadingLabel="Loading…" onClick={() => void list.fetchNextPage()}>
               Load more
@@ -443,28 +451,35 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
   return (
     <div ref={containerRef} className="flex min-h-0 flex-1 flex-col">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        {selectedRows.length > 0 || running ? (
-          <div role="group" aria-label="Selected documents" className="flex flex-wrap items-center gap-3 text-gms-body">
-            <span>{selectedRows.length} selected</span>
-            {running ? (
-              <>
-                <span aria-live="polite">{progress}</span>
-                <Button onClick={() => (cancelRef.current = true)}>Cancel</Button>
-              </>
-            ) : (
-              <>
+        {running ? (
+          <div role="group" aria-label={tx("Selected documents")} className="flex flex-wrap items-center gap-3 text-gms-body">
+            <span>{tx(`${selectedRows.length} selected`)}</span>
+            <span aria-live="polite">{progress === null ? null : tx(progress)}</span>
+            <Button onClick={() => (cancelRef.current = true)}>Cancel</Button>
+          </div>
+        ) : selectedRows.length > 0 ? (
+          // Owner 2026-12-17: the same selection bar as the pickers' modals — "n selected · Select all (n)", the
+          // Approve selected action, and ✕ to clear on the right.
+          <div className="min-w-[280px] flex-1 sm:mr-6">
+            <ItemSelectionBar
+              inline
+              count={selectedRows.length}
+              total={rows.length}
+              allSelected={selectedRows.length >= rows.length}
+              onSelectAll={() => setSelected(new Set(rows.map((row) => row.id)))}
+              onClear={() => setSelected(new Set())}
+              actions={
                 <Button variant="primary" onClick={() => setConfirm({ kind: "bulk", rows: selectedRows, ...bulkConfirm(selectedRows.length) })}>
-                  Approve selected
+                  {tx("Approve selected")}
                 </Button>
-                <Button onClick={() => setSelected(new Set())}>Clear</Button>
-              </>
-            )}
+              }
+            />
           </div>
         ) : (
           <span />
         )}
         <label htmlFor={searchId} className="relative block w-full sm:w-[360px]">
-          <span className="sr-only">Search {menu.label} approvals</span>
+          <span className="sr-only">{tx(`Search ${menu.label} approvals`)}</span>
           <Search aria-hidden size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gms-text-placeholder" />
           <input
             ref={searchRef}
@@ -472,7 +487,7 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
             type="search"
             value={text}
             maxLength={SEARCH_MAX}
-            placeholder={searchPlaceholder(menu)}
+            placeholder={tx(searchPlaceholder(menu))}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape") setText("");
@@ -480,7 +495,7 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
             className={cx("h-9 w-full rounded-gms-md border border-gms-border bg-gms-surface pr-9 pl-10 text-gms-body text-gms-text placeholder:text-gms-text-placeholder", focusRing)}
           />
           {text && (
-            <button type="button" aria-label="Clear search" onClick={() => setText("")} className={cx("absolute top-1/2 right-2 -translate-y-1/2 rounded-gms-sm text-gms-text-secondary", focusRing)}>
+            <button type="button" aria-label={tx("Clear search")} onClick={() => setText("")} className={cx("absolute top-1/2 right-2 -translate-y-1/2 rounded-gms-sm text-gms-text-secondary", focusRing)}>
               <X aria-hidden size={16} />
             </button>
           )}
@@ -510,11 +525,11 @@ export function PendingApprovals({ menu, count }: { menu: AvailableMenu; count?:
         open={confirm !== null}
         title={confirm?.title ?? ""}
         body={confirm?.body ?? ""}
-        cancelLabel="Cancel"
-        confirmLabel="Approve"
+        cancelLabel={tx("Cancel")}
+        confirmLabel={tx("Approve")}
         // Owner 2026-11-12: Approve confirms in the primary green (like the row's Approve), not the destructive red.
         confirmVariant="primary"
-        pendingLabel="Approving…"
+        pendingLabel={tx("Approving…")}
         pending={confirmPending}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {

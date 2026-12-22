@@ -160,7 +160,7 @@ describe.runIf(canRun)("IT-STL stock transfer location on PostgreSQL", () => {
       const summary = await approver.call("GET", "/approval/summary");
       expect(summary.body.items).toContainEqual({ type: LEAF, count: expect.any(Number) });
       const pending = await approver.call("GET", `/approval/pending?type=${LEAF}&q=${encodeURIComponent(created.body.docNo)}`);
-      expect(pending.body.items).toEqual([expect.objectContaining({ id: created.body.id, partyName: "IT edited", totalPcs: 5, totalWeightCt: "2.500", lineCount: 1, revisionCount: 0 })]);
+      expect(pending.body.items).toEqual([expect.objectContaining({ id: created.body.id, partyName: "IT edited", totalPcs: 5, totalWeightCt: "2.500", lineCount: 1, revisionCount: 0, version: 3 })]);
       const stale = await approver.call("POST", `/stock-transfer-location/${created.body.id}/approve`, { expectedVersion: 2 });
       expect(stale.body.error).toMatchObject({ code: "VERSION_CONFLICT", details: { currentVersion: 3 } });
       const noRight = await maker.call("POST", `/stock-transfer-location/${created.body.id}/approve`, { expectedVersion: 3 });

@@ -10,6 +10,10 @@ import {
   priceCaption,
   priceTooltip,
   profitTone,
+  hasReserved,
+  reservedCaption,
+  reservedQuantity,
+  reservedTooltip,
   stateToSearch,
   stockValueHref,
   STOCK_VALUE_HREF,
@@ -95,7 +99,9 @@ describe("UT-SV-04 Profit/Loss tone", () => {
     expect(profitTone("-47120.00")).toBe("negative");
     expect(profitTone("-0.01")).toBe("negative");
     expect(profitTone("-0.00")).toBe("normal");
-    expect(profitTone("120.50")).toBe("normal");
+    expect(profitTone("120.50")).toBe("positive");
+    expect(profitTone("0.00")).toBe("normal");
+    expect(profitTone(null)).toBe("normal");
     expect(profitTone("0.00")).toBe("normal");
     expect(profitTone(null)).toBe("normal");
   });
@@ -140,5 +146,31 @@ describe("UT-SV-12 tokens (FE-SV-001)", () => {
     // The shipped Stock Card tokens are untouched.
     expect(css).toContain("--color-gms-group-purple-hover: #ddd7e4;");
     expect(css).toContain("--color-gms-group-purple-cell: #f6f2fb;");
+  });
+});
+
+describe("FE-SV-601 reserved caption (stock-value SA rev 6, D-R6-5)", () => {
+  const part = { reservedPcs: 2, reservedWeightCt: "2.000", reservedValue: "6000.00" };
+  const none = { reservedPcs: 0, reservedWeightCt: "0.000", reservedValue: "0.00" };
+  const money = numberFormatFor({ weightPlaces: 3, pricePlaces: 2 }).money;
+
+  it("only a reserved quantity shows; weight alone counts", () => {
+    expect(hasReserved(part)).toBe(true);
+    expect(hasReserved(none)).toBe(false);
+    expect(hasReserved({ reservedPcs: 0, reservedWeightCt: "0.010" })).toBe(true);
+  });
+
+  it("the quantity follows the price unit: ct by weight, pcs by piece, both otherwise", () => {
+    expect(reservedQuantity(part, "CT", 3)).toBe("2.000 ct");
+    expect(reservedQuantity(part, "PCS", 3)).toBe("2 pcs");
+    expect(reservedQuantity(part, "MIXED", 2)).toBe("2 pcs, 2.00 ct");
+    expect(reservedQuantity(part, null, 2)).toBe("2 pcs, 2.00 ct");
+  });
+
+  it("caption and hover text; nothing when nothing is reserved", () => {
+    expect(reservedCaption(part, "PCS", 3)).toBe("incl. reserved 2 pcs at Reserve price");
+    expect(reservedCaption(none, "CT", 3)).toBe("");
+    expect(reservedTooltip(part, 3, money)).toBe("Reserved 2 pcs, 2.000 ct valued at the Reserve price: 6,000.00");
+    expect(reservedTooltip(none, 3, money)).toBeUndefined();
   });
 });

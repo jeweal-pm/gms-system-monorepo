@@ -97,3 +97,81 @@ No unresolved N+1.
 - Security reviews (`sec-auditor` + `security-auditor`, one pass on this source revision) — parent, not run here; BE-SL-008 stays open until recorded.
 - DO-SL-001 (devops note), inventory RSS / p95 for a 200-line approve (shared with BE-LS-012).
 - Observation for investigation (not changed, outside Sale scope): Load to Stock `insertOp(header.applied_revision + 1)` reuses the revision of a refused op, so a retry after a refused UPDATE/DELETE of the same load would hit `master_sync_op_load_revision_key` (500). Sale avoids it by taking the next free revision.
+
+## SA revision 2: From Memo Out (pending-review)
+
+Status **approved** 2026-12-18; plan as below, results in "Backend verification record (rev 2)". (Originally pending-review 2026-12-18, [ADR-0069](../../../../adr/0069-sale-from-memo-out.md)). Real PostgreSQL for every persistence path; existing suites must pass unchanged.
+
+### Master
+
+| ID | Target | Check |
+|---|---|---|
+| UT-SL-M21 | planner `MEMO_OUT` | want − applied per Memo Out line; cap = qty − returned − sold + own; lot settle oldest seq over `pcs − settled − sold`; release newest first; hash unchanged for v1/v2 lines |
+| IT-SL-M21 | migration | CHECKs reject `returned + sold > qty` (line and alloc); recreated open index used (EXPLAIN); shape CHECKs on consumption tables; down script refuses with data |
+| IT-SL-M22 | search | same customer + currency only; APPROVED, not deleted; outstanding > 0; own + memo lines; q / dates / exclude / keyset; 1 page query; no cost / vendor fields |
+| IT-SL-M23 | consume memo stock line | `memo_out_line.sold += q`, alloc sold, Memo Stock `reserved → sold`; Purchase Sold group lists it; Memo Outstanding › Vendor moves Memo Out → Sold |
+| IT-SL-M24 | consume own line | `sale_consumption_own_line` with `memo_out_line_id`; allocation rows returned; no Memo Stock change |
+| IT-SL-M25 | unavailable | other customer / currency / deleted / not approved / manual line → `LINE_UNAVAILABLE`, nothing changed |
+| IT-SL-M26 | concurrency | parallel Sale + Memo Out Return on one line totalling > qty → one refused, CHECK holds, no deadlock; two Sales likewise |
+| IT-SL-M27 | Memo Out used | auto-approved Memo Out update/delete after a sale → `MEMO_OUT_IN_USE` usedBy Sale no.; after the Sale releases, allowed again |
+| IT-SL-M28 | outstanding readers | Memo Out Return picker / caps / settle and Memo Outstanding › Customer exclude sold; `memoOut.get` returns sold |
+| IT-SL-M29 | idempotency / release | replay same r + hash no double move; release restores outstanding; release below `purchased` → `IN_USE` |
+
+### Inventory
+
+| ID | Target | Check |
+|---|---|---|
+| UT-SL-B21 | schemas | `MEMO_OUT` requires `memoOutLineId`, refuses other refs; duplicate; caps |
+| IT-SL-B21 | picker proxy | `sale:VIEW` only; bounds; master 503 mapping |
+| IT-SL-B22 | save / prepare | CLOSED / UNAVAILABLE → `SALE_REFERENCE_INVALID`; over cap → `exceeds_outstanding`; stone fields from master, client values ignored |
+| IT-SL-B23 | apply own Memo Out line | `memo_out → sold` only (on_hand unchanged), `SALE_OUT`, `sale_line_alloc`; Memo Out `stock_hold` rows unchanged; `pcs = Σ buckets` |
+| IT-SL-B24 | release / refusal | edit down, delete, master refusal → `sold → memo_out`, `SALE_OUT_REVERSAL`; Reserve-origin rows still go `→ reserved` + hold (ADR-0058 regression) |
+| IT-SL-B25 | mixed Sale | RESERVE + STOCK + OWN_STOCK + MEMO_OUT in one Sale; one master call; correct buckets each |
+| IT-SL-B26 | crash | kill after master 200 before tx1 → re-drive completes once |
+| PF-SL-R2 | budgets | consumption ≤ 14 statements at 200 lines; tx1 memo-out branch ≤ 4; picker 1 master page query |
+
+Stock Card / Stock Value checks: UT/IT-SC-R3-* and UT/IT-SV-R4-* in their decision deltas (BE-SL-207/208).
+
+### Backend verification record (rev 2, BE-SL-201…209, 2026-12-18)
+
+Disposable PostgreSQL 18.6 (`f1-it-pg`, port 55448, tmpfs; auth → master → inventory `migrate deploy`). Tests ran inside `f1-system-backend-api-inventory-1`, one file at a time, with `--maxWorkers=1`. The dev database was never used for tests.
+
+| Suite | Result |
+|---|---|
+| master `tsc --noEmit` / eslint `src test` | clean (host run; the 1 GiB master container runs out of heap on `tsc`) |
+| master unit (all, 120 files) incl. new `test/inventory-internal/sale-consumption-memo-out.test.ts` (UT-SL-M21) | 940 passed |
+| master DB `sale-consumption` (+ IT-SL-M21, M22…M25/M27/M29 Memo Stock line, M26 concurrency) | 14 / 14 |
+| master DB `inventory-internal`, `lot-based-stock`, `memo-out-return`, `memo-out`, `memo-outstanding-customer`, `memo-outstanding`, `reserve`, `soft-delete`, `purchase` | all pass |
+| inventory `tsc` / eslint `src test` | clean |
+| inventory unit (all) incl. UT-SL-B21, UT-SC-R3-01, UT-SV-R4-01 | 247 passed |
+| inventory DB new `test/sale/memo-out.db.integration.test.ts` (IT-SL-B21…B25 own stock; IT-SC-R3-01…05; IT-SV-R4-01…03 with A-1…A-4) | 3 / 3 |
+| inventory DB `sale`, `own-reserve`, `own-stock`, `stock-card`, `stock-value` (updated to A-2: memo-out cost in Amount, memo fields in totals, cards with only memo-out listed), `stock-value-pl`, `stock-value-fx`, `aging-stock` | all pass |
+
+Updated existing expectations:
+
+- the `prepareRequest` shape (`memoOutLineIds: []`);
+- the Stock Card registry test (the book view now carries the `soldFromMemoOut` add-back);
+- the Memo Out Return / Outstanding unit fixtures (`sold_*`);
+- the Stock Value amounts and totals, following owner amendment A-2.
+
+**N+1 review (per endpoint):**
+
+| Endpoint | Statements |
+|---|---|
+| `GET /sale/memo-out-lines` | master search: 1 page query (measured, IT-SL-M22) |
+| `POST /sale/prepare` with `memoOutLineIds` | ≤ 5 queries (measured); the memo-out read runs alongside the photo refs |
+| Consumption `MEMO_OUT` | + 3 lock statements (headers, lines, allocations, by `ANY(ids)`) and ≤ 2 grouped `sold` UPDATEs, whatever the line count |
+| inventory tx1 own settle | 1 grouped UPDATE for reserved → sold and memo_out → sold |
+| Stock Card / Stock Value | the add-back and the memo channel run inside the same statement; counts unchanged (list 1, header 1, transactions 2) |
+| Memo Out Return / Memo Outstanding | same statements, with the `sold` columns added |
+
+**Not run / open:**
+
+- PF-SL-R2: consumption statement count with 200 MEMO_OUT lines was not measured. The existing NP-SL-M (≤ 10 statements, RESERVE / STOCK) passes.
+- IT-SL-B25: a mixed RESERVE + STOCK + OWN_STOCK + MEMO_OUT Sale was not covered.
+- IT-SL-B26: crash re-drive was not covered.
+- Concurrency of a Sale with a Memo Out Return on one line was not covered; the IT covers two parallel Sales. The CHECKs and the shared lock order guard it.
+- IT-SL-M21: the new down script was not executed.
+- PF-SV-R4 was not re-measured.
+- BE-SL-210: the security reviews belong to the parent.
+

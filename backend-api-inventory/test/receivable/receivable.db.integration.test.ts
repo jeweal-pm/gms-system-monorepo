@@ -657,7 +657,7 @@ describe.runIf(canRun)("IT-RC receivable on PostgreSQL", () => {
     const bySale = await approver.call("GET", `/approval/pending?type=receivable&q=${encodeURIComponent(s2.docNo)}`);
     expect(bySale.body.items).toEqual([{
       id: big.body.id, docNo: big.body.docNo, docDate: DATE, partyName: `RC Inv Customer A ${TAG}`, submittedAt: expect.any(String), submittedByName: "Receivable Maker",
-      totalPcs: 0, totalWeightCt: "0.000", value: "200.00", currency: "THB", revisionCount: 0, lineCount: 2, dueDate: null,
+      totalPcs: 0, totalWeightCt: "0.000", value: "200.00", currency: "THB", revisionCount: 0, version: expect.any(Number), lineCount: 2, dueDate: null,
     }]);
     const byQty = await approver.call("GET", `/approval/pending?type=receivable&q=PEND-${TAG}&sort=qty&dir=desc&limit=1`);
     expect(byQty.body.items.map((row: any) => row.id)).toEqual([big.body.id]);

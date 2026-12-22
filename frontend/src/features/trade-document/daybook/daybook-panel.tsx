@@ -23,6 +23,7 @@ import {
   type PrintSource,
 } from "./model";
 import type { DaybookController } from "./use-daybook";
+import { useDocText } from "@/i18n/doc-text";
 
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 
@@ -97,6 +98,8 @@ export function DaybookPanel({
   const titleId = useId();
   const [toast, setToast] = useState<string | null>(null);
   const exporter = useExportPrint();
+  // FE-I18N-004: the Daybook rail panel of every document page.
+  const tx = useDocText();
 
   const parties = partyOptions ?? partyOptionsOf(host.partySource, daybook?.config.partyKind ?? null);
   const countData = counts?.isError ? undefined : counts?.data;
@@ -151,12 +154,12 @@ export function DaybookPanel({
     >
       <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
         <h2 id={titleId} className="text-lg font-semibold text-[#1C252E]">
-          Daybook
+          {tx("Daybook")}
         </h2>
         {host.onClose && (
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tx("Close")}
             onClick={host.onClose}
             className="inline-flex size-8 items-center justify-center rounded-full bg-[#F6F7F8] text-[#1C252E] hover:bg-[#EEF0F2]"
           >
@@ -170,26 +173,26 @@ export function DaybookPanel({
 
       {canSelect && items.length > 0 && (
         <div className="flex items-center gap-3 border-b border-[#E3E6EA] px-5 py-3 text-[13px] text-[#6B7480]">
-          <DaybookCheckbox label="Select all" state={selectAllState(selected, loadedIds)} onChange={selectAll} />
+          <DaybookCheckbox label={tx("Select all")} state={selectAllState(selected, loadedIds)} onChange={selectAll} />
           <span aria-hidden className="flex-1">
-            Select all
+            {tx("Select all")}
           </span>
-          <span aria-live="polite">{total !== undefined ? documentsText(total) : ""}</span>
+          <span aria-live="polite">{total !== undefined ? tx(documentsText(total)) : ""}</span>
         </div>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pending ? (
-          <p className="py-16 text-center text-sm text-[#6B7480]">Loading…</p>
+          <p className="py-16 text-center text-sm text-[#6B7480]">{tx("Loading…")}</p>
         ) : failed ? (
-          <p className="py-16 text-center text-sm text-[#E5484D]">{state.errorMessage}</p>
+          <p className="py-16 text-center text-sm text-[#E5484D]">{state.errorMessage && tx(state.errorMessage)}</p>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-4 py-20 text-sm text-[#6B7480]">
             <DaybookEmptyIcon className="size-12 text-[#1C252E]" />
-            {emptyText}
+            {tx(emptyText)}
           </div>
         ) : (
-          <ul aria-label="Documents">
+          <ul aria-label={tx("Documents")}>
             {items.map((item) => {
               const mark = dot(item.status);
               const isSelected = selected.includes(item.id);
@@ -198,15 +201,15 @@ export function DaybookPanel({
                 <li key={item.id} className={cx("flex items-center gap-3 px-5", isSelected ? "bg-[#E6F1F1]" : "hover:bg-[#F6F7F8]")}>
                   {canSelect && (
                     <DaybookCheckbox
-                      label={`Select ${item.docNo}`}
+                      label={tx(`Select ${item.docNo}`)}
                       state={isSelected ? "checked" : "unchecked"}
                       disabled={blocked}
-                      title={blocked ? CAP_TEXT : undefined}
+                      title={blocked ? tx(CAP_TEXT) : undefined}
                       onChange={() => daybook?.dispatch({ type: "toggle", id: item.id })}
                     />
                   )}
                   <Link href={href(item.id)} className="flex min-w-0 flex-1 items-start gap-3 py-2.5 text-left">
-                    <span role="img" aria-label={mark.label} title={mark.label} className={`mt-1.5 size-2 shrink-0 rounded-full ${mark.className}`} />
+                    <span role="img" aria-label={tx(mark.label)} title={tx(mark.label)} className={`mt-1.5 size-2 shrink-0 rounded-full ${mark.className}`} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm text-[#1C252E]">{item.docNo}</span>
                       <span className="block truncate text-xs text-[#6B7480]">{item.name}</span>
@@ -221,7 +224,7 @@ export function DaybookPanel({
             })}
             {state.isError && (
               <li role="alert" className="px-5 pt-2 text-center text-xs text-[#E5484D]">
-                {LOAD_MORE_ERROR}
+                {tx(LOAD_MORE_ERROR)}
               </li>
             )}
             {state.hasMore && (
@@ -232,7 +235,7 @@ export function DaybookPanel({
                   disabled={state.loadingMore}
                   className="h-9 rounded-lg border border-[#E3E6EA] px-4 text-sm text-[#1C252E] hover:bg-[#F6F7F8] disabled:opacity-50"
                 >
-                  {state.loadingMore ? "Loading…" : "Load more"}
+                  {tx(state.loadingMore ? "Loading…" : "Load more")}
                 </button>
               </li>
             )}
@@ -243,21 +246,21 @@ export function DaybookPanel({
       {canSelect && selected.length > 0 && (
         <footer className="flex items-center gap-3 border-t border-[#E3E6EA] px-5 py-3">
           <span aria-live="polite" className="flex-1 text-sm font-semibold text-[#1C252E]">
-            {selected.length} selected
+            {tx(`${selected.length} selected`)}
           </span>
           <button
             type="button"
             onClick={() => daybook?.dispatch({ type: "clear" })}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-[#1C252E] hover:bg-[#F6F7F8]"
           >
-            <X aria-hidden className="size-4" /> Clear
+            <X aria-hidden className="size-4" /> {tx("Clear")}
           </button>
           <button
             type="button"
             onClick={print}
             className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#0E5E63] px-4 text-sm font-medium text-white hover:bg-[#0B4B4F] disabled:opacity-50"
           >
-            <Printer aria-hidden className="size-[18px]" /> Print report
+            <Printer aria-hidden className="size-[18px]" /> {tx("Print report")}
           </button>
         </footer>
       )}

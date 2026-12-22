@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { formatShortDate, hasRate, isForeign, receivableHref, RECEIVABLES_EMPTY, RECEIVABLES_ERROR, truncatedNote, type Money } from "../model";
 import type { OsReceivableRow, SaleHistory } from "../types";
 import { isShown, type ViewPrefs } from "../view-prefs";
@@ -30,7 +31,7 @@ type Props = {
 };
 
 /** Memo Outstanding child-row tokens (outstanding-table.tsx `ItemRow` / item status rows). */
-export const childRow = "border-t border-gms-border bg-gms-surface-muted";
+export const childRow = "gms-tint border-t border-gms-border bg-gms-surface-muted";
 const childCell = "px-3 py-2.5 align-middle";
 const childNum = "px-3 py-2.5 text-right align-middle tabular-nums whitespace-nowrap";
 const caption = "block text-gms-label text-gms-text-secondary";
@@ -38,6 +39,7 @@ const caption = "block text-gms-label text-gms-text-secondary";
 const noteCell = "px-12 py-2.5 text-gms-label text-gms-text-secondary whitespace-normal";
 
 export function ReceivableRows({ id, row, history, loading, failed, onRetry, colSpan, prefs, companyCurrency, canOpenReceivable, money }: Props) {
+  const tx = useDocText();
   const note = (content: ReactNode, rowId = id) => (
     <tr id={rowId} className={childRow}>
       <td colSpan={colSpan} className={noteCell}>
@@ -49,15 +51,15 @@ export function ReceivableRows({ id, row, history, loading, failed, onRetry, col
     return failed && !loading
       ? note(
           <span role="alert">
-            {`${RECEIVABLES_ERROR} `}
+            {`${tx(RECEIVABLES_ERROR)} `}
             <button type="button" onClick={onRetry} className={cx("font-medium text-gms-primary underline", focusRing)}>
-              Retry
+              {tx("Retry")}
             </button>
           </span>,
         )
-      : note(<span aria-busy="true">Loading receivables…</span>);
+      : note(<span aria-busy="true">{tx("Loading receivables…")}</span>);
   }
-  if (history.receivables.length === 0) return note(RECEIVABLES_EMPTY);
+  if (history.receivables.length === 0) return note(tx(RECEIVABLES_EMPTY));
 
   const foreign = hasRate(row) && isForeign(row, companyCurrency);
   return (
@@ -74,7 +76,7 @@ export function ReceivableRows({ id, row, history, loading, failed, onRetry, col
             ) : (
               <span className="block truncate font-semibold">{item.docNo}</span>
             )}
-            <span className={caption}>Receivable</span>
+            <span className={caption}>{tx("Receivable")}</span>
           </td>
           {isShown(prefs, "date") && <td className={childCell}>{formatShortDate(item.docDate)}</td>}
           <td className={cx(childCell, "max-w-0")}>
@@ -98,7 +100,7 @@ export function ReceivableRows({ id, row, history, loading, failed, onRetry, col
           )}
         </tr>
       ))}
-      {history.truncated && note(truncatedNote(history.receivables.length), `${id}-truncated`)}
+      {history.truncated && note(tx(truncatedNote(history.receivables.length)), `${id}-truncated`)}
     </>
   );
 }

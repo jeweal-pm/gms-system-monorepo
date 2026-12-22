@@ -258,11 +258,18 @@ export function parseStoredTabs(raw: string | null, newId: () => string): TabsSt
  * `id` = close that tab; omitted = Close all.
  */
 export function discardQuestion(tabs: readonly { id: string; title: string; dirty: boolean }[], id?: string): string | null {
+  const target = discardTarget(tabs, id);
+  if (!target) return null;
+  return "title" in target ? `Discard unsaved changes in ${target.title}?` : `Discard unsaved changes in ${target.count} tabs?`;
+}
+
+/** What `discardQuestion` asks about (i18n FE-I18N-002: the shell words it in the chosen language). */
+export function discardTarget(tabs: readonly { id: string; title: string; dirty: boolean }[], id?: string): { title: string } | { count: number } | null {
   if (id !== undefined) {
     const tab = tabs.find((candidate) => candidate.id === id);
-    return tab?.dirty ? `Discard unsaved changes in ${tab.title}?` : null;
+    return tab?.dirty ? { title: tab.title } : null;
   }
   const dirty = tabs.filter((tab) => tab.dirty);
   if (dirty.length === 0) return null;
-  return dirty.length === 1 ? `Discard unsaved changes in ${dirty[0].title}?` : `Discard unsaved changes in ${dirty.length} tabs?`;
+  return dirty.length === 1 ? { title: dirty[0].title } : { count: dirty.length };
 }

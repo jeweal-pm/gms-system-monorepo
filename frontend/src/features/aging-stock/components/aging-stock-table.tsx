@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { AmountText, PriceBlock } from "@/features/stock-value/components/value-cells";
@@ -43,7 +44,7 @@ type TableProps = {
 const balanceTone = pickerGroupTone.purple;
 const numCell = "px-3 py-2 text-right align-middle tabular-nums whitespace-nowrap";
 /** Row states (A1): white, hover #F6FAFA, ticked #E5F3F2. No row click target in rev 1 (Q-AG-09), so no pointer cursor. */
-const rowClass = (checked: boolean) => cx("group/row h-14 border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
+const rowClass = (checked: boolean) => cx("gms-tint group/row h-14 border-b border-gms-border bg-white", checked && "gms-tint-on");
 
 /** Sentence-case headings (owner 2026-11-30, `headCase`). */
 export const AGING_HEADINGS = {
@@ -69,6 +70,7 @@ const H = AGING_HEADINGS;
  */
 export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, selected, onToggle, onTogglePage, canOpenLoad }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const showLoadNo = isShown(prefs, "loadNo");
   const showAccount = isShown(prefs, "account");
   const showDetails = isShown(prefs, "details");
@@ -80,13 +82,13 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Aging stock: days each Stock ID has been held since its load or last location change</caption>
+        <caption className="sr-only">{tx("Aging stock: days each Stock ID has been held since its load or last location change")}</caption>
         <thead className={pickerHead}>
           <tr className="h-9">
             <PlainTh rowSpan={2} className="w-14">
               <input
                 type="checkbox"
-                aria-label="Select all rows on this page"
+                aria-label={tx("Select all rows on this page")}
                 checked={allTicked}
                 ref={(input) => {
                   if (input) input.indeterminate = someTicked;
@@ -98,19 +100,19 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            <SortTh label={H.stockId} sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} />
-            <SortTh label={H.loadDate} sortKey="agingStart" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLoadNo && <SortTh label={H.loadNo} sortKey="loadNo" sort={sort} onSort={onSort} rowSpan={2} />}
-            {showAccount && <SortTh label={H.account} sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />}
-            <SortTh label={H.stoneCode} sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            <SortTh label={H.aging} sortKey="aging" sort={sort} onSort={onSort} rowSpan={2} align="right" iconEnd />
+            <SortTh resizable label={H.stockId} sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label={H.loadDate} sortKey="agingStart" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLoadNo && <SortTh resizable label={H.loadNo} sortKey="loadNo" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showAccount && <SortTh resizable label={H.account} sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label={H.stoneCode} sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label={H.aging} sortKey="aging" sort={sort} onSort={onSort} rowSpan={2} align="right" iconEnd />
             <PickerGroupTh title={H.balance} span={4} tone="purple" />
           </tr>
           <tr>
-            <GroupSortTh label={H.pcs} tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.weight} tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.price} tone="purple" sort={sort} onSort={onSort} />
-            <GroupSortTh label={H.amount} tone="purple" sortKey="amount" sort={sort} onSort={onSort} title="Balance x price, computed by the system" />
+            <GroupSortTh resizable label={H.pcs} tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.weight} tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.price} tone="purple" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label={H.amount} tone="purple" sortKey="amount" sort={sort} onSort={onSort} title="Balance x price, computed by the system" />
           </tr>
         </thead>
         <tbody>
@@ -121,7 +123,7 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
             return (
               <tr key={row.stockUuid} data-state={checked ? "selected" : undefined} className={rowClass(checked)}>
                 <td className={pickerCheckCell}>
-                  <input type="checkbox" aria-label={`Select ${row.stockId}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
+                  <input type="checkbox" aria-label={tx(`Select ${row.stockId}`)} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                 </td>
                 <td className={cx(pickerIndexCell, "pr-3 text-right")}>{rowNumber(page, pageSize, index)}</td>
                 <td className={pickerCell}>

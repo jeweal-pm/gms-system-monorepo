@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toTradeDocumentInput } from "@/features/quotation/api";
-import { dec, div, toFixed } from "@/features/quotation/lib/decimal";
+import { dec, div, mul, toFixed } from "@/features/quotation/lib/decimal";
 import { emptyLine, emptyQuotation, newKey } from "@/features/quotation/lib/defaults";
 import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type QuotationLine } from "@/features/quotation/schema";
 import { lotPhotos } from "@/features/trade-document/customer-stock";
@@ -8,13 +8,18 @@ import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
 import { lotPriceIn, type RateBook } from "@/features/trade-document/document-currency";
 import type { ConfirmRequest } from "@/features/quotation/components/use-confirm";
+import type { SaleMemoOutLineRef } from "./types";
+
+export type { SaleMemoOutLineRef };
 
 /**
  * Sale (SL) form model: UI rev 1 + SA rev 1 / ADR-0054 (owner "อนุมัติทั้งสอง" 2026-11-18). Every row is picked
  * (Q-SL-07): From Reserve (an open line of an approved Reserve of this customer in this currency, Q-SL-05) or From Stock
  * (an own-stock lot loaded by Load to Stock first, then Memo Stock lots with pending: `fromStock.lots`, ADR-0058). Picked rows are `source: "STOCK"` in the shared form, so the row
  * panel locks the copied fields; `saleSource` says which picker they came from. Only Pcs, Weight (≤ the row's cap),
- * Sale Price (> 0), the line discount and the Item Note are edited (Q-SL-06/08).
+ * Sale Price (> 0), the line discount and the Item Note are edited (Q-SL-06/08). UI rev 2 + SA rev 2 (ADR-0069, approved
+ * 2026-12-18) adds From Memo Out: an outstanding line of an approved Memo Out of this customer in this currency, capped at
+ * its outstanding quantity and cleared with the From Reserve rows on a customer / currency change.
  */
 
 export const SALE_HREF = "/sale/sale";
@@ -26,8 +31,11 @@ export const SALE_NOTE_MAX = 250;
 /** ADR-0050: Draft, Pending Approval, Approved, Revise, Rejected. */
 export const SALE_STATUSES = APPROVAL_DOC_STATUSES;
 
-/** api-contract `Source`: `STOCK` = Memo Stock lot, `OWN_STOCK` = own-stock lot (ADR-0058). */
-export type SaleLineSource = "RESERVE" | "STOCK" | "OWN_STOCK";
+/** api-contract `Source`: `STOCK` = Memo Stock lot, `OWN_STOCK` = own-stock lot (ADR-0058), `MEMO_OUT` = a Memo Out line (ADR-0069). */
+export type SaleLineSource = "RESERVE" | "STOCK" | "OWN_STOCK" | "MEMO_OUT";
+/** Rows tied to the customer and currency of the sale (Q-SL-05, I-02b): cleared when either changes. */
+export const CUSTOMER_SOURCES = ["RESERVE", "MEMO_OUT"] as const;
+export type CustomerSource = (typeof CUSTOMER_SOURCES)[number];
 
 /**
  * `GET /api/inventory/v1/sale/reserve-lines` row (api-contract `ReserveLineRef`): an open line of an approved Reserve.
@@ -67,8 +75,10 @@ export type SaleReserveLineRef = {
  */
 const saleLineSchema = lineSchema.extend({
   lineId: z.string().default(""),
-  saleSource: z.enum(["", "RESERVE", "STOCK", "OWN_STOCK"]).default(""),
+  saleSource: z.enum(["", "RESERVE", "STOCK", "OWN_STOCK", "MEMO_OUT"]).default(""),
   reserveLineId: z.string().default(""),
+  /** sale UI rev 2: the Memo Out line of a From Memo Out row. */
+  memoOutLineId: z.string().default(""),
   memoStockId: z.string().default(""),
   /** lot-based-stock: a From Stock row names its Memo Stock lot (a legacy line keeps its item id). */
   lotKey: z.string().default(""),
@@ -78,7 +88,7 @@ const saleLineSchema = lineSchema.extend({
 });
 export type SaleLine = z.infer<typeof saleLineSchema>;
 
-const NO_SOURCE = { lineId: "", saleSource: "", reserveLineId: "", memoStockId: "", lotKey: "", sourceDocNo: "", stockPendingPcs: "", stockPendingWeightCt: "" } as const;
+const NO_SOURCE = { lineId: "", saleSource: "", reserveLineId: "", memoOutLineId: "", memoStockId: "", lotKey: "", sourceDocNo: "", stockPendingPcs: "", stockPendingWeightCt: "" } as const;
 export const emptySaleLine = (): SaleLine => ({ ...emptyLine(), ...NO_SOURCE });
 
 /** Where a row comes from; "" for an empty (or, never on this page, a typed) row. */
@@ -87,7 +97,7 @@ export function saleLineSource(line: Partial<Pick<SaleLine, "saleSource">>): Sal
 }
 
 /** The cap word of each source in row errors and the row panel (ui-spec T-09). */
-const CAP_WORD: Record<SaleLineSource, string> = { RESERVE: "reserved", STOCK: "available", OWN_STOCK: "available" };
+const CAP_WORD: Record<SaleLineSource, string> = { RESERVE: "reserved", STOCK: "available", OWN_STOCK: "available", MEMO_OUT: "outstanding" };
 
 /**
  * Row rules (form-guidelines, Q-SL-06/08): every filled row is picked; Pcs or Weight > 0 and each ≤ the row's cap; Sale
@@ -99,7 +109,7 @@ export function saleLineRules(lines: readonly SaleLine[], ctx: z.RefinementCtx) 
     const issue = (field: "pcs" | "weightCt" | "unitPrice", message: string) => ctx.addIssue({ code: "custom", path: ["lines", index, field], message });
     const source = saleLineSource(line);
     if (source === "") {
-      issue("pcs", "Pick this item From Reserve or From Stock");
+      issue("pcs", "Pick this item From Reserve, From Memo Out or From Stock");
       return;
     }
     const pcs = dec(line.pcs);
@@ -173,6 +183,47 @@ export function reserveLineToSaleLine(row: SaleReserveLineRef): SaleLine {
   };
 }
 
+/**
+ * An outstanding Memo Out line → a From Memo Out row (P-03, T-09b): stone, lot, location and certificate copied and locked; Pcs
+ * and Weight start at the outstanding quantity (the cap); Sale Price starts at the Memo Out line's net unit price at 2 dp
+ * (editable). A lot line has no Stock ID.
+ */
+export function memoOutLineToSaleLine(row: SaleMemoOutLineRef): SaleLine {
+  return {
+    ...emptySaleLine(),
+    key: newKey(),
+    source: "STOCK",
+    stockId: row.stockId,
+    lot: row.lot,
+    stoneCode: row.stoneCode,
+    locationId: row.location,
+    stone: row.stone,
+    shape: row.shape,
+    size: row.size,
+    color: row.color,
+    clarity: row.clarity,
+    cutting: row.cutting,
+    quality: row.quality,
+    cerType: row.cerType,
+    cerNo: row.cerNo,
+    pcs: String(row.outstandingPcs),
+    weightCt: toFixed(dec(row.outstandingWeightCt), 3),
+    priceUnit: row.priceUnit,
+    unitPrice: toFixed(dec(row.netUnitPrice), 2),
+    saleSource: "MEMO_OUT",
+    memoOutLineId: row.memoOutLineId,
+    sourceDocNo: row.memoOutNo,
+    stockPendingPcs: String(row.outstandingPcs),
+    stockPendingWeightCt: row.outstandingWeightCt,
+  };
+}
+
+/** P-03c Amount: the Memo Out line's net unit price × its outstanding Pcs or Weight (by price unit), 2 dp. */
+export function memoOutLineAmount(row: Pick<SaleMemoOutLineRef, "netUnitPrice" | "priceUnit" | "outstandingPcs" | "outstandingWeightCt">): string {
+  const qty = row.priceUnit === "PER_PCS" ? dec(row.outstandingPcs) : dec(row.outstandingWeightCt);
+  return toFixed(mul(dec(row.netUnitPrice), qty), 2);
+}
+
 /** What the Sale Price prefill needs from the header (ADR-0058 D7). */
 export type SalePriceContext = { currency: string; exchangeRate: string; companyCurrency?: string; book?: RateBook };
 
@@ -229,7 +280,7 @@ export function lotToSaleLine(item: FromStockItem, price?: SalePriceContext, pho
 }
 
 /**
- * From Reserve is blocked with a toast until a customer and a currency are chosen (T-02). From Stock is not tied to
+ * From Reserve and From Memo Out are blocked with a toast until a customer and a currency are chosen (T-02, T-02b). From Stock is not tied to
  * either (T-03, Q-RS-06 rule).
  */
 export function salePickerBlocked(values: Pick<SaleFormValues, "customerId" | "currency">): string | null {
@@ -240,30 +291,58 @@ export function salePickerBlocked(values: Pick<SaleFormValues, "customerId" | "c
 
 const asSale = (line: QuotationLine) => line as Partial<SaleLine>;
 
+const SOURCE_LINE_ID = { RESERVE: "reserveLineId", MEMO_OUT: "memoOutLineId" } as const satisfies Record<CustomerSource, keyof SaleLine>;
+
+/** Source lines of one customer picker already on the form (its dialog leaves them out). */
+export const pickedSourceLineIds = (lines: readonly QuotationLine[], source: CustomerSource) =>
+  new Set(
+    lines.flatMap((line) => {
+      const id = asSale(line)[SOURCE_LINE_ID[source]];
+      return asSale(line).saleSource === source && id ? [id] : [];
+    }),
+  );
+
 /** Reserve lines already on the form (Add From Reserve leaves them out). */
-export const pickedReserveLineIds = (lines: readonly QuotationLine[]) =>
-  new Set(lines.flatMap((line) => (asSale(line).saleSource === "RESERVE" && asSale(line).reserveLineId ? [asSale(line).reserveLineId!] : [])));
+export const pickedReserveLineIds = (lines: readonly QuotationLine[]) => pickedSourceLineIds(lines, "RESERVE");
+/** Memo Out lines already on the form (Add From Memo Out leaves them out). */
+export const pickedMemoOutLineIds = (lines: readonly QuotationLine[]) => pickedSourceLineIds(lines, "MEMO_OUT");
 
 /** Lots already on the form as From Stock rows (Add From Stock leaves them out by `lotKey`; Reserve rows don't count). */
 export const pickedStockIds = (lines: readonly QuotationLine[]) =>
   new Set(lines.flatMap((line) => ((asSale(line).saleSource === "STOCK" || asSale(line).saleSource === "OWN_STOCK") && asSale(line).lotKey ? [asSale(line).lotKey!] : [])));
 
+const sourceRowCount = (lines: readonly QuotationLine[], sources: readonly CustomerSource[]) =>
+  lines.filter((line) => (sources as readonly string[]).includes(asSale(line).saleSource ?? "")).length;
+
 /** From Reserve rows on the form. */
-export const reserveRowCount = (lines: readonly QuotationLine[]) => lines.filter((line) => asSale(line).saleSource === "RESERVE").length;
+export const reserveRowCount = (lines: readonly QuotationLine[]) => sourceRowCount(lines, ["RESERVE"]);
+/** From Memo Out rows on the form. */
+export const memoOutRowCount = (lines: readonly QuotationLine[]) => sourceRowCount(lines, ["MEMO_OUT"]);
+
+/** The rows of the given customer sources emptied; null when there is nothing to clear. */
+export function clearSourceRows(lines: readonly SaleLine[], sources: readonly CustomerSource[] = CUSTOMER_SOURCES): SaleLine[] | null {
+  if (sourceRowCount(lines, sources) === 0) return null;
+  return lines.map((line) => ((sources as readonly string[]).includes(line.saleSource) ? emptySaleLine() : line));
+}
 
 /**
  * Q-SL-05: a new customer or currency empties the From Reserve rows (they belong to that customer's reserve in that
  * currency); From Stock rows stay. null when there is nothing to clear.
  */
-export function clearReserveRows(lines: readonly SaleLine[]): SaleLine[] | null {
-  if (reserveRowCount(lines) === 0) return null;
-  return lines.map((line) => (line.saleSource === "RESERVE" ? emptySaleLine() : line));
-}
+export const clearReserveRows = (lines: readonly SaleLine[]) => clearSourceRows(lines, ["RESERVE"]);
+/** I-02b: as From Reserve, the From Memo Out rows go on a customer / currency change. */
+export const clearMemoOutRows = (lines: readonly SaleLine[]) => clearSourceRows(lines, ["MEMO_OUT"]);
 
-/** TC-SL-07: asked before a customer / currency change removes From Reserve rows. */
-export function saleHeaderChangeConfirm(count: number, field: "customer" | "currency", recalculate?: { from: string; to: string }): ConfirmRequest {
-  const rows = `${count} ${count === 1 ? "row" : "rows"}`;
-  const removal = count > 0 ? `This removes the ${rows} taken From Reserve. Rows taken From Stock stay.` : "";
+/** Rows a customer / currency change removes, per picker. A number is From Reserve rows only. */
+export type CustomerRowCount = number | { reserve: number; memoOut: number };
+
+/** TC-SL-07 / I-02b: asked before a customer / currency change removes From Reserve or From Memo Out rows. */
+export function saleHeaderChangeConfirm(count: CustomerRowCount, field: "customer" | "currency", recalculate?: { from: string; to: string }): ConfirmRequest {
+  const counts = typeof count === "number" ? { reserve: count, memoOut: 0 } : count;
+  const total = counts.reserve + counts.memoOut;
+  const rows = `${total} ${total === 1 ? "row" : "rows"}`;
+  const kinds = [counts.reserve > 0 && "From Reserve", counts.memoOut > 0 && "From Memo Out"].filter(Boolean).join(" and ");
+  const removal = total > 0 ? `This removes the ${rows} taken ${kinds}. Rows taken From Stock stay.` : "";
   // INV-20261214-002 (owner 2026-12-15): Recalculate / Cancel; Cancel puts the previous currency back.
   if (recalculate) {
     const prices = `Prices are in ${recalculate.from}. Recalculate them in ${recalculate.to} at the new exchange rate? Cancel keeps ${recalculate.from}.`;
@@ -283,15 +362,25 @@ export function saleHeaderChangeConfirm(count: number, field: "customer" | "curr
   };
 }
 
-/** Row panel note under Pcs / Weight (T-09): "Reserved x pcs / y ct · {Reserve No.}" or "Available x pcs / y ct". */
+/**
+ * Row panel note under Pcs / Weight (T-09, T-09b): "Reserved x pcs / y ct · {Reserve No.}", "Out x pcs / y ct · {Memo Out No.}"
+ * or "Available x pcs / y ct".
+ */
 export function saleStockNote(line: Partial<SaleLine>): string | null {
   const cap = `${line.stockPendingPcs || "0"} pcs / ${line.stockPendingWeightCt || "0"} ct`;
-  if (line.saleSource === "RESERVE") return `Reserved ${cap}${line.sourceDocNo ? ` · ${line.sourceDocNo}` : ""}`;
+  const doc = line.sourceDocNo ? ` · ${line.sourceDocNo}` : "";
+  if (line.saleSource === "RESERVE") return `Reserved ${cap}${doc}`;
+  if (line.saleSource === "MEMO_OUT") return `Out ${cap}${doc}`;
   if (line.saleSource === "STOCK" || line.saleSource === "OWN_STOCK") return `Available ${cap}`;
   return null;
 }
 
-/** The table's first column (T-06): the Stock ID (none on a lot line) with "from {Reserve No. / Memo Receive No.}". Display only. */
+/** Row panel title tag: "From Memo Out" on a Memo Out row; null keeps the shared "From stock". */
+export function saleSourceTag(line: Partial<SaleLine>): string | null {
+  return line.saleSource === "MEMO_OUT" ? "From Memo Out" : null;
+}
+
+/** The table's first column (T-06, T-06b): the Stock ID (none on a lot line) with "from {Reserve / Memo Out / Memo Receive No.}". Display only. */
 export function saleTableLine<T extends QuotationLine>(line: T): T {
   const row = line as T & Partial<SaleLine>;
   if (!isFilledLine(line) || !row.sourceDocNo) return line;
@@ -317,7 +406,14 @@ export function toSaleInput(values: SaleFormValues) {
         ...(line.lineId ? { id: line.lineId } : {}),
         source,
         // A lot pick sends `lotKey`; a legacy stock line keeps its `memoStockId` (inventory accepts both).
-        ...(source === "RESERVE" ? { reserveLineId: line.reserveLineId } : line.lotKey ? { lotKey: line.lotKey } : { memoStockId: line.memoStockId }),
+        // ADR-0069: a From Memo Out row names only its Memo Out line; master supplies the stone fields at Save.
+        ...(source === "RESERVE"
+          ? { reserveLineId: line.reserveLineId }
+          : source === "MEMO_OUT"
+            ? { memoOutLineId: line.memoOutLineId }
+            : line.lotKey
+              ? { lotKey: line.lotKey }
+              : { memoStockId: line.memoStockId }),
         pcs: shared.pcs,
         weightCt: shared.weightCt,
         unitPrice: shared.unitPrice,

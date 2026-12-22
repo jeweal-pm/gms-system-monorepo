@@ -13,7 +13,8 @@ const Decimal = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 const ZERO = new Decimal(0);
 
-export type OwnUse = { lineId: string; reserveLineId: string; ownStockId: string; stockId: string; pcs: number; weightCt: string };
+/** One own-stock settlement row: of a Reserve line (ADR-0058) or, sale SA rev 2 / ADR-0069, of a Memo Out line (exactly one is set). */
+export type OwnUse = { lineId: string; reserveLineId: string | null; memoOutLineId?: string | null; ownStockId: string; stockId: string; pcs: number; weightCt: string };
 export type OwnAllocRow = AllocRow & { lineId: string; ownStockId: string | null; stockId: string };
 export type OwnRequestLine = { lineId: string; reserveLineId: string; pcs: number; weightCt: string };
 export type OwnShort = { lineId: string; field: "pcs" | "weightCt"; code: "exceeds_open"; availablePcs: number; availableWeightCt: string };
@@ -59,6 +60,7 @@ export function ownDeltas(desired: readonly OwnUse[], applied: readonly OwnUse[]
   const reserve = new Map<string, { pcs: number; weight: Dec }>();
   const settle = new Map<string, { line: string; stock: string; pcs: number; weight: Dec }>();
   const add = (row: OwnUse, sign: 1 | -1) => {
+    if (!row.reserveLineId) return; // a Memo Out row: memo-out sold deltas are written by sale-consumption-memo-out.ts
     const w = new Decimal(row.weightCt).times(sign);
     const r = reserve.get(row.reserveLineId) ?? { pcs: 0, weight: ZERO as Dec };
     reserve.set(row.reserveLineId, { pcs: r.pcs + sign * row.pcs, weight: r.weight.plus(w) });
@@ -75,10 +77,10 @@ export function ownDeltas(desired: readonly OwnUse[], applied: readonly OwnUse[]
 }
 
 export async function readAppliedOwn(tx: Tx, saleId: string): Promise<OwnUse[]> {
-  const rows = await tx.$queryRaw<{ line_id: string; reserve_line_id: string; own_stock_id: string; stock_id: string; pcs: number; weight_ct: string }[]>(Prisma.sql`
-    SELECT "line_id"::text AS "line_id", "reserve_line_id"::text AS "reserve_line_id", "own_stock_id"::text AS "own_stock_id", "stock_id", "pcs", "weight_ct"::text AS "weight_ct"
+  const rows = await tx.$queryRaw<{ line_id: string; reserve_line_id: string | null; memo_out_line_id: string | null; own_stock_id: string; stock_id: string; pcs: number; weight_ct: string }[]>(Prisma.sql`
+    SELECT "line_id"::text AS "line_id", "reserve_line_id"::text AS "reserve_line_id", "memo_out_line_id"::text AS "memo_out_line_id", "own_stock_id"::text AS "own_stock_id", "stock_id", "pcs", "weight_ct"::text AS "weight_ct"
     FROM "partner"."sale_consumption_own_line" WHERE "sale_id" = ${saleId}::uuid`);
-  return rows.map((row) => ({ lineId: row.line_id, reserveLineId: row.reserve_line_id, ownStockId: row.own_stock_id, stockId: row.stock_id, pcs: row.pcs, weightCt: new Decimal(row.weight_ct).toFixed(3) }));
+  return rows.map((row) => ({ lineId: row.line_id, reserveLineId: row.reserve_line_id, memoOutLineId: row.memo_out_line_id, ownStockId: row.own_stock_id, stockId: row.stock_id, pcs: row.pcs, weightCt: new Decimal(row.weight_ct).toFixed(3) }));
 }
 
 /** Writes the net deltas (Reserve line sold, allocation settled) and replaces the Sale's own rows: <= 4 statements. */
@@ -98,8 +100,8 @@ export async function writeOwn(tx: Tx, saleId: string, desired: readonly OwnUse[
   }
   if (applied.length > 0) await tx.$executeRaw(Prisma.sql`DELETE FROM "partner"."sale_consumption_own_line" WHERE "sale_id" = ${saleId}::uuid`);
   if (desired.length > 0) {
-    const values = desired.map((row) => Prisma.sql`(${saleId}::uuid, ${row.lineId}::uuid, ${row.reserveLineId}::uuid, ${row.ownStockId}::uuid, ${row.stockId}, ${row.pcs}::int, ${row.weightCt}::numeric)`);
+    const values = desired.map((row) => Prisma.sql`(${saleId}::uuid, ${row.lineId}::uuid, ${row.reserveLineId}::uuid, ${row.memoOutLineId ?? null}::uuid, ${row.ownStockId}::uuid, ${row.stockId}, ${row.pcs}::int, ${row.weightCt}::numeric)`);
     await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "partner"."sale_consumption_own_line" ("sale_id", "line_id", "reserve_line_id", "own_stock_id", "stock_id", "pcs", "weight_ct") VALUES ${Prisma.join(values)}`);
+      INSERT INTO "partner"."sale_consumption_own_line" ("sale_id", "line_id", "reserve_line_id", "memo_out_line_id", "own_stock_id", "stock_id", "pcs", "weight_ct") VALUES ${Prisma.join(values)}`);
   }
 }

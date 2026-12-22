@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type { Readable } from "node:stream";
 import { partnerException } from "../common/errors";
+import { CURRENCY_OPTIONS_LIMIT } from "../currency/currency-directory";
 import { isPrismaUnavailable, WRITE_TX } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { plainDocCode, resolveExternalNumbering } from "../document-setup/document-numbering";
@@ -22,7 +23,7 @@ import type {
 } from "./inventory-internal.schemas";
 import { lineBatch, loadableVendors, searchLoadableLines } from "./purchase-lines";
 import { applyConsumption, consumptionException, unpackAllocations, unpackCaps, type ConsumptionResult } from "./sale-consumption";
-import { prepareSale, searchSaleReserveLines } from "./sale-reads";
+import { prepareSale, searchSaleMemoOutLines, searchSaleReserveLines } from "./sale-reads";
 import { activeBankAccounts, PAYMENT_ACCOUNT_SELECT, toPaymentOption } from "../company-profile/bank-accounts";
 
 const PURCHASE_PHOTO = LINE_PHOTO_DOCUMENTS.purchase;
@@ -51,6 +52,25 @@ export class InventoryInternalService {
       ]);
       // ADR-0068 Phase 2: `locationOptions` (id + name) lets inventory resolve a user's location ids to names.
       return { companyCurrency: company?.currencyCode ?? null, stone, locations: options.items.map((item) => item.name), locationOptions: options.items };
+    });
+  }
+
+  /**
+   * stock-value SA rev 2 D-R2-1 (BE-SV-201): the Setup > Currency Selling Rates for Stock Value's Price list conversion. Two
+   * statements (company profile, currency), no join; the company currency and currencies without a selling rate are omitted;
+   * active flag ignored (a stock already carries its currency); ordered by code, <= CURRENCY_OPTIONS_LIMIT rows.
+   */
+  currencyRates() {
+    return this.read("currency_rates", async () => {
+      const [company, rows] = await Promise.all([
+        prisma.companyProfile.findUnique({ where: { id: 1 }, select: { currencyCode: true } }),
+        prisma.currency.findMany({ select: { code: true, sellingRate: true }, orderBy: { code: "asc" }, take: CURRENCY_OPTIONS_LIMIT }),
+      ]);
+      const companyCurrency = company?.currencyCode ?? null;
+      return {
+        companyCurrency,
+        items: rows.filter((row) => row.sellingRate !== null && row.code !== companyCurrency).map((row) => ({ code: row.code, sellingRate: row.sellingRate!.toFixed(4) })),
+      };
     });
   }
 
@@ -145,7 +165,12 @@ export class InventoryInternalService {
     return this.read("sale_reserve_lines", () => searchSaleReserveLines(input));
   }
 
-  /** Save / Submit / detail validation reads (≤ 4 queries, no lock). */
+  /** sale SA rev 2: From Memo Out picker page (one keyset query, no count, no cost / vendor fields). */
+  saleMemoOutLines(input: SaleReserveLineSearchInput) {
+    return this.read("sale_memo_out_lines", () => searchSaleMemoOutLines(input));
+  }
+
+  /** Save / Submit / detail validation reads (≤ 5 queries, no lock). */
   salePrepare(input: SalePrepareInput) {
     return this.read("sale_prepare", () => prepareSale(input));
   }

@@ -11,6 +11,7 @@ import { useDaybook, useDaybookCounts } from "../../api";
 import type { QuotationTotals } from "../../lib/calculate";
 import { SummaryValue } from "../summary/SummaryValue";
 import { cx, IconButton, SidePanel } from "../ui";
+import { useDocText } from "@/i18n/doc-text";
 
 export type RailPanel = "daybook" | "summary" | null;
 
@@ -37,13 +38,14 @@ export function RailButtons({ active, onChange, panels, docked }: { active: Rail
     const focused = document.activeElement;
     if (!focused || focused === document.body || !focused.isConnected) rootRef.current?.querySelector<HTMLButtonElement>(`[data-rail="${previous}"]`)?.focus();
   }, [active]);
+  const tx = useDocText();
   const items = panels ? RAIL_ITEMS.filter((item) => panels.includes(item.id)) : RAIL_ITEMS;
   return (
     <div ref={rootRef} data-tip-side="left" className={cx("flex shrink-0 flex-col items-center gap-2 pt-4", docked ? "-ml-4 w-8" : "w-10")}>
       {items.map(({ id, label, icon: Icon }) => (
         <IconButton
           key={id}
-          label={label}
+          label={tx(label)}
           data-rail={id}
           aria-pressed={active === id}
           onClick={() => onChange(active === id ? null : id)}

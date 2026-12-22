@@ -3,7 +3,8 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useMenuAccess } from "@/features/home/use-menu-access";
-import { masterCodeDestinations } from "./setup-destinations";
+import { useTranslations } from "next-intl";
+import { masterCodeDestinations, SETUP_TEXT_KEYS } from "./setup-destinations";
 import { SetupTileLink } from "./setup-tile";
 
 /**
@@ -18,6 +19,7 @@ export function MasterCodeDialog({ open, onClose }: Readonly<{ open: boolean; on
   const canView = useMenuAccess();
   const gridRef = useRef<HTMLUListElement>(null);
   const titleId = useId();
+  const t = useTranslations("setup");
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -50,7 +52,7 @@ export function MasterCodeDialog({ open, onClose }: Readonly<{ open: boolean; on
     >
       <div className="@container flex max-h-[calc(var(--app-vh)-32px)] flex-col items-center gap-6">
         <h2 id={titleId} className="shrink-0 text-gms-heading font-normal text-gms-on-primary">
-          Master Code
+          {t("masterCode")}
         </h2>
         <div className="relative min-h-0 w-full overflow-y-auto overscroll-contain rounded-gms-lg bg-gms-surface px-[27px] pt-[31px] pb-8 shadow-gms-overlay md:min-h-[473px]">
           <ul ref={gridRef} className="grid grid-cols-2 gap-y-6 @min-[480px]:grid-cols-3 @min-[640px]:grid-cols-4">
@@ -58,7 +60,7 @@ export function MasterCodeDialog({ open, onClose }: Readonly<{ open: boolean; on
               <li key={destination.id} className="flex justify-center">
                 <SetupTileLink
                   variant="modal"
-                  href={destination.id === "partner-master" && !canView(["vendor"]) ? "/setup/customer" : destination.href} label={destination.label} icon={destination.icon} color={destination.color} onNavigate={() => onClose(false)} />
+                  href={destination.id === "partner-master" && !canView(["vendor"]) ? "/setup/customer" : destination.href} label={Object.hasOwn(SETUP_TEXT_KEYS, destination.id) ? t(SETUP_TEXT_KEYS[destination.id]) : destination.label} icon={destination.icon} color={destination.color} onNavigate={() => onClose(false)} />
               </li>
             ))}
           </ul>
@@ -69,7 +71,7 @@ export function MasterCodeDialog({ open, onClose }: Readonly<{ open: boolean; on
             className="pointer-events-none absolute top-4 right-4 flex size-8 items-center justify-center rounded-gms-md bg-gms-nav-active text-gms-text opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gms-primary"
           >
             <X aria-hidden size={18} strokeWidth={1.5} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{t("close")}</span>
           </button>
         </div>
       </div>

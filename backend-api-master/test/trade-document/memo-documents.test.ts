@@ -90,7 +90,7 @@ vi.mock("../../src/database/prisma-client", () => {
         return [{
           id: "00000000-0000-4000-8000-0000000000bb", memoStockId: "00000000-0000-4000-8000-0000000000aa", stockId: "260001",
           stone: "Ruby", shape: "", size: "", color: "", clarity: "", cutting: "", quality: "", lot: "", location: "Memo", cerType: "", cerNo: "",
-          pcs: 2, weightCt: new Prisma.Decimal("2.5"), returnedPcs: 0, returnedWeightCt: new Prisma.Decimal(0),
+          pcs: 2, weightCt: new Prisma.Decimal("2.5"), returnedPcs: 0, returnedWeightCt: new Prisma.Decimal(0), soldPcs: 0, soldWeightCt: new Prisma.Decimal(0),
           priceUnit: "PER_CT", unitPrice: new Prisma.Decimal(1000), amount: new Prisma.Decimal(2500),
           document: { status: db.memoOutStatus, customerId: "00000000-0000-4000-8000-000000000001", currencyCode: "THB" },
         }];

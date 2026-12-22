@@ -52,8 +52,8 @@ describe("report dropdowns (Status, Location)", () => {
     expect(html).toContain("absolute top-1/2 right-2 -translate-y-1/2");
   });
   it("is used by O/S Status and the Stock Card / Stock Value / Aging Location filter", () => {
-    for (const file of ["src/features/os-payable/components/filters.tsx", "src/features/os-receivable/components/filters.tsx"]) expect(readFileSync(file, "utf8"), file).toContain('<ReportSelect aria-label="Status"');
-    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain('<ReportSelect aria-label="Location"');
+    for (const file of ["src/features/os-payable/components/filters.tsx", "src/features/os-receivable/components/filters.tsx"]) expect(readFileSync(file, "utf8"), file).toContain('<ReportSelect aria-label={tx("Status")}');
+    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain('<ReportSelect aria-label={tx("Location")}');
   });
 });
 
@@ -66,7 +66,7 @@ describe("outstanding sticky header (owner 2026-12-14)", () => {
     expect(head).toContain('className={cx("relative gms-th-start px-3 py-2');
     expect(head).not.toContain("border-l");
     expect(head).not.toContain("border-b");
-    expect(src).toContain('"z-[3]", index === frozen.length - 1 && "gms-th-end"');
+    expect(src).toContain('const stickyTh = frozen.map((c) => cx(c, "z-[3]"));'); // owner 2026-12-17: edge via gms-lock-start
     const css = readFileSync("src/app/globals.css", "utf8");
     expect(css).toContain(".gms-head th.gms-th-start { --gms-th-start: inset 1px 0 0 #E9EDED; }");
     expect(css).toContain(".gms-head > tr:not(:last-child) > th:not([rowspan]) { --gms-th-bottom: inset 0 -1px 0 #E9EDED; }");

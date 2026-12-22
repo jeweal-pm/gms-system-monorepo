@@ -5,6 +5,7 @@ import { dec } from "@/features/quotation/lib/decimal";
 import { formatMoneyText, formatUnitPrice, formatWeight } from "@/features/quotation/lib/format";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { cx } from "@/features/quotation/components/ui";
+import { useDocText } from "@/i18n/doc-text";
 import { memoStockLoadError, useMemoStock, type MemoStockItem } from "./memo-stock-api";
 import { OWN_STOCK_UNAVAILABLE_TEXT, ownStockUnavailable, pickKey, useFromStock, type FromStockItem } from "./from-stock-api";
 import { stockRef, stockRefLabel, type StockRefSource } from "./stock-ref";
@@ -44,12 +45,13 @@ import { stoneFilterDefs, usePickerFilters } from "./picker-filters";
  */
 export function RefCell({ item }: { item: StockRefSource }) {
   const ref = stockRef(item);
+  const tx = useDocText();
   if (!ref) return <td className={pickerCell}>—</td>;
   return (
     <td className={pickerCell}>
       <div className="font-medium">
         {ref.docNo}
-        {ref.type === "LOAD" && <span className="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>}
+        {ref.type === "LOAD" && <span className="ml-1.5 text-[11px] font-normal text-gms-text-secondary">{tx("Load")}</span>}
       </div>
       <div className={pickerSub}>{ref.dateText}</div>
     </td>
@@ -204,6 +206,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
   const titleId = useId();
   const [search, setSearch] = useState("");
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -281,7 +284,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
       <PickerToolbar
         selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map(keyOf)])), onClear: () => setChecked(new Set()) }}
-        lead={filtered.lead}
+        filter={filtered.filter}
         search={
           transfer
             ? { value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code, Ref. No., Location", label: "Search stock", maxLength: 100 }
@@ -340,10 +343,10 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
           {ownDown && (
             <tr>
               <td colSpan={columns} className="bg-[#FFF8E6] px-4 py-3 text-sm text-[#7A5A00]">
-                <span role="status">{OWN_STOCK_UNAVAILABLE_TEXT}</span>
+                <span role="status">{tx(OWN_STOCK_UNAVAILABLE_TEXT)}</span>
                 {" — "}
                 <button type="button" className="font-medium underline" disabled={stock.isRefetching} onClick={() => void stock.refetch()}>
-                  Retry
+                  {tx("Retry")}
                 </button>
               </td>
             </tr>
@@ -411,6 +414,7 @@ const LOT_FILTERS = stoneFilterDefs<AdjustmentStockLot>((item) => item.attrs);
 function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalProps, { source: "stock-adjustment" }> }) {
   const titleId = useId();
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -440,12 +444,12 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
     return next;
   });
   return (
-    <PickerDialog titleId={titleId} title={`${props.title} · ${props.location}`} onClose={props.onCancel}>
-      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={filtered.lead} search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
+    <PickerDialog titleId={titleId} title={`${tx(props.title)} · ${props.location}`} onClose={props.onCancel}>
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} filter={filtered.filter} search={{ value: search, onChange: setSearch, placeholder: "Search Stock ID, Lot, Stone Code or Reference", label: "Search stock" }} />
       <PickerFrame minWidth="min-w-[1100px]" footer={<PickerFooter count={checked.size} onCancel={props.onCancel} onOk={() => props.onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">
-            <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} /></th>
+            <th scope="col" className="w-14 px-4"><input type="checkbox" aria-label={tx("Select all stock")} className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} /></th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
             {/* Owner 2026-12-08: the first column is Lot over Stone Code, as in the other From Stock pickers. */}
             <PickerTh title="Lot" sub="Stone Code" plainSub sort={sortProps("lot")} />
@@ -460,7 +464,7 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
         </thead>
         <tbody>
           {stock.isPending && <PickerMessage span={10}>Loading stock…</PickerMessage>}
-          {stock.isError && <PickerMessage span={10} error>Could not load stock. <button type="button" className="underline" onClick={() => void stock.refetch()}>Retry</button></PickerMessage>}
+          {stock.isError && <PickerMessage span={10} error>{tx("Could not load stock.")} <button type="button" className="underline" onClick={() => void stock.refetch()}>{tx("Retry")}</button></PickerMessage>}
           {stock.isSuccess && items.length === 0 && <PickerMessage span={10}>{props.emptyText}</PickerMessage>}
           {shown.map((item, index) => {
             const selected = checked.has(item.stockUuid);

@@ -75,10 +75,10 @@ describe("UT-ZOOM content scale", () => {
 });
 
 describe("UT-ZOOM design values at the 1920 base (design ÷ 2/3)", () => {
-  it("photo box: 272 wide (181.33), padding 12 (8), gap 8 (5.33), radius 10 (6.67), 1 px #DCE1E2 (0.67), vertical", () => {
+  it("photo box: 272 wide (181.33), padding 12 (8), gap 8 (5.33), radius 10 (6.67), 1 px #EDEDED (0.67), vertical", () => {
     const source = readFileSync("src/features/quotation/components/items/ItemPhotoBox.tsx", "utf8");
     expect(source).toContain('className="relative w-[272px] shrink-0"');
-    expect(source).toContain('className="flex flex-col items-start gap-2 rounded-[10px] border border-[#DCE1E2] bg-white p-3"');
+    expect(source).toContain('className="flex flex-col items-start gap-2 rounded-[10px] border border-[#EDEDED] bg-white p-3"');
   });
 
   it("item editor: 20 between sections (13.33)", () => {

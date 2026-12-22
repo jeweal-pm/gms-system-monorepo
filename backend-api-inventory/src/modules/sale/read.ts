@@ -38,7 +38,8 @@ export type HeaderRow = {
   received_amount: string; receivable_reserved_amount: string; used_by: string | null;
 };
 type LineRow = {
-  id: string; position: number; source: "RESERVE" | "STOCK" | "OWN_STOCK"; reserve_line_id: string | null; reserve_id: string | null; reserve_doc_no: string | null;
+  id: string; position: number; source: "RESERVE" | "STOCK" | "OWN_STOCK" | "MEMO_OUT"; reserve_line_id: string | null; reserve_id: string | null; reserve_doc_no: string | null;
+  memo_out_line_id: string | null; memo_out_id: string | null; memo_out_doc_no: string | null; memo_out_net_unit_price: string | null;
   memo_stock_id: string | null; lot_key: string | null; allocated: boolean; stock_id: string; memo_receive_id: string | null; memo_receive_doc_no: string | null;
   load_id: string | null; load_doc_no: string | null;
   stone_code: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string; lot: string; location: string; cer_type: string; cer_no: string;
@@ -100,7 +101,8 @@ export async function readHeader(db: Pick<Db, "$queryRaw">, id: string): Promise
 
 export async function readLines(db: Pick<Db, "$queryRaw">, id: string): Promise<LineRow[]> {
   return db.$queryRaw<LineRow[]>`
-    SELECT l."id", l."position", l."source", l."reserve_line_id", l."reserve_id", l."reserve_doc_no", l."memo_stock_id", l."lot_key", l."stock_id", l."memo_receive_id", l."memo_receive_doc_no", l."load_id", l."load_doc_no",
+    SELECT l."id", l."position", l."source", l."reserve_line_id", l."reserve_id", l."reserve_doc_no",
+      l."memo_out_line_id", l."memo_out_id", l."memo_out_doc_no", l."memo_out_net_unit_price"::text AS "memo_out_net_unit_price", l."memo_stock_id", l."lot_key", l."stock_id", l."memo_receive_id", l."memo_receive_doc_no", l."load_id", l."load_doc_no",
       EXISTS (SELECT 1 FROM "inventory"."sale_line_alloc" a WHERE a."sale_line_id" = l."id") AS "allocated",
       l."stone_code", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."lot", l."location", l."cer_type", l."cer_no",
       l."price_unit", l."pcs", l."weight_ct"::text AS "weight_ct", l."cap_pcs", l."cap_weight_ct"::text AS "cap_weight_ct", l."reserve_net_unit_price"::text AS "reserve_net_unit_price",
@@ -121,6 +123,7 @@ async function liveCaps(db: Db, master: MasterApi, header: HeaderRow, lines: Lin
       reserveLineIds: masterLines.flatMap((line) => (line.reserve_line_id ? [line.reserve_line_id] : [])),
       memoStockIds: masterLines.flatMap((line) => (line.source === "STOCK" && line.memo_stock_id ? [line.memo_stock_id] : [])),
       lotKeys: masterLines.flatMap((line) => (line.source === "STOCK" && !line.memo_stock_id && line.lot_key ? [line.lot_key] : [])),
+      memoOutLineIds: masterLines.flatMap((line) => (line.source === "MEMO_OUT" && line.memo_out_line_id ? [line.memo_out_line_id] : [])),
       saleId: header.id,
     }, { requestId });
   } catch (error) {
@@ -130,11 +133,16 @@ async function liveCaps(db: Db, master: MasterApi, header: HeaderRow, lines: Lin
   const reserve = new Map((prepared?.reserveLines ?? []).map((ref) => [ref.reserveLineId, ref]));
   const stock = new Map((prepared?.memoStocks ?? []).map((item) => [item.memoStockId, item]));
   const lots = new Map((prepared?.memoLots ?? []).map((lot) => [lot.lotKey, lot]));
+  const memoOut = new Map((prepared?.memoOutLines ?? []).map((ref) => [ref.memoOutLineId, ref]));
   const caps = new Map<string, { capPcs: number; capWeightCt: string }>();
   for (const line of lines) {
     if (line.source === "OWN_STOCK") {
       const lot = line.lot_key ? ownLots.get(line.lot_key) : undefined;
       caps.set(line.id, lot ? { capPcs: lot.availablePcs, capWeightCt: lot.availableWeightCt } : { capPcs: 0, capWeightCt: "0.000" });
+    } else if (line.source === "MEMO_OUT") {
+      const ref = memoOut.get(line.memo_out_line_id!);
+      const usable = ref && ref.status !== "UNAVAILABLE" && ref.customerId === header.customer_id && ref.currency === header.currency_code;
+      caps.set(line.id, usable ? { capPcs: ref.outstandingPcs, capWeightCt: ref.outstandingWeightCt } : { capPcs: 0, capWeightCt: "0.000" });
     } else if (line.source === "RESERVE") {
       const ref = reserve.get(line.reserve_line_id!);
       const usable = ref && ref.status !== "UNAVAILABLE" && ref.customerId === header.customer_id && ref.currency === header.currency_code;
@@ -178,8 +186,12 @@ export async function getDetail(db: Db, master: MasterApi, id: string, principal
         // ADR-0055: lot key + allocated flag; the Stock ID stays (owner 2026-11-21 Q3: "" on a lot line); no allocation rows.
         id: line.id, position: line.position, source: line.source, reserveLineId: line.reserve_line_id, memoStockId: line.memo_stock_id, stockId: line.stock_id,
         lotKey: line.lot_key, allocated: line.allocated,
+        // sale SA rev 2: a From Memo Out line names its Memo Out line; caption "from {docNo}" with the Memo Out number.
+        memoOutLineId: line.memo_out_line_id, memoOutPrice: line.memo_out_net_unit_price === null ? null : new Prisma.Decimal(line.memo_out_net_unit_price).toFixed(2),
         sourceDoc: line.source === "RESERVE"
           ? { type: "RESERVE" as const, id: line.reserve_id!, docNo: line.reserve_doc_no ?? "" }
+          : line.source === "MEMO_OUT"
+          ? { type: "MEMO_OUT" as const, id: line.memo_out_id ?? "", docNo: line.memo_out_doc_no ?? "" }
           : line.source === "OWN_STOCK"
           ? { type: "LOAD" as const, id: line.load_id ?? "", docNo: line.load_doc_no ?? "" }
           : { type: "MEMO_RECEIVE" as const, id: line.memo_receive_id ?? "", docNo: line.memo_receive_doc_no ?? "" },
@@ -297,8 +309,8 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
     const op = Prisma.raw(input.dir === "asc" ? ">" : "<");
     where.push(Prisma.sql`(${column}, h."id") ${op} ((SELECT ${Prisma.raw(`k."${SORT_COLUMN[input.sort]}"`)} FROM "inventory"."sale" k WHERE k."id" = ${body.i}::uuid AND k."status" = 'PENDING_APPROVAL'), ${body.i}::uuid)`);
   }
-  const rows = await db.$queryRaw<{ id: string; doc_no: string; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; revision_count: number }[]>`
-    SELECT h."id", h."doc_no", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name", h."line_count", h."total_pcs",
+  const rows = await db.$queryRaw<{ id: string; doc_no: string; version: number; doc_date: string; customer_name_snapshot: string; submitted_at: Date; submitted_by_name: string | null; line_count: number; total_pcs: number; total_weight_ct: string; grand_total: string; currency_code: string; revision_count: number }[]>`
+    SELECT h."id", h."doc_no", h."version", to_char(h."doc_date", 'YYYY-MM-DD') AS "doc_date", h."customer_name_snapshot", h."submitted_at", h."submitted_by_name", h."line_count", h."total_pcs",
       h."total_weight_ct"::text AS "total_weight_ct", h."grand_total"::text AS "grand_total", h."currency_code", h."revision_count"
     FROM "inventory"."sale" h
     WHERE ${Prisma.join(where, " AND ")}
@@ -308,7 +320,7 @@ export async function approvalPending(db: Db, input: { q?: string; sort: Sort; d
   const last = page[page.length - 1];
   return {
     items: page.map((row) => ({
-      id: row.id, docNo: row.doc_no, docDate: row.doc_date, partyName: row.customer_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
+      id: row.id, docNo: row.doc_no, version: row.version, docDate: row.doc_date, partyName: row.customer_name_snapshot, submittedAt: row.submitted_at.toISOString(), submittedByName: row.submitted_by_name,
       // INV-20261204-002 E-1 (additive): the row count the Approve Center confirm names ("Its 1 item is recorded as sold").
       lineCount: row.line_count, totalPcs: row.total_pcs, totalWeightCt: row.total_weight_ct, value: row.grand_total, currency: row.currency_code, revisionCount: Math.min(row.revision_count, 1),
     })),

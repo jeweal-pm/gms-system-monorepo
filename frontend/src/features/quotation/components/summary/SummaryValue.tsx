@@ -10,10 +10,14 @@ import { SERVICE_CHARGE_TYPES } from "../../lib/options";
 import type { QuotationFormValues } from "../../schema";
 import { DiscountPair } from "../DiscountPair";
 import { Checkbox, cx, NumberInput, TextInput } from "../ui";
+import { useDocText } from "@/i18n/doc-text";
 
 /** QA 2026-11-30 (Figma): labels 14 / 400, amounts 16 / 500; the currency shows only on Total after Discount (TC-40…42). */
 
 const numberInput = "h-10";
+/** Labor row: the quantity takes a fixed narrow box, the rate (with its currency code) takes the rest. */
+const laborQty = "w-20 shrink-0";
+const laborRate = "min-w-0 flex-1";
 
 export function SummaryValue({ totals, currency }: { totals: QuotationTotals; currency: string }) {
   const { register, control, setValue } = useFormContext<QuotationFormValues>();
@@ -28,15 +32,16 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
   const discount = useWatch({ control, name: "discount" });
   const tax = useWatch({ control, name: "tax" });
   const labor = useWatch({ control, name: "labor" });
+  const tx = useDocText();
 
   return (
     <div className="text-sm text-[#1C252E]">
-      <Row label="Subtotal" value={money(totals.subtotal)} />
+      <Row label={tx("Subtotal")} value={money(totals.subtotal)} />
 
       {/* Discount */}
       <div className="border-b border-[#E3E6EA] pb-4">
         <div className="flex items-center justify-between py-3">
-          <Checkbox label="Discount" {...register("discount.enabled")} />
+          <Checkbox label={tx("Discount")} {...register("discount.enabled")} />
           <span className="text-base font-medium tabular-nums text-[#DF1016]">{money(totals.discountAmount)}</span>
         </div>
         {/* Owner 2026-10-27: Discount (%) and Discount Amt side by side; typing either fills the other. */}
@@ -61,7 +66,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
       {/* Tax */}
       <div className="border-b border-[#E3E6EA] py-4">
         <Row
-          label={<span className="font-medium">Total after Discount</span>}
+          label={<span className="font-medium">{tx("Total after Discount")}</span>}
           value={
             <>
               {moneyWithUnit(totals.totalAfterDiscount)}
@@ -69,30 +74,30 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
           }
         />
         <div className="py-2">
-          <Checkbox label="Tax" {...register("tax.enabled")} />
+          <Checkbox label={tx("Tax")} {...register("tax.enabled")} />
         </div>
         {/* Figma 140:57207: the tax rate is keyed on the Tax row inside the breakdown box. */}
         {tax.enabled && (
           <>
             <div className="py-2">
-              <Checkbox label="Include tax in price" {...register("tax.includeInPrice")} />
+              <Checkbox label={tx("Include tax in price")} {...register("tax.includeInPrice")} />
             </div>
             <div className="mt-2 ml-6 space-y-2 rounded-xl bg-[#F6F7F8] px-4 py-3 text-sm">
-              <Row compact label="Price before tax" value={money(totals.priceBeforeTax)} />
+              <Row compact label={tx("Price before tax")} value={money(totals.priceBeforeTax)} />
               <Row
                 compact
                 label={
                   <span className="flex items-center gap-3">
-                    Tax
+                    {tx("Tax")}
                     <span className="block w-32 shrink-0">
-                      <NumberInput compact placeholder="0" suffix="%" aria-label="Tax rate (%)" className="h-9" {...register("tax.rate")} />
+                      <NumberInput compact placeholder="0" suffix="%" aria-label={tx("Tax rate (%)")} className="h-9" {...register("tax.rate")} />
                     </span>
                   </span>
                 }
                 value={money(totals.taxAmount)}
               />
               <div className="border-t border-dashed border-[#D5DADF] pt-2">
-                <Row compact label={<span className="font-medium">Total amount</span>} value={money(totals.totalWithTax)} />
+                <Row compact label={<span className="font-medium">{tx("Total amount")}</span>} value={money(totals.totalWithTax)} />
               </div>
             </div>
           </>
@@ -101,41 +106,50 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
 
       {/* Other charge */}
       <div className="border-b border-[#E3E6EA] py-4">
-        <h3 className="mb-3 font-medium">Other Charge</h3>
+        <h3 className="mb-3 font-medium">{tx("Other Charge")}</h3>
         <ServiceCharges totalLabel={formatMoney(totals.serviceChargeTotal, nf.pricePlaces)} currency={currency} />
-        <Checkbox label="Labor" className="mt-3" {...register("labor.enabled")} />
+        <Checkbox label={tx("Labor")} className="mt-3" {...register("labor.enabled")} />
         {labor.enabled && (
-          <div className="mt-3 ml-8 space-y-3 rounded-xl bg-[#F6F7F8] p-4 text-sm">
+          <div className="mt-3 ml-4 space-y-3 rounded-xl bg-[#F6F7F8] p-4 text-sm">
             <label className="flex items-center gap-3">
-              <span className="w-12 font-medium">Work</span>
+              <span className="w-12 font-medium">{tx("Work")}</span>
               <TextInput compact placeholder="Re-cutting" {...register("labor.work")} />
             </label>
             {(["PCS", "WEIGHT"] as const).map((basis) => {
               const active = labor.basis === basis;
               return (
                 <div key={basis} className="flex items-center gap-2">
-                  <label className="flex w-24 shrink-0 items-center gap-2">
+                  <label className="flex w-20 shrink-0 items-center gap-2">
                     <input type="radio" value={basis} className="size-4 accent-[#0E5E63]" {...register("labor.basis")} />
-                    {basis === "PCS" ? "Pcs" : "Weight"}
+                    {basis === "PCS" ? "Pcs" : tx("Weight")}
                   </label>
                   {active ? (
                     <>
-                      <NumberInput
-                        key={`qty-${basis}`}
-                        compact
-                        decimals={basis === "PCS" ? 0 : nf.weightInputDecimals}
-                        placeholder={basis === "PCS" ? "0" : "0.00"}
-                        className={numberInput}
-                        {...register("labor.qty")}
-                      />
+                      {/* Owner 2026-12-17: a narrow quantity box leaves the rate box room for its number beside the unit. */}
+                      <div className={laborQty}>
+                        <NumberInput
+                          key={`qty-${basis}`}
+                          compact
+                          decimals={basis === "PCS" ? 0 : nf.weightInputDecimals}
+                          placeholder={basis === "PCS" ? "0" : "0.00"}
+                          className={numberInput}
+                          {...register("labor.qty")}
+                        />
+                      </div>
                       <span className="shrink-0 text-[#6B7480]">{basis === "PCS" ? "pcs ×" : "cts ×"}</span>
-                      <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register("labor.rate")} />
+                      <div className={laborRate}>
+                        <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register("labor.rate")} />
+                      </div>
                     </>
                   ) : (
                     <>
-                      <NumberInput compact disabled placeholder={basis === "PCS" ? "0" : "0.00"} className={numberInput} />
+                      <div className={laborQty}>
+                        <NumberInput compact disabled placeholder={basis === "PCS" ? "0" : "0.00"} className={numberInput} />
+                      </div>
                       <span className="shrink-0 text-[#6B7480]">{basis === "PCS" ? "pcs ×" : "cts ×"}</span>
-                      <NumberInput compact disabled placeholder="0.00" suffix={currency || undefined} className={numberInput} />
+                      <div className={laborRate}>
+                        <NumberInput compact disabled placeholder="0.00" suffix={currency || undefined} className={numberInput} />
+                      </div>
                     </>
                   )}
                 </div>
@@ -143,7 +157,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
             })}
             <div className="flex items-center justify-between border-t border-dashed border-[#D5DADF] pt-3">
               <span>
-                <span className="font-medium">Labor Total</span>{" "}
+                <span className="font-medium">{tx("Labor Total")}</span>{" "}
                 <span className="text-[#6B7480]">
                   {labor.qty || 0} {labor.basis === "PCS" ? "pcs" : "cts"} × {labor.rate || "0.00"}
                 </span>
@@ -156,7 +170,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
 
       {/* QA 2026-11-30 (TC-47, Figma): 80 px, radius 8, #1C252E; label 16 / 500, amount 32 / 600 without unit. */}
       <div className="mt-8 flex h-20 items-center justify-between rounded-lg bg-[#1C252E] px-6 text-white">
-        <span className="text-base font-medium">Grand Total</span>
+        <span className="text-base font-medium">{tx("Grand Total")}</span>
         <span className="text-[32px] leading-10 font-semibold tabular-nums">{formatMoney(totals.grandTotal, nf.pricePlaces)}</span>
       </div>
     </div>
@@ -172,6 +186,7 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
   const [enabled, setEnabled] = useState(fields.length > 0);
   const on = enabled || fields.length > 0;
   const selectedIds = fields.map((f) => f.chargeId);
+  const tx = useDocText();
 
   const remove = (index: number) =>
     setValue("serviceCharges", fields.filter((_, i) => i !== index), { shouldDirty: true });
@@ -185,7 +200,7 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
     <div>
       <div className="flex items-center justify-between gap-4">
         <Checkbox
-          label="Service Charge"
+          label={tx("Service Charge")}
           checked={on}
           onChange={(e) => {
             setEnabled(e.target.checked);
@@ -205,7 +220,7 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
               open || fields.length ? "border-[#1C252E]" : "border-[#E3E6EA]",
             )}
           >
-            {fields.length ? `${fields.length} charge${fields.length > 1 ? "s" : ""} selected` : "Select"}
+            {tx(fields.length ? `${fields.length} charge${fields.length > 1 ? "s" : ""} selected` : "Select")}
             <ChevronDown className="size-4" />
           </button>
           {open && (
@@ -219,7 +234,7 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
                       onClick={() => toggle(c.value)}
                       className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-[#F6F7F8]"
                     >
-                      {c.label}
+                      {tx(c.label)}
                       {on && <Check className="size-4 text-[#0E5E63]" />}
                     </button>
                   </li>
@@ -235,18 +250,19 @@ function ServiceCharges({ totalLabel, currency }: { totalLabel: string; currency
           {fields.map((f, i) => (
             <div key={f.chargeId} className="flex items-center gap-3">
               <span className="flex-1 text-[#6B7480]">
-                {SERVICE_CHARGE_TYPES.find((c) => c.value === f.chargeId)?.label ?? f.chargeId}
+                {tx(SERVICE_CHARGE_TYPES.find((c) => c.value === f.chargeId)?.label ?? f.chargeId)}
               </span>
-              <div className="w-36">
+              {/* Owner 2026-12-17: wide enough for the amount beside the currency code and arrows. */}
+              <div className="w-44">
                 <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} className={numberInput} {...register(`serviceCharges.${i}.amount`)} />
               </div>
-              <button type="button" aria-label="Remove charge" onClick={() => remove(i)} className="text-[#6B7480]">
+              <button type="button" aria-label={tx("Remove charge")} onClick={() => remove(i)} className="text-[#6B7480]">
                 <CircleX className="size-5" />
               </button>
             </div>
           ))}
           <div className="flex justify-between border-t border-dashed border-[#D5DADF] pt-2 pr-8">
-            <span className="font-medium">Total other charges</span>
+            <span className="font-medium">{tx("Total other charges")}</span>
             <span className="font-medium tabular-nums">{totalLabel}</span>
           </div>
         </div>

@@ -66,7 +66,7 @@ Validation (400 `VALIDATION_FAILED` with `fieldErrors` paths `sources.n.*` / `re
 |---|---|
 | `GET/PUT /approval-settings[/{type}]` | `merge-split` now counts waiting documents |
 | `GET /approval/summary` | `{type: "merge-split", count}` for APPROVE + VIEW |
-| `GET /approval/pending?type=merge-split` | `{id, docNo, docDate, partyName: "" , mode, submittedAt, submittedByName, revisionCount, sourceCount, resultCount, totalPcs, totalWeightCt}` |
+| `GET /approval/pending?type=merge-split` | `{id, docNo, version, docDate, partyName: "" , mode, submittedAt, submittedByName, revisionCount, sourceCount, resultCount, totalPcs, totalWeightCt}` |
 | Stock Card / Stock Value | `SPLIT_*`, `MERGE_*` rows; DOC NO opens `/inventory/merge-split/{id}` |
 
 ## Master internal changes
@@ -75,3 +75,7 @@ Validation (400 `VALIDATION_FAILED` with `fieldErrors` paths `sources.n.*` / `re
 |---|---|
 | `POST /internal/v1/inventory/document-numbering/resolve` | `transactionKey` allow-list adds `"merge-split"` |
 | **new** `POST /internal/v1/inventory/stock-ids/issue` | inventory service token. In `{ documentType: "merge-split", documentId: uuid, applySeq: int ≥ 1, count: 1–200 }`. Out `{ stockIds: string[], replayed: boolean }`. Same key + same count → same ids; same key + other count → 409 `STOCK_ID_ISSUE_CONFLICT`; counter limit → 409 `MEMO_RECEIVE_STOCK_ID_EXHAUSTED` (existing). |
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.

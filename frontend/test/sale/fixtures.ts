@@ -1,5 +1,5 @@
 import type { SaleOut } from "@/features/sale/types";
-import type { SaleReserveLineRef } from "@/features/sale/form";
+import type { SaleMemoOutLineRef, SaleReserveLineRef } from "@/features/sale/form";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 
 /** Typed fixtures for the sale tests (contract shapes; no mock store, Q-PU-01 rule). */
@@ -10,6 +10,18 @@ export const STOCK = "22222222-2222-4222-8222-222222222222";
 /** A Memo Stock lot key (Sale From Stock picks lots; inventory takes `lotKey`). */
 export const LOT = `ML${"a".repeat(32)}`;
 export const RESERVE_LINE = "44444444-4444-4444-8444-444444444444";
+export const MEMO_OUT_LINE = "55555555-5555-4555-8555-555555555555";
+
+/** `GET /sale/memo-out-lines` row (sale SA rev 2 `MemoOutLineRef`): 3 sent, 1 returned, 0 sold → 2 outstanding. */
+export const memoOutLine = (patch: Partial<SaleMemoOutLineRef> = {}): SaleMemoOutLineRef => ({
+  memoOutLineId: MEMO_OUT_LINE, memoOutId: ID, memoOutNo: "MO-26120004", memoOutDate: "2026-12-01", dueDate: "2026-12-20",
+  stockKind: "OWN_STOCK", stockId: "260021", lotKey: "", stockCount: null, priceUnit: "PER_CT",
+  sentPcs: 3, sentWeightCt: "2.100", returnedPcs: 1, returnedWeightCt: "0.700", soldPcs: 0, soldWeightCt: "0.000", outstandingPcs: 2, outstandingWeightCt: "1.400",
+  unitPrice: "1000.0000", netUnitPrice: "950.5000",
+  stoneCode: "SP-RD", stone: "Sapphire", shape: "Round", size: "5 mm", color: "Blue", clarity: "VS", cutting: "Good", quality: "AA",
+  lot: "L-2612-001", location: "Bangkok", cerType: "GRS", cerNo: "GRS-77",
+  ...patch,
+});
 
 export const reserveLine = (patch: Partial<SaleReserveLineRef> = {}): SaleReserveLineRef => ({
   reserveLineId: RESERVE_LINE, reserveId: ID, reserveNo: "RS-26110001", reserveDate: "2026-11-02", dueDate: "2026-11-30",
@@ -27,6 +39,14 @@ export const stockItem = (patch: Partial<FromStockItem> = {}): FromStockItem => 
   ...patch,
 });
 
+/** A saved From Memo Out line (`GET /sale/{id}`, sale SA rev 2): cap = outstanding + this sale's own quantity. */
+export const memoOutLineOut = (): SaleOut["lines"][number] => ({
+  id: "line-3", position: 3, source: "MEMO_OUT", reserveLineId: null, memoOutLineId: MEMO_OUT_LINE, memoOutPrice: "950.50", memoStockId: "", stockId: "260021", lotKey: "", allocated: false,
+  sourceDoc: { type: "MEMO_OUT", id: ID, docNo: "MO-26120004" },
+  stoneCode: "SP-RD", stone: "Sapphire", shape: "Round", size: "5 mm", color: "Blue", clarity: "VS", cutting: "Good", quality: "AA", lot: "L-2612-001", location: "Bangkok", cerType: "GRS", cerNo: "GRS-77",
+  priceUnit: "PER_CT", pcs: 1, weightCt: "0.700", capPcs: 2, capWeightCt: "1.400", reservePrice: null, unitPrice: "990.00", discount: { type: "NONE", value: "0" }, discountAmount: "0.00", amount: "693.00", itemNote: "", photoIds: [],
+});
+
 /** `GET /sale/{id}` (verified contract): one From Reserve line and one From Stock line, Draft. */
 export const saleOut = (patch: Partial<SaleOut> = {}): SaleOut => ({
   id: ID, docNo: "SL-1001", status: "DRAFT", version: 3, docDate: "2026-11-20", dueDate: "2026-11-30",
@@ -34,10 +54,10 @@ export const saleOut = (patch: Partial<SaleOut> = {}): SaleOut => ({
   currency: "USD", exchangeRate: "35.5", ref: "PO-9", documentNote: "Paid",
   discount: { type: "NONE", value: "0" }, tax: { enabled: true, rate: "7.0000", includeInPrice: false }, labor: null, serviceCharges: [{ type: "SHIPPING", amount: "10.00" }],
   lines: [
-    { id: "line-2", position: 2, source: "STOCK", reserveLineId: null, memoStockId: "", stockId: "", lotKey: LOT, allocated: true, sourceDoc: { type: "MEMO_RECEIVE", id: ID, docNo: "MR-26100012" },
+    { id: "line-2", position: 2, source: "STOCK", reserveLineId: null, memoStockId: "", stockId: "", lotKey: LOT, allocated: true, memoOutLineId: "", memoOutPrice: null, sourceDoc: { type: "MEMO_RECEIVE", id: ID, docNo: "MR-26100012" },
       stoneCode: "", stone: "Sapphire", shape: "Round", size: "5 mm", color: "Blue", clarity: "VS", cutting: "Good", quality: "AA", lot: "L-9", location: "Memo", cerType: "", cerNo: "",
       priceUnit: "PER_PCS", pcs: 1, weightCt: "0.700", capPcs: 3, capWeightCt: "2.100", reservePrice: null, unitPrice: "950.00", discount: { type: "AMOUNT", value: "5" }, discountAmount: "5.00", amount: "945.00", itemNote: "", photoIds: ["p1"] },
-    { id: "line-1", position: 1, source: "RESERVE", reserveLineId: RESERVE_LINE, memoStockId: STOCK, stockId: "260014", lotKey: "", allocated: false, sourceDoc: { type: "RESERVE", id: ID, docNo: "RS-1001" },
+    { id: "line-1", position: 1, source: "RESERVE", reserveLineId: RESERVE_LINE, memoStockId: STOCK, stockId: "260014", lotKey: "", allocated: false, memoOutLineId: "", memoOutPrice: null, sourceDoc: { type: "RESERVE", id: ID, docNo: "RS-1001" },
       stoneCode: "", stone: "South Sea Pearl", shape: "Round", size: "11.0 mm", color: "Golden", clarity: "", cutting: "", quality: "AAA", lot: "KPW", location: "Memo", cerType: "", cerNo: "",
       priceUnit: "PER_PCS", pcs: 2, weightCt: "16.800", capPcs: 40, capWeightCt: "336.000", reservePrice: "100.0000", unitPrice: "100.00", discount: { type: "NONE", value: "0" }, discountAmount: "0.00", amount: "200.00", itemNote: "gift", photoIds: [] },
   ],

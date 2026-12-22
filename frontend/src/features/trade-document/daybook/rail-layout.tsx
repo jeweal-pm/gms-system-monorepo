@@ -28,7 +28,20 @@ export const railPanelHeight = (top: number, windowHeight: number) =>
  * A `fieldset` so a read-only document can disable the Summary Value panel only (`disabled`); the Daybook's filters
  * stay usable (form-guidelines). `onClose` and the page's options payload reach the Daybook through context.
  */
-export function RailPanelSlot({ children, onClose, disabled, partySource }: { children?: ReactNode; onClose: () => void; disabled?: boolean; partySource?: unknown }) {
+export function RailPanelSlot({
+  children,
+  onClose,
+  disabled,
+  partySource,
+  fill = false,
+}: {
+  children?: ReactNode;
+  onClose: () => void;
+  disabled?: boolean;
+  partySource?: unknown;
+  /** Owner 2026-12-16 (Payable / Receivable): cover the parent's box instead, so the panel is exactly as tall as it. */
+  fill?: boolean;
+}) {
   const host = useMemo(() => ({ onClose, partySource }), [onClose, partySource]);
   const ref = useRef<HTMLFieldSetElement>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -66,11 +79,15 @@ export function RailPanelSlot({ children, onClose, disabled, partySource }: { ch
         ref={ref}
         disabled={disabled}
         data-rail-slot=""
-        style={height === null ? undefined : { height }}
-        className={[
-          "absolute top-4 right-16 z-30 flex h-[min(713px,calc(var(--app-vh)-160px))] w-[440px] max-w-[calc(100%-5rem)] min-w-0 flex-col",
-          "xl:sticky xl:top-4 xl:right-auto xl:z-auto xl:-mr-2 xl:w-[420px] xl:max-w-none xl:shrink-0 xl:self-start",
-        ].join(" ")}
+        style={fill || height === null ? undefined : { height }}
+        className={
+          fill
+            ? "absolute inset-0 flex min-w-0 flex-col"
+            : [
+                "absolute top-4 right-16 z-30 flex h-[min(713px,calc(var(--app-vh)-160px))] w-[440px] max-w-[calc(100%-5rem)] min-w-0 flex-col",
+                "xl:sticky xl:top-4 xl:right-auto xl:z-auto xl:-mr-2 xl:w-[420px] xl:max-w-none xl:shrink-0 xl:self-start",
+              ].join(" ")
+        }
       >
         {children}
       </fieldset>

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { cx, focusRing } from "@/components/ui/button";
 import { designIcon } from "@/components/ui/design-icon";
 import { PHOTO_TYPES, photoFileError, type PhotoChange } from "../photo";
+import { useDocText } from "@/i18n/doc-text";
 
 type PhotoTileProps = {
   value: PhotoChange;
@@ -36,6 +37,7 @@ const UploadPhotoIcon = designIcon("upload-photo", [
  * checks again). The file uploads after Save (PH-08). Replacing or removing revokes the old preview URL.
  */
 export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = false }: PhotoTileProps) {
+  const tx = useDocText();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const src = value.kind === "new" ? value.previewUrl : value.kind === "removed" ? null : savedUrl;
@@ -76,7 +78,7 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
   );
   const errorText = error && (
     <p id={errorId} role="alert" className="mt-1 w-[124px] text-gms-label italic text-gms-danger">
-      {error}
+      {tx(error)}
     </p>
   );
 
@@ -84,11 +86,11 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
     return (
       <div aria-busy={uploading || undefined} className={cx(tileSize, imageFrame, "relative overflow-hidden rounded-gms-md bg-gms-surface shadow-gms-tile")}>
         {/* eslint-disable-next-line @next/next/no-img-element -- blob/same-origin photo of unknown size; next/image adds nothing here */}
-        <img src={src} alt="User photo" className={imageClass} />
+        <img src={src} alt={tx("User photo")} className={imageClass} />
         {uploading && (
           <span role="status" className="absolute inset-0 flex items-center justify-center bg-black/30">
             <LoaderCircle size={28} strokeWidth={1.5} className="animate-spin text-gms-surface" aria-hidden />
-            <span className="sr-only">Uploading photo</span>
+            <span className="sr-only">{tx("Uploading photo")}</span>
           </span>
         )}
       </div>
@@ -102,7 +104,7 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            aria-label="Replace photo, JPEG or PNG up to 5 MB"
+            aria-label={tx("Replace photo, JPEG or PNG up to 5 MB")}
             aria-describedby={error ? errorId : undefined}
             className={cx("size-full overflow-hidden rounded-gms-md", imageFrame, focusRing)}
           >
@@ -112,7 +114,7 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
           <button
             type="button"
             onClick={remove}
-            aria-label="Remove photo"
+            aria-label={tx("Remove photo")}
             className={cx("absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-gms-surface-sunken text-gms-danger hover:brightness-95", focusRing)}
           >
             <Trash2 size={16} strokeWidth={1.75} aria-hidden />
@@ -130,7 +132,7 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={readOnly}
-        aria-label={readOnly ? "No photo" : "Upload photo, JPEG or PNG up to 5 MB"}
+        aria-label={tx(readOnly ? "No photo" : "Upload photo, JPEG or PNG up to 5 MB")}
         aria-describedby={error ? errorId : undefined}
         className={cx(
           tileSize,
@@ -140,8 +142,8 @@ export function PhotoTile({ value, savedUrl, onChange, readOnly, uploading = fal
         )}
       >
         <UploadPhotoIcon size={32} className="mb-1 text-gms-text" aria-hidden />
-        <span className="text-gms-label font-semibold text-gms-text">{readOnly ? "No photo" : "Upload photo"}</span>
-        {!readOnly && <span className="text-gms-label text-gms-text-secondary">JPEG or PNG only</span>}
+        <span className="text-gms-label font-semibold text-gms-text">{tx(readOnly ? "No photo" : "Upload photo")}</span>
+        {!readOnly && <span className="text-gms-label text-gms-text-secondary">{tx("JPEG or PNG only")}</span>}
       </button>
       {input}
       {errorText}

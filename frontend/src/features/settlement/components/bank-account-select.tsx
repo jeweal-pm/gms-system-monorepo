@@ -2,6 +2,8 @@
 
 import { bankAccountLabel, type PaymentBankAccountOption } from "@/features/company-profile/bank-accounts";
 import { cx } from "@/features/quotation/components/ui";
+import { SelectPopup } from "@/components/ui/select-popup";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Company Profile route (opened in a new tab so the draft is kept, Q-CBA-11). */
 export const COMPANY_PROFILE_HREF = "/setup/company-profile";
@@ -45,6 +47,7 @@ export function BankAccountSelect({
   inputClass: string;
   onChange: (accountId: string) => void;
 }) {
+  const tx = useDocText();
   const { accounts, status } = choices;
   const selected = accounts.find((account) => account.id === value) ?? null;
   const empty = status === "ready" && accounts.length === 0;
@@ -55,7 +58,7 @@ export function BankAccountSelect({
   return (
     <div className="block text-xs font-medium text-[#1C252E]">
       <label htmlFor={id}>
-        Bank<span className="text-gms-danger"> *</span>
+        {tx("Bank")}<span className="text-gms-danger"> *</span>
       </label>
       <select
         id={id}
@@ -69,13 +72,13 @@ export function BankAccountSelect({
         className={cx(inputClass, "mt-1 truncate font-normal")}
       >
         {status === "loading" ? (
-          <option value="">Loading…</option>
+          <option value="">{tx("Loading…")}</option>
         ) : empty ? (
-          <option value="">No bank accounts</option>
+          <option value="">{tx("No bank accounts")}</option>
         ) : (
           <>
             <option value="" disabled>
-              Select bank account
+              {tx("Select bank account")}
             </option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
@@ -85,36 +88,37 @@ export function BankAccountSelect({
           </>
         )}
       </select>
+      <SelectPopup />
       <div id={detailId} className="font-normal text-gms-text-secondary">
         {selected && <p className="mt-1 text-xs leading-4 break-words">{bankAccountLabel(selected)}</p>}
-        {previous && <p className="mt-1 text-xs leading-4 break-words">Previously entered: {previous}</p>}
+        {previous && <p className="mt-1 text-xs leading-4 break-words">{tx("Previously entered:")} {previous}</p>}
         {empty && (
           <p className="mt-1 text-xs leading-4">
             {choices.canOpenCompanyProfile ? (
               <>
-                Add bank accounts in{" "}
+                {tx("Add bank accounts in")}{" "}
                 <a href={COMPANY_PROFILE_HREF} target="_blank" rel="noopener noreferrer" className="font-medium text-gms-primary hover:underline">
-                  Company Profile
+                  {tx("Company Profile")}
                 </a>
                 .
               </>
             ) : (
-              NO_BANK_ACCOUNTS_HINT
+              tx(NO_BANK_ACCOUNTS_HINT)
             )}
           </p>
         )}
         {status === "error" && (
           <p className="mt-1 text-xs leading-4 text-[#DF1016]">
-            {BANK_ACCOUNTS_LOAD_ERROR}{" "}
+            {tx(BANK_ACCOUNTS_LOAD_ERROR)}{" "}
             <button type="button" onClick={choices.onRetry} className="font-medium text-[#0E5E63] underline">
-              Retry
+              {tx("Retry")}
             </button>
           </p>
         )}
       </div>
       {error && (
         <span id={errorId} className="mt-1 block text-xs text-[#DF1016]">
-          {error}
+          {tx(error)}
         </span>
       )}
     </div>

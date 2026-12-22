@@ -1,13 +1,15 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
+import { SelectPopup } from "./select-popup";
 
 /*
  * The one calendar card of the app (owner Figma "date-range-picker" 2026-12-03, made the standard for every date field
- * 2026-12-15): 350 px wide, padding 20; Month and Year are two separate native <select> lists (the OS dropdown, not the
- * styled picker — `data-native-picker`) with "To day" on the right, 16 below; Sunday first (owner 2026-12-15: Sun–Sat); 36 px day circles per Figma
+ * 2026-12-15): 350 px wide, padding 20; Month and Year are two separate selects (owner 2026-12-17: they open the
+ * website's own list, SelectPopup, not the OS dropdown) with "To day" on the right, 16 below; Sunday first (owner 2026-12-15: Sun–Sat); 36 px day circles per Figma
  * "Date range days". Report ranges (ReportDateRange), single date fields (DateInput) and pickers in modals all use it.
  */
 
@@ -83,6 +85,26 @@ export function dayClasses(role: DayRole, cell: { inMonth: boolean; weekend: boo
   };
 }
 
+/**
+ * Owner 2026-12-16: left edge of the calendar card. It starts under the anchor's left edge; when that would run past the
+ * right bound it lines up with the anchor's right edge instead; either way it stays 8 px inside the bounds.
+ * `endAt` (a range calendar in a modal) lines the card's right edge up with the open half (Start or Due) instead.
+ */
+export function calendarLeft(anchor: { left: number; right: number }, cardWidth: number, area: { left: number; right: number }, endAt?: number) {
+  const min = area.left + 8;
+  const max = area.right - 8 - cardWidth;
+  const left = endAt !== undefined ? endAt - cardWidth : anchor.left > max ? anchor.right - cardWidth : anchor.left;
+  return Math.max(min, Math.min(left, max));
+}
+
+/** The horizontal area the card must stay in: the open modal around the anchor, else the window. */
+function bounds(anchorEl: Element, zoom: number, width: number) {
+  const dialog = anchorEl.closest("[role=dialog]");
+  if (!dialog) return { left: 0, right: width };
+  const rect = cssRect(dialog.getBoundingClientRect(), zoom);
+  return { left: Math.max(0, rect.left), right: Math.min(width, rect.right) };
+}
+
 const select =
   "h-9 appearance-none rounded-gms-md border border-[#EDEDED] bg-[#FAFAFA] pr-7 pl-2.5 text-sm font-medium text-[#1C252E] outline-none focus-visible:border-[#1C252E]";
 
@@ -126,7 +148,9 @@ export function MonthCalendar({
       const below = rect.bottom + 4;
       const top = below + card.offsetHeight > viewportHeight(zoom) - 8 && rect.top - 4 - card.offsetHeight > 8 ? rect.top - 4 - card.offsetHeight : below;
       card.style.top = `${top}px`;
-      card.style.left = `${Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8))}px`;
+      const open = anchorEl.closest("[role=dialog]") ? anchorEl.querySelector("[data-active]") : null;
+      const endAt = open ? cssRect(open.getBoundingClientRect(), zoom).right : undefined;
+      card.style.left = `${calendarLeft(rect, card.offsetWidth, bounds(anchorEl, zoom, width), endAt)}px`;
     };
     try {
       if (!card.matches(":popover-open")) card.showPopover();
@@ -149,6 +173,7 @@ export function MonthCalendar({
   const start = [anchor, from, to].find((iso) => iso && ISO.test(iso)) ?? todayIso();
   const [view, setView] = useState(() => ({ year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 }));
   const today = todayIso();
+  const t = useTranslations("calendar");
   const thisYear = Number(today.slice(0, 4));
   const years = Array.from({ length: 21 }, (_, index) => thisYear - 10 + index);
   if (!years.includes(view.year)) years.push(view.year);
@@ -156,7 +181,7 @@ export function MonthCalendar({
   return (
     <div
       role="dialog"
-      aria-label="Choose a date"
+      aria-label={t("choose")}
       data-calendar
       ref={cardRef}
       popover={anchorRef ? "manual" : undefined}
@@ -169,7 +194,7 @@ export function MonthCalendar({
       <div className="mb-4 flex items-center gap-2">
         <span className="relative">
           <select
-            aria-label="Month"
+            aria-label={t("month")}
             data-native-picker
             value={view.month}
             onChange={(event) => setView((current) => ({ ...current, month: Number(event.target.value) }))}
@@ -181,11 +206,12 @@ export function MonthCalendar({
               </option>
             ))}
           </select>
+          <SelectPopup />
           <ChevronDown size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" />
         </span>
         <span className="relative">
           <select
-            aria-label="Year"
+            aria-label={t("year")}
             data-native-picker
             value={view.year}
             onChange={(event) => setView((current) => ({ ...current, year: Number(event.target.value) }))}
@@ -199,6 +225,7 @@ export function MonthCalendar({
                 </option>
               ))}
           </select>
+          <SelectPopup />
           <ChevronDown size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" />
         </span>
         <button
@@ -207,7 +234,7 @@ export function MonthCalendar({
           className="ml-auto rounded px-1 text-sm text-[#2F80ED] hover:underline focus-visible:outline-2 focus-visible:outline-gms-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:no-underline"
           onClick={() => onPick(today)}
         >
-          To day
+          {t("today")}
         </button>
       </div>
       <div className="mb-6 grid grid-cols-7 text-center text-xs leading-5 font-medium text-[#637381]">

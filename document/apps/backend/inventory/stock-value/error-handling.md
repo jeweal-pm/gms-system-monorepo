@@ -27,3 +27,11 @@
 Transaction rollback: the report writes nothing, so there is nothing to roll back and no saga. No internal master call exists, so no master-down path.
 
 Correlation: every response and log line carries `requestId`; the frontend shows it on unexpected errors.
+
+
+## SA revision 2 delta (pending-review)
+
+| Scenario | Domain error / status | Outcome |
+|---|---|---|
+| Master unreachable and no rate copy younger than 60 s | `MASTER_UNAVAILABLE` 503, `Retry-After: 5` (existing code), before any transaction | banner + Retry (existing 503 handling) |
+| Stock currency has no Selling Rate in master | not an error: the card has no Price list, falls back to Last sale, else `NONE` ("-"); warn log `stock_value.rate_missing` | "-" in Price, Amount, Profit/Loss; counted in `unpricedCards` |

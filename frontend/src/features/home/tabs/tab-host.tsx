@@ -1,27 +1,29 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { navigationLabelFor, type Breadcrumb } from "../navigation";
+import { useNavText } from "../nav-text";
 import {
   activeTab,
   closeAllTabs,
   closeTab,
   discardQuestion,
+  discardTarget,
   emptyTabs,
   fallbackTitle,
   HOME_PATH,
   HOME_TITLE,
+  MAX_TABS,
   navigateInTab,
   openUrl,
   parseStoredTabs,
   retargetTab,
   serializeTabs,
-  TAB_LIMIT_MESSAGE,
   TAB_UNDO_MS,
-  tabEvictedMessage,
   tabPath,
   tabGroup,
   tabsStorageKey,
@@ -116,6 +118,9 @@ export function TabsProvider({ userId, children }: Readonly<{ userId: string; ch
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
+  const t = useTranslations("tabs");
+  const common = useTranslations("common");
+  const text = useNavText();
   // T-07: the shell mounts this only on the client after the session check, so the stored list and the
   // URL are read once here: the URL's page opens in (or switches to) its tab within the stored list.
   const [initial] = useState(() => {
@@ -144,11 +149,11 @@ export function TabsProvider({ userId, children }: Readonly<{ userId: string; ch
 
   /** T-04: a 16th page is refused; the address bar goes back to the shown tab (or Home). */
   const refuse = useCallback(() => {
-    toast.show("warning", TAB_LIMIT_MESSAGE);
+    toast.show("warning", t("limit", { max: MAX_TABS }));
     const back = activeTab(stateRef.current);
     syncedPath.current = back?.path ?? HOME_PATH;
     router.replace(back?.url ?? HOME_PATH, { scroll: false });
-  }, [router, toast]);
+  }, [router, t, toast]);
 
   const navigateToRef = useRef<(tab: Tab | undefined) => void>(() => undefined);
   const forgetRef = useRef<(removed: Tab[]) => void>(() => undefined);
@@ -168,8 +173,9 @@ export function TabsProvider({ userId, children }: Readonly<{ userId: string; ch
       commit(next);
       if (next.activeId !== before.activeId) navigateToRef.current(activeTab(next));
     };
-    toast.show("info", tabEvictedMessage(evicted.tab.title, opened?.title ?? ""), { label: "Undo", onClick: undo }, { durationMs: TAB_UNDO_MS });
-  }, [commit, toast]);
+    const message = t("evicted", { closed: text.title(evicted.tab.title), opened: text.title(opened?.title ?? "") });
+    toast.show("info", message, { label: common("undo"), onClick: undo }, { durationMs: TAB_UNDO_MS });
+  }, [commit, common, t, text, toast]);
 
   // A reload on a 16th page (15 stored tabs) makes room the same way, or is refused when it can't.
   useEffect(() => {
@@ -359,7 +365,8 @@ export function TabsProvider({ userId, children }: Readonly<{ userId: string; ch
   const registryApi = useMemo<RegistryApi>(() => ({ register, openPaths }), [openPaths, register]);
   const controls = useMemo(() => ({ report, retarget }), [report, retarget]);
 
-  const question = pendingClose ? discardQuestion(views, pendingClose.kind === "one" ? pendingClose.id : undefined) : null;
+  const target = pendingClose ? discardTarget(views, pendingClose.kind === "one" ? pendingClose.id : undefined) : null;
+  const question = !target ? null : "title" in target ? t("discardOne", { title: text.title(target.title) }) : t("discardMany", { count: target.count });
 
   return (
     <TabsContext.Provider value={tabsApi}>
@@ -368,11 +375,11 @@ export function TabsProvider({ userId, children }: Readonly<{ userId: string; ch
       </RegistryContext.Provider>
       <ConfirmDialog
         open={pendingClose !== null}
-        title="Unsaved changes"
+        title={t("unsavedChanges")}
         body={question ?? ""}
-        cancelLabel="Cancel"
-        confirmLabel="Discard"
-        pendingLabel="Closing…"
+        cancelLabel={common("cancel")}
+        confirmLabel={t("discard")}
+        pendingLabel={t("closing")}
         pending={false}
         onCancel={() => setPendingClose(null)}
         onConfirm={confirmClose}
@@ -407,7 +414,7 @@ export function TabPanels({ children }: Readonly<{ children: ReactNode }>) {
           </Activity>
         );
       })}
-      <div className={showRoute ? "relative h-full overflow-auto" : "hidden"}>{children}</div>
+      <div className={showRoute ? "relative h-full overflow-auto [scrollbar-gutter:stable]" : "hidden"}>{children}</div>
     </>
   );
 }
@@ -422,7 +429,7 @@ function TabPane({ tabId, controls, children }: Readonly<{ tabId: string; contro
     if (ref.current) ref.current.scrollTop = scrollTop.current;
   }, []);
   return (
-    <div ref={ref} onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)} className="relative h-full overflow-auto">
+    <div ref={ref} onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)} className="relative h-full overflow-auto [scrollbar-gutter:stable]">
       <TabControlsContext.Provider value={value}>{children}</TabControlsContext.Provider>
     </div>
   );

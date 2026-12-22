@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
+import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { pickerCell, pickerGroupHover, pickerGroupTone, pickerHead, pickerSub, PickerGroupTh } from "@/features/trade-document/picker-ui";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
-import { docHref, formatPcs, formatShortDate, formatWeight, pcsCell, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
+import { AMOUNT_TOOLTIP, docHref, formatPcs, formatShortDate, formatWeight, pcsCell, PL_TOOLTIP, rowNumber, stockIdText, weightCell, type SortDir, type TxnSortKey } from "../model";
 import type { ValueTxn, ValueTxnTotals } from "../types";
 import { AmountText, PriceBlock, ProfitLossText } from "./value-cells";
 
@@ -30,33 +34,38 @@ const hovers = { in: pickerGroupHover.green, out: pickerGroupHover.orange, balan
  */
 export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort, onSort }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const places = nf.weightPlaces;
+  // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1500px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Stock value transactions with running balance and current value</caption>
+        <caption className="sr-only">{tx("Stock value transactions with running balance and current value")}</caption>
         <thead className={pickerHead}>
           <tr>
             <PlainTh rowSpan={2} className="w-12 text-right">
               #
             </PlainTh>
-            <SortTh label="DOC NO" sortKey="docNo" sort={sort} onSort={onSort} rowSpan={2} className="w-[140px]" />
-            <SortTh label="DATE" sortKey="date" sort={sort} onSort={onSort} rowSpan={2} className="w-[100px]" />
-            <SortTh label="STOCK ID" sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} className="w-32" />
-            <SortTh label="Account" sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />
+            <SortTh resizable label="Doc No" sortKey="docNo" sort={sort} onSort={onSort} rowSpan={2} className="w-[140px]" />
+            <SortTh resizable label="Date" sortKey="date" sort={sort} onSort={onSort} rowSpan={2} className="w-[100px]" />
+            <SortTh resizable label="Stock ID" sortKey="stockId" sort={sort} onSort={onSort} rowSpan={2} className="w-32" />
+            <SortTh resizable label="Account" sortKey="account" sort={sort} onSort={onSort} rowSpan={2} />
             <PickerGroupTh title="In" span={2} tone="green" />
             <PickerGroupTh title="Out" span={2} tone="orange" />
             <PickerGroupTh title="Balance" span={2} tone="purple" />
             <PickerGroupTh title="Current value" span={2} tone="blue" />
-            <SortTh label="PROFIT & LOSS" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-[150px]" />
+            <SortTh resizable label="Profit & Loss" sortKey="profitLoss" sort={sort} onSort={onSort} rowSpan={2} align="right" className="w-[150px]" title={PL_TOOLTIP} />
           </tr>
           <tr>
             {(["green", "orange", "purple"] as const).flatMap((tone) => [
-              <GroupSortTh<TxnSortKey> key={`${tone}-pcs`} label="Pcs" tone={tone} sort={sort} onSort={onSort} />,
-              <GroupSortTh<TxnSortKey> key={`${tone}-weight`} label="Weight" tone={tone} sort={sort} onSort={onSort} />,
+              <GroupSortTh<TxnSortKey> resizable key={`${tone}-pcs`} label="Pcs" tone={tone} sort={sort} onSort={onSort} />,
+              <GroupSortTh<TxnSortKey> resizable key={`${tone}-weight`} label="Weight" tone={tone} sort={sort} onSort={onSort} />,
             ])}
-            <GroupSortTh<TxnSortKey> label="Price" tone="blue" sort={sort} onSort={onSort} />
-            <GroupSortTh<TxnSortKey> label="Amount" tone="blue" sort={sort} onSort={onSort} title="Balance weight x price, rounded by the system" />
+            <GroupSortTh<TxnSortKey> resizable label="Price" tone="blue" sort={sort} onSort={onSort} />
+            <GroupSortTh<TxnSortKey> resizable label="Amount" tone="blue" sort={sort} onSort={onSort} title={AMOUNT_TOOLTIP} />
           </tr>
         </thead>
         <tbody>
@@ -64,7 +73,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
             const href = docHref(row.docType, row.docId);
             const number = row.docNo || "—";
             return (
-              <tr key={row.id} className="group/row h-14 border-b border-gms-border bg-white hover:bg-gms-row-hover">
+              <tr key={row.id} className="gms-tint group/row h-14 border-b border-gms-border bg-white">
                 <td className={cx(pickerCell, "text-right text-gms-text-muted")}>{rowNumber(page, pageSize, index)}</td>
                 <td className={pickerCell}>
                   {href ? (
@@ -74,7 +83,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
                   ) : (
                     <span className="font-semibold">{number}</span>
                   )}
-                  {row.docTypeLabel && <div className={pickerSub}>{row.docTypeLabel}</div>}
+                  {row.docTypeLabel && <div className={pickerSub}>{tx(row.docTypeLabel)}</div>}
                 </td>
                 <td className={pickerCell}>{formatShortDate(row.docDate)}</td>
                 <td className={cx(pickerCell, row.stockId ? "" : "text-gms-text-muted")}>{stockIdText(row.stockId, row.stockIdExtra)}</td>
@@ -98,7 +107,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
         <tfoot>
           <tr className="h-10 border-t border-gms-border bg-gms-table-total font-semibold">
             <th scope="row" colSpan={5} className="px-3 py-2 text-left">
-              <span className="pl-[60px]">Total</span>
+              <span className="pl-[60px]">{tx("Total")}</span>
             </th>
             <td className={numCell}>{formatPcs(totals.inPcs)}</td>
             <td className={numCell}>{formatWeight(totals.inWeightCt, places)}</td>
@@ -118,6 +127,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
           </tr>
         </tfoot>
       </table>
+    </div>
     </div>
   );
 }

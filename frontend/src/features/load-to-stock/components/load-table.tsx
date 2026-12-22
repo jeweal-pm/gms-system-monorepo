@@ -10,6 +10,7 @@ import type { LoadMode, PurchaseLineRef } from "../types";
 import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
 import { SplitGroupRow } from "./split-group-row";
 import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Owner design 2026-11-30: the hint on each empty row of a new Load table. */
 export const EMPTY_ROW_TEXT = "Empty row · click to pick a PU line, or use Load in PU Items";
@@ -37,13 +38,14 @@ const MODE_CHIPS: Record<LoadMode, { label: string; hint: string; icon: ReactNod
 
 /** The document's mode beside the Load title (owner design 2026-11-24): icon, name and what it does. */
 export function LoadModeChip({ mode }: { mode: LoadMode | "" }) {
+  const tx = useDocText();
   if (!mode) return null;
   const chip = MODE_CHIPS[mode];
   return (
     <span data-load-mode={mode} className="inline-flex items-center gap-1.5 rounded-full border border-[#E3E6EA] bg-white py-0.5 pr-3 pl-1 text-xs text-[#6B7480]">
       <span aria-hidden className={cx("flex size-5 items-center justify-center rounded-full", chip.tone)}>{chip.icon}</span>
-      <span className="font-medium text-[#1C252E]">{chip.label}</span>
-      <span>· {chip.hint}</span>
+      <span className="font-medium text-[#1C252E]">{tx(chip.label)}</span>
+      <span>· {tx(chip.hint)}</span>
     </span>
   );
 }
@@ -81,6 +83,7 @@ export function LoadTable(props: LoadTableProps) {
   useStickyEnd(tableRef);
   const { values, currency, readOnly, checkedKeys, onToggleAll, onPickEmpty } = props;
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const totals = loadTotals(values);
   const allChecked = values.rows.length > 0 && values.rows.every((row) => checkedKeys.has(row.key));
@@ -93,22 +96,22 @@ export function LoadTable(props: LoadTableProps) {
   if (empty && readOnly) {
     body = (
       <tr>
-        <td colSpan={COLUMNS} className="py-12 text-center text-sm text-[#6B7480]">No load rows.</td>
+        <td colSpan={COLUMNS} className="py-12 text-center text-sm text-[#6B7480]">{tx("No load rows.")}</td>
       </tr>
     );
   } else if (empty) {
     body = Array.from({ length: emptyRows }, (_, i) => (
       <tr key={`empty-${i}`} onClick={onPickEmpty} className={cx(TABLE_ROW, "cursor-pointer")}>
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" aria-label={`Select empty row ${i + 1}`} className="size-5 accent-[#0E5E63]" disabled />
+          <input type="checkbox" aria-label={tx(`Select empty row ${i + 1}`)} className="size-5 accent-[#0E5E63]" disabled />
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label={`Remove empty row ${i + 1}`} onClick={() => setEmptyRows((n) => Math.max(1, n - 1))} className="text-[#E74C50]">
+          <button type="button" aria-label={tx(`Remove empty row ${i + 1}`)} onClick={() => setEmptyRows((n) => Math.max(1, n - 1))} className="text-[#E74C50]">
             <CircleMinus className="size-5" />
           </button>
         </td>
         <td className="px-2 py-4 text-[#6B7480]">{i + 1}</td>
-        <td colSpan={8} className="px-3 py-4 text-[#A9B1B9]">{EMPTY_ROW_TEXT}</td>
+        <td colSpan={8} className="px-3 py-4 text-[#A9B1B9]">{tx(EMPTY_ROW_TEXT)}</td>
         <td className="gms-end2" />
         <td className="gms-end px-3 py-3">
           <span aria-hidden className="inline-flex rounded p-1 text-[#1C252E]"><MoreHorizontal className="size-5" /></span>
@@ -149,24 +152,24 @@ export function LoadTable(props: LoadTableProps) {
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Load rows">
+      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label={tx("Load rows")}>
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all load rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label={tx("Select all load rows")} className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
-            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
+            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">{tx("Remove")}</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
             <HeaderCell title="Stone Code" sub="Stock ID · Lot" />
             <HeaderCell title="Location" />
             <HeaderCell title="Stone" sub="Shape · Size" />
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right className="w-[90px]" />
-            <HeaderCell title="Weight (ct)" right className="w-[120px]" />
+            <HeaderCell title="Pcs" right className={cx("w-[90px]", readOnly ? "min-w-[72px]" : "min-w-[90px]")} />
+            <HeaderCell title="Weight (cts)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
-            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
+            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">{tx("More")}</th>
           </tr>
         </thead>
         {/* Owner 2026-11-30: cells keep one line each (value, then its sub line); the table scrolls sideways. */}
@@ -175,7 +178,7 @@ export function LoadTable(props: LoadTableProps) {
         {(!empty || !readOnly) && (
           <tfoot>
             <tr className="h-10 bg-[#F9F9F9] font-semibold">
-              <td colSpan={8} className="px-3">Totals</td>
+              <td colSpan={8} className="px-3">{tx("Totals")}</td>
               <td />
               <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
@@ -196,6 +199,7 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
   refs: ReadonlyMap<string, PurchaseLineRef>;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const merge = values.mode === "MERGE";
   const cost = rowCost(row, values.mode, refs);
   const error = rowErrors.get(index);
@@ -209,10 +213,10 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         {...rowState({ active: selectedKey === row.key, checked: checkedKeys.has(row.key), error: Boolean(error) })}
       >
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" aria-label={`Select load row ${index + 1}`} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
+          <input type="checkbox" aria-label={tx(`Select load row ${index + 1}`)} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label={`Remove load row ${index + 1}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
+          <button type="button" aria-label={tx(`Remove load row ${index + 1}`)} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
             <CircleMinus className="size-5" />
           </button>
         </td>
@@ -235,19 +239,21 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         <td className="px-3 py-4"><StoneCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><GradeCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><CerCell attrs={row.attrs} /></td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
-          <NumberInput compact decimals={0} aria-label={`Pcs of load row ${index + 1}`} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
+        {/* Editable: a minimum width so the Pcs number keeps room beside the arrows (same cause as INV-20261217-001). A
+            read-only box has no arrows and drops their padding, so 72 px (the width before the arrows) shows three digits. */}
+        <td className={cx(locked ? "min-w-[72px]" : "min-w-[90px]", "px-3 py-3 text-right")} onClick={(event) => event.stopPropagation()}>
+          <NumberInput compact decimals={0} aria-label={tx(`Pcs of load row ${index + 1}`)} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
         </td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
-          <NumberInput compact decimals={nf.weightInputDecimals} aria-label={`Weight of load row ${index + 1}`} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
+        <td className={cx(!locked && "min-w-[120px]", "px-3 py-3 text-right")} onClick={(event) => event.stopPropagation()}>
+          <NumberInput compact decimals={nf.weightInputDecimals} aria-label={tx(`Weight of load row ${index + 1}`)} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
         </td>
         <td className="px-3 py-4 text-right tabular-nums">
           {nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}
-          <div className="mt-1 text-xs text-[#6B7480]">{merge ? `average ${unitLabel(cost.unit)}` : unitLabel(cost.unit)}</div>
+          <div className="mt-1 text-xs text-[#6B7480]">{merge ? `${tx("average")} ${tx(unitLabel(cost.unit))}` : tx(unitLabel(cost.unit))}</div>
         </td>
         <td className="gms-end2 px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
         <td className="gms-end px-3 py-3" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label={`More details of load row ${index + 1}`} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
+          <button type="button" aria-label={tx(`More details of load row ${index + 1}`)} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
             <MoreHorizontal className="size-5" />
           </button>
         </td>
@@ -255,7 +261,7 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
       {error && (
         <tr className="bg-white">
           <td colSpan={COLUMNS} className="px-12 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
-            Row {index + 1}: {error}
+            {tx(`Row ${index + 1}: ${error}`)}
           </td>
         </tr>
       )}

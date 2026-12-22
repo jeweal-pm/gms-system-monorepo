@@ -6,6 +6,7 @@ import { Button, cx } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { costPerPiece, createLabel, defaultMode, mergeSummary, MODE_TITLE, modeAvailability, sourceFromStock, stoneLine, unitLabel, UNIT_COST_PLACES, type MsSource } from "../form";
 import { MS_MODES, type MsMode, type OwnStockRow } from "../types";
+import { useDocText } from "@/i18n/doc-text";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -38,6 +39,7 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
   onCreate: (mode: MsMode) => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const titleId = useId();
   const [mode, setMode] = useState<MsMode>(defaultMode(picked.length, documentMode));
   const pickedSources = picked.map(sourceFromStock);
@@ -62,10 +64,10 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
   return (
     <div className="gms-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-[#1C252E]/30 p-4">
       <form role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} className="gms-modal-in flex max-h-[calc(var(--app-vh)*0.92)] w-full max-w-[468px] flex-col rounded-lg bg-white shadow-2xl">
-        <h2 id={titleId} className="border-b border-[#E3E6EA] px-5 py-4 text-base font-medium text-[#1C252E]">How should these stocks be converted?</h2>
+        <h2 id={titleId} className="border-b border-[#E3E6EA] px-5 py-4 text-base font-medium text-[#1C252E]">{tx("How should these stocks be converted?")}</h2>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-[#1C252E]">
           <p>
-            You picked <strong>{plural(picked.length, "stock")}</strong>. Each new row becomes one stock with its own Stock ID.
+            {tx("You picked")} <strong>{tx(plural(picked.length, "stock"))}</strong>{tx(". Each new row becomes one stock with its own Stock ID.")}
           </p>
           <ul className="mt-3 divide-y divide-[#EEF0F2] rounded-lg border border-[#E3E6EA]">
             {picked.map((row) => (
@@ -75,7 +77,7 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
                     <span className="font-medium">{row.attrs.stone}</span> {[row.attrs.shape, row.attrs.size].filter(Boolean).join(" ")}
                   </span>
                   <span className="block truncate text-xs text-[#6B7480]">
-                    {row.stockId} · {nf.money(toFixed(costPerPiece(row), UNIT_COST_PLACES))} {currency} per pc
+                    {row.stockId} · {nf.money(toFixed(costPerPiece(row), UNIT_COST_PLACES))} {currency} {tx("per pc")}
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
@@ -85,7 +87,7 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
             ))}
           </ul>
           <fieldset className="mt-4 flex flex-col gap-3">
-            <legend className="sr-only">Conversion mode</legend>
+            <legend className="sr-only">{tx("Conversion mode")}</legend>
             {MS_MODES.map((value) => {
               const availability = modeAvailability(value, picked.length, documentMode);
               const selected = mode === value;
@@ -106,11 +108,11 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
                     className="mt-1 size-4 accent-[#006A70]"
                   />
                   <span className="min-w-0">
-                    <span className="block font-medium">{MODE_TITLE[value]}</span>
+                    <span className="block font-medium">{tx(MODE_TITLE[value])}</span>
                     {texts[value].map((line) => (
-                      <span key={line} className="mt-1 block text-[13px] text-[#6B7480]">{line}</span>
+                      <span key={line} className="mt-1 block text-[13px] text-[#6B7480]">{tx(line)}</span>
                     ))}
-                    {availability.reason && <span id={reasonId} className="mt-1 block text-[13px] font-medium text-[#B45309]">{availability.reason}</span>}
+                    {availability.reason && <span id={reasonId} className="mt-1 block text-[13px] font-medium text-[#B45309]">{tx(availability.reason)}</span>}
                   </span>
                 </label>
               );
@@ -118,9 +120,9 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
           </fieldset>
         </div>
         <footer className="flex items-center justify-between gap-3 border-t border-[#E3E6EA] px-5 py-3">
-          <Button onClick={onBack}>Back to list</Button>
+          <Button onClick={onBack}>{tx("Back to list")}</Button>
           <Button type="submit" variant="primary" disabled={busy || !enabled}>
-            {busy ? "Adding…" : createLabel(mode, picked.length, documentMode)}
+            {tx(busy ? "Adding…" : createLabel(mode, picked.length, documentMode))}
           </Button>
         </footer>
       </form>

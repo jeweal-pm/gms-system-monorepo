@@ -136,7 +136,7 @@ const stockLines: LineHook<CustomerStockInput> = {
     ownStockId: (line.ownStockId as string | null) ?? null,
     stockPendingPcs: (line.stockPendingPcs as number | null) ?? null,
     stockPendingWeightCt: line.stockPendingWeightCt === null || line.stockPendingWeightCt === undefined ? null : (line.stockPendingWeightCt as Prisma.Decimal).toFixed(3),
-    // sale ADR-0054 D4 / SQ-SL-04: Reserve lines carry the quantity applied Sales consumed (display only; Memo Out has none).
+    // sale ADR-0054 D4 / SQ-SL-04 (+ ADR-0069 D4): Reserve and Memo Out lines carry the quantity applied Sales consumed (display only).
     ...(line.soldPcs === undefined ? {} : { soldPcs: line.soldPcs as number, soldWeightCt: (line.soldWeightCt as Prisma.Decimal).toFixed(3) }),
   }),
   result: () => ({}),

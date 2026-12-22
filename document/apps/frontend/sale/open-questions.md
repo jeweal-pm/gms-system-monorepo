@@ -20,3 +20,17 @@ Status: **pending-review**, nothing answered yet beyond the owner request of 202
 | Q-SL-14 | **Selling stones the customer already has on Memo Out** (memo-out-to-sale conversion). | **Not in rev 1** (the owner named only Reserve and Stock). A later revision can add it as a third source. | Add "From Memo Out" now. | Out of scope |
 | Q-SL-15 | **Receivable, payment, Sale Person, commission.** | **Not in rev 1.** Sale records the document and the stock effect only; Receivable / O/S Receivable and Sale Report pages read it later. | Add a Sale Person field (Setup › Sale Person exists) now. | Out of scope, SA-SL-12 |
 | Q-SL-16 | **Cancel / reverse an approved Sale.** | **None in rev 1** (no un-approve, as every document, C). Returns from a customer after sale are a later feature. | Reverse at Approve page with stock back to reserve/pending. | Out of scope |
+
+## Revision 2 (2026-12-18, pending-review): From Memo Out
+
+Q-SL-14 ("not in rev 1") is superseded by this revision once approved. Owner answers of 2026-12-18 are already recorded in the [ui-spec](ui-spec.md); the rows below are still open and take their defaults when rev 2 is approved.
+
+| ID | Question | Recommended default | Alternatives | Affects |
+|---|---|---|---|---|
+| Q-SL-17 | Button order | **From Reserve, From Memo Out, From Stock** (the two document sources next to each other) | From Reserve, From Stock, From Memo Out | T-02b, FE-SL-013 |
+| Q-SL-18 | Currency filter | **Same customer and same Sale currency** as From Reserve (the owner confirmed only the customer) | Same customer, any currency (needs a rate rule) | P-03, SA-SL-14 |
+| Q-SL-19 | Sale Price source | **Memo Out line price, editable** (the owner lets price change) | Empty and required | P-03c, T-09b |
+| Q-SL-20 | Line discount on Memo Out rows | **Editable as other Sale rows** (owner named only Pcs, Weight, Price for the picked data) | Locked | T-09b |
+| Q-SL-21 | Same Stock ID twice (one Memo Out row, one other source) | **Allowed as separate rows**, no merge (as Q-SL-08) | Merge dialog | T-06b |
+| Q-SL-22 | Unsold remainder | **Stays out** on the Memo Out until returned or sold later (as Reserve Q-SL-03) | Auto-return | SA-SL-14 |
+| Q-SL-23 | Memo Out price vs cost | Stock Value uses **cost**; the Memo Out price is only the Sale default (O) | — | SA-SL-15 |

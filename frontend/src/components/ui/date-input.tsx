@@ -1,8 +1,9 @@
 "use client";
 
-import { CalendarDays } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { MonthCalendar } from "./month-calendar";
+import { CalendarIcon } from "./report-icons";
 
 /**
  * English date field (owner 2026-10-28: no Thai placeholders). The browser `<input type="date">` shows its
@@ -71,6 +72,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const [text, setText] = useState(() => formatDateText(value));
   const [seenValue, setSeenValue] = useState(value);
   const [open, setOpen] = useState(false);
+  const t = useTranslations("calendar");
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new value from outside (reset, calendar, load) replaces the text unless the text already means it.
@@ -104,14 +106,15 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const calendarButton = (
     <button
       type="button"
-      aria-label="Open calendar"
+      aria-label={t("open")}
       aria-expanded={open}
       disabled={locked}
       // No hover background on an invalid or locked (disabled / read-only) field (owner 2026-10-29).
-      className={`${iconStart ? "shrink-0 text-gms-text" : "absolute top-1/2 right-2 -translate-y-1/2 text-gms-text-secondary"} rounded p-1 hover:bg-gms-page peer-aria-invalid:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-gms-primary`}
+      className={`${iconStart ? "shrink-0 text-gms-text" : "absolute top-1/2 right-2 -translate-y-1/2 text-gms-text"} rounded p-1 hover:bg-gms-page peer-aria-invalid:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-gms-primary`}
       onClick={toggle}
     >
-      {icon ?? <CalendarDays className="size-4" aria-hidden />}
+      {/* Owner 2026-12-17: the website's one calendar icon (report-icons CalendarIcon), #1C252E. */}
+      {icon ?? <CalendarIcon className="size-4" />}
     </button>
   );
 

@@ -23,6 +23,7 @@ import {
 } from "../form";
 import type { MsMode } from "../types";
 import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 export const EMPTY_RESULT_TEXT = "Use From Stock to pick stocks";
 export const STOCK_ID_ON_SAVE = "Stock ID on save";
@@ -34,13 +35,14 @@ const MODE_CHIPS: Record<MsMode, { label: string; hint: string; icon: ReactNode;
 
 /** R-01 mode chip beside the Result title. */
 export function MergeSplitModeChip({ mode }: { mode: MsMode | "" }) {
+  const tx = useDocText();
   if (!mode) return null;
   const chip = MODE_CHIPS[mode];
   return (
     <span data-ms-mode={mode} className="inline-flex items-center gap-1.5 rounded-full border border-[#E3E6EA] bg-white py-0.5 pr-3 pl-1 text-xs text-[#6B7480]">
       <span aria-hidden className={cx("flex size-5 items-center justify-center rounded-full", chip.tone)}>{chip.icon}</span>
-      <span className="font-medium text-[#1C252E]">{chip.label}</span>
-      <span>· {chip.hint}</span>
+      <span className="font-medium text-[#1C252E]">{tx(chip.label)}</span>
+      <span>· {tx(chip.hint)}</span>
     </span>
   );
 }
@@ -50,9 +52,10 @@ const CHIP_TONE = { balanced: "bg-[#E7F7EE] text-[#15803D]", left: "bg-[#FFF4E0]
 /** R-03 balance chip: Balanced / Left … / Over by …. */
 export function BalanceChip({ group, rows }: { group: SplitGroup; rows: readonly MsRowValues[] }) {
   const balance = groupBalance(rows, group.source);
+  const tx = useDocText();
   return (
     <span data-balance={balance.state} className={cx("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", CHIP_TONE[balance.state])}>
-      {balanceText(balance)}
+      {tx(balanceText(balance))}
     </span>
   );
 }
@@ -66,7 +69,11 @@ export function groupLocationText(group: SplitGroup): string {
 
 export const groupStocksText = (group: SplitGroup) => `${group.rows.length} new stock${group.rows.length === 1 ? "" : "s"}`;
 
-/** R-03 Split group row: one per source stock, "+ Split" adds a child with what is left, trash removes the source. */
+/**
+ * R-03 Split group row: one per source stock, "+ Split" adds a child with what is left, trash removes the source.
+ * Owner 2026-12-17: "+ Split" and the trash sit in the locked Amount / More cells (opaque, the row's grey), so they stay
+ * pinned with the locked columns and the scrolling text no longer shows through.
+ */
 export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, columns, onToggle, onSplit, onRemove }: {
   group: SplitGroup;
   rows: readonly MsRowValues[];
@@ -79,14 +86,15 @@ export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, c
   onRemove: () => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const { source } = group;
   const { attrs } = source;
   const sub = [attrs.color, attrs.clarity, attrs.cutting, attrs.quality, source.lot && `Lot ${source.lot}`, [attrs.cerType, attrs.cerNo].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   return (
     <tr className="border-b border-[#EEF0F2] bg-[#F9F9F9] align-top" data-split-group={source.stockId}>
-      <td colSpan={columns} className="px-3 py-3">
+      <td colSpan={columns - 2} className="px-3 py-3">
         <div className="flex flex-wrap items-start gap-3">
-          <IconButton label={collapsed ? "Expand group" : "Collapse group"} aria-expanded={!collapsed} onClick={onToggle} className="size-7">
+          <IconButton label={tx(collapsed ? "Expand group" : "Collapse group")} aria-expanded={!collapsed} onClick={onToggle} className="size-7">
             {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
           </IconButton>
           <span className="pt-1 font-medium text-[#0E5E63]">{number}</span>
@@ -95,24 +103,28 @@ export function MergeSplitGroupRow({ group, rows, number, collapsed, readOnly, c
             <div className="mt-1 text-xs text-[#6B7480]">{sub}</div>
           </div>
           <div className="min-w-[140px] text-sm">
-            <div>{groupLocationText(group)}</div>
-            <div className="mt-1 text-xs text-[#6B7480]">{groupStocksText(group)}</div>
+            <div>{tx(groupLocationText(group))}</div>
+            <div className="mt-1 text-xs text-[#6B7480]">{tx(groupStocksText(group))}</div>
           </div>
           <div className="min-w-[200px] text-right">
             <div className="font-medium">{source.availPcs} pcs · {nf.weight(source.availWeightCt)} cts</div>
             <div className="mt-1"><BalanceChip group={group} rows={rows} /></div>
           </div>
-          {!readOnly && (
-            <div className="flex items-center gap-1">
-              <Button size="sm" onClick={onSplit} aria-label={`Split ${source.stockId}`}>
-                <Plus className="size-4" /> Split
-              </Button>
-              <IconButton label={`Remove ${source.stockId}`} onClick={onRemove} className="text-[#EB8487]">
-                <Trash2 className="size-4" />
-              </IconButton>
-            </div>
-          )}
         </div>
+      </td>
+      <td data-group-split className="gms-end2 bg-[#F9F9F9] px-3 py-3 text-right">
+        {!readOnly && (
+          <Button size="sm" onClick={onSplit} aria-label={tx(`Split ${source.stockId}`)}>
+            <Plus className="size-4" /> {tx("Split")}
+          </Button>
+        )}
+      </td>
+      <td data-group-remove className="gms-end bg-[#F9F9F9] px-3 py-3">
+        {!readOnly && (
+          <IconButton label={tx(`Remove ${source.stockId}`)} onClick={onRemove} className="text-[#EB8487]">
+            <Trash2 className="size-4" />
+          </IconButton>
+        )}
       </td>
     </tr>
   );
@@ -149,6 +161,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
   useStickyEnd(tableRef);
   const { values, readOnly, checkedKeys, onToggleAll, onPickEmpty, onRemoveSource } = props;
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const totals = resultTotals(values);
   const split = values.mode === "SPLIT";
@@ -160,7 +173,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
       <tr>
         <td colSpan={COLUMNS} className="p-0">
           <button type="button" disabled={readOnly} onClick={onPickEmpty} className="w-full py-12 text-center text-sm text-[#6B7480] enabled:hover:bg-[#FAFBFB] disabled:cursor-default">
-            {readOnly ? "No result rows." : EMPTY_RESULT_TEXT}
+            {tx(readOnly ? "No result rows." : EMPTY_RESULT_TEXT)}
           </button>
         </td>
       </tr>
@@ -199,12 +212,12 @@ export function MergeSplitResultTable(props: ResultTableProps) {
         <tr className="border-b border-[#EEF0F2] bg-[#F9F9F9]">
           <td colSpan={COLUMNS} className="px-3 py-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7480]">
-              <span>Merging {values.sources.length} stocks:</span>
+              <span>{tx(`Merging ${values.sources.length} stocks:`)}</span>
               {values.sources.map((source) => (
                 <span key={source.key} className="inline-flex items-center gap-1 rounded-full border border-[#E3E6EA] bg-white px-2 py-0.5 font-mono text-[#1C252E]">
                   {source.stockId}
                   {!readOnly && (
-                    <button type="button" aria-label={`Remove ${source.stockId} from the merge`} onClick={() => onRemoveSource(source.key)} className="text-[#E74C50]">
+                    <button type="button" aria-label={tx(`Remove ${source.stockId} from the merge`)} onClick={() => onRemoveSource(source.key)} className="text-[#E74C50]">
                       <X className="size-3" />
                     </button>
                   )}
@@ -220,24 +233,24 @@ export function MergeSplitResultTable(props: ResultTableProps) {
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label="Result rows">
+      <table ref={tableRef} className="w-full min-w-[1180px] border-collapse text-sm text-[#1C252E]" aria-label={tx("Result rows")}>
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all result rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || !split || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label={tx("Select all result rows")} className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || !split || values.rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
-            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
+            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">{tx("Remove")}</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
             <HeaderCell title="Stone Code" sub="Stock ID · Lot" />
             <HeaderCell title="Location" />
             <HeaderCell title="Stone" sub="Shape · Size" />
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right className="w-[90px]" />
-            <HeaderCell title="Weight (ct)" right className="w-[120px]" />
+            <HeaderCell title="Pcs" right className="w-[90px] min-w-[90px]" />
+            <HeaderCell title="Weight (cts)" right className="w-[120px] min-w-[120px]" />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
-            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>
+            <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">{tx("More")}</th>
           </tr>
         </thead>
         <tbody>{body}</tbody>
@@ -245,7 +258,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
           <tfoot>
             {/* As the Quotation Totals (QA 2026-11-30 TC-31): 40 px, #F9F9F9, 600; Weight and Amount. */}
             <tr className="h-10 bg-[#F9F9F9] font-semibold">
-              <td colSpan={8} className="px-3">Totals</td>
+              <td colSpan={8} className="px-3">{tx("Totals")}</td>
               <td />
               <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
@@ -265,6 +278,7 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
   number: number;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const merge = values.mode === "MERGE";
   const cost = rowCost(values, index);
   const error = rowErrors.get(index);
@@ -278,11 +292,11 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
         {...rowState({ active: selectedKey === row.key, checked: checkedKeys.has(row.key), error: Boolean(error) })}
       >
         <td className="px-3 py-4" onClick={(event) => event.stopPropagation()}>
-          {!merge && <input type="checkbox" aria-label={`Select result row ${index + 1}`} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />}
+          {!merge && <input type="checkbox" aria-label={tx(`Select result row ${index + 1}`)} className="size-5 accent-[#0E5E63]" checked={checkedKeys.has(row.key)} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />}
         </td>
         <td className="px-1 py-3.5" onClick={(event) => event.stopPropagation()}>
           {!merge && (
-            <button type="button" aria-label={`Remove result row ${index + 1}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
+            <button type="button" aria-label={tx(`Remove result row ${index + 1}`)} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
               <CircleMinus className="size-5" />
             </button>
           )}
@@ -306,19 +320,20 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
         <td className="px-3 py-4"><StoneCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><GradeCell attrs={row.attrs} /></td>
         <td className="px-3 py-4"><CerCell attrs={row.attrs} /></td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
-          <NumberInput compact decimals={0} aria-label={`Pcs of result row ${index + 1}`} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
+        {/* INV-20261217-001: a minimum width so the Merge sub-line of Price cannot squeeze the number out of sight. */}
+        <td className="min-w-[90px] px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+          <NumberInput compact decimals={0} aria-label={tx(`Pcs of result row ${index + 1}`)} value={row.pcs} readOnly={locked} onChange={(event) => onChange(index, { pcs: event.target.value })} />
         </td>
-        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
-          <NumberInput compact decimals={nf.weightInputDecimals} aria-label={`Weight of result row ${index + 1}`} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
+        <td className="min-w-[120px] px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+          <NumberInput compact decimals={nf.weightInputDecimals} aria-label={tx(`Weight of result row ${index + 1}`)} value={row.weightCt} readOnly={locked} onChange={(event) => onChange(index, { weightCt: event.target.value })} />
         </td>
-        <td className="px-3 py-4 text-right tabular-nums">
-          {nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}
-          <div className="mt-1 text-xs text-[#6B7480]">{merge ? `average of ${values.sources.length} stocks · ${unitLabel(cost.unit)}` : unitLabel(cost.unit)}</div>
+        <td className="min-w-[140px] px-3 py-4 text-right tabular-nums">
+          <span className="whitespace-nowrap">{nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} {currency}</span>
+          <div className="mt-1 text-xs text-[#6B7480]">{merge ? `${tx(`average of ${values.sources.length} stocks`)} · ${tx(unitLabel(cost.unit))}` : tx(unitLabel(cost.unit))}</div>
         </td>
         <td className="gms-end2 px-3 py-4 text-right font-medium tabular-nums">{nf.money(toFixed(cost.cost, 2))}</td>
         <td className="gms-end px-3 py-3" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label={`More details of result row ${index + 1}`} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
+          <button type="button" aria-label={tx(`More details of result row ${index + 1}`)} onClick={() => onOpenPanel(index)} className="rounded p-1 hover:bg-[#F3F4F5]">
             <MoreHorizontal className="size-5" />
           </button>
         </td>
@@ -326,7 +341,7 @@ function ResultRow({ row, index, number, values, currency, locations, readOnly, 
       {error && (
         <tr className="bg-white">
           <td colSpan={COLUMNS} className="px-12 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
-            Row {index + 1}: {error}
+            {tx(`Row ${index + 1}: ${error}`)}
           </td>
         </tr>
       )}

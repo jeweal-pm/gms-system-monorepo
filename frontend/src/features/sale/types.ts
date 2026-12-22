@@ -77,16 +77,61 @@ export const reserveLineRefSchema = z.object({
 });
 export const reserveLinesPageSchema = z.object({ items: z.array(reserveLineRefSchema), nextCursor: z.string().nullable() });
 
+/**
+ * sale SA rev 2 (ADR-0069) `GET /sale/memo-out-lines` row (`MemoOutLineRef`): an approved Memo Out line of the customer in the
+ * currency with stones still out. `outstanding*` are the row's caps; `netUnitPrice` is the Memo Out line's price (the Sale Price
+ * prefill), never a cost. A lot line has no Stock ID (`""`).
+ */
+export const memoOutLineRefSchema = z.object({
+  memoOutLineId: z.string(),
+  memoOutId: z.string(),
+  memoOutNo: z.string(),
+  memoOutDate: z.string(),
+  dueDate: text,
+  stockKind: z.string(),
+  stockId: text,
+  lotKey: text,
+  stockCount: z.number().int().nullable().optional().transform((value) => value ?? null),
+  priceUnit,
+  sentPcs: z.number().int(),
+  sentWeightCt: dec,
+  returnedPcs: z.number().int(),
+  returnedWeightCt: dec,
+  soldPcs: z.number().int(),
+  soldWeightCt: dec,
+  outstandingPcs: z.number().int(),
+  outstandingWeightCt: dec,
+  unitPrice: dec,
+  netUnitPrice: dec,
+  stoneCode: text,
+  stone: text,
+  shape: text,
+  size: text,
+  color: text,
+  clarity: text,
+  cutting: text,
+  quality: text,
+  lot: text,
+  location: text,
+  cerType: text,
+  cerNo: text,
+});
+export type SaleMemoOutLineRef = z.output<typeof memoOutLineRefSchema>;
+export const memoOutLinesPageSchema = z.object({ items: z.array(memoOutLineRefSchema), nextCursor: z.string().nullable() });
+
 export const saleLineOutSchema = z.object({
   id: z.string(),
   position: z.number().int(),
-  source: z.enum(["RESERVE", "STOCK", "OWN_STOCK"]),
+  source: z.enum(["RESERVE", "STOCK", "OWN_STOCK", "MEMO_OUT"]),
   reserveLineId: z.string().nullable(),
+  /** sale SA rev 2: the Memo Out line of a From Memo Out row (null on the other sources; absent from an older server). */
+  memoOutLineId: z.string().nullable().optional().transform((value) => value ?? ""),
+  memoOutPrice: dec.nullable().optional().transform((value) => value ?? null),
   memoStockId: text,
   stockId: text,
   lotKey: z.string().nullable().optional().transform((value) => value ?? ""),
   allocated: z.boolean().optional(),
-  sourceDoc: z.object({ type: z.enum(["RESERVE", "MEMO_RECEIVE", "LOAD"]), id: z.string(), docNo: z.string() }),
+  sourceDoc: z.object({ type: z.enum(["RESERVE", "MEMO_RECEIVE", "LOAD", "MEMO_OUT"]), id: z.string(), docNo: z.string() }),
   stoneCode: text,
   stone: text,
   shape: text,

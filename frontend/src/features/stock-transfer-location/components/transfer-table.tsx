@@ -7,6 +7,7 @@ import { cx, NumberInput, SelectMenu } from "@/features/quotation/components/ui"
 import { formatUnitPrice } from "@/features/quotation/lib/format";
 import { emptyRowCount, newLocationOptions, nextSort, sortedRows, unitText, type SortKey, type SortState, type TransferRow } from "../form";
 import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW, LOCKED_COLUMN_EDGE } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 
@@ -45,12 +46,13 @@ const COLUMNS = 12;
 
 function SortTh({ title, sub, sortKey, sort, onSort, right, className }: { title: string; sub?: string; sortKey: SortKey; sort: SortState; onSort: (key: SortKey) => void; right?: boolean; className?: string }) {
   const active = sort?.key === sortKey;
+  const tx = useDocText();
   return (
     <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={cx("px-3 py-3 font-medium", right && "text-right", className)}>
       <button type="button" onClick={() => onSort(sortKey)} className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
-          <span className="block">{headCase(title)}</span>
-          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(sub)}</span>}
+          <span className="block">{tx(headCase(title))}</span>
+          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{tx(headCase(sub))}</span>}
         </span>
         <ChevronsUpDown aria-hidden className={cx("size-3", active ? "text-[#1C252E]" : "text-[#95A0A9]")} />
       </button>
@@ -66,6 +68,7 @@ function SortTh({ title, sub, sortKey, sort, onSort, right, className }: { title
 export function TransferTable(props: TransferTableProps) {
   const { rows, locations, readOnly, checkedKeys, rowErrors, onToggleCheck, onToggleAll, onRemove, onLocation, onPcs, onWeight, onPickEmpty } = props;
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [sort, setSort] = useState<SortState>(null);
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key));
   const allChecked = rows.length > 0 && rows.every((row) => checkedKeys.has(row.key));
@@ -75,23 +78,23 @@ export function TransferTable(props: TransferTableProps) {
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table className="w-full min-w-[1280px] border-collapse text-sm text-[#1C252E]" aria-label="Transfer rows">
+      <table className="w-full min-w-[1280px] border-collapse text-sm text-[#1C252E]" aria-label={tx("Transfer rows")}>
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
+              <input type="checkbox" aria-label={tx("Select all rows")} className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={readOnly || rows.length === 0} onChange={() => onToggleAll(!allChecked)} />
             </th>
-            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
+            <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">{tx("Remove")}</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
             <SortTh title="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} />
-            <SortTh title="LOCATION" sortKey="location" sort={sort} onSort={onSort} />
-            <SortTh title="LOT" sortKey="lot" sort={sort} onSort={onSort} />
-            <SortTh title="PCS" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
-            <SortTh title="WEIGHT" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
-            <SortTh title="PRICE" sub="UNIT" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
-            <th scope="col" className={cx("px-6 py-3 font-medium", TEAL_HEAD, LOCK.location, "z-[2]")}>New location</th>
-            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.pcs, "z-[2]")}>Pcs</th>
-            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.weight, "z-[2]")}>Weight</th>
+            <SortTh title="Location" sortKey="location" sort={sort} onSort={onSort} />
+            <SortTh title="Lot" sortKey="lot" sort={sort} onSort={onSort} />
+            <SortTh title="Pcs" sortKey="pcs" sort={sort} onSort={onSort} right className="w-[90px]" />
+            <SortTh title="Weight" sortKey="weight" sort={sort} onSort={onSort} right className="w-[110px]" />
+            <SortTh title="Price" sub="Unit" sortKey="price" sort={sort} onSort={onSort} right className="w-[160px]" />
+            <th scope="col" className={cx("px-6 py-3 font-medium", TEAL_HEAD, LOCK.location, "z-[2]")}>{tx("New location")}</th>
+            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.pcs, "z-[2]")}>{tx("Pcs")}</th>
+            <th scope="col" className={cx("px-3 py-3 text-right font-medium", TEAL_HEAD, LOCK.weight, "z-[2]")}>{tx("Weight")}</th>
           </tr>
         </thead>
         <tbody>
@@ -124,7 +127,7 @@ export function TransferTable(props: TransferTableProps) {
             return (
               <tr key={`empty-${number}`} className={TABLE_ROW} data-empty-row="">
                 <td className="px-3 py-4">
-                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
+                  <input type="checkbox" aria-label={tx(`Select empty row ${number}`)} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
                 </td>
                 <td className="px-1 py-3.5">
                   <span aria-hidden className="text-[#E74C50]"><CircleMinus className="size-5" /></span>
@@ -135,7 +138,7 @@ export function TransferTable(props: TransferTableProps) {
                     <span className="block h-10" />
                   ) : (
                     <button type="button" onClick={onPickEmpty} className="block h-10 w-full px-3 text-left text-sm text-[#95A0A9]">
-                      {EMPTY_ROW_TEXT}
+                      {tx(EMPTY_ROW_TEXT)}
                     </button>
                   )}
                 </td>
@@ -175,14 +178,15 @@ function RowView({
   priceText: string;
   weightText: string;
 } & Pick<TransferTableProps, "onToggleCheck" | "onRemove" | "onLocation" | "onPcs" | "onWeight">) {
+  const tx = useDocText();
   return (
     <>
       <tr className={TABLE_ROW} {...rowState({ checked, error: Boolean(error) })} aria-selected={checked} data-row-key={row.key}>
         <td className="px-3 py-4">
-          <input type="checkbox" aria-label={`Select row ${number}`} className="size-5 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
+          <input type="checkbox" aria-label={tx(`Select row ${number}`)} className="size-5 accent-[#0E5E63]" checked={checked} disabled={readOnly} onChange={() => onToggleCheck(row.key)} />
         </td>
         <td className="px-1 py-3.5">
-          <button type="button" aria-label={`Remove row ${number}`} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
+          <button type="button" aria-label={tx(`Remove row ${number}`)} disabled={readOnly} onClick={() => onRemove(row.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
             <CircleMinus className="size-5" />
           </button>
         </td>
@@ -197,7 +201,7 @@ function RowView({
         <td className="px-3 py-4 text-right font-medium tabular-nums">{weightText}</td>
         <td className="px-3 py-4 text-right tabular-nums">
           {priceText}
-          <div className="mt-1 text-xs text-[#6B7480]">{unitText(row.priceUnit)}</div>
+          <div className="mt-1 text-xs text-[#6B7480]">{tx(unitText(row.priceUnit))}</div>
         </td>
         <td className={cx("bg-inherit px-6 py-3", LOCK.location)}>
           {/* Owner 2026-12-15: the list opens on document.body (portal). Inside the sticky (z-1) column every row is its own
@@ -214,16 +218,16 @@ function RowView({
           />
         </td>
         <td className={cx("bg-inherit px-3 py-3", LOCK.pcs)}>
-          <NumberInput compact decimals={0} placeholder="0" aria-label={`Pcs to move, row ${number}`} value={row.pcs} readOnly={readOnly} onChange={(event) => onPcs(row.key, event.target.value)} />
+          <NumberInput compact decimals={0} placeholder="0" aria-label={tx(`Pcs to move, row ${number}`)} value={row.pcs} readOnly={readOnly} onChange={(event) => onPcs(row.key, event.target.value)} />
         </td>
         <td className={cx("bg-inherit px-3 py-3", LOCK.weight)}>
-          <NumberInput compact decimals={weightDecimals} placeholder="0" aria-label={`Weight to move, row ${number}`} value={row.weightCt} readOnly={readOnly} onChange={(event) => onWeight(row.key, event.target.value)} />
+          <NumberInput compact decimals={weightDecimals} placeholder="0" aria-label={tx(`Weight to move, row ${number}`)} value={row.weightCt} readOnly={readOnly} onChange={(event) => onWeight(row.key, event.target.value)} />
         </td>
       </tr>
       {error && (
         <tr className="bg-white">
           <td colSpan={COLUMNS} className="px-12 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
-            Row {number}: {error}
+            {tx(`Row ${number}: ${error}`)}
           </td>
         </tr>
       )}

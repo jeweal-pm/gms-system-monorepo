@@ -34,6 +34,7 @@ import { CurrencyFieldsCard } from "./components/currency-fields-card";
 import { useCurrencyCache, useCurrencyDetail, useCurrencyList, useCurrencyListsFetching, useCurrencyLoader, useCurrencyMutations, useCurrencyOverview } from "./hooks";
 import { CURRENCY_SEARCH_MAX, currencyFormSchema, emptyCurrencyForm, FIELD_ORDER, isBaseCode, type CurrencyFormValues } from "./schema";
 import { useSlowFlag } from "@/components/ui/use-slow-flag";
+import { useDocText } from "@/i18n/doc-text";
 
 const FORM_ID = "currency-form";
 const entity = CURRENCY_ENTITY;
@@ -55,6 +56,8 @@ type FocusRequest = { name: Path<CurrencyFormValues>; seq: number } | null;
 
 function CurrencyWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  // FE-I18N-004: page text in the chosen language (toasts, dialogs and fields translate in the shared components).
+  const tx = useDocText();
   const cache = useCurrencyCache();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
@@ -381,7 +384,7 @@ function CurrencyWorkspace({ access }: { access: PartnerAccess }) {
             <DetailLoadError message={loadErrorMessage(detail.error, "this currency")} onRetry={detailNotFound ? undefined : () => loadIntoForm(selectedId)} />
           )}
           {slowDetail && (
-            <div aria-busy="true" aria-label="Loading currency" className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
+            <div aria-busy="true" aria-label={tx("Loading currency")} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {showForm && (
@@ -393,7 +396,7 @@ function CurrencyWorkspace({ access }: { access: PartnerAccess }) {
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={mode === "create" ? "Create currency" : mode === "edit" ? "Edit currency" : "Currency details"}
+              aria-label={tx(mode === "create" ? "Create currency" : mode === "edit" ? "Edit currency" : "Currency details")}
               className="flex flex-1 flex-col gap-4"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}

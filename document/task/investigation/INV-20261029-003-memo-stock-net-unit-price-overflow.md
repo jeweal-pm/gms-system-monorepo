@@ -3,7 +3,7 @@
 ## Tracking
 
 - Ticket revision: 1
-- Status: pending-review
+- Status: resolved
 - Owner: backend
 - Priority: awaiting user review
 - Auditor / mode / run ID: security-auditor, focused pre-handoff review, 2026-10-29
@@ -31,6 +31,26 @@
 
 ## User selection and approval
 
-- Approved ticket revision:
-- Actual user instruction / approval evidence:
-- Approval date:
+- Approved ticket revision: 1, option (a): reject at save, within the approved contract, so no SA change
+- Actual user instruction / approval evidence: on 2026-12-16 the user wrote "ได้ตามนั้น INV-20261021-012 (login) INV-20261120-001 INV-20261029-003", accepting the proposed option (a)
+- Approval date: 2026-12-16
+
+## Implementation and resolution
+
+- Root-cause fingerprint: save accepts a unit price that the approve-time column cannot hold
+- Corrective pass limit: 3. Passes allocated: 1. Pass 1 succeeded.
+- Assigned owner and start date: backend, 2026-12-16
+- Changed files (uncommitted on `test/16-12-26-manual-test-inv`):
+  - `backend-api-master/src/trade-document/memo-receive.service.ts`:
+    - `NET_UNIT_PRICE_MAX = 99999999999999.9999`, which matches DECIMAL(18,4).
+    - `oversizeNetUnitPrices(lines)` computes the same net unit price the approve inserts (`lineAmount` ÷ basis, falling back to the gross price).
+    - It runs in the save `assign` hook on create and update, and returns `VALIDATION_ERROR` `lines.N.unitPrice` `too_big`.
+  - `backend-api-master/test/trade-document/memo-receive.test.ts`: unit cases for 1e15 per pcs, the 0.001 ct per-carat case and the boundary.
+  - `backend-api-master/test/trade-document/memo-receive.db.integration.test.ts`: an IT-MR-07 addition. Saving 1e15 per pcs returns 400 `VALIDATION_ERROR` `lines.0.unitPrice`, and no row is created.
+- Checks:
+  - master tsc is clean.
+  - The trade-document and inventory-internal unit suites pass.
+  - The memo-receive DB integration passes 11/11 on a disposable PostgreSQL (127.0.0.1:55443, removed afterwards).
+- Acceptance: input that save accepts always fits the column, so approve never returns 500 for it.
+- Follow-up auditor: the combined 3-ticket pre-handoff review (see INV-20261120-001).
+- Final status / date: resolved / 2026-12-16

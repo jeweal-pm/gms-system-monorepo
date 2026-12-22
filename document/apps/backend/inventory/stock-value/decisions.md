@@ -1,4 +1,4 @@
-# SA decisions: inventory / stock-value, SA revision 1
+# SA decisions: inventory / stock-value, SA revision 1 (+ revision 2 delta below)
 
 - Feature ID / SA revision / source UI: `stock-value` / **1** / [UI revision 1](../../../frontend/stock-value/ui-spec.md) (approved by direct owner instruction, recorded in the [TODO](../../../../task/todo/stock-value.md))
 - Status: **pending-review**. The owner instruction of 2026-11-23 ("uxui ช่วยทำ ui spec ให้หน่อย sa ทำ adr เสร็จแล้ว frontend ทำ ui และ backend ทำ api", relayed by the parent) authorizes this bundle and the backend work with no approval stop; the defaults below apply. The parent records `sa-approved-revision` and the approval fields in the TODO.
@@ -117,3 +117,295 @@ Defaults apply (the owner instruction lets work proceed); an answer changes only
 ## Reconciliation with the UI spec
 
 The ui-spec bundle was read and then reconciled to this contract by ui-spec (see the "Reconciliation" sections of its data-fetching and the SA handoff). Adopted: the names `price`, `unit`, `priceSource`, `priceRef`, `amount`, `profitLoss`, `totals` and `valuation` on the detail. One addition after that reconciliation: the detail accepts `sort=profitLoss` ([api-contract](api-contract.md#additions-after-the-ui-reconciliation)). Facts the ui-spec could not know: the unit price has 4 decimal places; `priceRef` carries `docId`; the detail needs no `pricesUnavailable`; the error codes are `STOCK_VALUE_*`.
+
+
+## SA revision 2 (pending-review): Price list in the stock's own currency (INV-20261217-004, option 2b)
+
+- Status: **approved** (SA rev 2), approved by the owner 2026-12-17 ("อนุมัติแบบ stock-value rev 2"). Source: owner chose 2b on 2026-12-17 ("2b") in [INV-20261217-004](../../../../task/investigation/INV-20261217-004-stock-value-sale-price-currency.md). Revision 1 stays approved; rev 2 changes only the items below. TODO rows: BE-SV-201...204 in [stock-value](../../../../task/todo/stock-value.md). ADR note: [ADR-0057](../../../../adr/0057-stock-value-report-in-inventory-service.md) "Revision 2".
+- **Correction of rev 1:** `stock.sale_price` is in `stock.currency_code`, which may differ from the company currency (rev 1 assumed company currency). Rev 1's "no master call" no longer holds for Stock Value.
+- **No schema change, no response-shape change, no frontend change.** Price list, `amount`, `profitLoss`, totals and the detail `valuation` are returned in the company currency as before.
+
+### D-R2-1 Master contract: one new internal read (new contract, additive)
+
+No master route returns rates to inventory today (`GET /reference` has only `companyCurrency`; `sale/reference` has currency codes only; the rates live in the public Currency Setup `options`, behind user auth). Minimal addition on `backend-api-master` (existing `InventoryInternalController`, same inventory service token guard, read-only, no lock):
+
+| Item | Contract |
+|---|---|
+| Route | `GET /internal/v1/inventory/currency-rates` (never routed by Nginx, like the rest of `/internal`) |
+| Response 200 | `{ companyCurrency: string \| null, items: { code: string; sellingRate: string }[] }`; `sellingRate` is the Setup > Currency Selling Rate, `numeric(18,4)` as a 4-place string; the company currency and currencies without a selling rate are **not listed**; ordered by code; at most `CURRENCY_OPTIONS_LIMIT` = 500 rows (about 15 KiB) |
+| Source of truth | `currency.selling_rate` (the same column Sale / Quotation use for their rate); two queries (`company_profile`, `currency`), no join, no per-row query |
+| Active flag | ignored: a stock already carries its currency; an inactive currency keeps its last rate |
+| Errors | token errors as the rest of the internal API (inventory maps 401/403 to 500); database failure 503 as the other reads |
+| Compatibility | additive; deploy master first. An older master answers 404: inventory maps it to `503 MASTER_UNAVAILABLE` (not a user 404) |
+
+Inventory side: `MasterApi.currencyRates(options)` in `platform/master-api.ts` (uses `read()`, 5 s total, one retry on transient failure, already in `master-client.ts`).
+
+### D-R2-2 Bounded caching (4 GB RAM / 2 vCPU)
+
+- One in-process copy inside `MasterApi` (`{ value: { companyCurrency, rates: Map<string, string> }, expiresAt }`), **TTL 60 s**, the same pattern as `referenceCache`: at most 500 entries, a few tens of KiB; no Redis, no worker, no timer. Concurrent callers share one in-flight request (single-flight promise) so a burst makes one master call.
+- Fetched **once per report request, before** the report transaction opens (as os-receivable reads `companyCurrency`), so no DB connection or guard slot is held while waiting on master. The rate map is passed to the SQL as bound parameters (two arrays, `codes text[]`, `rates numeric[]`, <= 500 elements).
+- Rates are "current" with a worst-case staleness of 60 s; no persistence, no history.
+
+### D-R2-3 Conversion rule
+
+- Per ACTIVE stock: `sale_price_base = sale_price x r`, `r` = 1 when `stock.currency_code` equals `companyCurrency`, else the Selling Rate of that code. Unrounded (the existing 40-digit weighted average is kept), so a weighted average is rounded once, as today.
+- Applies to both Price-list averages in `valuationCtes` (`value.ts` :121 / :138: column `sale_price` in `sa`, the `pl_price` sum in `v`) which feed the list, header and detail (price, `amount`, `profitLoss`, totals, `valuation`, detail rows). Implementation: `fx` CTE `unnest(:codes, :rates)` plus `:company`; `sa` gets `"fx_rate"` by `LEFT JOIN fx`; `pl_price` uses `sale_price x fx_rate`. The pure `valuate()` gets `StockForValue.currencyCode` / `rate` (UT-SV-01 mirrors SQL).
+- Unit rule (CT / PCS), weights, the cost (`unit_cost_base`, already company currency), Last sale (already converted with the Sale's own rate) are unchanged. Profit/Loss = converted amount - cost, so it is in the company currency.
+- Rounding: unchanged codebase rule: price output `round(.., 4)`, `amount` `round(price x basis, 2)`, half away from zero. Example: 8,000.00 AED x 10.0000 = 80,000.00 per pc.
+- Stocks with `sale_price = 0` stay "no Price list" regardless of rate.
+
+### D-R2-4 Failure behaviour (fail closed, no wrong numbers)
+
+| Case | Outcome |
+|---|---|
+| Master unreachable / 5xx / timeout and no copy younger than 60 s | `503 MASTER_UNAVAILABLE` (existing code, `Retry-After: 5`) from `cards`, `cards/{key}`, `cards/{key}/transactions` and the exports, **before** any transaction or guard slot; `options` does not need rates and is unchanged |
+| Master up but a currency has no selling rate (stock currency not in `items`, not the company currency) | not an error. A card whose positive-priced holding stock has no rate gets **no Price list** (`pl_price` NULL, whole card, so a partial average is never shown); it falls back to Last sale, else `NONE` ("-"; counted in `unpricedCards`). Inventory logs `stock_value.rate_missing` (warn, codes only, once per request) |
+| Company currency unknown (`companyCurrency` null) | every stock is treated as rate 1 (as os-receivable and Sale do); no error |
+
+Frontend: **no change**. Existing 503 handling shows the banner and Retry; `MASTER_UNAVAILABLE` falls to the generic fallback text (an optional one-line text for that code is allowed, not required).
+
+### D-R2-5 Capacity and dependencies
+
+- Master: +1 read route, 2 trivial queries (<= 500 rows), only on a cache miss (<= 1 per 60 s per inventory process). Inventory: +1 HTTP call at most per 60 s, within the existing 4-socket transport; SQL statements per call stay 1 / 1 / 2 (the `fx` CTE is two bound arrays, no extra statement). No container, image, network, secret, volume, Nginx, workflow or package change; no infra / devops handoff. The inventory -> master token and `MASTER_*` variables already exist.
+- Dependency delta: `stock-value` now depends on master (new read contract). Recorded in [dependencies](dependencies.md).
+
+```mermaid
+sequenceDiagram
+  participant UI as Browser
+  participant NG as Nginx
+  participant INV as backend-api-inventory
+  participant MS as backend-api-master (internal)
+  participant DB as PostgreSQL inventory schema
+  UI->>NG: GET /api/inventory/v1/stock-value/cards
+  NG->>INV: forward (cookie auth, stock-value:VIEW)
+  alt rate copy older than 60 s
+    INV->>MS: GET /internal/v1/inventory/currency-rates (service token)
+    MS-->>INV: companyCurrency + selling rates (<= 500)
+  end
+  alt master unavailable and no fresh copy
+    INV-->>UI: 503 MASTER_UNAVAILABLE (no transaction opened)
+  else rates available
+    INV->>DB: ONE statement, rates bound as arrays (sale_price x rate in the price CTE)
+    DB-->>INV: cards in company currency
+    INV-->>UI: 200 (shape unchanged)
+  end
+```
+
+### Rev 2 acceptance and tests
+
+See BE-SV-201...204. Tests: unit (`valuate` with AED), DB integration (AED 8,000 at 10 -> 80,000; mixed THB + AED card; missing rate; list = header = detail), master integration (new route), `MasterApi` cache/single-flight/unavailable. Results are recorded in [testing](testing.md) after implementation, none in advance.
+
+
+## SA revision 3 (approved): Profit/Loss = cumulative sales minus cumulative cost in (Q-SV-07 / Q-SV-10)
+
+- Status: **approved (owner concept approval 2026-12-17)**. The owner replaced the rev 1 formula (`Amount - cost of the remaining balance`, never owner-confirmed). Revision 1 and 2 stay approved; rev 3 changes only the Profit/Loss meaning. TODO rows: BE-SV-301...305 and FE-SV-301 in [stock-value](../../../../task/todo/stock-value.md). ADR note: [ADR-0057](../../../../adr/0057-stock-value-report-in-inventory-service.md) "Revision 3".
+- **No schema change, no response-shape change.** `profitLoss`, `currentProfitLoss`, `opening.profitLoss`, `totals.profitLoss` keep their names and types (decimal string, 2 places, company currency); only the meaning changes. `price`, `amount`, `unit`, Price list conversion (rev 2) and Last sale are unchanged. No master call, infra, package or container change.
+
+### D-R3-1 Formula
+
+P/L of a card at a row = **cumulative actual sales amount - cumulative cost of goods that came in**, from the first movement of the card down to that row (document date, then `first_at`, `document_id`, `document_type`: the same order as the running balance). The remaining stock is not counted. Break-even = 0.00, then profit.
+
+Per document entry (the existing net per card and document of `entriesSql`), `pl_delta = sales_amount(doc, card) - net(cost_delta_base of the doc's card-kind movements on the card)`:
+
+- The cost side reads the ledger column that already exists, `stock_movement.cost_delta_base` (signed, company currency, written by every module: Load IN +cost, reversal -cost, Merge/Split IN +, OUT -, Transfer IN +, OUT -, Adjust +/-). So "cost follows the goods" needs no new column and no per-type CASE.
+- The sales side is the Sale document's own amounts (D-R3-2). Sale movements carry `cost_delta_base = 0`, so a Sale row contributes only its amount.
+
+| Movement / kind (registry `card-kinds.ts`) | cost_delta_base written | Row effect on P/L |
+|---|---|---|
+| Load to Stock `LOAD_IN` | + cost | minus the received cost (example: 7 pcs x 7,650 = -53,550) |
+| `LOAD_ADJUST` / `LOAD_REVERSAL` | +/- difference | minus / plus the cost difference (a reversed load returns to 0) |
+| Merge/Split result in (`MERGE_IN`, `SPLIT_IN`) | + cost | minus the cost that came in (rule 1) |
+| Merge/Split source out (`MERGE_OUT`, `SPLIT_OUT`) | - cost | plus back the cost that went out (rule 2) |
+| Merge/Split reversals | opposite sign | opposite effect |
+| Transfer in / out (+ reversals) | +/- moved cost | in: minus; out: plus back. The cost moves with the goods from the source card to the destination card (company total unchanged) |
+| Stock Adjustment `ADJUST` / reversal | +/- cost delta | plus adjustment: minus; minus adjustment: plus back |
+| Sale `SALE_OUT` / `SALE_OUT_REVERSAL` | 0 | plus the sale amount of D-R3-2 (a reversal nets the entry to zero, the row is dropped, nothing counted) |
+| Memo Out / Memo Out Return and reversals | 0 | **neutral** (0.00): the stone is on loan and still owned; it only changes book location of the quantity, the owner's cost is untouched. The row stays visible with the cumulative figure unchanged |
+| Reserve (hold) | not a movement in Stock Value | none |
+| Sale return / credit note | **no such movement kind exists today** | rule (4) is registry-ready: a future kind is classified in `card-kinds.ts`, its sales part reads the returned amount with a negative sign (UT-SC-02 coverage test fails the build until classified); nothing to build now |
+
+### D-R3-2 Actual sale amount (and currency)
+
+- Per Sale document and card: `sales_amount = round( sum over its lines of  sale_line.amount x share x COALESCE(sale.exchange_rate, 1) , 2)`, `share` = the allocation of the line on this card's stocks: `sale_line_alloc.own_stock_uuid` -> `stock.card_key`; basis = weight when `sale_line.price_unit = 'PER_CT'`, pieces otherwise (`alloc.basis / line.basis`; a line wholly on one card gives share 1; a line split across cards (locations or lots of one stone) splits its amount in proportion).
+- `sale_line.amount` is the line's net amount (after its own line discount). **Document-level discount, tax, charges and labor are not allocated** (same as Last sale, which uses the line price): P/L measures goods sold. If the owner wants the document discount included, that is a new decision (question Q-SV-29 in open-questions, default = excluded).
+- Foreign currency (rule 3): the rate stored on **that Sale document** (`sale.exchange_rate`, NULL = company currency = 1; the same column the Last sale path reads). Never today's rate. Example: 1,000.00 AED line, stored rate 10 -> +10,000.00.
+- Only Sales that count: `status = 'APPROVED'`, `deleted_at IS NULL`, `NOT provisional` (identical to Last sale); a Sale of Memo stock (`memo_stock_id`, no own-stock allocation) has no ledger row and no allocation on a card, so it adds nothing here.
+
+### D-R3-3 Date filter and the three places the figure appears
+
+| Place | Value |
+|---|---|
+| Detail row | cumulative P/L of **all** the card's entries up to and including that row, computed in the same window as the running balance, **before** `q`, Start, Due, sort and page (so a filter, a search or a re-sort never changes a row's figure; the `profitLoss` sort orders by it) |
+| Detail `opening` (Start set) | cumulative P/L of the entries dated before Start (carried like the opening balance); no Start = `null` as today |
+| Detail `totals.profitLoss` / closing | cumulative P/L up to Due (no Due = all entries) = the last visible row's figure when the range ends at the last entry |
+| Header `currentProfitLoss` | cumulative P/L of the whole card, all dates |
+| List `profitLoss` per card | the same cumulative value up to Due (Start does not change it; no dates = all-time) = detail Total |
+| List `totals.profitLoss` | sum of the cards of the whole filtered set (server, not the page) |
+
+- A card with no movement in scope shows `0.00` (never "-"): P/L is now always computable. `profitLoss` stays nullable in the types for compatibility; the server returns a value for every row. `noCostCards` is redefined as cards that hold stock but whose ACTIVE stocks all have `unit_cost_base = 0` (cost unknown, informational "n without cost"); it no longer affects `profitLoss`.
+- Rounding: no rounding of the running sums (cost deltas are already 2 places; each Sale document's amount is rounded once to 2 places, half away from zero, after the share and the rate). Sums of 2-place values are exact; output `toFixed(2)`. Negative zero is normalised to `0.00`.
+
+### D-R3-4 Query shape and bounds (4 GB RAM / 2 vCPU)
+
+- **Detail (2 statements, unchanged):** `entriesSql` gains an opt-in `withPl` option (Stock Card keeps the old text, no regression): `mv` also carries `m."cost_delta_base"`, `ps`/`doc` sum it (`cost`), and one extra CTE `sl` returns one row per Sale of the card (`GROUP BY sale_id`) from `sale_line_alloc` -> `stock` (card) -> `sale_line` -> `sale`, bounded by the card's allocations; `dated` adds `pl_delta = COALESCE(sl.amount,0) - doc.cost`. Statement A adds `open_pl` / closing sums over `dated`; statement B adds `sum(pl_delta) OVER w AS pl` next to the balance window. The `pv` price/cost parameters of rev 1 disappear for P/L (still used for Amount). The existing 5,000 entries / 50,000 movements guard bounds the work; `STOCK_VALUE_TOO_LARGE` unchanged.
+- **List (1 statement, unchanged):** CURRENT mode (no dates): one aggregate CTE `plc` per card over the page-independent set `g`: `sum(cost_delta_base)` of the card's stocks' card-kind movements (linear, no netting needed) and the Sale sum above, one `GROUP BY card_key`; RANGE mode reuses `dated`/`agg` with `pl` summed up to Due. The totals CTE sums it; the page lateral sorts by it. No per-card or per-page statements, statement counts stay 1 / 1 / 2.
+- Data bounded by the existing indexes (`stock_movement.stock_uuid`, `sale_line_alloc.own_stock_uuid`); PF-SV re-measured with P/L (PF-SV-R3). Contingency unchanged (BE-SV-101); no new index is planned.
+- The old valuation `avg_cost` stays in `v` only for `noCostCards`; the pure `valuate().value()` P/L part is replaced by the cumulative model (the pure mirror takes `{ costDeltas[], saleAmounts[] }` for UT).
+
+### D-R3-5 Worked example (card B2-DISDEVVSSQA, LS-3, company THB, Price list 8,000 THB per pc)
+
+| # | Document | Movement | pl_delta | Cumulative P/L (row) |
+|---|---|---|---|---|
+| 1 | Load to Stock | IN 7 pcs, cost 7,650 each (53,550.00) | -53,550.00 | -53,550.00 |
+| 2 | Sale | OUT 1 pc, line amount 53,550.00 THB | +53,550.00 | 0.00 (break-even) |
+| 3 | Sale | OUT 1 pc, line 1,000.00 AED, Sale rate 10 | +10,000.00 | 10,000.00 |
+| 4 | Memo Out | OUT 1 pc (cost 0) | 0 | 10,000.00 |
+| 5 | Transfer out to another location (1 pc, cost 7,650) | OUT | +7,650.00 | 17,650.00 (the destination card starts at -7,650.00) |
+
+Remaining stock never appears: Amount (balance x current price) is shown separately and unchanged.
+
+### D-R3-6 Frontend
+
+The API does not change. The UI text (P/L header tooltip "Cumulative sales minus cost of goods received", the list "n without cost" caption wording, the "-" cases) and tests change (FE-SV-301). Colour is already implemented (negative red, positive green).
+
+## 2026-12-18 delta: one row per Stock ID
+
+The detail follows the Stock Card change, see [stock-card decisions "Revision 2 delta"](../stock-card/decisions.md#revision-2-delta-one-row-per-stock-id-2026-12-18). The owner approved both reports on 2026-12-18.
+
+- Each row's Profit/Loss is cumulative up to that row.
+- A Sale's amount is rounded once per (card, Sale) and then split over its stocks by share. The last row therefore equals the list and the closing Total.
+
+## SA revision 4 delta: Memo Out counted at cost, Sale From Memo Out (2026-12-18, approved)
+
+- Status **approved** 2026-12-18 with the owner amendment below (chat: "ใช่ อนุมัติ"). **The amendment overrides D-R4-1 / D-R4-2 where they differ.**
+- **Owner amendment (2026-12-18, verbatim):** "ฉันว่ามีไว้ก็ไม่เสียหายแถว 2 (Memo Out 4) และแถว 10 เเค่ตอนออกไปเเล้วเข้ามาคิดด้วยราคาต้นทุน stock price พอ". The owner confirmed this worked example (Price list 2,040/pc, cost 200/pc, 10 pcs): Memo Out 5 → row shown, OUT 5, **Balance 5**, Amount = 5 × 2,040 + 5 × 200 = 11,200, P/L unchanged; Memo Out Return 5 → row shown, IN 5, Balance 10, Amount 20,400, P/L unchanged.
+  - **A-1 Rows:** Memo Out / Memo Out Return rows **stay visible** in the Stock Value detail, and Balance = what is in hand (`on_hand + reserved`, the rev 1 book balance, unchanged). Stock Value therefore uses the **Stock Card view rows for Memo Out** (the Memo Out kinds plus the `soldFromMemoOut` add-back). When a Sale From Memo Out sells part of a Memo Out, that part moves off the Memo Out row onto the Sale row (OUT), as in Stock Card rev 3. The balance never counts the same stones out twice.
+  - **A-2 Amount:** Amount = round(price × balance basis, 2) + round(memoOutCost, 2). `memoOutCost` = the cost (`unit_cost_base` × quantity in the stock's price unit, company currency) of what is **still out on Memo Out** (not returned, not sold) as of the row (detail) or now / Due (list, header, totals).
+    - No price (`NONE`): Amount = `null` when the in-hand basis is > 0; otherwise Amount = round(memoOutCost, 2).
+  - **A-3** P/L is unchanged (D-R4-3): Memo Out / Return stay cost-neutral, and profit is realised at the Sale.
+  - **A-4** The `memoOutPcs` / `memoOutWeightCt` / `memoOutCost` contract fields of D-R4-4 stay.
+  - SQ-SL-05 is superseded by A-1: there is a row.
+- **Also fixed with this revision (owner 2026-12-18):** the detail Total row showed "No price" because the frontend read the price from `totals`, but the server returns it in `valuation`. The Total row must show the card price. Part of the `sale` SA revision 2 bundle ([ADR-0069](../../../../adr/0069-sale-from-memo-out.md) D6); TODO BE-SL-208. Revisions 1–3 and the 2026-12-18 one-row-per-Stock-ID delta stay approved except below.
+- **Owner request (verbatim, 2026-12-18):** "stock value ขาout ออกไปอยากให้คำนวนด้วยราคาต้นทุนหรือ stock price ไม่ใช่ออกไปด้วยราคาในใบ memoout ค่อยมาคิดกำไรจริงๆตอน sale memoout นั้น". Answers the same day: Memo Out counts as on hand ("นับเป็นของในมือ"); valued at **cost** ("ต้นทุน", `unit_cost_base`), not Price list, not the Memo Out price.
+
+- **Implementation note (backend, 2026-12-18, BE-SL-208):**
+  - **Memo channel.** `entriesSql` (withPl) carries a memo channel: `mo_pcs` / `mo_w` = −(net) of `memo-out` / `memo-out-return` rows, including the `soldFromMemoOut` add-back. `mo_cost` = that quantity in each stock's own price unit × `unit_cost_base`. RANGE sums it up to Due; the detail uses running window sums.
+  - **Totals, header and list rows.** CURRENT reads `stock.memo_out_*`. Cards whose balance is 0 but have stones out on memo stay listed, and they count in `noCostCards` when their cost is 0. Totals carry `memoOutPcs`, `memoOutWeightCt` and `memoOutCost`.
+  - **No-price rule.** No price, nothing in hand and something out on memo → Amount = memo cost. Nothing out on memo keeps the rev 1 rule (no price → null).
+  - **Past Due.** The sold part carries the Memo Out's date (SQ-SL-11 default), so a past Due between the Memo Out and the Sale shows only the unsold part as out.
+
+### D-R4-1 Balance
+
+- Book balance = `on_hand + reserved + memo_out` (was `on_hand + reserved`): `balanceSql` book branch and every CURRENT / RANGE path. Memo Out kinds are not book movements any more (stock-card rev 3 registry), so a Memo Out or Memo Out Return produces **no Stock Value row** (SQ-SL-05 default, like Reserve). A Sale From Memo Out is the OUT row (`SALE_OUT`).
+- Price weights (D3) use the new book balance as the remaining quantity.
+
+### D-R4-2 Amount
+
+- `memoOutBasis` = the card's out-on-memo quantity in the card unit; `memoOutCost` = Σ per stock of its out quantity × `unit_cost_base` in the stock's own `price_unit` (PER_CT → weight, PER_PCS → pcs), company currency.
+- **Amount = round(price × (basis − memoOutBasis), 2) + round(memoOutCost, 2)**, half away from zero. No price (`NONE`): Amount stays `null` unless `basis − memoOutBasis = 0`, then Amount = `round(memoOutCost, 2)` (SQ-SL-06 default). `unit_cost_base = 0` → 0.00 and the card counts in `noCostCards` (SQ-SL-08).
+- CURRENT: from `stock.memo_out_*` and `unit_cost_base` directly. RANGE and detail rows: a memo channel carried in the same `entriesSql` pass — Memo Out kinds add `+q` (Return / reversal `−q`), and `sale_line_alloc` rows of `MEMO_OUT` lines subtract `q` **on the Sale row** (at the Sale's date) — summed in the existing running window, including the hidden (zero-balance) Memo Out entries before the visible filter. The Memo Out document price is never read.
+- Worked example (CT card, price 12,000/ct, Stock ID A cost 8,000/ct): 2.000 ct on hand; Memo Out 0.500 ct → Balance 2.000, Amount = 12,000 × 1.500 + 8,000 × 0.500 = 22,000.00; Sale From Memo Out 0.500 ct at 15,000 → Balance 1.500, Amount 18,000.00, P/L row +7,500.00 (Sale amount; Memo Out was cost-neutral).
+
+### D-R4-3 Profit/Loss
+
+Unchanged formula (rev 3): Memo Out / Return remain cost-neutral (`cost_delta_base = 0`, now not even a row); the Sale From Memo Out adds its amount through the existing `sl` CTE (it reads every own-stock `sale_line_alloc`, whatever the line source). Profit is realised at the Sale, as the owner asked.
+
+### D-R4-4 Contract (additive)
+
+- List row and header: `memoOutPcs: number`, `memoOutWeightCt: string` (3 dp), `memoOutCost: Money` (2 dp). Totals: `memoOutCost`. No field removed or renamed; detail rows unchanged in shape (their `amount` follows D-R4-2).
+- Statement counts unchanged (list 1, header 1, options 1, transactions 2); guards `CARD_MAX_ENTRIES` / `CARD_MAX_MOVEMENTS` unchanged; no index, migration, cache, package or container change.
+
+### Tests
+
+UT-SV-R4-01 pure amount mirror (on-hand at price + memo at cost; NONE rule; zero cost); IT-SV-R4-01 CURRENT list/header after Memo Out (balance and amount, no row); IT-SV-R4-02 detail running amount across Memo Out → partial Sale → Return; IT-SV-R4-03 P/L only at the Sale; IT-SV-R4-04 PCS card and mixed price units; PF-SV-R4 re-measure with memo-out cards.
+
+## SA revision 5 (approved): Stock Adjustment is P/L-neutral (INV-20261221-001)
+
+- Status: **approved 2026-12-21** (owner: "อนุมัติ revision 5"), implemented the same day. Ticket [INV-20261221-001](../../../../task/investigation/INV-20261221-001-stock-value-adjustment-pl-cost-back.md). Owner concept (2026-12-21, verbatim): "ฉันอยากดูว่าเมื่อไหร่ถึงจุดเท่าทุ่นเเล้วกำไรหลังจากนั้น" — P/L is the break-even view of rev 3, kept.
+- **D-R5-1 Rule.** Replaces the D-R3-1 row "Stock Adjustment `ADJUST` / reversal": the row effect on P/L is **0.00** for both a minus and a plus adjustment (and their reversals). A lost stone does not give back purchase cost (more must be sold to break even); a found stone costs nothing extra. The row stays visible (quantity and balance change as today), its cumulative P/L is unchanged.
+- **D-R5-2 Where.** Only the P/L cost side: the cost sum of `pdoc` (CURRENT list/header) and of the `withPl` path of `entriesSql` (detail rows, `opening`, RANGE `dated`) reads `CASE WHEN m."kind" IN ('ADJUST','ADJUST_REVERSAL') THEN 0 ELSE m."cost_delta_base" END`. The pure mirror `cumulativePl` is fed the same rule. `stock_movement.cost_delta_base`, `stock.cost_amount_base`, Amount, Price, Balance, memo channel, Stock Card and every other report are **unchanged**.
+- **D-R5-3 Contract / bounds.** No schema, migration, response shape, frontend, cache, package or container change. Statement counts and guards unchanged. Transfer and Merge/Split keep moving cost between cards (rev 3, unchanged).
+- **Worked example (clean demo F-ADJUST):** LS-1 IN 10 ct × 1,000 → −10,000; AJ-1 −1 ct → **−10,000** (was −9,000); a later Sale of 9 ct at 3,000 → +17,000 (break-even after about 3.33 ct sold).
+- **Tests:** UT-SV-R5-01 pure mirror ignores adjustment cost (minus, plus, reversal); IT-SV-R5-01 detail row / list / header agree after a minus adjustment and after its reversal; IT-SV-R5-02 RANGE with Due before and after the adjustment; regression IT-SV-R3-* / R4-* other kinds byte-identical.
+- **TODO:** BE-SV-501 (SQL + mirror), BE-SV-502 (tests), BE-SV-503 (suites, both security reviews, close the ticket). FE: P/L tooltip text unchanged ("Cumulative sales minus cost of goods received" still true).
+
+## SA revision 6 (approved): Reserve shown as OUT, reserved goods valued at the Reserve price (2026-12-21)
+
+- Status: **approved 2026-12-21** (owner: "อนุมัติ revision 6 เริ่มแก้โค้ดได้เลย"). Owner request (2026-12-21, verbatim): "Reserve เหมือน Memo Out มีแถว RS-1 OUT 2 ของที่จองคิดเป็นราคาที่ทำ reserve ออกไปดีไหม" and "ร่าง revision 6 Reserve ตามค่าที่แนะนำเลย". Problem seen in the clean demo (lot B-RESERVE): Stock Card balance 5 (Reserve is OUT), Stock Value balance 7 (reserved counted in hand at Price list), no Reserve row.
+- Revisions 1–5 stay approved except where this revision says otherwise.
+
+### D-R6-1 Rows and Balance (Stock Value follows Stock Card)
+
+- Stock Value uses the **Stock Card view rows for Reserve**, as rev 4 A-1 did for Memo Out: the `reserve` kinds (`RESERVE_OUT_KINDS`) plus the `soldFromReserve` add-back. A Reserve row shows **OUT** the part still reserved; when a Sale From Reserve sells part of it, that part moves onto the Sale row (Stock Card 2026-12-11 rule). A released / cancelled Reserve nets to zero and its row is dropped.
+- **Balance = in hand and free** = `on_hand` (no longer `on_hand + reserved`). Stock Card and Stock Value show the same Balance for every row and card.
+- Cards whose Balance is 0 but still have stones reserved (or out on memo) stay listed (same rule as rev 4 for memo).
+- Price weights (D3) are unchanged: the card's Price list stays weighted by the quantity we still own (`on_hand + reserved + memo_out`).
+
+### D-R6-2 Amount
+
+**Amount = round(price × balance basis, 2) + round(memoOutCost, 2) + round(reservedValue, 2)**, half away from zero.
+
+- `reservedValue` = Σ per stock of `reserved quantity (stock price unit) × hold.unit_price_base`, as of the row (detail) or now / Due (list, header, totals).
+- `unit_price_base` (D-R6-3) is the Reserve's own price in company currency:
+  - **Currency:** converted with the rate stored on the Reserve (`reserve.exchange_rate`, NULL = company currency = 1). Never today's rate.
+  - **Discount:** the line `amount` (after its own line discount). Document-level discount, tax, charges and labor are **excluded** (same as Sale P/L, D-R3-2).
+  - One stock held by several lines of one Reserve: amount-weighted (Σ amount share ÷ Σ held basis).
+- **Fallback:** a hold with `unit_price_base` NULL (saved before rev 6 and not yet re-sent) is valued at the card price, which is today's behaviour; no wrong zero.
+- **No price (`NONE`) card:** the reserved part still uses `unit_price_base`. Amount is `null` only when the in-hand basis > 0 and the card has no price.
+- **Cancelled Reserve:** the hold is released, the stones return to Balance and are valued at the card price.
+- **P/L unchanged:** a Reserve has no cost effect; profit is realised at the Sale (rev 3 / rev 5).
+
+### D-R6-3 Where the Reserve price comes from (contract, additive)
+
+- The Reserve lives in master (`partner.reserve_line`). Inventory's `stock_hold` has quantities only. Inventory must not read the partner schema.
+- **Hold API (master → inventory, internal, additive):** each `holds[]` entry of a `reserve` hold request may carry `unitPriceBase` (decimal string, 4 dp, ≥ 0, company currency per the stock's `price_unit`).
+  - Master computes it in the hold saga from the applied lines: Σ(line.amount × allocated basis ÷ line basis × reserve rate) ÷ held basis on that stock.
+  - Other document types (Memo Out, Memo Out Return) never send it. Absent = NULL.
+- **Request hash:** the price is **not** part of `holdRequestHash`. A price-only change (the Reserve line price is edited while its quantity stays the same) updates `unit_price_base` without changing the hold, so no new quantity check runs.
+- **Schema (inventory, additive migration):** `stock_hold.unit_price_base numeric(18,4) NULL` with CHECK ≥ 0. No index (it is read through `stock_hold_stock_idx`).
+- **Back-fill:** a one-off master script re-sends the current price for applied, live Reserves (bounded pages of 200, idempotent). Until it runs, the fallback in D-R6-2 applies.
+
+### D-R6-4 Bounds (4 GB RAM / 2 vCPU)
+
+- **List / header:** one more aggregate join of `stock_hold` (`document_type = 'reserve'`) per card set, in the same statement. Statement counts stay list 1, header 1, transactions 2.
+- **Detail:** a reserve channel in the same `entriesSql` pass (like the rev 4 memo channel), with a running window sum of reserved quantity × price.
+- Existing guards `CARD_MAX_ENTRIES` / `CARD_MAX_MOVEMENTS` and `STOCK_VALUE_TOO_LARGE` are unchanged.
+- No cache, package, container or infra change. PF-SV-R6 re-measures with reserve-heavy cards.
+
+### D-R6-5 Contract to the frontend (additive)
+
+- List row, header and totals gain `reservedPcs: number`, `reservedWeightCt: string` (3 dp) and `reservedValue: Money` (2 dp). No field is removed or renamed.
+- The detail row shape is unchanged: its `balance*` and `amount` follow D-R6-1 / D-R6-2.
+- Frontend: show the reserved part the same way as the memo part (caption / tooltip "incl. reserved n at Reserve price"). The Amount header tooltip mentions Reserve.
+
+### D-R6-6 Worked example (clean demo B-RESERVE, THB)
+
+Setup: Price list 2,000/ct, cost 1,000/ct, Reserve price 3,000/ct.
+
+| Row | Movement | Balance | Reserved | Amount | P/L |
+|---|---|---|---|---|---|
+| LS-1 | IN 10 | 10 | 0 | 20,000 | −10,000 |
+| RS-1 | OUT 2 (5 reserved − 3 sold) | 8 | 2 | 8 × 2,000 + 2 × 3,000 = 22,000 | −10,000 |
+| SL2 | OUT 3 (sold from RS-1) | 5 | 2 | 5 × 2,000 + 2 × 3,000 = **16,000** | −1,000 |
+
+Before this revision: Balance 7, Amount 14,000. AED example: a Reserve line of 300 AED/ct at a stored rate of 10 → `unit_price_base` 3,000.0000.
+
+### D-R6-7 Tests
+
+- **UT-SV-R6-01** pure amount mirror: in hand at price + memo at cost + reserved at the Reserve price. Covers the NULL fallback and NONE cards.
+- **UT-SV-R6-02** master unit-price computation: lot allocation, two lines on one stock, AED rate, line discount, document discount ignored.
+- **IT-SV-R6-01** CURRENT list / header / totals after a Reserve; Balance = Stock Card.
+- **IT-SV-R6-02** detail across Reserve → partial Sale From Reserve → release.
+- **IT-SV-R6-03** RANGE with a Due between the Reserve and the Sale.
+- **IT-SV-R6-04** hold API stores, updates on a price-only change, and clears `unitPriceBase`; the hash is unchanged.
+- **IT-SV-R6-05** back-fill script is idempotent.
+- **Regression:** R3 / R4 / R5 and Stock Card byte-identical. **PF-SV-R6.**
+
+### Implementation note (backend, BE-SV-601…603, 2026-12-21)
+
+- **Inventory migration `20261221090000_stock_hold_unit_price`:** `stock_hold.unit_price_base DECIMAL(18,4) NULL` + `stock_hold_unit_price_check` (NULL or ≥ 0). No index, no back-fill in SQL. Rollback `prisma/rollback/20261221090000_stock_hold_unit_price.down.sql`.
+- **Hold API (internal, additive):** `PUT /internal/v1/master/stock-holds/{type}/{id}` entry field `unitPriceBase` (optional, nullable, `^\d{1,14}(\.\d{1,4})?$`; invalid → 422 `VALIDATION_ERROR`). Stored for `reserve` only (other types store NULL). A new revision writes it with the rows; a replay of the applied revision (same hash) rewrites it on the stored rows in one statement (absent → NULL), no lock, no quantity check, no movement. Hash, result and `GET` shape unchanged.
+- **Master:** `reserve-hold-price.ts` computes the price (D-R6-3 formula over the full allocation of each applied line, stored rate, 4 dp half up; mixed line units or no basis → no price). Every Reserve PUT is priced at send time (acquire from the stored lines, so an approval needs one PUT; release / compensate / re-drive from the applied lines). A save without a release PUT sends one replay PUT (`refreshReservePrices`, applied revision) **only when a price changed** against what inventory has; nothing for a note / date edit. Back-fill: `node dist/scripts/reserve-price-backfill.js [--dry-run]` (no `package.json` alias added: shared manifest).
+- **Stock Value SQL:** `VALUE_VIEW = { reserveOut, withPl }` for list, header and detail. Reserve channel in `entriesSql` (withPl only): `rs_val` (priced part, `rh` = the Reserve's hold row on the stock) and `rs_np_pcs` / `rs_np_w` (part without a price); CURRENT reads `stock.reserved_*` + one indexed LATERAL of priced holds per stock (`RESERVE_PRICED_JOIN`). Stock Card SQL text and bound values are byte-identical (hash-compared before / after).
+- **No-price rule with a NULL Reserve price (D-R6-2 fallback):** the unpriced reserved basis counts with the in-hand basis, so a NONE card with an unpriced Reserve keeps today's `null` Amount; with a card price it is `price × unpriced basis` inside `round(reservedValue, 2)`.
+- **Known limit:** when a Sale From Reserve takes a whole hold row, inventory deletes the row (existing CHECK), so a later void of that Sale re-inserts it without a price until the next Reserve save or a back-fill run (card-price fallback meanwhile).

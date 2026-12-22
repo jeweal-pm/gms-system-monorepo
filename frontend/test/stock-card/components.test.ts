@@ -40,9 +40,9 @@ const txnTable = (props: Partial<Parameters<typeof StockCardTransactionsTable>[0
   createElement(StockCardTransactionsTable, { rows: [TXN_LOAD, TXN_OUT, TXN_NEW_TYPE], totals: TOTALS, page: 1, pageSize: 25, sort: { key: "date", dir: "asc" }, onSort: noop, ...props });
 
 describe("list table (FE-SC-004, S5 / S2)", () => {
-  it("two-tier header: sortable STONE CODE / LOCATION / LOT, the purple BALANCE group with Pcs and Cts", () => {
+  it("two-tier header: sortable Stone Code / Location / Lot, the purple BALANCE group with Pcs and Cts", () => {
     const markup = html(listTable());
-    for (const label of ["STONE CODE", "LOCATION", "LOT"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Stone Code", "Location", "Lot"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     expect(markup).toContain('aria-label="Sort by Pcs"');
     expect(markup).toContain('aria-label="Sort by Cts"');
     expect(markup).toContain("bg-gms-group-purple-head");
@@ -61,16 +61,17 @@ describe("list table (FE-SC-004, S5 / S2)", () => {
   it("56 px rows with the picker row states; BALANCE cells keep their tint and darken on hover", () => {
     const markup = html(listTable());
     expect(markup.match(/<tr [^>]*class="[^"]*\bh-14\b/g)).toHaveLength(2);
-    expect(markup).toContain("cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover");
+    expect(markup).toContain("gms-tint cursor-pointer border-b border-gms-border bg-white");
     expect(markup).toContain("group/row");
-    expect(markup).toContain("bg-gms-group-purple-cell group-hover/row:bg-gms-group-purple-hover");
+    expect(markup).toContain("bg-gms-group-purple-cell");
+    expect(markup).not.toContain("group-hover/row:");
     expect(markup).toContain("tabular-nums");
   });
 
   it("a ticked row takes the active tint and its checkbox is checked; the others are not", () => {
     const markup = html(listTable({ selected: new Set([KEY_A]) }));
     expect(markup).toContain('data-state="selected"');
-    expect(markup.match(/bg-gms-row-active/g)).toHaveLength(1);
+    expect(markup.match(/gms-tint-on/g)).toHaveLength(1);
     expect(markup.match(/type="checkbox"[^>]*checked/g)).toHaveLength(1);
     expect(markup).toContain('aria-label="Select AL-CU-3040-014"');
   });
@@ -107,12 +108,12 @@ describe("list table (FE-SC-004, S5 / S2)", () => {
 
   it("Customize view hides Location, Lot, the detail line and the vendor line; Stone Code and BALANCE stay", () => {
     const markup = html(listTable({ prefs: hideAllColumns() }));
-    expect(markup).not.toContain("Sort by LOCATION");
-    expect(markup).not.toContain("Sort by LOT");
+    expect(markup).not.toContain("Sort by Location");
+    expect(markup).not.toContain("Sort by Lot");
     expect(markup).not.toContain("Cushion");
     expect(markup).not.toContain("Siam Fine");
     expect(markup).not.toContain("Vault");
-    expect(markup).toContain("Sort by STONE CODE");
+    expect(markup).toContain("Sort by Stone Code");
     expect(markup).toContain("bg-gms-group-purple-cell");
     const noDetails = html(listTable({ prefs: setColumnShown(DEFAULT_VIEW, "details", false) }));
     expect(noDetails).not.toContain("Cushion");
@@ -135,7 +136,7 @@ describe("transactions table (FE-SC-006, S6 / S4)", () => {
     expect(markup).toContain(">Out<");
     expect(markup).toContain(">Balance<");
     expect(markup.match(/rowSpan="2"/g)).toHaveLength(5);
-    for (const label of ["DOC NO", "DATE", "STOCK ID", "Account"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Doc No", "Date", "Stock ID", "Account"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     expect(markup.match(/>Pcs</g)).toHaveLength(3);
     expect(markup.match(/>Weight</g)).toHaveLength(3);
   });
@@ -166,9 +167,9 @@ describe("transactions table (FE-SC-006, S6 / S4)", () => {
     expect(markup).toMatch(/<td class="[^"]*bg-gms-group-green-cell[^"]*">4<\/td>/);
     expect(markup).toMatch(/<td class="[^"]*bg-gms-group-green-cell[^"]*">1\.24<\/td>/);
     expect(markup).toMatch(/<td class="[^"]*bg-gms-group-purple-cell[^"]*font-semibold">1\.24<\/td>/);
-    expect(markup).toContain("group-hover/row:bg-gms-group-green-hover");
-    expect(markup).toContain("group-hover/row:bg-gms-group-orange-hover");
-    expect(markup).toContain("group-hover/row:bg-gms-group-purple-hover");
+    // Owner 2026-12-18: the row's .gms-tint layer covers every cell on hover; no per-group hover colours.
+    expect(markup).toContain("gms-tint group/row");
+    expect(markup).not.toContain("group-hover/row:");
   });
 
   it("date dd/MM/yy; Stock ID shows a dash on Memo Out and '+n' for several", () => {

@@ -81,7 +81,7 @@ export function refusalError(refusal: MasterRefusal, indexOf: ReadonlyMap<string
   }
   const lines = Array.isArray(details.lines) ? (details.lines as { lineId: string; field: string; code: string; availablePcs: number; availableWeightCt: string }[]) : [];
   const fieldErrors: FieldError[] = lines.flatMap((line) => (indexOf.has(line.lineId) && (line.field === "pcs" || line.field === "weightCt")
-    ? [{ path: `lines.${indexOf.get(line.lineId)}.${line.field}`, code: line.code === "exceeds_pending" ? "exceeds_pending" : "exceeds_open", params: { availablePcs: Number(line.availablePcs), availableWeightCt: String(line.availableWeightCt) } }]
+    ? [{ path: `lines.${indexOf.get(line.lineId)}.${line.field}`, code: line.code === "exceeds_pending" || line.code === "exceeds_outstanding" ? line.code : "exceeds_open", params: { availablePcs: Number(line.availablePcs), availableWeightCt: String(line.availableWeightCt) } }]
     : []));
   return new AppError(409, "SALE_SOURCE_SHORT", { fieldErrors: fieldErrors.slice(0, 50) });
 }
@@ -100,6 +100,7 @@ function storedInput(header: HeaderRow, lines: Awaited<ReturnType<typeof readLin
       id: line.id, source: line.source, ...(line.reserve_line_id ? { reserveLineId: line.reserve_line_id } : {}),
       ...(line.source === "STOCK" ? (line.memo_stock_id ? { memoStockId: line.memo_stock_id } : line.lot_key ? { lotKey: line.lot_key } : {}) : {}),
       ...(line.source === "OWN_STOCK" && line.lot_key ? { lotKey: line.lot_key } : {}),
+      ...(line.source === "MEMO_OUT" && line.memo_out_line_id ? { memoOutLineId: line.memo_out_line_id } : {}),
       pcs: line.pcs, weightCt: line.weight_ct, unitPrice: line.unit_price, discount: { type: line.discount_type as "NONE", value: line.discount_value },
       itemNote: line.item_note, photoIds: line.photo_ids,
     })),
@@ -168,7 +169,8 @@ export class SaleService {
       // ADR-0055 D7: tx1 copies master's allocation of the applied revision (empty for a release).
       const allocations = op.kind === "DELETE" ? [] : (response?.allocations ?? []);
       await writeSaleAllocations(tx, op.sale_id, allocations);
-      // ADR-0058 phase B: own-stock rows master settled on Reserve lines → reserved -> sold in inventory, Reserve hold shrinks.
+      // ADR-0058 phase B: own-stock rows master settled on Reserve lines → reserved -> sold in inventory, Reserve hold shrinks;
+      // sale SA rev 2: rows of a From Memo Out line → memo_out -> sold (no hold change), decided per line source in settleReserveOwn.
       const reserveOwn = allocations.flatMap((entry) => entry.rows.filter((row) => row.source === "OWN_STOCK").map((row) => ({ lineId: entry.lineId, seq: row.seq, stockUuid: row.stockUuid, stockId: row.stockId, pcs: row.pcs, weightCt: row.weightCt })));
       if (reserveOwn.length > 0) {
         await settleReserveOwn(tx, { saleId: op.sale_id, revision: op.revision, actorId: op.payload.actor.id }, reserveOwn);
@@ -451,7 +453,7 @@ export class SaleService {
       if (locked === 0) await explainMiss(tx, id, ["PENDING_APPROVAL"]);
       const header = (await readHeader(tx, id))!;
       const lines = await readLines(tx, id);
-      const consumption = { saleDocNo: header.doc_no, customerId: header.customer_id, currency: header.currency_code, lines: consumptionLines(lines.map((line) => ({ id: line.id, source: line.source, reserveLineId: line.reserve_line_id, memoStockId: line.memo_stock_id, lotKey: line.lot_key, pcs: line.pcs, weightCt: line.weight_ct }))) };
+      const consumption = { saleDocNo: header.doc_no, customerId: header.customer_id, currency: header.currency_code, lines: consumptionLines(lines.map((line) => ({ id: line.id, source: line.source, reserveLineId: line.reserve_line_id, memoStockId: line.memo_stock_id, lotKey: line.lot_key, memoOutLineId: line.memo_out_line_id, pcs: line.pcs, weightCt: line.weight_ct }))) };
       // A mixed Sale re-checks its own-stock quantities before master is called (nothing to undo there afterwards).
       if (consumption.lines.length > 0) await this.assertOwnAvailable(tx, id);
       op = await this.insertOp(tx, id, header.applied_revision, "APPROVE", consumption, principal);

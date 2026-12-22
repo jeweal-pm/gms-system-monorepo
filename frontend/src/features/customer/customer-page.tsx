@@ -44,6 +44,7 @@ import {
 } from "./hooks";
 import { CUSTOMER_ADDRESS_ARRAYS, customerFormSchema, emptyCustomerForm, type CustomerFormValues } from "./schema";
 import { useSlowFlag } from "@/components/ui/use-slow-flag";
+import { useDocText } from "@/i18n/doc-text";
 
 const FORM_ID = "customer-form";
 /** Permission menu key `customer` (FE-CUS-004); wording for the shared Partner Master components. */
@@ -71,6 +72,7 @@ type FocusRequest = { name: Path<CustomerFormValues>; seq: number } | null;
 
 function CustomerWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  const tx = useDocText();
   const cache = useCustomerCache();
   /** `null` = the new-customer draft (with ADD) or nothing selected (without ADD). */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -430,7 +432,7 @@ function CustomerWorkspace({ access }: { access: PartnerAccess }) {
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={mode === "create" ? "Create customer" : mode === "edit" ? "Edit customer" : "Customer details"}
+              aria-label={tx(mode === "create" ? "Create customer" : mode === "edit" ? "Edit customer" : "Customer details")}
               className="space-y-4 print:hidden"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? reloadLatest : undefined} reloading={detail.isFetching} />}

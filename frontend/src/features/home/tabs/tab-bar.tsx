@@ -2,7 +2,9 @@
 
 import { ChevronDown, CircleX } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useNavText } from "../nav-text";
 import type { TabView } from "./tab-host";
 import { HOME_PATH, HOME_TITLE, MAX_TABS } from "./tab-state";
 
@@ -23,6 +25,7 @@ export type TabBarProps = {
 export function TabBar({ tabs, activeId, onSelect, onClose, onCloseAll }: Readonly<TabBarProps>) {
   // Home has no tab (owner 2026-11-03), so an empty strip means only Home is open.
   const none = tabs.length === 0;
+  const t = useTranslations("tabs");
   return (
     <div className="flex h-full min-w-0 flex-1 items-stretch">
       <PinnedHomeTab active={activeId === ""} />
@@ -36,7 +39,7 @@ export function TabBar({ tabs, activeId, onSelect, onClose, onCloseAll }: Readon
           className={`hidden h-8 items-center gap-2 rounded-gms-md px-2 text-gms-body whitespace-nowrap text-gms-text-muted transition-colors hover:bg-gms-surface-sunken hover:text-gms-text disabled:bg-transparent disabled:text-gms-text-placeholder sm:flex ${focusRing}`}
         >
           <CircleX aria-hidden size={18} strokeWidth={1.5} />
-          Close all
+          {t("closeAll")}
         </button>
       </div>
     </div>
@@ -56,6 +59,8 @@ export function centerTab(strip: HTMLElement, tab: HTMLElement): void {
  */
 function TabStrip({ tabs, activeId, onSelect, onClose }: Readonly<Pick<TabBarProps, "tabs" | "activeId" | "onSelect" | "onClose">>) {
   const stripRef = useRef<HTMLDivElement>(null);
+  const t = useTranslations("tabs");
+  const text = useNavText();
 
   useEffect(() => {
     const strip = stripRef.current;
@@ -77,9 +82,11 @@ function TabStrip({ tabs, activeId, onSelect, onClose }: Readonly<Pick<TabBarPro
 
   return (
     <div className="hidden min-w-0 flex-1 items-stretch md:flex">
-      <div ref={stripRef} role="tablist" aria-label="Open pages" className="-mb-px flex min-w-0 flex-1 items-end overflow-x-auto relative [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={stripRef} role="tablist" aria-label={t("openPages")} className="-mb-px flex min-w-0 flex-1 items-end overflow-x-auto relative [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((tab, index) => {
           const active = tab.id === activeId;
+          // i18n FE-I18N-002: the stored title stays English; the menu part is shown in the chosen language.
+          const title = text.title(tab.title);
           return (
             <div
               key={tab.id}
@@ -98,18 +105,18 @@ function TabStrip({ tabs, activeId, onSelect, onClose }: Readonly<Pick<TabBarPro
                 role="tab"
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
-                title={tab.title}
+                title={title}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
                 // Owner 2026-11-13: the shown tab's name is bold; the others are regular. `!` because the unlayered
                 // `button { font: inherit }` in globals.css outranks layered utilities on a <button>.
                 className={`min-w-0 truncate rounded-gms-sm py-1 text-gms-body tracking-normal ${active ? "font-semibold!" : "font-normal!"} ${focusRing}`}
               >
-               {tab.title}
+               {title}
               </button>
               {/* Owner 2026-11-03: no dot on the shown tab; it marks unsaved changes in the other tabs. */}
-              {tab.dirty && !active && <span aria-label="Unsaved changes" role="img" className="size-1.5 shrink-0 rounded-full bg-gms-primary" />}
-              <CloseButton title={tab.title} alwaysVisible={active} onClick={() => onClose(tab.id)} />
+              {tab.dirty && !active && <span aria-label={t("unsavedChanges")} role="img" className="size-1.5 shrink-0 rounded-full bg-gms-primary" />}
+              <CloseButton title={title} alwaysVisible={active} onClick={() => onClose(tab.id)} />
             </div>
           );
         })}
@@ -138,6 +145,7 @@ function PinIcon() {
  * It is a link to Home, so the tab host shows Home and leaves the other tabs inactive, as the sidebar's Home does.
  */
 function PinnedHomeTab({ active }: Readonly<{ active: boolean }>) {
+  const text = useNavText();
   return (
     <div className="-mb-px flex shrink-0 items-end">
       <Link
@@ -149,7 +157,7 @@ function PinnedHomeTab({ active }: Readonly<{ active: boolean }>) {
         } ${focusRing}`}
       >
         <PinIcon />
-        {HOME_TITLE}
+        {text.label(HOME_TITLE)}
       </Link>
     </div>
   );
@@ -161,8 +169,9 @@ function PinnedHomeTab({ active }: Readonly<{ active: boolean }>) {
  */
 function CloseButton({ title, alwaysVisible, onClick }: Readonly<{ title: string; alwaysVisible: boolean; onClick: () => void }>) {
   const visibility = alwaysVisible ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
+  const label = useTranslations("tabs")("closeTab", { title });
   return (
-    <button type="button" aria-label={`Close ${title}`} title={`Close ${title}`} onClick={onClick} className={`shrink-0 rounded-full text-gms-text-muted transition-opacity hover:text-gms-text ${visibility} ${focusRing}`}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={`shrink-0 rounded-full text-gms-text-muted transition-opacity hover:text-gms-text ${visibility} ${focusRing}`}>
       <CircleX aria-hidden size={18} strokeWidth={1.25} />
     </button>
   );
@@ -179,6 +188,8 @@ function TabCountMenu({
   onCloseAll,
 }: Readonly<Pick<TabBarProps, "tabs" | "activeId" | "onSelect" | "onClose" | "onCloseAll"> & { disabled: boolean; closeAllDisabled: boolean }>) {
   const [open, setOpen] = useState(false);
+  const t = useTranslations("tabs");
+  const text = useNavText();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -222,7 +233,7 @@ function TabCountMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
-        aria-label={tabs.length >= MAX_TABS ? `${tabs.length} open tabs, the most allowed` : `${tabs.length} open tabs`}
+        aria-label={t(tabs.length >= MAX_TABS ? "openTabsFull" : "openTabs", { count: tabs.length })}
         data-tabs-full={tabs.length >= MAX_TABS || undefined}
         onClick={() => setOpen((value) => !value)}
         // Owner design 2026-11-16: at the 15-tab limit the count box turns red (border and number).
@@ -237,30 +248,33 @@ function TabCountMenu({
         <div
           id={menuId}
           role="menu"
-          aria-label="Open pages"
+          aria-label={t("openPages")}
           onKeyDown={handleMenuKeyDown}
           className="absolute right-0 top-10 z-50 w-[280px] overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface py-1 shadow-gms-overlay"
         >
           <ul className="max-h-[calc(var(--app-vh)*0.6)] overflow-y-auto">
-            {tabs.map((tab) => (
-              <li key={tab.id} className={`flex items-center gap-2 px-2 ${tab.id === activeId ? "bg-[#FFFFFF]" : "hover:bg-gms-surface-sunken"}`}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  title={tab.title}
-                  onClick={() => {
-                    close(false);
-                    onSelect(tab.id);
-                  }}
-                  className={`min-w-0 flex-1 truncate rounded-gms-sm px-1 py-2 text-left text-gms-body ${tab.id === activeId ? "font-semibold text-gms-text" : "text-gms-text-muted"} ${focusRing}`}
-                >
-                  {tab.title}
-                </button>
-                {tab.dirty && tab.id !== activeId && <span aria-label="Unsaved changes" role="img" className="size-1.5 shrink-0 rounded-full bg-gms-primary" />}
-                {/* The open-tabs list keeps every × visible: its rows are a menu, not the strip. */}
-                <CloseButton title={tab.title} alwaysVisible onClick={() => onClose(tab.id)} />
-              </li>
-            ))}
+            {tabs.map((tab) => {
+              const title = text.title(tab.title);
+              return (
+                <li key={tab.id} className={`flex items-center gap-2 px-2 ${tab.id === activeId ? "bg-[#FFFFFF]" : "hover:bg-gms-surface-sunken"}`}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    title={title}
+                    onClick={() => {
+                      close(false);
+                      onSelect(tab.id);
+                    }}
+                    className={`min-w-0 flex-1 truncate rounded-gms-sm px-1 py-2 text-left text-gms-body ${tab.id === activeId ? "font-semibold text-gms-text" : "text-gms-text-muted"} ${focusRing}`}
+                  >
+                    {title}
+                  </button>
+                  {tab.dirty && tab.id !== activeId && <span aria-label={t("unsavedChanges")} role="img" className="size-1.5 shrink-0 rounded-full bg-gms-primary" />}
+                  {/* The open-tabs list keeps every × visible: its rows are a menu, not the strip. */}
+                  <CloseButton title={title} alwaysVisible onClick={() => onClose(tab.id)} />
+                </li>
+              );
+            })}
           </ul>
           <div className="border-t border-gms-border pt-1">
             <button
@@ -274,7 +288,7 @@ function TabCountMenu({
               className={`flex w-full items-center gap-2 px-3 py-2 text-left text-gms-body text-gms-text-muted hover:bg-gms-surface-sunken disabled:text-gms-text-placeholder ${focusRing}`}
             >
               <CircleX aria-hidden size={18} strokeWidth={1.5} />
-              Close all
+              {t("closeAll")}
             </button>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import { UserRound } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { authTrpc } from "@/lib/auth-trpc";
 
@@ -40,7 +41,8 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
   const initials = userInitials(user.name);
   const mine = authTrpc.permission.mine.useQuery(undefined, { staleTime: 30_000, retry: false });
   const isSuperAdmin = mine.data?.isSuperAdmin === true;
-  const roleLabel = mine.data ? (mine.data.isSuperAdmin ? "Super Admin" : "User") : null;
+  const t = useTranslations("account");
+  const roleLabel = mine.data ? (mine.data.isSuperAdmin ? t("superAdmin") : t("user")) : null;
 
   const menuItems = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
 
@@ -109,7 +111,7 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
         type="button"
         onClick={() => (isOpen ? close(false) : open("first"))}
         onKeyDown={handleButtonKeyDown}
-        aria-label={`Account menu for ${user.name}`}
+        aria-label={t("menuFor", { name: user.name })}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
@@ -122,7 +124,7 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label="Account"
+          aria-label={t("menu")}
           onKeyDown={handleMenuKeyDown}
           className="absolute right-0 top-[41px] z-50 w-56 max-w-[calc(var(--app-vw)-2rem)] overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface shadow-gms-overlay"
         >
@@ -135,18 +137,18 @@ export function AccountMenu({ user, onSignOut }: Readonly<{ user: AccountMenuUse
           <div role="separator" className="border-t border-gms-border" />
           <div role="none" className="py-1">
             <Link href="/setup" role="menuitem" tabIndex={-1} onNavigate={() => setIsOpen(false)} className={linkItemClass}>
-              Setup
+              {t("setup")}
             </Link>
             {isSuperAdmin && (
               <Link href="/setup/user-permission" role="menuitem" tabIndex={-1} onNavigate={() => setIsOpen(false)} className={linkItemClass}>
-                User and permission
+                {t("userAndPermission")}
               </Link>
             )}
           </div>
           <div role="separator" className="border-t border-gms-border" />
           <div role="none" className="py-0.5">
             <button type="button" role="menuitem" tabIndex={-1} onClick={handleSignOut} className={`${itemClass} text-gms-danger hover:bg-gms-danger-subtle focus:bg-gms-danger-subtle`}>
-              Sign out
+              {t("signOut")}
             </button>
           </div>
         </div>

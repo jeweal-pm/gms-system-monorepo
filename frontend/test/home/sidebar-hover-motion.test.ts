@@ -6,7 +6,7 @@ describe("UT-NAV-HOVER-MOTION", () => {
   it("labels and icons carry the motion classes; CSS lifts both 2 px with a slight overshoot, none for reduced motion", () => {
     const sidebar = readFileSync("src/features/home/sidebar.tsx", "utf8");
     const disclosure = readFileSync("src/features/home/sidebar-disclosure.tsx", "utf8");
-    expect(sidebar).toContain('<span className="gms-nav-label truncate">{item.label}</span>');
+    expect(sidebar).toContain('<NavLabel label={item.label} stage={item.stage} className="gms-nav-label truncate" />');
     expect(sidebar).toContain('className="gms-nav-icon shrink-0"');
     expect(disclosure.match(/gms-nav-label/g)).toHaveLength(2);
     expect(disclosure).toContain('<Icon aria-hidden size={SIDEBAR_ICON_SIZE} strokeWidth={1.5} className="gms-nav-icon shrink-0" />');

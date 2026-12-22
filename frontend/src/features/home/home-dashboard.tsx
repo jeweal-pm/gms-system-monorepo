@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { authTrpc } from "@/lib/auth-trpc";
 import { retryTransient } from "@/lib/trpc-error";
+import { useNavText } from "./nav-text";
 import { canViewWith, homeCards, visibleHomeCards, type HomeCard } from "./navigation";
 
 /** Shown when the user may view none of the shortcut menus (user-permission SA rev 3 D3-02). */
@@ -24,28 +26,29 @@ export function HomeDashboard() {
   // Same query and cache as the sidebar (useMenuAccess): a menu without VIEW is not shown.
   const mine = authTrpc.permission.mine.useQuery(undefined, { retry: retryTransient, staleTime: 30_000 });
   const cards = visibleHomeCards(homeCards, (permission) => canViewWith(mine.data, permission));
+  const t = useTranslations("home");
 
   return (
     // Owner design 2026-11-30: 24px page padding; the cards (4 × 363 px, 24 px apart) are centred.
     <div className="min-h-full bg-gms-page p-6">
       <div className="mx-auto max-w-[1524px] pb-4 pt-7">
         <div className="mb-8">
-          <h1 className="text-2xl leading-8 font-semibold text-[#1C252E]">Shortcuts</h1>
+          <h1 className="text-2xl leading-8 font-semibold text-[#1C252E]">{t("shortcuts")}</h1>
           <p className="text-gms-body text-[#656B71]">
-            {cards.length} groups · {shortcutCount(cards)} shortcuts
+            {t("summary", { groups: cards.length, shortcuts: shortcutCount(cards) })}
           </p>
         </div>
-        <section className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-label="Shortcuts">
+        <section className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-label={t("shortcuts")}>
           {cards.map((card) => (
             <HomeCardView key={card.id} card={card} />
           ))}
         </section>
         {hasNoShortcuts(mine.isSuccess, cards) && (
           <p role="status" className="rounded-gms-md border border-gms-border bg-gms-surface-muted px-4 py-3 text-gms-body text-gms-text-secondary">
-            {NO_SHORTCUTS_MESSAGE}
+            {t("noShortcuts")}
           </p>
         )}
-        {mine.isError && <p className="mt-4 text-gms-label text-amber-700">{ACCESS_ERROR_MESSAGE}</p>}
+        {mine.isError && <p className="mt-4 text-gms-label text-amber-700">{t("accessError")}</p>}
       </div>
     </div>
   );
@@ -59,20 +62,21 @@ export function HomeDashboard() {
 export function HomeCardView({ card }: Readonly<{ card: HomeCard }>) {
   const twoColumns = card.blocks.length > 1;
   const columns = twoColumns ? [card.blocks.slice(0, -1), card.blocks.slice(-1)] : [card.blocks];
+  const text = useNavText();
   return (
     <article className="min-h-[250px] rounded-[8px] border border-[#EEF0F2] bg-white p-6">
-      <h2 className="mb-4 text-gms-body font-semibold text-[#1C252E]">{card.title}</h2>
+      <h2 className="mb-4 text-gms-body font-semibold text-[#1C252E]">{text.label(card.title)}</h2>
       <div className={twoColumns ? "grid grid-cols-2 gap-x-6" : undefined}>
         {columns.map((blocks, column) => (
           <div key={column} className="flex min-w-0 flex-col gap-6">
             {blocks.map((block, index) => (
               <div key={block.title ?? `links-${index}`} className="flex min-w-0 flex-col gap-4">
-                {block.title && <h3 className="text-xs leading-4 text-[#A0A8AF]">{block.title}</h3>}
+                {block.title && <h3 className="text-xs leading-4 text-[#A0A8AF]">{text.label(block.title)}</h3>}
                 <ul className="flex flex-col gap-4">
                   {block.links.map((entry) => (
                     <li key={entry.id}>
                       <Link href={entry.href} className="block truncate text-gms-body text-[#656B71] transition hover:text-[#0E5E63] hover:underline">
-                        {entry.label}
+                        {text.label(entry.label)}
                       </Link>
                     </li>
                   ))}

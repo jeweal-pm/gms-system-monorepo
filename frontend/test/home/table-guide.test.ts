@@ -46,6 +46,23 @@ describe("item table headers never wrap", () => {
 /** UT-TBL-03 (owner 2026-11-30): Amount and More stay pinned on the right while the table scrolls sideways. */
 describe("pinned Amount / More columns", () => {
   const css = readFileSync("src/app/globals.css", "utf8");
+  it("the pinned group's left edge carries the locked-column shadow in body and header (owner 2026-12-16)", () => {
+    const edge = "inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14)";
+    expect(css).toContain(`.gms-end2, .gms-end-solo, .gms-lock-edge { --gms-lock-shadow: ${edge}; }`);
+    // Drawn on a ::before: Chrome paints no box-shadow on cells of a border-collapse table (owner 2026-12-17).
+    expect(css).toContain(".gms-end2::before, .gms-end-solo::before, .gms-lock-edge::before {\n    content: \"\"; position: absolute; inset: -12px 0; pointer-events: none; box-shadow: var(--gms-lock-shadow);\n    clip-path: inset(12px 0 12px -24px);");
+    // Owner 2026-12-18: no vertical bleed into the next row (grey bands across Amount only).
+    expect(css).toContain("clip-path: inset(12px -24px 12px 0);");
+    expect(css).not.toContain("--gms-th-start: var(--gms-lock-shadow)");
+  });
+
+  it("the locked edge disappears once the table is scrolled fully right (owner 2026-12-17)", () => {
+    expect(css).toContain("@supports (animation-timeline: scroll())");
+    expect(css).toContain("animation: gms-lock-edge steps(1, end) both;");
+    expect(css).toContain("animation-timeline: scroll(nearest inline);");
+    expect(css).toMatch(/@keyframes gms-lock-edge \{\n  from \{ --gms-lock-shadow: inset 1px 0 0 #EDEDED[^}]*\}\n  to \{ --gms-lock-shadow: 0 0 #0000; \}/);
+  });
+
   it("gms-end sticks at the right edge, gms-end2 (Amount) just left of the measured More width", () => {
     expect(css).toContain(".gms-end, .gms-end2 { position: sticky; z-index: 2; background-color: #fff; }");
     expect(css).toContain(".gms-end { right: 0; }");

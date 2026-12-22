@@ -35,6 +35,7 @@ import {
 import { BackLink } from "./back-link";
 import { StockValueTransactionsTable } from "./stock-value-transactions-table";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -43,18 +44,20 @@ const SEARCH_TEXT = "Search document no., stock ID or account";
 /** `/report/stock-movement/stock-value/[cardKey]`: needs stock-value VIEW (the server checks every call). */
 export function StockValueDetailPage({ cardKey }: { cardKey: string }) {
   const access = useStockValueAccess();
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  if (!access.view) return <p className={message}>{tx(NO_ACCESS)}</p>;
   // A malformed key is the same "no longer exists" as an unknown one; no request is sent for it.
   if (!CARD_KEY_PATTERN.test(cardKey)) return <CardMissing />;
   return <StockValueDetail cardKey={cardKey} canPrint={access.print} canExcel={access.excel} />;
 }
 
 function CardMissing() {
+  const tx = useDocText();
   return (
     <div className="space-y-3 p-10">
       <p role="alert" className="text-gms-body text-gms-text-secondary">
-        {CARD_MISSING}
+        {tx(CARD_MISSING)}
       </p>
       <BackLink label="Back to Stock Value" />
     </div>
@@ -63,6 +66,7 @@ function CardMissing() {
 
 function StockValueDetail({ cardKey, canPrint, canExcel }: { cardKey: string; canPrint: boolean; canExcel: boolean }) {
   const router = useRouter();
+  const tx = useDocText();
   const pathname = usePathname();
   const params = useSearchParams();
   const state = useMemo(() => parseTxnState(params), [params]);
@@ -107,7 +111,7 @@ function StockValueDetail({ cardKey, canPrint, canExcel }: { cardKey: string; ca
     navigate(clearFilters(state));
   };
 
-  if (isPermissionDenied(header.error) || isPermissionDenied(txn.error)) return <p className={message}>{NO_ACCESS}</p>;
+  if (isPermissionDenied(header.error) || isPermissionDenied(txn.error)) return <p className={message}>{tx(NO_ACCESS)}</p>;
   if (isCardMissing(header.error) || isCardMissing(txn.error)) return <CardMissing />;
 
   const head = header.data;
@@ -122,7 +126,7 @@ function StockValueDetail({ cardKey, canPrint, canExcel }: { cardKey: string; ca
           <span aria-hidden className="text-gms-text-muted">
             /
           </span>
-          <h1 className="min-w-0 truncate text-gms-title font-medium text-gms-text-heading">{head ? cardName(head) : "Stock Value"}</h1>
+          <h1 className="min-w-0 truncate text-gms-title font-medium text-gms-text-heading">{head ? cardName(head) : tx("Stock Value")}</h1>
         </div>
         <ToolIcons canPrint={canPrint} printDisabled={rows.length === 0 || !head} printLabel="Print current page" onPrint={print} excel={excel} />
       </div>

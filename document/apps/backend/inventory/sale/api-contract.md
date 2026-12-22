@@ -113,7 +113,7 @@ Existing endpoints extended for `sale`:
 |---|---|
 | `GET/PUT /approval-settings[/{type}]` | type `sale` (same shape; turn-OFF refused while sales wait) |
 | `GET /approval/summary` | item `{type: "sale", count}` when the caller has `sale` APPROVE + VIEW |
-| `GET /approval/pending?type=sale…` | items `{id, docNo, docDate, partyName /* customer */, submittedAt, submittedByName, totalPcs, totalWeightCt, value /* grand total */, currency, revisionCount}` |
+| `GET /approval/pending?type=sale…` | items `{id, docNo, version, docDate, partyName /* customer */, submittedAt, submittedByName, totalPcs, totalWeightCt, value /* grand total */, currency, revisionCount}` |
 | `GET /notifications*`, stream | `documentType: "sale"` events (FE bell link `/sale/sale/{id}`) |
 
 ## Master public changes (tRPC `/api/master/trpc`)
@@ -151,8 +151,74 @@ Within the approved design; recorded so the frontend adapter matches the running
 - `flow.usedBy` is always `null` in this revision: "used" is decided by master at apply (`409 SALE_IN_USE`).
 - `POST /sale/{id}/delete` → `{ id, version }`; `restore` → `{ id, version, status: "DRAFT" }`; `submit` → `{ id, version, status, submittedAt }`; create → `201 { id, docNo, version, status }` (`DRAFT` with approval ON, `APPROVED` with OFF).
 - `GET /sale/options?customerId=` returns master `sale/reference` unchanged (`customers[{id, code, name, active, currency, addresses[{id, type, label, isDefault}]}]`, `currencies`, `companyCurrency`, `chargeTypes`, `numbering.configured`, `stone`).
-- `GET /approval/summary` items now `[{type: "load-to-stock", …}, {type: "sale", count}]`; `GET /approval/pending?type=sale` items `{id, docNo, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, value, currency, revisionCount}` (sort `submittedAt|docNo|party|qty|value`, `dir`, `q`, `cursor`, `limit ≤ 50`).
+- `GET /approval/summary` items now `[{type: "load-to-stock", …}, {type: "sale", count}]`; `GET /approval/pending?type=sale` items `{id, docNo, version, docDate, partyName, submittedAt, submittedByName, totalPcs, totalWeightCt, value, currency, revisionCount}` (sort `submittedAt|docNo|party|qty|value`, `dir`, `q`, `cursor`, `limit ≤ 50`).
 - Notifications: `documentType: "sale"`, types `approval.pending` (approvers of `sale` APPROVE + VIEW, not the actor), `document.approved|document.revision_requested|document.rejected` (creator); summary `{partyName, amount, currency, reason?}`; `GET /notifications?scope=all` includes Sale events for `sale:VIEW`.
 - `503 SYNC_PENDING` carries `details.id` (also on a create whose outcome is unknown, so the page can open the Sale once it is applied). `GET /sale/{id}` re-drives an in-flight op on access.
 - Saga revisions: a refused op keeps its revision; the next op of that Sale takes the next free revision (master accepts any revision above its applied one).
 - Photos: object keys `sale/<uuid>.<ext>` in bucket `files` (the shared `@gms/storage` key builder; scope `files/sale/`), not `files/sale/{yyyy}/{mm}/…`.
+
+## Revision note: pending-row `version` (INV-20261120-001 F1)
+
+Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.
+
+## SA revision 2: From Memo Out (pending-review)
+
+Status **pending-review** (2026-12-18, [ADR-0069](../../../../adr/0069-sale-from-memo-out.md), [decisions](decisions.md#sa-revision-2-pending-review-from-memo-out-2026-12-18)). All changes are **additive**; existing sources, fields and codes are unchanged. Consumers: FE-SL-013…016 (UI rev 2). Backend items BE-SL-201…210.
+
+### Shared types (delta)
+
+```ts
+type Source = "RESERVE" | "STOCK" | "OWN_STOCK" | "MEMO_OUT";
+
+// LineInput: one more variant
+//   source = MEMO_OUT → memoOutLineId: uuid required; reserveLineId / memoStockId / lotKey must be absent
+type LineInput = { /* existing */ memoOutLineId?: string };
+
+// LineOut additions (null on other sources)
+type LineOut = { /* existing */
+  memoOutLineId: string | null;
+  memoOutPrice: string | null;   // Memo Out line net unit price, 2 dp, document currency (prefill reference only)
+  sourceDoc: { type: "RESERVE" | "MEMO_RECEIVE" | "LOAD" | "MEMO_OUT"; id: string; docNo: string }; // caption "from {docNo}"
+};
+// capPcs / capWeightCt for MEMO_OUT = outstanding (qty − returned − sold) + this Sale's own applied quantity
+```
+
+### Public endpoint (`/api/inventory/v1`, new)
+
+| Operation | Permission | Input | Output | Notes |
+|---|---|---|---|---|
+| `GET /sale/memo-out-lines?customerId=&currency=&q=&from=&to=&exclude=&cursor=&limit=` | `sale:VIEW` | `customerId` uuid, `currency` ISO-3 required; `q` ≤ 100 (Memo Out no., Stock ID, lot, stone, cer no.); `from/to` Memo Out doc date (`to ≥ from`); `exclude` ≤ 200 Memo Out line ids; `limit` 1…50 (default 50); opaque `cursor` | `{ items: MemoOutLineRef[], nextCursor: string \| null }` | Oldest Memo Out first (doc date, id), then line position. Proxy to master; master down → `503 MASTER_UNAVAILABLE` (existing mapping of `sale/reserve-lines`). |
+
+```ts
+type MemoOutLineRef = StoneAttrs & {
+  memoOutLineId: string; memoOutId: string; memoOutNo: string; memoOutDate: string; dueDate: string;
+  stockKind: "MEMO_STOCK" | "OWN_STOCK";   // "ทุกประเภท": both are listed
+  stockId: string | null;                  // null for a lot line (ADR-0055: Stock ID hidden on Memo Out)
+  lotKey: string | null; stockCount: number | null;
+  priceUnit: "PER_CT" | "PER_PCS";
+  sentPcs: number; sentWeightCt: string; returnedPcs: number; returnedWeightCt: string; soldPcs: number; soldWeightCt: string;
+  outstandingPcs: number; outstandingWeightCt: string;   // the picker's caps
+  unitPrice: string; netUnitPrice: string;               // Memo Out line price (customer document), never cost / vendor price
+};
+```
+
+Create / update (`POST /sale`, `PUT /sale/{id}`) accept `MEMO_OUT` lines; `GET /sale/{id}` returns them. New field errors: `lines.N.pcs|weightCt` `exceeds_outstanding` (params `availablePcs`, `availableWeightCt`), `lines.N.reference` `invalid|duplicate|required`. Apply refusals reuse `409 SALE_SOURCE_SHORT` (line code `exceeds_outstanding`), `422 SALE_REFERENCE_INVALID`, `409 SALE_IN_USE`.
+
+### Master internal API (`/internal/v1/inventory/*`, token unchanged)
+
+| Operation | Change |
+|---|---|
+| `POST /sale/memo-out-lines/search` (new) | `{ customerId, currency, q?, from?, to?, exclude: uuid[] ≤ 200, cursor?, limit ≤ 50 }` → `{ items: MemoOutLineRef[], nextCursor }`; 1 page query, no count |
+| `POST /sale/prepare` | input `memoOutLineIds: uuid[] ≤ 200` (default `[]`); output `memoOutLines: (MemoOutLineRef & { status: "OPEN" \| "CLOSED" \| "UNAVAILABLE"; customerId; currency })[]`; with `saleId` caps add back that Sale's applied quantity; budget ≤ 5 queries (one more `ANY($ids)` read) |
+| `PUT /sale-consumptions/{saleId}` | lines may be `{ lineId, source: "MEMO_OUT", memoOutLineId, pcs, weightCt }` (distinct `memoOutLineId`); hash includes `memoOutLineId` only for these lines (stored v1/v2 hashes unchanged); response `allocations[]` carries `OWN_STOCK` rows for own-stock Memo Out lines (inventory knows the origin from its line source); errors add line code `exceeds_outstanding`; `SALE_CONSUMPTION_LINE_UNAVAILABLE` when the Memo Out is not APPROVED, deleted, of another customer or currency, or the line names no stock |
+
+### Master public (tRPC) changes
+
+- `memoOut.get`: lines add `soldPcs`, `soldWeightCt` (additive).
+- `memoOut.update` / `delete` (auto-approved): `409 MEMO_OUT_IN_USE` with `usedBy` = Sale number when any line has sold quantity.
+- `memoOutReturn` picker / save: outstanding = `qty − returned − sold` (no shape change).
+- `memoOutstanding` customer: outstanding qty / amount exclude sold; rows add `soldPcs`, `soldWeightCt` (additive).
+
+### Compatibility
+
+Older browsers never send `MEMO_OUT`; old stored consumptions replay with the same hash. Stock Card / Stock Value field additions are listed in their deltas.

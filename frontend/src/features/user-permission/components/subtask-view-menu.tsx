@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cx } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import type { SubtaskView } from "../permission-utils";
 
 type SubtaskViewMenuProps = {
@@ -36,6 +37,7 @@ function SubtasksIcon() {
  */
 export function SubtaskViewMenu({ value, onChange, disabled = false }: SubtaskViewMenuProps) {
   const baseId = useId();
+  const tx = useDocText();
   const listId = `${baseId}-list`;
   const headingId = `${baseId}-heading`;
   const [open, setOpen] = useState(false);
@@ -94,8 +96,8 @@ export function SubtaskViewMenu({ value, onChange, disabled = false }: SubtaskVi
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={`Show subtasks: ${OPTIONS[selectedIndex].label}`}
-        title="Show subtasks"
+        aria-label={tx(`Show subtasks: ${OPTIONS[selectedIndex].label}`)}
+        title={tx("Show subtasks")}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={(event) => {
@@ -115,7 +117,7 @@ export function SubtaskViewMenu({ value, onChange, disabled = false }: SubtaskVi
       </button>
       {open && (
         <div className="absolute top-full right-0 z-30 mt-2 min-w-[270px] rounded-gms-lg border border-gms-border bg-gms-surface p-1.5 shadow-gms-overlay">
-          <p id={headingId} className="px-3 pt-1.5 pb-2 text-gms-label text-gms-text-secondary">Show subtasks</p>
+          <p id={headingId} className="px-3 pt-1.5 pb-2 text-gms-label text-gms-text-secondary">{tx("Show subtasks")}</p>
           <ul
             ref={listRef}
             id={listId}
@@ -143,8 +145,8 @@ export function SubtaskViewMenu({ value, onChange, disabled = false }: SubtaskVi
                   )}
                 >
                   <span>
-                    {option.label}
-                    {option.hint && <span className="ml-1 text-gms-label font-normal text-gms-text-secondary">{option.hint}</span>}
+                    {tx(option.label)}
+                    {option.hint && <span className="ml-1 text-gms-label font-normal text-gms-text-secondary">{tx(option.hint)}</span>}
                   </span>
                   {isSelected && <Check size={18} aria-hidden className="shrink-0 text-gms-primary" />}
                 </li>

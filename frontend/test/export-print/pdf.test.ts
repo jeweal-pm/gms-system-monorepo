@@ -142,6 +142,18 @@ describe("UT-EP-08 report paging", () => {
     expect(definition).toContain("MR-0 (continued)");
     expect(definition).toContain("· stone detail (continued)");
   });
+  it("every page's table gets its own header rows, labels included (owner 2026-12-18: pages 2+ printed a blank header)", () => {
+    const definition = toDefinition(report(1, 40), null, { pages: 0 }) as { content: { stack: { table?: { headerRows: number; body: { text?: string }[][] } }[] }[] };
+    const tables = definition.content.flatMap((page) => page.stack ?? []).map((block) => block.table).filter((table) => table !== undefined);
+    expect(tables.length).toBeGreaterThan(1);
+    const heads = tables.map((table) => table.body.slice(0, table.headerRows));
+    for (const head of heads.slice(1)) {
+      expect(head).toEqual(heads[0]);
+      expect(head).not.toBe(heads[0]);
+      head.forEach((row, index) => expect(row).not.toBe(heads[0]![index]));
+    }
+    expect(heads[1]!.flat().some((cell) => typeof cell.text === "string" && cell.text.length > 0)).toBe(true);
+  });
   it("short groups never get a continuation note", () => {
     const plan = pageReport(report(3, 2));
     expect(plan.pages).toHaveLength(1);
@@ -313,5 +325,14 @@ describe("view-model texts", () => {
     expect(text).toContain("SHIP TO");
     expect(text).toContain("Customer ref.");
     expect(text).toContain("Sales");
+  });
+});
+
+describe("Export / Print dialog size (owner 2026-12-18)", () => {
+  it("every variant opens at the same width; no narrower 'prints as shown' dialog", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("src/features/export-print/components/export-print-dialog.tsx", "utf8");
+    expect(source).toContain("lg:w-[min(1480px,calc(var(--app-vw)-64px))]");
+    expect(source).not.toContain("900px");
   });
 });

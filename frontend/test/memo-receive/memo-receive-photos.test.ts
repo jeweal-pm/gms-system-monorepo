@@ -203,8 +203,8 @@ describe("row-panel photos and item card (UT-MR-F3)", () => {
     expect(html).toContain(`src="/api/v1/memo-receive/photos/${P2}"`);
     expect(html).not.toContain(`/api/v1/memo-receive/photos/${P1}`);
     expect(html).toContain('aria-label="Main photo"');
-    // Owner 2026-11-11: the card photo fills its 4:3 frame.
-    expect(html).toMatch(/<img [^>]*class="absolute inset-0 size-full object-cover"/);
+    // Owner 2026-12-16 (replaces 2026-11-11 cover): the whole photo shows in its 4:3 frame (contain).
+    expect(html).toMatch(/<img [^>]*class="absolute inset-0 size-full object-contain"/);
     // Design (owner 2026-10-31): no title / "Photo · n / N" row on the card; a zoom button; Item Note below.
     expect(html).not.toContain("Photo · ");
     expect(html).not.toContain("<header");

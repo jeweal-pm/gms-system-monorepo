@@ -13,13 +13,14 @@ import { TextField } from "@/components/ui/outlined-field";
 import { PhoneField } from "@/components/ui/phone-field";
 import { SelectField } from "@/components/ui/select-field";
 import { ToastProvider, useToast } from "@/components/ui/toast";
-import { currencyChoices } from "@/features/partner/options";
+import { localizedCurrencyChoices } from "@/features/partner/options";
 import type { PartnerAccess } from "@/features/partner/access";
 import { DiscardChangesDialog } from "@/features/partner/components/discard-changes-dialog";
 import { PartnerAccessGuard } from "@/features/partner/components/partner-page-parts";
 import { RegionField, type RegionValue } from "@/features/partner/components/region-field";
 import type { PartnerEntity } from "@/features/partner/entity";
 import { useUnsavedChangesPrompt } from "@/features/partner/hooks";
+import { useDocText } from "@/i18n/doc-text";
 import { useRegionData } from "@/lib/regions";
 import { readDomainError } from "@/lib/trpc-error";
 import { fieldDomId, fieldErrorMessage, formFieldFor, logoErrorMessage, LogoUploadError, logoUrl, toFormValues, toSaveInput, uploadLogo, type CompanyProfile } from "./api";
@@ -55,9 +56,10 @@ export function CompanyProfilePage() {
 
 function CompanyProfileLoader({ access }: { access: PartnerAccess }) {
   const query = useCompanyProfile();
+  const tx = useDocText();
   if (query.isPending) {
     return (
-      <div aria-busy="true" aria-label="Loading company profile" className="space-y-6 px-6 pt-6">
+      <div aria-busy="true" aria-label={tx("Loading company profile")} className="space-y-6 px-6 pt-6">
         <div className="h-9 w-64 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
         <div className="h-32 w-32 animate-pulse rounded-gms-lg bg-gms-surface-sunken lg:ml-[300px]" />
         <div className="grid max-w-[860px] gap-5 md:grid-cols-2 lg:ml-[300px]">
@@ -72,7 +74,7 @@ function CompanyProfileLoader({ access }: { access: PartnerAccess }) {
     return (
       <div className="px-6 pt-6">
         <div role="alert" className="flex max-w-xl flex-col items-start gap-3 rounded-gms-lg border border-gms-border bg-gms-surface p-6">
-          <p className="text-gms-body text-gms-text">Couldn&apos;t load the company profile.</p>
+          <p className="text-gms-body text-gms-text">{tx("Couldn't load the company profile.")}</p>
           <Button onClick={() => void query.refetch()}>Retry</Button>
         </div>
       </div>
@@ -83,6 +85,7 @@ function CompanyProfileLoader({ access }: { access: PartnerAccess }) {
 
 function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAccess; saved: CompanyProfile | null; refetch: () => Promise<CompanyProfile | null> }) {
   const toast = useToast();
+  const tx = useDocText();
   const cache = useCompanyProfileCache();
   const options = useCompanyProfileOptions();
   const saveMutation = useSaveCompanyProfile();
@@ -263,7 +266,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
       {/* UI revision 3: Company Logo in a 200 px left column; the sections stack in the second column. */}
       <form id={FORM_ID} noValidate onSubmit={handleSubmit(save, focusFirstError)} className="grid grid-cols-1 gap-x-10 rounded-gms-lg bg-gms-surface px-6 pt-12 pb-6 sm:px-10 lg:grid-cols-[200px_minmax(0,1fr)]">
         <div className="mb-8 lg:mb-0">
-          <p className={sectionTitle}>Company Logo</p>
+          <p className={sectionTitle}>{tx("Company Logo")}</p>
           <LogoUploadTile id="cp-logo" value={logo} savedUrl={logoUrl(saved)} onChange={setLogo} readOnly={readOnly} uploading={submitting && logo.kind === "new"} />
         </div>
 
@@ -377,7 +380,7 @@ function CompanyProfileWorkspace({ access, saved, refetch }: { access: PartnerAc
                   label="Company Currency"
                   required
                   placeholder="Select"
-                  options={currencyChoices(options.data?.currencies ?? [], field.value)}
+                  options={localizedCurrencyChoices(options.data?.currencies ?? [], field.value, tx)}
                   status={optionList.status}
                   onRetry={optionList.onRetry}
                   error={errors.currencyCode?.message}
@@ -476,9 +479,10 @@ function CompanyProfileHeader({
   exporter: { canPrint: boolean; canExcel: boolean; saved: boolean; print: () => void; excel?: () => void; excelBusy: boolean };
 }>) {
   const editing = mode !== "view" && canEdit;
+  const tx = useDocText();
   return (
     <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 bg-gms-page px-4 pt-5 pb-4 sm:-mx-6 sm:px-6">
-      <h1 className="text-gms-title font-medium text-gms-text-heading">Company Profile</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading">{tx("Company Profile")}</h1>
       <div className="flex flex-col items-end gap-3">
         {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
         <div className={ACTION_ROW_CLASS}>

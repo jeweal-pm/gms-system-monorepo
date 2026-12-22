@@ -337,8 +337,9 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         className={cx(
-          "flex h-full w-full flex-col overflow-hidden bg-white lg:h-[calc(var(--app-vh)-88px)] lg:rounded-xl lg:shadow-xl",
-          fixed ? "lg:w-[min(900px,calc(var(--app-vw)-64px))]" : "lg:w-[min(1480px,calc(var(--app-vw)-64px))]",
+          // Owner 2026-12-18: one size for every Export / Print dialog — the "prints as shown" ones (Daybook report, setup
+          // records) used to open narrower (900 px) than the rest.
+          "flex h-full w-full flex-col overflow-hidden bg-white lg:h-[calc(var(--app-vh)-88px)] lg:w-[min(1480px,calc(var(--app-vw)-64px))] lg:rounded-xl lg:shadow-xl",
         )}
       >
         <header className="flex h-[70px] shrink-0 items-center border-b border-[#E3E6EA] px-6">

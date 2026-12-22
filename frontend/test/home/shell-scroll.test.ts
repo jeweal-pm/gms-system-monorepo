@@ -17,8 +17,8 @@ describe("app shell scroll containment", () => {
   });
 
   it("each tab pane and the route fallback are positioned scroll containers", () => {
-    expect(host).toContain('className="relative h-full overflow-auto">');
-    expect(host).toContain('<div className={showRoute ? "relative h-full overflow-auto" : "hidden"}>{children}</div>');
+    expect(host).toContain('className="relative h-full overflow-auto [scrollbar-gutter:stable]">');
+    expect(host).toContain('<div className={showRoute ? "relative h-full overflow-auto [scrollbar-gutter:stable]" : "hidden"}>{children}</div>');
   });
 
 

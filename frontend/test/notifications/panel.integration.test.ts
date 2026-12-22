@@ -91,7 +91,7 @@ describe("notifications bell and panel", () => {
     expect(html).toContain("bg-gms-surface hover:bg-[#FBFBFB]");
     expect(html).toContain('aria-label="Open list page for Reserve"');
     expect(html).toContain('aria-label="Open list page for Purchase"');
-    expect(html).toContain(">Open list page</span>");
+    expect(html).toContain('title="Open list page"'); // owner 2026-12-17: the site tooltip bubble
     expect(html).not.toContain("data-notification-reason");
     // Inbox components (owner design 2026-11-12): 32 px avatar (white on unread, #F4F6F8 on read), 6 px dot, plain chevron.
     expect(html).toContain("size-8 shrink-0 items-center justify-center rounded-full bg-white");

@@ -26,6 +26,8 @@ import {
 import { mergeSplitLoadError, useOwnStock } from "../api";
 import type { OwnStockRow } from "../types";
 import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
+import { SelectPopup } from "@/components/ui/select-popup";
+import { useDocText } from "@/i18n/doc-text";
 
 export const OWN_STOCK_EMPTY = "No own stock available";
 export const OWN_STOCK_SEARCH = "Search Stock ID, Stone Code, Lot, Cer No., Location";
@@ -54,6 +56,7 @@ const STOCK_FILTERS = stoneFilterDefs<OwnStockRow>((item) => ({ ...item.attrs, l
 export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, locations, excludeDocId, currency, onCancel, onConfirm }: OwnStockPickerProps) {
   const titleId = useId();
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [location, setLocation] = useState("");
@@ -95,23 +98,24 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
     });
   const locationFilter = (
     <label className="flex h-9 items-center gap-2 text-sm">
-      <span className="text-gms-text-secondary">Location</span>
-      <select aria-label="Location filter" value={location} onChange={(event) => setLocation(event.target.value)} className="h-9 rounded-gms-md border border-gms-border bg-white px-2">
-        <option value="">All</option>
+      <span className="text-gms-text-secondary">{tx("Location")}</span>
+      <select aria-label={tx("Location filter")} value={location} onChange={(event) => setLocation(event.target.value)} className="h-9 rounded-gms-md border border-gms-border bg-white px-2">
+        <option value="">{tx("All")}</option>
         {locations.map((name) => (
           <option key={name} value={name}>{name}</option>
         ))}
       </select>
+      <SelectPopup />
     </label>
   );
   return (
     <PickerDialog titleId={titleId} title={title} onClose={onCancel}>
-      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={<>{locationFilter}{filtered.lead}</>} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
+      <PickerToolbar selection={{ count: checked.size, total: filtered.rows.length, allSelected: allChecked, onSelectAll: () => setChecked((prev) => new Set([...prev, ...filtered.rows.map((item) => item.stockUuid)])), onClear: () => setChecked(new Set()) }} lead={locationFilter} filter={filtered.filter} search={{ value: search, onChange: setSearch, placeholder: OWN_STOCK_SEARCH, label: "Search stock", maxLength: 100 }} />
       <PickerFrame minWidth="min-w-[1250px]" footer={<PickerFooter count={checked.size} onCancel={onCancel} onOk={() => onConfirm(items.filter((item) => checked.has(item.stockUuid)))} />}>
         <thead className={pickerHead}>
           <tr className="h-14">
             <th scope="col" className="w-14 px-4">
-              <input type="checkbox" aria-label="Select all stock" className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} />
+              <input type="checkbox" aria-label={tx("Select all stock")} className={pickerCheckbox} checked={allChecked} disabled={filtered.rows.length === 0} onChange={() => setChecked(allChecked ? new Set() : new Set(filtered.rows.map((item) => item.stockUuid)))} />
             </th>
             <th scope="col" className="w-8 text-sm font-medium">#</th>
             <PickerTh title="Stone Code" sub="Stock ID · Lot" plainSub sort={sortProps("code")} />
@@ -130,8 +134,8 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
           {stock.isPending && <PickerMessage span={SPAN}>Loading…</PickerMessage>}
           {stock.isError && (
             <PickerMessage span={SPAN} error>
-              {mergeSplitLoadError(stock.error, "own stock")}{" "}
-              <button type="button" className="underline" onClick={() => void stock.refetch()}>Retry</button>
+              {tx(mergeSplitLoadError(stock.error, "own stock"))}{" "}
+              <button type="button" className="underline" onClick={() => void stock.refetch()}>{tx("Retry")}</button>
             </PickerMessage>
           )}
           {stock.isSuccess && items.length === 0 && <PickerMessage span={SPAN}>{emptyText}</PickerMessage>}
@@ -141,7 +145,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
             return (
               <tr key={item.stockUuid} onClick={() => toggle(item.stockUuid)} className={pickerRowClass(selected)} data-stock-id={item.stockId}>
                 <td className={pickerCheckCell}>
-                  <input type="checkbox" aria-label={`Select ${item.stockId}`} className={pickerCheckbox} checked={selected} onChange={() => toggle(item.stockUuid)} onClick={(event) => event.stopPropagation()} />
+                  <input type="checkbox" aria-label={tx(`Select ${item.stockId}`)} className={pickerCheckbox} checked={selected} onChange={() => toggle(item.stockUuid)} onClick={(event) => event.stopPropagation()} />
                 </td>
                 <td className={pickerIndexCell}>{index + 1}</td>
                 <td className={pickerCell}>
@@ -161,7 +165,7 @@ export function OwnStockPicker({ title, emptyText = OWN_STOCK_EMPTY, pickedIds, 
                   <div className={pickerSub}>{[item.attrs.cutting, item.attrs.quality].filter(Boolean).join(" · ")}</div>
                 </td>
                 <td className={pickerCell}>
-                  {item.attrs.cerType ? <PickerChip>{item.attrs.cerType}</PickerChip> : <span className={pickerSub}>No certificate</span>}
+                  {item.attrs.cerType ? <PickerChip>{item.attrs.cerType}</PickerChip> : <span className={pickerSub}>{tx("No certificate")}</span>}
                   <div className={pickerSub}>{item.attrs.cerNo}</div>
                 </td>
                 <td className={cx(pickerCell, "text-right tabular-nums")}>{item.availPcs}</td>

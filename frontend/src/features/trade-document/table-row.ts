@@ -88,5 +88,8 @@ export const ITEM_SECTION_TITLE = "text-lg font-medium text-[#1C252E]";
 export const REPORT_PAGE = "min-h-full space-y-4 bg-gms-page p-4 sm:p-6";
 export const REPORT_CARD = "space-y-4 rounded-gms-lg bg-gms-surface p-4 sm:p-6";
 
-/** Owner 2026-12-16: the left edge of a column locked to the right of a table — a 1 px line plus a soft shadow to the left. */
-export const LOCKED_COLUMN_EDGE = "shadow-[inset_1px_0_0_#C3CCCC,-6px_0_8px_-4px_rgb(16_40_40/0.10)]";
+/**
+ * Owner 2026-12-16: the left edge of a column locked to the right of a table — a 1 px line plus a soft shadow to the left.
+ * Owner 2026-12-17: it hides once the table is scrolled fully right (globals.css `.gms-lock-edge`).
+ */
+export const LOCKED_COLUMN_EDGE = "gms-lock-edge";

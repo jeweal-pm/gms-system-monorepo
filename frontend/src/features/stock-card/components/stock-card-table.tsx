@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
+import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
+import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import {
   pickerCell,
@@ -46,28 +49,33 @@ const fromControl = (event: MouseEvent) => (event.target as HTMLElement).closest
  */
 export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, selected, onToggle, onOpen }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const showLocation = isShown(prefs, "location");
   const showLot = isShown(prefs, "lot");
+  // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
+  const band = useRef<HTMLDivElement>(null);
+  useHeadBand(band);
   return (
-    <div className="overflow-x-auto rounded-gms-md border border-gms-border">
+    <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
+    <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Stock card: balance by stone code, location and lot</caption>
+        <caption className="sr-only">{tx("Stock card: balance by stone code, location and lot")}</caption>
         <thead className={pickerHead}>
           <tr>
             <PlainTh rowSpan={2} className="w-14">
-              <span className="sr-only">Select</span>
+              <span className="sr-only">{tx("Select")}</span>
             </PlainTh>
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
             </PlainTh>
-            <SortTh label="STONE CODE" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
-            {showLocation && <SortTh label="LOCATION" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
-            {showLot && <SortTh label="LOT" sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
+            <SortTh resizable label="Stone Code" sortKey="stoneCode" sort={sort} onSort={onSort} rowSpan={2} />
+            {showLocation && <SortTh resizable label="Location" sortKey="location" sort={sort} onSort={onSort} rowSpan={2} />}
+            {showLot && <SortTh resizable label="Lot" sortKey="lot" sort={sort} onSort={onSort} rowSpan={2} />}
             <PickerGroupTh title="Balance" span={2} tone="purple" />
           </tr>
           <tr>
-            <GroupSortTh label="Pcs" tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
-            <GroupSortTh label="Cts" tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Pcs" tone="purple" sortKey="balancePcs" sort={sort} onSort={onSort} />
+            <GroupSortTh resizable label="Cts" tone="purple" sortKey="balanceWeightCt" sort={sort} onSort={onSort} />
           </tr>
         </thead>
         <tbody>
@@ -88,7 +96,7 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
                 <td className={pickerCheckCell}>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${name}`}
+                    aria-label={tx(`Select ${name}`)}
                     checked={checked}
                     onChange={() => onToggle(row)}
                     className={cx(pickerCheckbox, "cursor-pointer", focusRing)}
@@ -119,6 +127,7 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

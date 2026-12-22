@@ -149,12 +149,19 @@ export async function writeAllocations(tx: Tx, table: AllocTable, lineIds: reado
 type StoredAllocRow = { id: string; line_id: string; seq: number; memo_stock_id: string | null; own_stock_id: string | null; stock_id: string; pcs: number; weight_ct: string; settled_pcs: number; settled_weight_ct: string };
 export type StoredAlloc = AllocRow & { lineId: string; memoStockId: string | null; ownStockId: string | null; stockId: string };
 
-/** The stored allocation of `lineIds` (one statement; `lock` = FOR UPDATE in id order, for downstream settlement). */
+/**
+ * The stored allocation of `lineIds` (one statement; `lock` = FOR UPDATE in id order, for downstream settlement). sale SA rev 2 /
+ * ADR-0069 D2: a Memo Out row's `settled` includes what Sales took From Memo Out (`settled + sold`), so a Memo Out Return and a Sale
+ * both settle only what is still out.
+ */
 export async function readAllocations(tx: Tx, table: AllocTable, lineIds: readonly string[], lock = false): Promise<StoredAlloc[]> {
   if (lineIds.length === 0) return [];
+  const settled = table === "memoOut"
+    ? Prisma.sql`settled_pcs + sold_pcs AS settled_pcs, (settled_weight_ct + sold_weight_ct)::text AS settled_weight_ct`
+    : Prisma.sql`settled_pcs, settled_weight_ct::text AS settled_weight_ct`;
   const rows = await tx.$queryRaw<StoredAllocRow[]>(Prisma.sql`
     SELECT id::text AS id, line_id::text AS line_id, seq, memo_stock_id::text AS memo_stock_id, own_stock_id::text AS own_stock_id, stock_id,
-      pcs, weight_ct::text AS weight_ct, settled_pcs, settled_weight_ct::text AS settled_weight_ct
+      pcs, weight_ct::text AS weight_ct, ${settled}
     FROM ${ALLOC_TABLES[table].table} WHERE line_id = ANY(${[...lineIds]}::uuid[])
     ORDER BY id ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
   return rows.map((row) => ({

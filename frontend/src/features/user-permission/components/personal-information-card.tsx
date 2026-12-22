@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
-import { normalizeLocationSelection, type LocationOption } from "../api";
+import { localizedLocationLabel, normalizeLocationSelection, type LocationOption } from "../api";
 import { approveSelection, withApproveSelection, type ApproveOption } from "../permission-utils";
 import { USERNAME_MAX, type UserFormValues } from "../schema";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { TextField } from "@/components/ui/outlined-field";
 import { PhoneField } from "@/components/ui/phone-field";
 import { Switch } from "@/components/ui/switch";
+import { useDocText } from "@/i18n/doc-text";
 
 type LocationsState = { options: readonly LocationOption[]; status: "loading" | "error" | "ready" };
 /** The Approve field (owner 2026-11-10): documents from the permission catalog; DA-02 limits what may change. */
@@ -84,6 +85,10 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
   } = form;
   const [username, name] = useWatch({ control, name: ["username", "name"] });
   const readOnly = mode === "view";
+  const tx = useDocText();
+  // Option names in the chosen language: "All locations" and the Approve document names; Location Master names stay data.
+  const locationOptions = locations.options.map((option) => ({ ...option, label: localizedLocationLabel(option, tx) }));
+  const approveOptions = approve.options.map((option) => ({ ...option, label: tx(option.label) }));
 
   const activeSwitch = <ActiveSwitch id="user-active" form={form} readOnly={readOnly} superAdmin={superAdmin} isSelf={isSelf} />;
 
@@ -165,7 +170,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
                   label="Location"
                   required
                   readOnly={readOnly}
-                  options={locations.options}
+                  options={locationOptions}
                   status={locations.status}
                   value={field.value}
                   onChange={readOnly ? noop : (next: string[]) => field.onChange(normalizeLocationSelection(field.value, next))}
@@ -191,7 +196,7 @@ export function PersonalInformationCard({ mode, form, locations, superAdmin, isS
                     loadErrorText="Couldn't load the documents."
                     emptyText="No documents to approve"
                     readOnly={locked}
-                    options={approve.options}
+                    options={approveOptions}
                     status={approve.status}
                     value={superAdmin ? approve.options.map((option) => option.id) : approveSelection(field.value, approve.options)}
                     onChange={locked ? noop : (chosen) => field.onChange(withApproveSelection(field.value, chosen, approve.options, approve.grantable))}

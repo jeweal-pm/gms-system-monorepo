@@ -9,9 +9,10 @@ import { composeInput, texts } from "../export-print/compose";
 import { StockValueTable } from "@/features/stock-value/components/stock-value-table";
 import { StockValueTransactionsTable } from "@/features/stock-value/components/stock-value-transactions-table";
 import { StockValueViewPanel } from "@/features/stock-value/components/view-panel";
-import { AmountText, Dash, PriceBlock, ProfitLossText } from "@/features/stock-value/components/value-cells";
+import { AmountText, Dash, PriceBlock, ProfitLossText, ReservedNote } from "@/features/stock-value/components/value-cells";
 import { DEFAULT_VIEW, hideAllColumns, setColumnShown } from "@/features/stock-value/view-prefs";
-import { HEADER_A, KEY_A, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_LOSS, ROW_NO_PRICE, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS } from "./fixtures";
+import { AMOUNT_TOOLTIP } from "@/features/stock-value/model";
+import { HEADER_A, KEY_A, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_LOSS, ROW_NO_PRICE, ROW_RESERVED, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS } from "./fixtures";
 
 /**
  * UT-SV-13 / FE-SV-003, 006, 008, 011, 012 view behaviour: the pages are built from presentational pieces so the markup can
@@ -66,13 +67,18 @@ describe("value cells (FE-SV-003)", () => {
     expect(unknown).not.toContain("title=");
   });
 
-  it("Amount and Profit/Loss: grouped by the price places; negative is red with its minus sign; positive is plain; none is a dash", () => {
+  it("Amount and Profit/Loss: grouped by the price places; negative is red with its minus sign; positive is green; zero is plain; none is a dash", () => {
     expect(html(createElement(AmountText, { value: "15500.00" }))).toBe("15,500.00");
     expect(html(withPlaces(0, createElement(AmountText, { value: "15500.00" })))).toBe("15,500");
     const negative = html(createElement(ProfitLossText, { value: "-47120.00" }));
     expect(negative).toContain("text-gms-danger");
     expect(negative).toContain("-47,120.00");
-    expect(html(createElement(ProfitLossText, { value: "5580.00" }))).not.toContain("text-gms-danger");
+    const positive = html(createElement(ProfitLossText, { value: "5580.00" }));
+    expect(positive).not.toContain("text-gms-danger");
+    expect(positive).toContain("text-gms-success-text");
+    const zero = html(createElement(ProfitLossText, { value: "0.00" }));
+    expect(zero).not.toContain("text-gms-danger");
+    expect(zero).not.toContain("text-gms-success-text");
     expect(html(createElement(ProfitLossText, { value: null }))).toContain("No value");
     expect(html(createElement(Dash))).toContain('title="No value"');
   });
@@ -81,19 +87,19 @@ describe("value cells (FE-SV-003)", () => {
 describe("list table (FE-SV-006, V1 / V4)", () => {
   it("Location comes before Stone Code and Lot No.; the purple BALANCE group has Pcs, Weight, Price, Unit and Amount; Profit/Loss spans both rows", () => {
     const markup = html(listTable());
-    expect(markup.indexOf("Sort by LOCATION")).toBeLessThan(markup.indexOf("Sort by STONE CODE"));
-    expect(markup.indexOf("Sort by STONE CODE")).toBeLessThan(markup.indexOf("Sort by LOT NO."));
+    expect(markup.indexOf("Sort by Location")).toBeLessThan(markup.indexOf("Sort by Stone Code"));
+    expect(markup.indexOf("Sort by Stone Code")).toBeLessThan(markup.indexOf("Sort by Lot No."));
     expect(markup).toContain("bg-gms-group-purple-head");
-    for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).toContain(`>${label}</th>`);
+    for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).toContain(`>${label}<span role="separator"`);
     expect(markup).toContain('aria-label="Sort by Profit/Loss"');
     expect(markup).toMatch(/rowSpan="2"|rowspan="2"/);
-    expect(markup).toContain('title="Balance weight x price, rounded by the system"');
+    expect(markup).toContain(`title="${AMOUNT_TOOLTIP}"`);
     expect(markup).toContain('aria-sort="ascending"');
   });
 
   it("only the drawn columns sort", () => {
     const markup = html(listTable());
-    for (const label of ["LOCATION", "STONE CODE", "LOT NO.", "Profit/Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Location", "Stone Code", "Lot No.", "Profit/Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).not.toContain(`aria-label="Sort by ${label}"`);
     expect(html(listTable({ sort: { key: "profitLoss", dir: "desc" } })).match(/aria-sort="descending"/g)).toHaveLength(1);
   });
@@ -101,15 +107,15 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
   it("66 px rows with the picker states; BALANCE cells keep their tint and darken on hover", () => {
     const markup = html(listTable());
     expect(markup.match(/<tr [^>]*class="[^"]*h-\[66px\]/g)).toHaveLength(3);
-    expect(markup).toContain("cursor-pointer border-b border-gms-border bg-white hover:bg-gms-row-hover");
-    expect(markup).toContain("bg-gms-group-purple-cell group-hover/row:bg-gms-group-purple-hover");
+    expect(markup).toContain("gms-tint cursor-pointer border-b border-gms-border bg-white");
+    expect(markup).toContain("bg-gms-group-purple-cell");
+    expect(markup).not.toContain("group-hover/row:");
   });
 
   it("a ticked row takes the active tint, its BALANCE cells the purple ticked tint, and its checkbox is checked", () => {
     const markup = html(listTable({ selected: new Set([KEY_A]) }));
     expect(markup).toContain('data-state="selected"');
-    expect(markup.match(/bg-gms-row-active/g)).toHaveLength(1);
-    expect(markup.match(/bg-gms-group-purple-active/g)).toHaveLength(5);
+    expect(markup.match(/gms-tint-on/g)).toHaveLength(1);
     expect(markup.match(/type="checkbox"[^>]*checked/g)).toHaveLength(1);
     expect(markup).toContain('aria-label="Select SAP-OV-6x4"');
   });
@@ -161,16 +167,16 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
 
   it("Customize view hides Location, Lot No., the detail line, Unit and the price source; the rest stays", () => {
     const markup = html(listTable({ prefs: hideAllColumns() }));
-    for (const label of ["LOCATION", "LOT NO."]) expect(markup).not.toContain(`Sort by ${label}`);
+    for (const label of ["Location", "Lot No."]) expect(markup).not.toContain(`Sort by ${label}`);
     expect(markup).not.toContain("Brilliant");
-    expect(markup).not.toContain(">Unit</th>");
+    expect(markup).not.toContain('>Unit<span role="separator"');
     expect(markup).not.toContain(">Cts<");
     expect(markup).not.toContain(">Price list<");
-    expect(markup).toContain("Sort by STONE CODE");
-    expect(markup).toContain(">Amount</th>");
+    expect(markup).toContain("Sort by Stone Code");
+    expect(markup).toContain('>Amount<span role="separator"');
     expect(markup).toContain("12,500.00");
     const noUnit = html(listTable({ prefs: setColumnShown(DEFAULT_VIEW, "unit", false) }));
-    expect(noUnit).not.toContain(">Unit</th>");
+    expect(noUnit).not.toContain('>Unit<span role="separator"');
     expect(noUnit).toContain(">Price list<");
   });
 
@@ -188,7 +194,7 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
       expect(markup).toContain(`bg-gms-group-${tone}-sub`);
     }
     expect(markup).toContain("Current value");
-    for (const label of ["DOC NO", "DATE", "STOCK ID", "Account", "PROFIT &amp; LOSS"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
+    for (const label of ["Doc No", "Date", "Stock ID", "Account", "Profit &amp; Loss"]) expect(markup).toContain(`aria-label="Sort by ${label}"`);
     expect(markup.match(/rowSpan="2"|rowspan="2"/g)).toHaveLength(6);
     expect(markup).toContain('aria-sort="ascending"');
   });
@@ -200,8 +206,10 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
   it("56 px rows; the Current value cells are blue and darken on hover; the other direction is blank", () => {
     const markup = html(txnTable());
     expect(markup.match(/<tr [^>]*class="[^"]*\bh-14\b/g)).toHaveLength(3);
-    expect(markup).toContain("bg-gms-group-blue-cell group-hover/row:bg-gms-group-blue-hover");
-    expect(markup).toContain("bg-gms-group-green-cell group-hover/row:bg-gms-group-green-hover");
+    expect(markup).toContain("gms-tint group/row");
+    expect(markup).toContain("bg-gms-group-blue-cell");
+    expect(markup).toContain("bg-gms-group-green-cell");
+    expect(markup).not.toContain("group-hover/row:");
     expect(markup).toContain("></td>");
   });
 
@@ -246,6 +254,53 @@ describe("transactions table (FE-SV-008, V2 / V5)", () => {
     const total = markup.slice(markup.indexOf("<tfoot"));
     expect(total).toContain(">No price<");
     expect(total.match(/No value/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("FE-SV-301 Profit/Loss meaning (stock-value SA rev 3)", () => {
+  it("both P/L headers explain the cumulative figure on hover", async () => {
+    const { PL_TOOLTIP } = await import("@/features/stock-value/model");
+    expect(PL_TOOLTIP).toBe("Cumulative sales minus cost of goods received (0 = break-even)");
+    expect(html(listTable())).toContain(`title="${PL_TOOLTIP}"`);
+    expect(html(txnTable())).toContain(`title="${PL_TOOLTIP}"`);
+  });
+});
+
+describe("FE-SV-601 reserved goods at the Reserve price (stock-value SA rev 6)", () => {
+  it("both Amount headers say Memo Out and Reserve are included", () => {
+    expect(AMOUNT_TOOLTIP).toContain("Reserve price");
+    expect(AMOUNT_TOOLTIP).toContain("Memo Out");
+    expect(html(listTable())).toContain(`title="${AMOUNT_TOOLTIP}"`);
+    expect(html(txnTable())).toContain(`title="${AMOUNT_TOOLTIP}"`);
+  });
+
+  it("a reserved card shows the server amount with 'incl. reserved 2.00 ct at Reserve price' and the reserved value on hover", () => {
+    const markup = html(listTable({ rows: [ROW_RESERVED] }));
+    expect(markup).toContain("16,000.00");
+    expect(markup).toContain("incl. reserved 2.00 ct at Reserve price");
+    expect(markup).toContain('title="Reserved 2 pcs, 2.00 ct valued at the Reserve price: 6,000.00"');
+  });
+
+  it("no caption when nothing is reserved; the Total row shows the reserved part of the whole set", () => {
+    const plain = html(listTable());
+    expect(plain).not.toContain("incl. reserved");
+    expect(plain).not.toContain("Reserve price:");
+    const totals = html(listTable({ rows: [ROW_RESERVED], totals: { ...LIST_TOTALS, reservedPcs: 3, reservedWeightCt: "2.500", reservedValue: "7500.00" } }));
+    expect(totals).toContain("incl. reserved 3 pcs, 2.50 ct at Reserve price");
+    expect(totals).toContain("7,500.00");
+  });
+
+  it("a card priced by piece names pieces; the note renders nothing when nothing is reserved", () => {
+    expect(html(createElement(ReservedNote, { part: ROW_RESERVED, unit: "PCS" }))).toContain("incl. reserved 2 pcs at Reserve price");
+    expect(html(createElement(ReservedNote, { part: ROW_LIST, unit: "CT" }))).toBe("");
+  });
+
+  it("a Reserve detail row shows its 'Reserve' label and OUT quantity like any other document", () => {
+    const reserve = { ...TXN_OUT, id: "reserve:rs1", docType: "reserve", docTypeLabel: "Reserve", docNo: "RS-1", outPcs: 2, outWeightCt: "2.000", balancePcs: 8, balanceWeightCt: "8.000", amount: "22000.00" };
+    const markup = html(txnTable({ rows: [reserve] }));
+    expect(markup).toContain("RS-1");
+    expect(markup).toContain(">Reserve<");
+    expect(markup).toContain("22,000.00");
   });
 });
 

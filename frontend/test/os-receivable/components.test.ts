@@ -139,8 +139,8 @@ describe("UT-OR-05 expansion", () => {
     expect(markup).not.toContain("Receivable no.");
     expect(markup).not.toContain("2 receivables ·");
     // Open parent tinted like Memo Outstanding; child rows muted with a top divider.
-    expect(markup).toContain("bg-gms-primary-subtle");
-    expect(markup.match(/border-t border-gms-border bg-gms-surface-muted/g)).toHaveLength(2);
+    expect(markup).toContain("gms-tint-on");
+    expect(markup.match(/gms-tint border-t border-gms-border bg-gms-surface-muted/g)).toHaveLength(2);
     expect(markup).toContain("RC2612-0001");
     expect(markup).toContain(">Receivable<");
     expect(markup).toContain("02/12/26");

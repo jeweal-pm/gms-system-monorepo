@@ -13,6 +13,7 @@ import {
   receivableReferenceQuerySchema,
   saleConsumptionPutSchema,
   salePrepareSchema,
+  saleMemoOutLineSearchSchema,
   saleReferenceQuerySchema,
   saleReserveLineSearchSchema,
   stockIdIssuePutSchema,
@@ -43,6 +44,13 @@ export class InventoryInternalController {
   @Header("Cache-Control", "no-store")
   reference() {
     return this.service.reference();
+  }
+
+  /** stock-value SA rev 2 (BE-SV-201): Selling Rates by currency code for the Stock Value Price list conversion. */
+  @Get("currency-rates")
+  @Header("Cache-Control", "no-store")
+  currencyRates() {
+    return this.service.currencyRates();
   }
 
   @Get("vendors/loadable")
@@ -124,6 +132,15 @@ export class InventoryInternalController {
   saleReserveLines(@Req() request: Request, @Body() body: unknown) {
     requireJson(request);
     return this.service.saleReserveLines(parseOrThrow(saleReserveLineSearchSchema, body));
+  }
+
+  /** sale SA rev 2 / ADR-0069 D7: the From Memo Out picker page. */
+  @Post("sale/memo-out-lines/search")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  saleMemoOutLines(@Req() request: Request, @Body() body: unknown) {
+    requireJson(request);
+    return this.service.saleMemoOutLines(parseOrThrow(saleMemoOutLineSearchSchema, body));
   }
 
   @Post("sale/prepare")

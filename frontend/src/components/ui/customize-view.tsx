@@ -1,7 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { cx, focusRing } from "./button";
 
 /** One switchable column as the Customize view lists it. */
@@ -12,9 +14,12 @@ export type CustomizeViewColumn<K extends string = string> = { key: K; label: st
  * A locked column keeps its greyed label and a light switch that cannot be turned off.
  */
 export function ColumnSwitch({ id, label, checked, locked = false, onToggle }: { id: string; label: string; checked: boolean; locked?: boolean; onToggle?: () => void }) {
+  const t = useTranslations("customizeView");
+  // i18n FE-I18N-004: column names stay English data (view prefs, tests); the panel shows them in the chosen language.
+  const tx = useDocText();
   return (
     <li className="flex h-[35px] items-center justify-between gap-4">
-      <span id={`${id}-label`} className={cx("truncate text-gms-body", locked ? "text-gms-text-placeholder" : "text-gms-text")}>{label}</span>
+      <span id={`${id}-label`} className={cx("truncate text-gms-body", locked ? "text-gms-text-placeholder" : "text-gms-text")}>{tx(label)}</span>
       <button
         id={id}
         type="button"
@@ -22,7 +27,7 @@ export function ColumnSwitch({ id, label, checked, locked = false, onToggle }: {
         aria-checked={checked}
         aria-labelledby={`${id}-label`}
         aria-disabled={locked || undefined}
-        title={locked ? "Always shown" : undefined}
+        title={locked ? t("alwaysShown") : undefined}
         onClick={() => {
           if (!locked) onToggle?.();
         }}
@@ -64,6 +69,8 @@ export function CustomizeViewPanelShell<K extends string>({ open, onClose, retur
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const titleId = useId();
+  const t = useTranslations("customizeView");
+  const common = useTranslations("common");
 
   useEffect(() => {
     if (open && !wasOpen.current) closeRef.current?.focus();
@@ -93,15 +100,15 @@ export function CustomizeViewPanelShell<K extends string>({ open, onClose, retur
     >
       <div className="flex h-full flex-col overflow-y-auto px-6 py-5 lg:sticky lg:top-0 lg:h-auto lg:max-h-[calc(var(--app-vh)-6rem)]">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 id={titleId} className="text-[16px] leading-6 font-medium text-gms-text">Customize view</h2>
-          <button ref={closeRef} type="button" aria-label="Close" onClick={onClose} className={cx("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gms-surface-sunken text-gms-text", focusRing)}>
+          <h2 id={titleId} className="text-[16px] leading-6 font-medium text-gms-text">{t("title")}</h2>
+          <button ref={closeRef} type="button" aria-label={common("close")} onClick={onClose} className={cx("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gms-surface-sunken text-gms-text", focusRing)}>
             <X size={18} aria-hidden />
           </button>
         </div>
         <section aria-labelledby={`${titleId}-shown`}>
           <div className="flex items-center justify-between pb-1">
-            <h3 id={`${titleId}-shown`} className={heading}>Shown in table</h3>
-            <button type="button" className={link} disabled={shown.length === 0} onClick={onHideAll}>Hide all</button>
+            <h3 id={`${titleId}-shown`} className={heading}>{t("shown")}</h3>
+            <button type="button" className={link} disabled={shown.length === 0} onClick={onHideAll}>{t("hideAll")}</button>
           </div>
           <ul>
             {locked.map((label, index) => <ColumnSwitch key={label} id={`${titleId}-locked-${index}`} label={label} checked locked />)}
@@ -111,8 +118,8 @@ export function CustomizeViewPanelShell<K extends string>({ open, onClose, retur
         {hidden.length > 0 && (
           <section aria-labelledby={`${titleId}-hidden`} className="mt-3 border-t border-gms-table-head pt-3">
             <div className="flex items-center justify-between pb-1">
-              <h3 id={`${titleId}-hidden`} className={heading}>Hidden in table</h3>
-              <button type="button" className={link} onClick={onShowAll}>Show all</button>
+              <h3 id={`${titleId}-hidden`} className={heading}>{t("hidden")}</h3>
+              <button type="button" className={link} onClick={onShowAll}>{t("showAll")}</button>
             </div>
             <ul>
               {hidden.map((column) => <ColumnSwitch key={column.key} id={`${titleId}-${column.key}`} label={column.label} checked={false} onToggle={() => onToggle(column.key, true)} />)}

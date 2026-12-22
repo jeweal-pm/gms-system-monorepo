@@ -391,6 +391,13 @@ describe.runIf(canRun)("IT-MR memo receive + memo stock on PostgreSQL", () => {
     const full = await caller.memoReceive.create(input(vendorA, [line({ discount: { type: "AMOUNT", value: "1500" } }), line()], { discount: { type: "AMOUNT", value: "1500" } }) as never);
     const totals = (await receive.get(full.id)).totals;
     expect(totals).toMatchObject({ subtotal: "1500.00", discountAmount: "1500.00", priceBeforeTax: "0.00", taxAmount: "0.00", grandTotal: "0.00" });
+
+    // INV-20261029-003: a net unit price Memo Stock cannot hold is refused at save (never a 500 at approve).
+    const count = await prisma.memoReceive.count({ where: { vendorId: vendorA.id } });
+    expect(await failure(receive.create(ACTOR, input(vendorA, [line({ priceUnit: "PER_PCS", pcs: 1, unitPrice: "1000000000000000.00" })])))).toMatchObject({
+      status: 400, code: "VALIDATION_ERROR", fieldErrors: [{ path: "lines.0.unitPrice", code: "too_big" }],
+    });
+    expect(await prisma.memoReceive.count({ where: { vendorId: vendorA.id } })).toBe(count);
   });
 
   it("IT-MR-09 photos: upload/read/grants on real storage; a quotation photo id is refused; save and update keep the order; approved stays read-only", async () => {

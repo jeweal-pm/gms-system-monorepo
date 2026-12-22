@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { ScreenSizeGuard } from "@/components/ui/screen-size-guard";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -55,6 +56,10 @@ export function sessionView(state: { hasSession: boolean; hasLastSession: boolea
   if (state.hasSession) return "ready";
   return state.failed ? "retry" : "signed-out";
 }
+
+/** The Approve landing and its menu pages: the shell draws the Approve panel on all of them. */
+export const isApprovePath = (pathname: string) => pathname === APPROVE_HREF || pathname.startsWith(`${APPROVE_HREF}/`);
+
 const sidebarContainerId = "app-sidebar";
 
 /**
@@ -67,6 +72,7 @@ type AuthSessionQuery = ReturnType<typeof authClient.useSession>;
 
 export function AppShell({ children, authSession }: Readonly<{ children: React.ReactNode; authSession: AuthSessionQuery }>) {
   const router = useRouter();
+  const t = useTranslations("shell");
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const { data: currentSession, isPending, error: sessionError, refetch } = authSession;
@@ -269,7 +275,7 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
     if (view === "retry") {
       return (
         <div role="status" className="flex h-[var(--app-vh)] items-center justify-center bg-gms-surface p-6 text-center text-gms-body text-gms-text-secondary">
-          Can&apos;t confirm your session right now. Trying again…
+          {t("sessionRetry")}
         </div>
       );
     }
@@ -287,7 +293,7 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
         inert={sessionVerificationUnavailable || undefined}
         aria-hidden={sessionVerificationUnavailable || undefined}
       >
-        Skip to content
+        {t("skipToContent")}
       </a>
       {/* Only one of sidebar / rail is rendered, so landmarks and focus order stay single. The width
           animates 150 ms after a user toggle only (not on the hydration switch), none with reduced motion.
@@ -351,8 +357,9 @@ export function AppShell({ children, authSession }: Readonly<{ children: React.R
       </aside>
 
       {/* Approve design sources 01/02 (owner 2026-12-14): the Approve panel runs full height beside the sidebar, with the
-          tab bar, top bar and breadcrumbs to its right. Shown from lg on an Approve menu page (the panel hides itself below); the /approve landing has none. */}
-      {pathname.startsWith(`${APPROVE_HREF}/`) && <ShellApprovePanel pathname={pathname} />}
+          tab bar, top bar and breadcrumbs to its right. Shown from lg on every Approve page (the panel hides itself below), including the /approve landing while it opens a
+          menu, so the loading skeleton keeps the panel (owner 2026-12-16). */}
+      {isApprovePath(pathname) && <ShellApprovePanel pathname={pathname} />}
 
       {/* decimal-setup FE-DEC-102: one website-wide number format for every tab (signed-in shell only). */}
       <DecimalSetupProvider>
@@ -417,7 +424,8 @@ export function SidebarPanelIcon({ className }: { className?: string }) {
 
 /** Expand / collapse the sidebar (rail ⇄ full sidebar). */
 export function SidebarToggleButton({ expanded, controlsId, onToggle }: { expanded: boolean; controlsId: string; onToggle: () => void }) {
-  const label = expanded ? "Collapse sidebar" : "Expand sidebar";
+  const t = useTranslations("shell");
+  const label = expanded ? t("collapseSidebar") : t("expandSidebar");
   return (
     <button type="button" data-sidebar-toggle aria-label={label} title={label} aria-expanded={expanded} aria-controls={controlsId} onClick={onToggle} className={topbarIconButton}>
       <SidebarPanelIcon className="text-[#1C252E]" />
@@ -444,8 +452,9 @@ function ShellBreadcrumbs() {
 }
 
 function AppShellSkeleton() {
+  const t = useTranslations("shell");
   return (
-    <div className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface" aria-busy="true" aria-label="Loading application">
+    <div className="relative flex h-[var(--app-vh)] overflow-clip bg-gms-surface" aria-busy="true" aria-label={t("loadingApplication")}>
       <aside className="gms-unzoom hidden w-gms-sidebar shrink-0 flex-col gap-[15px] border-r border-gms-border bg-gms-surface-muted px-[14px] py-4 lg:flex">
         <div className="h-9 w-[131px] animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
         <div className="mt-4 space-y-4 px-2.5">

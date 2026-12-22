@@ -200,7 +200,7 @@ describe.runIf(canRun)("IT-SAJ Stock Adjustment on PostgreSQL", () => {
     const pending = await approver.call("GET", `/approval/pending?type=stock-adjustment&q=${encodeURIComponent(cursorRef)}&limit=1`);
     expect(pending.status).toBe(200);
     expect(pending.body.nextCursor).toEqual(expect.any(String));
-    expect(pending.body.items.some((item: any) => item.id === draft.body.id && item.partyName === "Safe A" && item.revisionCount === 0)).toBe(true);
+    expect(pending.body.items.some((item: any) => item.id === draft.body.id && item.partyName === "Safe A" && item.revisionCount === 0 && Number.isInteger(item.version))).toBe(true);
     const pendingNext = await approver.call("GET", `/approval/pending?type=stock-adjustment&q=${encodeURIComponent(cursorRef)}&limit=1&cursor=${encodeURIComponent(pending.body.nextCursor)}`);
     expect(pendingNext.status).toBe(200);
     expect(pendingNext.body.items).toHaveLength(1);

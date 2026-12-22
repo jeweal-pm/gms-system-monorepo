@@ -114,7 +114,7 @@ describe("Outstanding reports prune before grouping (INV-20261029-004)", () => {
     expect(db.queries[0]).toContain(`FROM "partner"."memo_stock" o WHERE o.memo_receive_id = r.id AND (o.pending_pcs > 0`);
     expect(db.settings[2]).toBe("SET LOCAL enable_nestloop = off");
     expect(db.queries[1]).toContain("count(DISTINCT o.id)::bigint AS documents");
-    expect(db.queries[1]).toContain("(l.returned_pcs < l.pcs OR l.returned_weight_ct < l.weight_ct)");
+    expect(db.queries[1]).toContain("(l.returned_pcs + l.sold_pcs < l.pcs OR l.returned_weight_ct + l.sold_weight_ct < l.weight_ct)");
     expect(db.queries[2]).toContain(`(o.received_pcs - o.returned_pcs - o.purchased_pcs) > 0`);
     expect(db.queries[2]).toContain("docs AS MATERIALIZED");
     expect(db.settings[7]).toBe("SET LOCAL enable_nestloop = off");

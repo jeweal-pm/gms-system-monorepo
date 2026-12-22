@@ -257,9 +257,9 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
               })}
             </div>
           )}
-          {props.filterDefs && filters.lead}
           </>
         }
+        filter={props.filterDefs && filters.filter}
         search={{ value: state.search, onChange: on.onSearch, placeholder: props.searchPlaceholder, label: props.searchLabel }}
         dates={{ from: state.from, to: state.to, onFrom: on.onFrom, onTo: on.onTo, fromLabel: props.dateLabels.from, toLabel: props.dateLabels.to }}
       />

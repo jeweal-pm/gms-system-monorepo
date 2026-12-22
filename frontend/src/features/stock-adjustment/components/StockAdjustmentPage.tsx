@@ -27,6 +27,7 @@ import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 const HREF = "/inventory/stock-adjustment";
 const denied = "You don't have permission to view Stock Adjustment.";
@@ -39,17 +40,19 @@ const statusLabels = {
 };
 
 export function StockAdjustmentPage() {
+  const tx = useDocText();
   const access = useDocumentAccess("stock-adjustment");
   if (!access) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{denied}</p>;
+  if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{tx(denied)}</p>;
   return <AdjustmentEditor access={access} />;
 }
 
 export function EditStockAdjustmentPage({ id }:{id:string}) {
   const access = useDocumentAccess("stock-adjustment"); const detail = useAdjustmentDetail(access?.view ? id : null);
+  const tx = useDocText();
   if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{denied}</p>;
-  if (detail.isError || !detail.data) return <p role="alert" className="p-10 text-sm text-gms-danger">{readError(detail.error)}</p>;
+  if (!access.view) return <p className="p-10 text-sm text-gms-text-secondary">{tx(denied)}</p>;
+  if (detail.isError || !detail.data) return <p role="alert" className="p-10 text-sm text-gms-danger">{tx(readError(detail.error))}</p>;
   return <AdjustmentEditor key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
 }
 
@@ -102,7 +105,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
   const [picker, setPicker] = useState(false); const [selected, setSelected] = useState<Set<string>>(new Set()); const [toast, setToast] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [scan, setScan] = useState(""); const [scanOpen, setScanOpen] = useState(false); const [scanning, setScanning] = useState(false); const [busy, setBusy] = useState(false);
-  const [rail, setRail] = useState<RailPanel>(null); const fromStockRef = useRef<HTMLSpanElement>(null); const nf = useNumberFormat();
+  const [rail, setRail] = useState<RailPanel>(null); const fromStockRef = useRef<HTMLSpanElement>(null); const nf = useNumberFormat(); const tx = useDocText();
   const { confirm, dialog } = useConfirm(); const options = useAdjustmentOptions(); const nextNumber = useAdjustmentNumber(values.docDate, !detail && access.add);
   const invalidate = useAdjustmentInvalidation(); const deleted = Boolean(detail?.deleted);
   const readOnly = !editing || (!detail && !access.add) || deleted || detail?.status === "PENDING_APPROVAL" || (detail?.status === "APPROVED" && !detail.autoApproved);
@@ -212,19 +215,19 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
   return <div className="relative flex h-full bg-gms-page">
     <div className="min-w-0 flex-1 overflow-y-auto">
       {deleted && <DeletedBanner text={DELETED_TEXT} canRestore={Boolean(detail?.flow.canRestore && access.delete)} busy={busy} onRestore={() => void restore()} />}
-      <QuotationHeader exportActions={exporter.exportActions} docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>Send to approve</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
+      <QuotationHeader exportActions={exporter.exportActions} docNo={docNo} noLabel="Adjustment No.:" newHref={HREF} isPreview={!detail} status={status} statusLabels={statusLabels} mode={readOnly ? "view" : "edit"} saving={busy} canSave={canSave} canCreate={access.add} canEdit={canEdit} canDelete={canDelete} canDuplicate={false} hideEditDelete={deleted || !detail?.flow.canEdit} hideDelete={deleted || !detail?.flow.canDelete} statusNote={status === "REVISION_REQUESTED" && detail?.approval.review ? { text: `Revise: ${detail.approval.review.note}`, tone: "warning" } : status === "PENDING_APPROVAL" ? { text: "Waiting for approval · Read-only until it is approved, sent back or rejected", tone: "muted" } : null} extraActions={detail?.flow.canSubmit && (access.add || access.edit) ? <Button variant="primary" onClick={() => void send()} disabled={busy || dirty || editing}>{tx("Send to approve")}</Button> : null} actions={{ onCancel: () => { if (dirty) void confirm(DISCARD_CHANGES_CONFIRM).then((ok) => { if (ok) { setValues(initial); setDirty(false); setSelected(new Set()); setRowErrors({}); if (detail) setEditing(false); else router.push(HREF); } }); else if (detail) setEditing(false); else router.push(HREF); }, onSave: () => void save(), onEdit: () => setEditing(true), onDelete: () => void remove(), onDuplicate: () => undefined, onRefresh: () => void reload("Refreshed") }} />
 
       <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
         <ViewDetails view={readOnly} title="Stock Adjustment Details">
         <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[200px_1fr_1fr]">
-          <Field label="Doc Date" required>
-            <DateBox aria-label="Doc Date" value={values.docDate} onChange={(value) => patch("docDate", value)} />
+          <Field label={tx("Doc Date")} required>
+            <DateBox aria-label={tx("Doc Date")} value={values.docDate} onChange={(value) => patch("docDate", value)} />
           </Field>
-          <Field label="Main Location" required error={options.isError ? "Couldn't load locations. Refresh and try again." : undefined}>
+          <Field label={tx("Main Location")} required error={options.isError ? "Couldn't load locations. Refresh and try again." : undefined}>
             <SelectMenu value={values.location} placeholder="Select" disabled={readOnly || options.isPending} options={(options.data?.locations ?? []).map((location) => ({ value: location, label: location }))} onChange={(location) => void onLocation(location)} />
           </Field>
-          <Field label="Ref.">
-            <TextInput aria-label="Ref." maxLength={100} value={values.ref} onChange={(event) => patch("ref", event.target.value)} />
+          <Field label={tx("Ref.")}>
+            <TextInput aria-label={tx("Ref.")} maxLength={100} value={values.ref} onChange={(event) => patch("ref", event.target.value)} />
           </Field>
         </div>
         </ViewDetails>
@@ -233,14 +236,14 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
       <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
         <div className="min-w-0 flex-1">
           <div className={ITEM_SECTION_HEAD}>
-            <h2 className={ITEM_SECTION_TITLE}>Stock Adjustment</h2>
-            <span className="-ml-2 text-xs text-[#6B7480]">{rowCount} row{rowCount === 1 ? "" : "s"}</span>
-            <span ref={fromStockRef}><Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>From Stock</Button></span>
-            <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}><ScanIcon /></IconButton>
+            <h2 className={ITEM_SECTION_TITLE}>{tx("Stock Adjustment")}</h2>
+            <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${rowCount} row${rowCount === 1 ? "" : "s"}`)}</span>
+            <span ref={fromStockRef}><Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>{tx("From Stock")}</Button></span>
+            <IconButton label={tx("Scan to add")} disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}><ScanIcon /></IconButton>
             {scanOpen && !readOnly && (
               <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void addScanned(); }}>
-                <TextInput compact autoFocus aria-label="Scan or type a Stock ID, lot or stone code" placeholder="Scan barcode" maxLength={100} value={scan} onChange={(event) => setScan(event.target.value)} className="w-[240px]" />
-                <Button size="sm" type="submit" disabled={scanning || !scan.trim()}>{scanning ? "Adding…" : "Add"}</Button>
+                <TextInput compact autoFocus aria-label={tx("Scan or type a Stock ID, lot or stone code")} placeholder={tx("Scan barcode")} maxLength={100} value={scan} onChange={(event) => setScan(event.target.value)} className="w-[240px]" />
+                <Button size="sm" type="submit" disabled={scanning || !scan.trim()}>{tx(scanning ? "Adding…" : "Add")}</Button>
               </form>
             )}
             {!readOnly && (
@@ -254,12 +257,12 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
             )}
           </div>
           <AdjustmentTable lines={values.lines} editable={!readOnly} selected={selected} rowErrors={rowErrors} onSelect={toggle} onSelectAll={(all) => setSelected(all ? new Set(values.lines.map((line) => line.key)) : new Set())} onChange={changeLine} onRemove={(key) => removeLines([key])} onPick={openPicker} />
-          {values.lines.length > ROW_MAX && <p role="alert" className="mt-2 text-sm text-gms-danger">A document can contain up to 200 stock rows.</p>}
+          {values.lines.length > ROW_MAX && <p role="alert" className="mt-2 text-sm text-gms-danger">{tx("A document can contain up to 200 stock rows.")}</p>}
 
           <div className="mt-10">
-            <h3 className="mb-3 text-sm font-medium text-[#1C252E]">Document Note</h3>
+            <h3 className="mb-3 text-sm font-medium text-[#1C252E]">{tx("Document Note")}</h3>
             <div className="relative md:w-1/2">
-              <textarea aria-label="Document Note" maxLength={250} rows={4} value={values.note} readOnly={readOnly} onChange={(event) => patch("note", event.target.value)} className="block min-h-[100px] w-full resize-y rounded-gms-md border border-gms-border bg-gms-surface px-4 pt-3 pb-7 text-[15px] text-gms-text outline-none hover:border-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:bg-gms-field-disabled" />
+              <textarea aria-label={tx("Document Note")} maxLength={250} rows={4} value={values.note} readOnly={readOnly} onChange={(event) => patch("note", event.target.value)} className="block min-h-[100px] w-full resize-y rounded-gms-md border border-gms-border bg-gms-surface px-4 pt-3 pb-7 text-[15px] text-gms-text outline-none hover:border-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:bg-gms-field-disabled" />
               <span aria-hidden className="pointer-events-none absolute right-4 bottom-2 text-xs text-[#95A0A9]">{values.note.length}/250</span>
             </div>
           </div>
@@ -272,13 +275,13 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
               ) : (
                 <SidePanel title="Summary Value" subtitle="Stock on hand against the physical count." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
                   <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-                    <dt className="text-[#6B7480]">Rows</dt><dd className="text-right">{totals.rowCount}</dd>
-                    <dt className="text-[#6B7480]">Stock Pcs</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
-                    <dt className="text-[#6B7480]">Physical Pcs</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
-                    <dt className="text-[#6B7480]">Diff Pcs</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
-                    <dt className="text-[#6B7480]">Stock Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
-                    <dt className="text-[#6B7480]">Physical Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
-                    <dt className="text-[#6B7480]">Diff Weight (ct)</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">{tx("Rows")}</dt><dd className="text-right">{totals.rowCount}</dd>
+                    <dt className="text-[#6B7480]">{tx("Stock Pcs")}</dt><dd className="text-right tabular-nums">{totals.stockPcs}</dd>
+                    <dt className="text-[#6B7480]">{tx("Physical Pcs")}</dt><dd className="text-right tabular-nums">{totals.physicalPcs}</dd>
+                    <dt className="text-[#6B7480]">{tx("Diff Pcs")}</dt><dd className="text-right tabular-nums">{totals.diffPcs}</dd>
+                    <dt className="text-[#6B7480]">{tx("Stock Weight (cts)")}</dt><dd className="text-right tabular-nums">{nf.weight(totals.stockWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">{tx("Physical Weight (cts)")}</dt><dd className="text-right tabular-nums">{nf.weight(totals.physicalWeightCt)}</dd>
+                    <dt className="text-[#6B7480]">{tx("Diff Weight (cts)")}</dt><dd className="text-right tabular-nums">{nf.weight(totals.diffWeightCt)}</dd>
                   </dl>
                 </SidePanel>
               )}

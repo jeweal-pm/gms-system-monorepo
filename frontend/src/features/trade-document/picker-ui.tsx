@@ -5,9 +5,11 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, 
 import { SortIcon } from "@/components/ui/sort-icon";
 import { ReportDateRange } from "@/components/ui/report-date-range";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
+import { useDocText } from "@/i18n/doc-text";
 import { headCase } from "./table-row";
 import { ItemSelectionBar } from "./item-selection-bar";
 import { useHeadBand } from "./use-head-band";
+import type { PickerFilterSlot } from "./picker-filters";
 
 /**
  * Shared look of every item-picker dialog (owner 2026-11-20, designs 135–148 on the table design system 136): the
@@ -26,9 +28,9 @@ export const pickerCheckCell = "w-14 px-4 py-2 align-middle leading-none";
 export const pickerIndexCell = "w-8 py-2 align-middle text-gms-text-muted";
 export const pickerCheckbox = "size-5 accent-gms-primary-strong";
 
-/** Row states (design 136 §1): white, hover #F6FAFA, ticked #E5F3F2. */
+/** Row states (design 136 §1): white, hover #F6FAFA, ticked #E5F3F2 — a teal layer (.gms-tint) over every cell's colour. */
 export function pickerRowClass(checked: boolean) {
-  return cx("cursor-pointer border-b border-gms-border", checked ? "bg-gms-row-active" : "bg-white hover:bg-gms-row-hover");
+  return cx("gms-tint cursor-pointer border-b border-gms-border bg-white", checked && "gms-tint-on");
 }
 
 /** Sold rows: 3 px red left accent (DV-10). */
@@ -47,18 +49,13 @@ export const pickerGroupTone: Record<PickerGroupTone, { head: string; sub: strin
 };
 
 /**
- * Darker cell tint while the row is hovered (stock-card design S4). Only for rows that carry the `group/row` class
- * (add it next to `pickerRowClass`); the pickers that do not hover-tint their cells ignore it.
+ * Owner 2026-12-18: group cells no longer swap to a darker hover colour; the row's .gms-tint layer covers them, so every
+ * column changes by the same amount. Kept empty for the tables that still spread it into their cells.
  */
-export const pickerGroupHover: Partial<Record<PickerGroupTone, string>> = {
-  green: "group-hover/row:bg-gms-group-green-hover",
-  orange: "group-hover/row:bg-gms-group-orange-hover",
-  purple: "group-hover/row:bg-gms-group-purple-hover",
-  blue: "group-hover/row:bg-gms-group-blue-hover",
-};
+export const pickerGroupHover: Partial<Record<PickerGroupTone, string>> = {};
 
-/** Purple BALANCE cell of a ticked list row (stock-value design V4: #E6E7F0). */
-export const pickerPurpleTicked = "bg-gms-group-purple-active";
+/** Purple BALANCE cell of a ticked list row: the plain group tint, the row's ticked layer lies over it. */
+export const pickerPurpleTicked = "bg-gms-group-purple-cell";
 
 // ---- dialog ----
 
@@ -70,12 +67,9 @@ export function PickerDialog({
   dialogRef,
   onKeyDown,
   children,
-  size = "full",
 }: {
   titleId: string;
   title: string;
-  /** Owner 2026-12-16: "compact" = 640 px wide (Load to Stock → From Purchase); both fill the screen height minus equal margins. */
-  size?: "full" | "compact";
   onClose: () => void;
   /** Backdrop click; undefined leaves the dialog open (e.g. while a nested dialog owns the screen). */
   onBackdrop?: (() => void) | undefined;
@@ -83,6 +77,7 @@ export function PickerDialog({
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   children?: ReactNode;
 }) {
+  const tx = useDocText();
   return (
     <div className="gms-scrim-in fixed inset-0 z-40 flex items-center justify-center bg-gms-scrim" onClick={onBackdrop}>
       <div
@@ -91,23 +86,18 @@ export function PickerDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className={cx(
-          "gms-modal-in flex flex-col rounded-gms-lg bg-white shadow-2xl",
-          size === "compact"
-            ? "h-[calc(var(--app-vh)_-_48px)] w-[min(640px,calc(var(--app-vw)_-_32px))]"
-            : "h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))]",
-        )}
+        className="gms-modal-in flex h-[min(1000px,calc(var(--app-vh)_-_48px))] w-[min(1632px,calc(var(--app-vw)_-_48px))] flex-col rounded-gms-lg bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">
           <h2 id={titleId} className="text-lg font-medium text-[#1C252E]">
-            {title}
+            {tx(title)}
           </h2>
-          <IconButton label="Close" onClick={onClose}>
-            <X className="size-5" />
+          <IconButton label={tx("Close")} onClick={onClose}>
+            <X className="size-4" />
           </IconButton>
         </header>
-        <div className={cx("flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6", size === "full" && "lg:px-14")}>{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col px-6 pt-6 pb-6 lg:px-14">{children}</div>
       </div>
     </div>
   );
@@ -115,8 +105,14 @@ export function PickerDialog({
 
 export type PickerSelection = { count: number; total: number; allSelected: boolean; onSelectAll: () => void; onClear: () => void };
 
+/** Something the Clear All button would clear: search text, a date, a filter or a ticked row. */
+export function pickerToolbarDirty(state: { search?: string; from?: string; to?: string; filters?: number; selected?: number }) {
+  return Boolean(state.search?.trim() || state.from || state.to || (state.filters ?? 0) > 0 || (state.selected ?? 0) > 0);
+}
+
 /**
- * Toolbar: optional leading controls (tabs / filters), then search and Start → Due on the right.
+ * Toolbar: optional leading controls (tabs), search, Start → Due and the filter icon button on the right; active filter
+ * chips on their own row under the search (owner 2026-12-16).
  * Owner 2026-12-16: while rows are ticked the leading controls become the selection bar (n selected · Select all ⇄ Clear
  * selection · ✕), as on the item tables and reports; search and dates stay so the user can keep looking.
  */
@@ -125,14 +121,27 @@ export function PickerToolbar({
   search,
   dates,
   selection,
+  filter,
 }: {
   selection?: PickerSelection;
   lead?: ReactNode;
+  /** Filter icon button + active chips (usePickerFilters). */
+  filter?: PickerFilterSlot;
   search: { value: string; onChange: (text: string) => void; placeholder: string; label: string; maxLength?: number };
   dates?: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void; fromLabel: string; toLabel: string };
 }) {
+  const tx = useDocText();
+  const dirty = pickerToolbarDirty({ search: search.value, from: dates?.from, to: dates?.to, filters: filter?.active, selected: selection?.count });
+  const clearAll = () => {
+    search.onChange("");
+    dates?.onFrom("");
+    dates?.onTo("");
+    filter?.clear();
+    selection?.onClear();
+  };
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-3">
+    <div className="mb-5">
+    <div className="flex flex-wrap items-center gap-3">
       {selection && selection.count > 0 ? (
         <div className="min-w-[280px] flex-1">
           <ItemSelectionBar
@@ -147,22 +156,35 @@ export function PickerToolbar({
       ) : (
         lead
       )}
-      <label className="ml-auto flex h-9 w-full max-w-[360px] items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm">
+      <label className="flex h-9 min-w-[200px] max-w-[360px] flex-1 items-center gap-2 rounded-gms-md border border-gms-border bg-white px-3 text-sm">
         <Search aria-hidden className="size-4 shrink-0 text-[#1C252E]" />
         <input
           autoFocus
           value={search.value}
           maxLength={search.maxLength}
           onChange={(event) => search.onChange(event.target.value)}
-          placeholder={search.placeholder}
-          aria-label={search.label}
+          placeholder={tx(search.placeholder)}
+          aria-label={tx(search.label)}
           className="w-full bg-transparent outline-none placeholder:text-gms-text-subtle"
         />
       </label>
       {dates && (
         // Owner 2026-12-15: the same Start → Due box and calendar as the reports.
-        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="bg-white" />
+        <ReportDateRange label="Date range" fromLabel={tx(dates.fromLabel)} toLabel={tx(dates.toLabel)} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="ml-auto bg-white" />
       )}
+      {filter && <div className={dates ? undefined : "ml-auto"}>{filter.button}</div>}
+      {/* Owner 2026-12-16: one click clears the search, dates, filters and ticked rows; always there (no layout jump),
+          disabled while there is nothing to clear. */}
+      <button
+        type="button"
+        disabled={!dirty}
+        onClick={clearAll}
+        className={cx("h-9 shrink-0 rounded-gms-md px-2 text-sm font-medium text-gms-primary hover:underline disabled:cursor-not-allowed disabled:text-gms-text-subtle disabled:no-underline", !dates && !filter && "ml-auto")}
+      >
+        {tx("Clear All")}
+      </button>
+    </div>
+    {filter?.chips && <div className="mt-3">{filter.chips}</div>}
     </div>
   );
 }
@@ -204,13 +226,14 @@ export const pickerHead = "sticky top-0 z-10 bg-gms-table-head text-left";
 
 /** Cancel / OK (OK disabled until something is ticked); "N selected" on the left for screen readers and sighted users. */
 export function PickerFooter({ count, onCancel, onOk }: { count: number; onCancel: () => void; onOk: () => void }) {
+  const tx = useDocText();
   return (
     <footer className="flex h-[60px] shrink-0 items-center justify-end gap-2 border-t border-gms-border px-6">
       <span aria-live="polite" className="mr-auto text-sm font-medium text-[#1C252E]">
-        {count > 0 ? `${count} selected` : ""}
+        {count > 0 ? tx(`${count} selected`) : ""}
       </span>
       <Button className="min-w-24" onClick={onCancel}>
-        Cancel
+        {tx("Cancel")}
       </Button>
       <Button
         variant={count > 0 ? "primary" : "ghost"}
@@ -218,7 +241,7 @@ export function PickerFooter({ count, onCancel, onOk }: { count: number; onCance
         disabled={count === 0}
         onClick={onOk}
       >
-        OK
+        {tx("OK")}
       </Button>
     </footer>
   );
@@ -226,21 +249,23 @@ export function PickerFooter({ count, onCancel, onOk }: { count: number; onCance
 
 /** Loading / error / empty text across the table. */
 export function PickerMessage({ span, children, error = false }: { span: number; children: ReactNode; error?: boolean }) {
+  const tx = useDocText();
   return (
     <tr>
       <td colSpan={span} className={cx("py-16 text-center", error ? "text-[#E5484D]" : "text-gms-text-muted")}>
-        {children}
+        {typeof children === "string" ? tx(children) : children}
       </td>
     </tr>
   );
 }
 
 export function PickerLoadMore({ span, loading, onMore }: { span: number; loading: boolean; onMore: () => void }) {
+  const tx = useDocText();
   return (
     <tr>
       <td colSpan={span} className="py-4 text-center">
         <Button size="sm" disabled={loading} onClick={onMore}>
-          {loading ? "Loading…" : "Load more"}
+          {tx(loading ? "Loading…" : "Load more")}
         </Button>
       </td>
     </tr>
@@ -318,12 +343,13 @@ const ariaSort = (sort: PickerSortProps | undefined) => (!sort ? undefined : sor
 
 /** Two-line header: main label (14 px medium) with the small sub-label under it and the sort glyph; a button when sortable. */
 export function PickerTh({ title, sub, right, className, rowSpan, sort }: PickerHeaderCell) {
+  const tx = useDocText();
   const content = (
     <>
       <span className="leading-tight">
         {/* Owner 2026-11-30 (QA TC-26): sentence case, no capitals (upper / plainSub are now no-ops). */}
-        <span className="block text-sm">{headCase(title)}</span>
-        {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{headCase(sub)}</span>}
+        <span className="block text-sm">{tx(headCase(title))}</span>
+        {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{tx(headCase(sub))}</span>}
       </span>
       <SortIcon direction={sort?.direction} className="shrink-0" />
     </>
@@ -333,7 +359,7 @@ export function PickerTh({ title, sub, right, className, rowSpan, sort }: Picker
       {sort ? (
         <button
           type="button"
-          aria-label={`Sort by ${headCase(title)}`}
+          aria-label={tx(`Sort by ${headCase(title)}`)}
           onClick={sort.onSort}
           className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", right && "flex-row-reverse text-right")}
         >
@@ -348,28 +374,31 @@ export function PickerTh({ title, sub, right, className, rowSpan, sort }: Picker
 
 /** A column group's title over its sub-columns (design: PENDING orange, OUTSTANDING green). */
 export function PickerGroupTh({ title, span, tone }: { title: string; span: number; tone: PickerGroupTone }) {
+  const tx = useDocText();
   return (
     <th scope="colgroup" colSpan={span} className={cx("h-9 px-3 text-center text-sm font-medium", pickerGroupTone[tone].head)}>
-      {headCase(title)}
+      {tx(headCase(title))}
     </th>
   );
 }
 
 export function PickerGroupSubTh({ title, tone, className, sort }: { title: string; tone: PickerGroupTone; className?: string; sort?: PickerSortProps }) {
+  const tx = useDocText();
+  const shown = tx(headCase(title));
   return (
     <th scope="col" aria-sort={ariaSort(sort)} className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub, className)}>
       {sort ? (
         <button
           type="button"
-          aria-label={`Sort by ${headCase(title)}`}
+          aria-label={tx(`Sort by ${headCase(title)}`)}
           onClick={sort.onSort}
           className="inline-flex cursor-pointer flex-row-reverse items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
         >
-          <span>{headCase(title)}</span>
+          <span>{shown}</span>
           <SortIcon direction={sort.direction} className="shrink-0" />
         </button>
       ) : (
-        headCase(title)
+        shown
       )}
     </th>
   );
@@ -400,7 +429,7 @@ export function PickerNote({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
     <div className={cx(pickerSub, "flex items-center gap-1.5")}>
-      <MessageSquare className="size-3 shrink-0" aria-hidden /> {text}
+      <MessageSquare className="size-4 shrink-0" aria-hidden /> {text}
     </div>
   );
 }
