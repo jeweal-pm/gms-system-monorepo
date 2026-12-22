@@ -21,6 +21,11 @@ on:
         default: uat
         options:
           - uat
+      clear_transaction_data:
+        description: Clear all UAT business transactions and their files before bringing the new app online; keeps users, authorization/license, master/setup and number/Stock ID ledgers
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -49,6 +54,7 @@ jobs:
         id: validate
         env:
           OPERATION: ${{ inputs.operation }}
+          CLEAR_TRANSACTION_DATA: ${{ inputs.clear_transaction_data }}
           SOURCE_REF: ${{ inputs.source_ref }}
           WORKFLOW_REF: ${{ github.ref }}
           ENABLE_IMAGE_PUBLISH: ${{ vars.ENABLE_IMAGE_PUBLISH }}
@@ -96,6 +102,12 @@ jobs:
           [[ "$OPERATION" == "diagnose-host" || "$OPERATION" == "bootstrap-postgres" || "$OPERATION" == "bootstrap-db-roles" || "$OPERATION" == "bootstrap-tls" || "$OPERATION" == "deploy" ]] || {
             echo "::error::Unknown operation."; exit 1;
           }
+          [[ "$CLEAR_TRANSACTION_DATA" == "true" || "$CLEAR_TRANSACTION_DATA" == "false" ]] || {
+            echo "::error::clear_transaction_data must be true or false."; exit 1;
+          }
+          if [[ "$CLEAR_TRANSACTION_DATA" == "true" && "$OPERATION" != "deploy" ]]; then
+            echo "::error::Transaction cleanup is only supported as part of a UAT deploy."; exit 1;
+          fi
           [[ "$GMS_PUBLIC_HOST" == "uat.gms-stone.com" ]] || {
             echo "::error::Set repository variable GMS_PUBLIC_HOST=uat.gms-stone.com."; exit 1;
           }
@@ -794,6 +806,7 @@ jobs:
 
       - name: Prepare runtime bundle and deploy
         env:
+          CLEAR_TRANSACTION_DATA: ${{ inputs.clear_transaction_data }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ needs.preflight.outputs.deploy_port }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
@@ -841,9 +854,10 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known_hosts"
           chmod 600 "$key" "$known_hosts"
-          mkdir -p "$bundle/app/docker/nginx" "$bundle/secrets"
+          mkdir -p "$bundle/app/docker/nginx" "$bundle/app/docker/maintenance" "$bundle/secrets"
           cp docker-compose.yml docker-compose.uat.yml "$bundle/app/"
           cp docker/nginx/gms-prod.conf.template docker/nginx/validate-gms-host.sh "$bundle/app/docker/nginx/"
+          cp docker/maintenance/clear-uat-transactions.py docker/maintenance/list-uat-transaction-files.sql docker/maintenance/reset-uat-transactions.sql "$bundle/app/docker/maintenance/"
           export POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD AUTH_DATABASE_URL AUTH_SECRET CRM_API_KEY
           export GMS_PUBLIC_HOST LICENSE_MODE LICENSE_API_URL LICENSE_INSTANCE_ID LICENSE_INSTANCE_API_KEY
           export LICENSE_JWT_ISSUER LICENSE_JWT_AUDIENCE LICENSE_PUBLIC_KEYS_JSON
@@ -894,7 +908,8 @@ jobs:
           target="$DEPLOY_USER@$DEPLOY_HOST"
           remote_cmd="set -eu; test \"\$(id -u)\" -eq 0; command -v docker >/dev/null; docker compose version >/dev/null; test -s /srv/gms/tls/fullchain.pem; test -s /srv/gms/tls/privkey.pem; mkdir -p /srv/gms/secrets '$DEPLOY_PATH' /srv/gms/acme-webroot; tar -xzf - -C /srv/gms; chmod 600 '$DEPLOY_PATH/.env'; chown root:1000 /srv/gms/secrets/master_auth_service_token /srv/gms/secrets/inventory_master_service_token /srv/gms/secrets/inventory_auth_service_token /srv/gms/secrets/master_inventory_service_token; chmod 440 /srv/gms/secrets/master_auth_service_token /srv/gms/secrets/inventory_master_service_token /srv/gms/secrets/inventory_auth_service_token /srv/gms/secrets/master_inventory_service_token; if [ ! -e /srv/gms/storage ]; then install -d -o 1000 -g 1000 -m 0750 /srv/gms/storage; fi; if [ ! -e /srv/gms/inventory-storage ]; then install -d -o 1000 -g 1000 -m 0750 /srv/gms/inventory-storage; fi"
           tar -C "$bundle" -czf - app secrets | ssh "${ssh_opts[@]}" "$target" "$remote_cmd"
-          deploy_cmd="set -eu; deploy_path='$DEPLOY_PATH'; ghcr_user='$GHCR_USERNAME'; docker login ghcr.io --username \"\$ghcr_user\" --password-stdin >/dev/null; trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT; cd \"\$deploy_path\"; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml config --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml pull --quiet; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-build --pull never --wait --wait-timeout 180 postgres; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 180 backend-api-auth api-master; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml run --rm backend-api-inventory-migrate; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 300 backend-api-inventory frontend; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 120 nginx; docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml ps"
+          [[ "$CLEAR_TRANSACTION_DATA" == "true" || "$CLEAR_TRANSACTION_DATA" == "false" ]] || { echo 'Invalid cleanup selection.' >&2; exit 1; }
+          deploy_cmd="set -eu; deploy_path='$DEPLOY_PATH'; ghcr_user='$GHCR_USERNAME'; clear_transactions='$CLEAR_TRANSACTION_DATA'; docker login ghcr.io --username \"\$ghcr_user\" --password-stdin >/dev/null; cd \"\$deploy_path\"; compose=(docker compose -p gms --env-file .env -f docker-compose.yml -f docker-compose.uat.yml); deployment_complete=false; finish_deploy() { docker logout ghcr.io >/dev/null 2>&1 || true; if [ \"\$clear_transactions\" = true ] && [ \"\$deployment_complete\" != true ]; then \"\${compose[@]}\" up -d --no-build --pull never backend-api-auth api-master backend-api-inventory frontend nginx >/dev/null 2>&1 || true; fi; }; trap finish_deploy EXIT; \"\${compose[@]}\" config --quiet; \"\${compose[@]}\" pull --quiet; if [ \"\$clear_transactions\" = true ]; then \"\${compose[@]}\" stop nginx frontend api-master backend-api-auth backend-api-inventory; fi; \"\${compose[@]}\" up -d --no-build --pull never --wait --wait-timeout 180 postgres; \"\${compose[@]}\" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 180 backend-api-auth api-master; \"\${compose[@]}\" run --rm backend-api-inventory-migrate; if [ \"\$clear_transactions\" = true ]; then \"\${compose[@]}\" stop api-master backend-api-auth; python3 docker/maintenance/clear-uat-transactions.py; fi; \"\${compose[@]}\" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 300 backend-api-inventory frontend; \"\${compose[@]}\" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 120 nginx; \"\${compose[@]}\" ps; deployment_complete=true"
           printf '%s' "$GHCR_TOKEN" | ssh "${ssh_opts[@]}" "$target" "$deploy_cmd"
 
       - name: Verify public HTTPS ingress

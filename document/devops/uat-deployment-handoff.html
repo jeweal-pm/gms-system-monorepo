@@ -129,9 +129,11 @@
 <ol><li>ให้โค้ดที่ต้องการและ config อยู่ใน branch <code>uat</code> รวมถึง network fix <code>f16d981</code></li>
 <li>ถ้ามีการเปลี่ยน config ให้แก้ GitHub Repository Variables / Secrets ให้ครบก่อน</li>
 <li>ไปที่ <strong>Actions → Deploy UAT → Run workflow</strong> เลือก workflow branch <code>uat</code>, <code>source_ref=uat</code> และ <code>operation=deploy</code></li>
+<li>ติ๊ก <code>clear_transaction_data=true</code> เฉพาะรอบที่ได้รับอนุมัติให้ล้างข้อมูลธุรกรรม UAT ระบบจะหยุดแอปชั่วคราว ล้างข้อมูลธุรกรรมและไฟล์แนบก่อนเปิดแอปรุ่นใหม่; ค่าเริ่มต้นคือ <code>false</code></li>
 <li>รอ CI → build/publish image → deploy → <strong>Verify public HTTPS ingress</strong> ผ่านครบ</li>
 <li>เปิดเว็บและทดสอบล็อกอิน/งานที่เปลี่ยน หากแก้ License ให้ตรวจสถานะจาก GMS ด้วย การขึ้น active ใน License Admin อย่างเดียวยังไม่พอ</li></ol>
 <div class="callout"><strong>เครื่อง UAT นี้ bootstrap สำเร็จแล้ว</strong><p>รอบปกติใช้ <code>deploy</code> ได้เลย ไม่ต้องรัน <code>bootstrap-postgres</code>, <code>bootstrap-tls</code> หรือ <code>bootstrap-db-roles</code> ทุกครั้ง โดยเฉพาะ role bootstrap จะหยุดเมื่อพบ roles/schemas เดิมเพื่อป้องกันแก้สิทธิ์ทับของที่มีอยู่</p></div>
+<div class="callout warn"><strong>การล้างธุรกรรมมีผลถาวร</strong><p>รอบที่เลือก <code>clear_transaction_data=true</code> จะลบเอกสารธุรกรรมทั้งหมด, stock/current inventory, notifications และไฟล์แนบธุรกรรมจาก UAT โดยไม่ลบ users, authorization/license, ลูกค้า/ผู้ขาย, stone master, company profile หรือ setup; เก็บเลขเอกสารและประวัติการออก Stock ID ไว้เพื่อไม่ให้เลขถูกนำกลับมาใช้ซ้ำ ไม่มีการสร้างสำเนาธุรกรรมก่อนลบ</p></div>
 <p>ถ้าเปลี่ยนเฉพาะ Secret/Variable และ source/image เดิมเคยผ่านแล้ว สามารถ rerun เฉพาะ deploy job ของ run นั้นได้ โดยต้องตรวจว่ามันยังชี้ source/config ที่ต้องการอยู่ การ rerun run เก่าจะใช้โค้ดเก่า ไม่ได้ดึง branch ล่าสุดให้อัตโนมัติ</p>
 <div class="callout warn"><strong>แก้ GitHub แล้ว container ไม่เปลี่ยนเอง</strong><p>ต้อง deploy ให้ workflow ส่ง runtime <code>.env</code> ไป VPS และ recreate container ที่ config เปลี่ยน การ restart container เก่าอย่างเดียวอาจยังใช้ environment เดิม ส่วน database password ใน volume ต้องเปลี่ยนใน PostgreSQL แยกด้วย</p></div>
 </section>
@@ -247,5 +249,5 @@ systemctl list-timers --all 'certbot*'</code></pre>
 <div class="callout"><strong>ลำดับที่ช่วยประหยัดเวลาเวลาเกิดปัญหา</strong><p>ตรวจ “request ไปถึงที่ไหน” ก่อน: GitHub → SSH → Docker → DB/migration → Nginx/public HTTPS → instance authentication → token verification → permission ในแอป แล้วค่อยแก้เฉพาะจุดที่มีหลักฐานครับ</p></div>
 <p class="small">ขอบเขตผลตรวจ: UAT นี้ deploy/HTTPS/License ผ่านและผู้ใช้ยืนยันเข้าได้ ยังไม่ได้ยืนยัน backup restore, ทุกธุรกรรม, capacity/load หรือ full security audit จากงานนี้ การไม่มี host-published DB port เป็นการจำกัดเส้นทางเข้า ไม่ใช่คำรับรองว่าทั้งระบบไม่มีช่องโหว่</p>
 </section>
-</main><footer>GMS UAT deployment handoff · อัปเดต 2 ธันวาคม 2026 (Asia/Bangkok) · อ่านไฟล์นี้แบบ offline ได้ ไม่มี external scripts/fonts และไม่มี Secret จริง</footer>
+</main><footer>GMS UAT deployment handoff · อัปเดต 22 ธันวาคม 2026 (Asia/Bangkok) · อ่านไฟล์นี้แบบ offline ได้ ไม่มี external scripts/fonts และไม่มี Secret จริง</footer>
 </body></html>
