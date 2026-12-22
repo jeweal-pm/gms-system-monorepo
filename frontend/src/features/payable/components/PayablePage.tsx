@@ -31,6 +31,7 @@ import { useDocumentExport } from "@/features/export-print/components/document-e
 import { settlementSource } from "@/features/export-print/targets/stock-sources";
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
+import { useDocText } from "@/i18n/doc-text";
 import { ViewDetails } from "@/features/trade-document/view-details";
 import { useBankAccountChoices } from "@/features/settlement/bank-account-choices";
 import { focusField, paymentErrorMap, PICKER_BUTTON_DISABLED, pickerTitle, rowErrorMap, withDaybookReview } from "@/features/settlement/page-helpers";
@@ -91,9 +92,10 @@ export type PayableAccess = { view: boolean; add: boolean; edit: boolean; delete
 
 /** `/account/payable` — a new payable. */
 export function PayablePage() {
+  const tx = useDocText();
   const access = useDocumentAccess("payable");
   if (!access) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
+  if (!access.view) return <p className={message}>{tx(PAYABLE_DENIED)}</p>;
   return <PayableForm access={access} />;
 }
 
@@ -101,9 +103,10 @@ export function PayablePage() {
 export function EditPayablePage({ id }: { id: string }) {
   const access = useDocumentAccess("payable");
   const detail = usePayableDetail(access?.view ? id : null);
+  const tx = useDocText();
   if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{PAYABLE_DENIED}</p>;
-  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? payableLoadError(detail.error) : PAYABLE_NOT_FOUND}</p>;
+  if (!access.view) return <p className={message}>{tx(PAYABLE_DENIED)}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{tx(detail.error ? payableLoadError(detail.error) : PAYABLE_NOT_FOUND)}</p>;
   const data = detail.data;
   return (
     <PayableForm
@@ -131,6 +134,7 @@ export function PayableForm({
   flow?: DocFlow | null;
 }) {
   const replaceTab = useTabReplace();
+  const tx = useDocText();
   const saved = initial;
   const [mode, setMode] = useState<"view" | "edit">(initial ? "view" : "edit");
   // INV-20261204-002 E-2: a refused write (status, approval off, deleted …) stays on screen until it is closed.
@@ -394,32 +398,32 @@ export function PayableForm({
         <div className="relative mx-6 mt-4 flex gap-6 rounded-gms-md bg-gms-surface p-6">
           <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center gap-4">
-              <h2 className="text-base font-medium text-[#1C252E]">Payable</h2>
+              <h2 className="text-base font-medium text-[#1C252E]">{tx("Payable")}</h2>
               <span className="-ml-2 text-xs text-gms-text-secondary">
-                {lines.length} {lines.length === 1 ? "document" : "documents"}
+                {tx(`${lines.length} ${lines.length === 1 ? "document" : "documents"}`)}
               </span>
               {!readOnly && (
                 <>
-                  <span ref={pickerButton} className="inline-flex" title={pickerTitle(Boolean(values.vendorId), "Pick this vendor's purchases still owed", CHOOSE_VENDOR_FIRST)}>
+                  <span ref={pickerButton} className="inline-flex" title={tx(pickerTitle(Boolean(values.vendorId), "Pick this vendor's purchases still owed", CHOOSE_VENDOR_FIRST))}>
                     <Button
                       variant="dark"
                       size="sm"
                       className={PICKER_BUTTON_DISABLED}
-                      title={pickerTitle(Boolean(values.vendorId), "Pick this vendor's purchases still owed", CHOOSE_VENDOR_FIRST)}
+                      title={tx(pickerTitle(Boolean(values.vendorId), "Pick this vendor's purchases still owed", CHOOSE_VENDOR_FIRST))}
                       disabled={!values.vendorId || lines.length >= PAYABLE_MAX_LINES}
                       onClick={() => setPickerOpen(true)}
                     >
-                      Outstanding Payable
+                      {tx("Outstanding Payable")}
                     </Button>
                   </span>
-                  <IconButton label="Scan to add" className="bg-[#F6F7F8]">
+                  <IconButton label={tx("Scan to add")} className="bg-[#F6F7F8]">
                     <ScanIcon />
                   </IconButton>
                 </>
               )}
-              {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.lines.message)}</span>}
+              {formState.errors.lines?.message && <span className="text-sm text-[#E5484D]">{tx(String(formState.errors.lines.message))}</span>}
               <IconButton
-                label="Daybook"
+                label={tx("Daybook")}
                 data-rail="daybook"
                 data-tip-side="left"
                 aria-pressed={daybookOpen}
@@ -444,7 +448,7 @@ export function PayableForm({
             <fieldset disabled={readOnly} className="mt-6">
               {readOnly ? (
                 <div>
-                  <h2 className="mb-2 text-sm font-medium text-[#1C252E]">Document Note</h2>
+                  <h2 className="mb-2 text-sm font-medium text-[#1C252E]">{tx("Document Note")}</h2>
                   <p className="text-sm whitespace-pre-line text-[#1C252E]">{values.documentNote?.trim() || "–"}</p>
                 </div>
               ) : (
@@ -518,19 +522,20 @@ function PayableHeaderFields({
 }) {
   const { control, register } = useFormContext<PayableFormValues>();
   const vendorId = useWatch({ control, name: "vendorId" });
+  const tx = useDocText();
   return (
     <div className="@container px-6 py-6" data-options={options ? "loaded" : "loading"}>
       <div className="grid grid-cols-1 gap-x-4 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
-        <Field label="Doc Date" required error={errors.docDate?.message}>
+        <Field label={tx("Doc Date")} required error={errors.docDate?.message}>
           <FormDateInput<PayableFormValues> name="docDate" />
         </Field>
-        <Field label="Vendor" required error={errors.vendorId?.message}>
+        <Field label={tx("Vendor")} required error={errors.vendorId?.message}>
           <SelectMenu value={vendorId ?? ""} onChange={onVendor} options={vendorOptions} placeholder="Select vendor..." invalid={Boolean(errors.vendorId)} />
         </Field>
-        <Field label="Currency" required>
+        <Field label={tx("Currency")} required>
           <ReadonlyBox value={currency} />
         </Field>
-        <Field label="Ref.">
+        <Field label={tx("Ref.")}>
           <TextInput maxLength={REF_MAX} {...register("ref")} />
         </Field>
       </div>

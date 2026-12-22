@@ -272,7 +272,7 @@ describe("Payable Payment Methods column", () => {
     expect(src).toContain('className={cx("h-full border-l border-[#E3E6EA] pl-6", daybookOpen && "invisible")}');
     expect(src).toContain("inert={daybookOpen}");
     expect(src).not.toContain("<RailButtons");
-    const icon = src.indexOf('label="Daybook"');
+    const icon = src.indexOf('label={tx("Daybook")}');
     expect(icon).toBeGreaterThan(src.indexOf("Scan to add"));
     expect(icon).toBeLessThan(src.indexOf("<PayableTable"));
     expect(readFileSync("src/features/settlement/components/payment-methods-panel.tsx", "utf8")).toContain('className="flex h-9 items-center text-base font-medium');

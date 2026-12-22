@@ -60,6 +60,7 @@ import { movementSource } from "@/features/export-print/targets/stock-sources";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 export const TRANSFER_DENIED = "You don't have permission to view Stock Transfer Location.";
 export const TRANSFER_NOT_FOUND = "Stock Transfer Location not found.";
@@ -71,9 +72,10 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 
 /** `/inventory/stock-transfer-location` — a new transfer (FE-STL-001). */
 export function StockTransferLocationPage() {
+  const tx = useDocText();
   const access = useDocumentAccess("stock-transfer-location");
   if (!access) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{TRANSFER_DENIED}</p>;
+  if (!access.view) return <p className={message}>{tx(TRANSFER_DENIED)}</p>;
   return <StockTransferForm access={access} />;
 }
 
@@ -81,9 +83,10 @@ export function StockTransferLocationPage() {
 export function EditStockTransferLocationPage({ id }: { id: string }) {
   const access = useDocumentAccess("stock-transfer-location");
   const detail = useTransferDetail(access?.view ? id : null);
+  const tx = useDocText();
   if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{TRANSFER_DENIED}</p>;
-  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? transferLoadError(detail.error) : TRANSFER_NOT_FOUND}</p>;
+  if (!access.view) return <p className={message}>{tx(TRANSFER_DENIED)}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{tx(detail.error ? transferLoadError(detail.error) : TRANSFER_NOT_FOUND)}</p>;
   return <StockTransferForm key={`${id}:${detail.data.version}:${detail.data.deleted}`} access={access} detail={detail.data} />;
 }
 
@@ -131,6 +134,7 @@ export function transferTotals(rows: readonly TransferRow[]) {
  */
 export function StockTransferForm({ access, detail }: { access: DocumentAccess; detail?: TransferOut }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const replaceTab = useTabReplace();
   const initial = useMemo(() => (detail ? fromTransfer(detail) : emptyTransfer(todayIso())), [detail]);
   const form = useForm<TransferFormValues>({ defaultValues: initial });
@@ -375,10 +379,10 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
             <ViewDetails view={readOnly} title="Stock Transfer Location Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[200px_1fr]">
-              <Field label="Doc Date" required error={formState.errors.docDate?.message}>
+              <Field label={tx("Doc Date")} required error={formState.errors.docDate?.message}>
                 <FormDateInput<TransferFormValues> name="docDate" />
               </Field>
-              <Field label="Ref." error={formState.errors.ref?.message}>
+              <Field label={tx("Ref.")} error={formState.errors.ref?.message}>
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
@@ -388,16 +392,16 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className={ITEM_SECTION_HEAD}>
-                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
+                <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">
-                  {rows.length} item{rows.length === 1 ? "" : "s"}
+                  {tx(`${rows.length} item${rows.length === 1 ? "" : "s"}`)}
                 </span>
                 <span ref={fromStockRef}>
                   <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
-                    From Stock
+                    {tx("From Stock")}
                   </Button>
                 </span>
-                <IconButton label="Scan to add" disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}>
+                <IconButton label={tx("Scan to add")} disabled={readOnly} className="bg-[#F6F7F8]" aria-expanded={scanOpen} onClick={() => setScanOpen((open) => !open)}>
                   <ScanIcon />
                 </IconButton>
                 {scanOpen && !readOnly && (
@@ -408,9 +412,9 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                       void onScan();
                     }}
                   >
-                    <TextInput compact autoFocus aria-label="Scan or type a Stock ID, lot or stone code" placeholder="Scan barcode" maxLength={100} value={scanText} onChange={(event) => setScanText(event.target.value)} className="w-[240px]" />
+                    <TextInput compact autoFocus aria-label={tx("Scan or type a Stock ID, lot or stone code")} placeholder={tx("Scan barcode")} maxLength={100} value={scanText} onChange={(event) => setScanText(event.target.value)} className="w-[240px]" />
                     <Button size="sm" type="submit" disabled={scanning || !scanText.trim()}>
-                      {scanning ? "Adding…" : "Add"}
+                      {tx(scanning ? "Adding…" : "Add")}
                     </Button>
                   </form>
                 )}
@@ -457,11 +461,11 @@ export function StockTransferForm({ access, detail }: { access: DocumentAccess; 
                   ) : (
                     <SidePanel title="Summary Value" subtitle="Totals of the amounts to move." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
                       <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-                        <dt className="text-[#6B7480]">Rows</dt>
+                        <dt className="text-[#6B7480]">{tx("Rows")}</dt>
                         <dd className="text-right">{totals.rowCount}</dd>
-                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dt className="text-[#6B7480]">{tx("Pcs")}</dt>
                         <dd className="text-right tabular-nums">{totals.pcs}</dd>
-                        <dt className="text-[#6B7480]">Weight (cts)</dt>
+                        <dt className="text-[#6B7480]">{tx("Weight (cts)")}</dt>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
                       </dl>
                     </SidePanel>

@@ -5,6 +5,7 @@ import { toFixed, dec } from "@/features/quotation/lib/decimal";
 import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "@/features/load-to-stock/components/cells";
 import { shortDate, unitLabel, UNIT_COST_PLACES, type MsSource } from "../form";
 import { TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 export const EMPTY_SOURCE_TEXT = "No stocks yet. Use From Stock to pick our own stock.";
 
@@ -18,9 +19,10 @@ export const loadedNote = (source: Pick<MsSource, "loadedFrom">) =>
  */
 export function MergeSplitSourceTable({ sources, currency }: { sources: readonly MsSource[]; currency: string }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table className="w-full min-w-[1100px] border-collapse text-sm text-[#1C252E]" aria-label="Picked stocks">
+      <table className="w-full min-w-[1100px] border-collapse text-sm text-[#1C252E]" aria-label={tx("Picked stocks")}>
         <thead className={`text-left ${TABLE_HEAD}`}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3 font-normal text-[#6B7480]">#</th>
@@ -38,7 +40,7 @@ export function MergeSplitSourceTable({ sources, currency }: { sources: readonly
         <tbody>
           {sources.length === 0 && (
             <tr>
-              <td colSpan={10} className="py-10 text-center text-[#6B7480]">{EMPTY_SOURCE_TEXT}</td>
+              <td colSpan={10} className="py-10 text-center text-[#6B7480]">{tx(EMPTY_SOURCE_TEXT)}</td>
             </tr>
           )}
           {sources.map((source, index) => (
@@ -55,7 +57,7 @@ export function MergeSplitSourceTable({ sources, currency }: { sources: readonly
               <td className="px-3 py-4 text-right tabular-nums">{nf.weight(source.availWeightCt)}</td>
               <td className="px-3 py-4 text-right tabular-nums">
                 {nf.money(toFixed(dec(source.unitCostBase), UNIT_COST_PLACES))} {currency}
-                <div className="mt-1 text-xs text-[#6B7480]">{unitLabel(source.priceUnit)}</div>
+                <div className="mt-1 text-xs text-[#6B7480]">{tx(unitLabel(source.priceUnit))}</div>
               </td>
               <td className="px-3 py-4 text-right font-medium tabular-nums">{nf.money(source.costAmountBase)}</td>
             </tr>

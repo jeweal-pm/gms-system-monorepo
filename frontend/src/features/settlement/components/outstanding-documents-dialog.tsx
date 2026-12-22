@@ -19,6 +19,7 @@ import {
   PickerMessage,
   PickerToolbar,
 } from "@/features/trade-document/picker-ui";
+import { useDocText } from "@/i18n/doc-text";
 import {
   DEFAULT_FILTERS,
   money,
@@ -84,6 +85,7 @@ export function OutstandingDocumentsDialog<R extends SettlementOutstandingRow, I
   onConfirm: (rows: R[]) => void;
 }) {
   const titleId = useId();
+  const tx = useDocText();
   const [filters, setFilters] = useState<OutstandingFilters>(DEFAULT_FILTERS);
   const [query, setQuery] = useState(filters);
   const [selected, setSelected] = useState<Map<string, R>>(new Map());
@@ -132,7 +134,7 @@ export function OutstandingDocumentsDialog<R extends SettlementOutstandingRow, I
       />
       {invalidRange && (
         <p role="alert" className="-mt-3 mb-3 text-right text-xs text-[#DF1016]">
-          {invalidRange}
+          {tx(invalidRange)}
         </p>
       )}
       <PickerFrame footer={<PickerFooter count={selected.size} onCancel={onCancel} onOk={() => onConfirm([...selected.values()])} />} minWidth="min-w-[960px]">
@@ -148,7 +150,7 @@ export function OutstandingDocumentsDialog<R extends SettlementOutstandingRow, I
               return (
                 <th key={column.key} scope="col" aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : "none"} className={cx("px-3 py-2 font-medium", column.right && "text-right")}>
                   <button type="button" onClick={() => setFilters((current) => nextSort(current, column.key))} className={cx("inline-flex items-center gap-1.5", column.right && "flex-row-reverse")}>
-                    {column.title}
+                    {tx(column.title)}
                     <Icon aria-hidden className="size-3 text-gms-text-subtle" />
                   </button>
                 </th>
@@ -201,6 +203,7 @@ export function OutstandingBody<R extends SettlementOutstandingRow>({
   onRetry: () => void;
   onMore: () => void;
 }) {
+  const tx = useDocText();
   return (
     <tbody>
       {state.loading ? (
@@ -213,9 +216,9 @@ export function OutstandingBody<R extends SettlementOutstandingRow>({
         ))
       ) : state.error ? (
         <PickerMessage span={span} error>
-          {labels.loadError}{" "}
+          {tx(labels.loadError)}{" "}
           <button type="button" onClick={onRetry} className="ml-2 font-medium text-[#0E5E63] underline">
-            Retry
+            {tx("Retry")}
           </button>
         </PickerMessage>
       ) : rows.length === 0 ? (
@@ -229,7 +232,7 @@ export function OutstandingBody<R extends SettlementOutstandingRow>({
           return (
             <tr key={id} className={pickerRowClass(checked)} onClick={() => toggle(row)}>
               <td className={pickerCheckCell} onClick={(event) => event.stopPropagation()}>
-                <input type="checkbox" className={pickerCheckbox} aria-label={`Select ${row.docNo}`} checked={checked} onChange={() => toggle(row)} />
+                <input type="checkbox" className={pickerCheckbox} aria-label={tx(`Select ${row.docNo}`)} checked={checked} onChange={() => toggle(row)} />
               </td>
               <td className={pickerIndexCell}>{index + 1}</td>
               <td className={cx(pickerCell, "font-medium")}>

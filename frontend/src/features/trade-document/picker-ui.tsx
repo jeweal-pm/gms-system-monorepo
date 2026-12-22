@@ -77,6 +77,7 @@ export function PickerDialog({
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   children?: ReactNode;
 }) {
+  const tx = useDocText();
   return (
     <div className="gms-scrim-in fixed inset-0 z-40 flex items-center justify-center bg-gms-scrim" onClick={onBackdrop}>
       <div
@@ -90,9 +91,9 @@ export function PickerDialog({
       >
         <header className="flex h-[63px] shrink-0 items-center justify-between border-b border-gms-border px-5">
           <h2 id={titleId} className="text-lg font-medium text-[#1C252E]">
-            {title}
+            {tx(title)}
           </h2>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton label={tx("Close")} onClick={onClose}>
             <X className="size-4" />
           </IconButton>
         </header>
@@ -129,6 +130,7 @@ export function PickerToolbar({
   search: { value: string; onChange: (text: string) => void; placeholder: string; label: string; maxLength?: number };
   dates?: { from: string; to: string; onFrom: (date: string) => void; onTo: (date: string) => void; fromLabel: string; toLabel: string };
 }) {
+  const tx = useDocText();
   const dirty = pickerToolbarDirty({ search: search.value, from: dates?.from, to: dates?.to, filters: filter?.active, selected: selection?.count });
   const clearAll = () => {
     search.onChange("");
@@ -161,14 +163,14 @@ export function PickerToolbar({
           value={search.value}
           maxLength={search.maxLength}
           onChange={(event) => search.onChange(event.target.value)}
-          placeholder={search.placeholder}
-          aria-label={search.label}
+          placeholder={tx(search.placeholder)}
+          aria-label={tx(search.label)}
           className="w-full bg-transparent outline-none placeholder:text-gms-text-subtle"
         />
       </label>
       {dates && (
         // Owner 2026-12-15: the same Start → Due box and calendar as the reports.
-        <ReportDateRange label="Date range" fromLabel={dates.fromLabel} toLabel={dates.toLabel} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="ml-auto bg-white" />
+        <ReportDateRange label="Date range" fromLabel={tx(dates.fromLabel)} toLabel={tx(dates.toLabel)} from={dates.from} to={dates.to} onFrom={dates.onFrom} onTo={dates.onTo} className="ml-auto bg-white" />
       )}
       {filter && <div className={dates ? undefined : "ml-auto"}>{filter.button}</div>}
       {/* Owner 2026-12-16: one click clears the search, dates, filters and ticked rows; always there (no layout jump),
@@ -179,7 +181,7 @@ export function PickerToolbar({
         onClick={clearAll}
         className={cx("h-9 shrink-0 rounded-gms-md px-2 text-sm font-medium text-gms-primary hover:underline disabled:cursor-not-allowed disabled:text-gms-text-subtle disabled:no-underline", !dates && !filter && "ml-auto")}
       >
-        Clear All
+        {tx("Clear All")}
       </button>
     </div>
     {filter?.chips && <div className="mt-3">{filter.chips}</div>}
@@ -224,13 +226,14 @@ export const pickerHead = "sticky top-0 z-10 bg-gms-table-head text-left";
 
 /** Cancel / OK (OK disabled until something is ticked); "N selected" on the left for screen readers and sighted users. */
 export function PickerFooter({ count, onCancel, onOk }: { count: number; onCancel: () => void; onOk: () => void }) {
+  const tx = useDocText();
   return (
     <footer className="flex h-[60px] shrink-0 items-center justify-end gap-2 border-t border-gms-border px-6">
       <span aria-live="polite" className="mr-auto text-sm font-medium text-[#1C252E]">
-        {count > 0 ? `${count} selected` : ""}
+        {count > 0 ? tx(`${count} selected`) : ""}
       </span>
       <Button className="min-w-24" onClick={onCancel}>
-        Cancel
+        {tx("Cancel")}
       </Button>
       <Button
         variant={count > 0 ? "primary" : "ghost"}
@@ -238,7 +241,7 @@ export function PickerFooter({ count, onCancel, onOk }: { count: number; onCance
         disabled={count === 0}
         onClick={onOk}
       >
-        OK
+        {tx("OK")}
       </Button>
     </footer>
   );
@@ -246,21 +249,23 @@ export function PickerFooter({ count, onCancel, onOk }: { count: number; onCance
 
 /** Loading / error / empty text across the table. */
 export function PickerMessage({ span, children, error = false }: { span: number; children: ReactNode; error?: boolean }) {
+  const tx = useDocText();
   return (
     <tr>
       <td colSpan={span} className={cx("py-16 text-center", error ? "text-[#E5484D]" : "text-gms-text-muted")}>
-        {children}
+        {typeof children === "string" ? tx(children) : children}
       </td>
     </tr>
   );
 }
 
 export function PickerLoadMore({ span, loading, onMore }: { span: number; loading: boolean; onMore: () => void }) {
+  const tx = useDocText();
   return (
     <tr>
       <td colSpan={span} className="py-4 text-center">
         <Button size="sm" disabled={loading} onClick={onMore}>
-          {loading ? "Loading…" : "Load more"}
+          {tx(loading ? "Loading…" : "Load more")}
         </Button>
       </td>
     </tr>
@@ -338,12 +343,13 @@ const ariaSort = (sort: PickerSortProps | undefined) => (!sort ? undefined : sor
 
 /** Two-line header: main label (14 px medium) with the small sub-label under it and the sort glyph; a button when sortable. */
 export function PickerTh({ title, sub, right, className, rowSpan, sort }: PickerHeaderCell) {
+  const tx = useDocText();
   const content = (
     <>
       <span className="leading-tight">
         {/* Owner 2026-11-30 (QA TC-26): sentence case, no capitals (upper / plainSub are now no-ops). */}
-        <span className="block text-sm">{headCase(title)}</span>
-        {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{headCase(sub)}</span>}
+        <span className="block text-sm">{tx(headCase(title))}</span>
+        {sub && <span className="mt-0.5 block text-xs font-normal text-gms-text-muted">{tx(headCase(sub))}</span>}
       </span>
       <SortIcon direction={sort?.direction} className="shrink-0" />
     </>
@@ -353,7 +359,7 @@ export function PickerTh({ title, sub, right, className, rowSpan, sort }: Picker
       {sort ? (
         <button
           type="button"
-          aria-label={`Sort by ${headCase(title)}`}
+          aria-label={tx(`Sort by ${headCase(title)}`)}
           onClick={sort.onSort}
           className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", right && "flex-row-reverse text-right")}
         >
