@@ -28,6 +28,6 @@ describe("report column resizing on two-row headers", () => {
       expect(headers.length, file).toBeGreaterThan(0);
       expect(source.match(/<(SortTh|GroupSortTh)(<\w+>)? resizable /g)?.length, file).toBe(headers.length);
     }
-    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain("{resizable && <ColumnResizer label={label} />}");
+    expect(readFileSync("src/features/stock-card/components/parts.tsx", "utf8")).toContain("{resizable && <ColumnResizer label={shown} />}");
   });
 });

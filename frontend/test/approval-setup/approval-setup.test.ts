@@ -164,7 +164,7 @@ describe("UT-AS-14 ⓘ When a document is saved (owner 2026-11-20)", () => {
 
   it("the page header carries the ⓘ and no longer shows a chain above the table", () => {
     const page = readFileSync("src/features/approval-setup/components/ApprovalSetupPage.tsx", "utf8").replace(/\r\n/g, "\n");
-    expect(page).toContain("Require approval\n                      <SaveFlowInfo />");
+    expect(page).toContain('{tx("Require approval")}\n                      <SaveFlowInfo />');
     expect(page).not.toContain("<StatusChainView on={true} />");
     expect(page).not.toContain("When a document is saved</th>");
   });

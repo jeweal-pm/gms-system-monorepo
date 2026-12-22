@@ -39,8 +39,8 @@ export function MultiSelect({ id, label, options, value, onChange, onBlur, error
   const common = useTranslations("common");
   const tx = useDocText();
   const placeholder = placeholderText === undefined ? t("placeholder") : tx(placeholderText);
-  const loadErrorText = loadErrorProp ?? t("loadError");
-  const emptyText = emptyProp ?? t("empty");
+  const loadErrorText = loadErrorProp === undefined ? t("loadError") : tx(loadErrorProp);
+  const emptyText = emptyProp === undefined ? t("empty") : tx(emptyProp);
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);

@@ -1,4 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useDocText } from "@/i18n/doc-text";
 
 /**
  * Owner design 2026-12-04 (Form/Input/Form Label): section and "Company Logo" titles 14 px / 500 / 20 px, #1C252E.
@@ -30,11 +33,12 @@ export function ProfileSection({
   description?: string;
   children: ReactNode;
 }>) {
+  const tx = useDocText();
   const titleId = `${id}-title`;
   const compact = Boolean(titleAdornment || actions || description);
   const heading = (
     <h2 id={titleId} className={compact ? "text-sm leading-5 font-medium text-[#1C252E]" : sectionTitle}>
-      {title}
+      {tx(title)}
     </h2>
   );
   return (
@@ -52,7 +56,7 @@ export function ProfileSection({
       )}
       {description && (
         <p id={`${id}-description`} className="mt-1 mb-6 text-sm text-gms-text-secondary">
-          {description}
+          {tx(description)}
         </p>
       )}
       <div className="max-w-[860px] min-w-0">{children}</div>

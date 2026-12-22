@@ -2,10 +2,11 @@
 
 import { ChevronUp } from "lucide-react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
-import type { LocationOption } from "../api";
+import { localizedLocationLabel, type LocationOption } from "../api";
 import type { UserFormValues } from "../schema";
 import { cx, focusRing } from "@/components/ui/button";
 import { ActiveSwitch } from "./personal-information-card";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Height of the compact bar; the permission table's sticky header sits right below it. */
 export const SUMMARY_BAR_HEIGHT = 72;
@@ -39,12 +40,13 @@ const divider = <span aria-hidden className="h-8 w-px shrink-0 bg-gms-border" />
  */
 export function PersonalSummaryBar({ form, readOnly, superAdmin, isSelf, locations, photoSrc, permissionCount, onExpand }: PersonalSummaryBarProps) {
   const [name, username, locationIds] = useWatch({ control: form.control, name: ["name", "username", "locationIds"] });
-  const where = locationSummary(locations, locationIds ?? []);
+  const tx = useDocText();
+  const where = locationSummary(locations.map((option) => ({ ...option, label: localizedLocationLabel(option, tx) })), locationIds ?? []);
 
   return (
     <div
       role="region"
-      aria-label="Personal information summary"
+      aria-label={tx("Personal information summary")}
       style={{ height: SUMMARY_BAR_HEIGHT }}
       // Owner design 2026-10-21: square corners, shadow 0 4px 14px #18202A1A.
       className="flex items-center gap-5 rounded-none border border-gms-border bg-gms-surface px-6 shadow-[0px_4px_14px_0px_#18202A1A]"
@@ -57,22 +59,22 @@ export function PersonalSummaryBar({ form, readOnly, superAdmin, isSelf, locatio
           )}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-gms-heading font-medium text-gms-text">{name?.trim() || "New user"}</p>
-          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() || "No email yet"}</p>
+          <p className="truncate text-gms-heading font-medium text-gms-text">{name?.trim() || tx("New user")}</p>
+          <p className="truncate text-gms-body text-gms-text-secondary">{username?.trim() || tx("No email yet")}</p>
         </div>
       </div>
 
       <ActiveSwitch id="user-active-summary" form={form} readOnly={readOnly} superAdmin={superAdmin} isSelf={isSelf} showHint={false} />
       {divider}
       <p className="hidden min-w-0 max-w-[280px] truncate text-gms-body text-gms-text-secondary lg:block">
-        Location <span className="ml-1">{where || "—"}</span>
+        {tx("Location")} <span className="ml-1">{where || "—"}</span>
       </p>
       {permissionCount && (
         <>
           <span className="hidden lg:contents">{divider}</span>
           <p className="shrink-0 text-gms-body text-gms-text-secondary">
             <strong className="font-semibold text-gms-text">{permissionCount.enabled}</strong>
-            {` of ${permissionCount.applicable} on`}
+            {` ${tx(`of ${permissionCount.applicable} on`)}`}
           </p>
         </>
       )}
@@ -82,7 +84,7 @@ export function PersonalSummaryBar({ form, readOnly, superAdmin, isSelf, locatio
         className={cx("flex shrink-0 items-center gap-2 rounded-gms-sm px-1 text-gms-body font-medium text-gms-primary hover:underline", focusRing)}
       >
         <ChevronUp size={18} aria-hidden />
-        Personal info
+        {tx("Personal info")}
       </button>
     </div>
   );

@@ -16,6 +16,7 @@ import { PartnerAccessGuard, PartnerPageFrame } from "@/features/partner/compone
 import { APPROVAL_SETTING_QUERY } from "@/features/trade-document/approval-flow";
 import { inventoryApprovalApi, inventoryApprovalKeys, isInventoryApprovalType, useInventoryApprovalSettings } from "@/features/inventory/approval";
 import { masterTrpc } from "@/lib/master-trpc";
+import { useDocText } from "@/i18n/doc-text";
 import {
   blockedText,
   isNotAvailable,
@@ -61,6 +62,7 @@ type OpenDialog = { kind: "on" | "off" | "blocked"; menu: ApproveMenu; text: Dia
  */
 function ApprovalSetupWorkspace({ canEdit }: { canEdit: boolean }) {
   const toast = useToast();
+  const tx = useDocText();
   const router = useRouter();
   const queryClient = useQueryClient();
   const utils = masterTrpc.useUtils();
@@ -127,27 +129,27 @@ function ApprovalSetupWorkspace({ canEdit }: { canEdit: boolean }) {
 
   return (
     <PartnerPageFrame>
-      <h1 className="text-gms-title font-medium text-gms-text-heading">Approval</h1>
-      <section aria-label="Approval settings" className="mt-8 rounded-gms-lg bg-gms-surface p-6">
+      <h1 className="text-gms-title font-medium text-gms-text-heading">{tx("Approval")}</h1>
+      <section aria-label={tx("Approval settings")} className="mt-8 rounded-gms-lg bg-gms-surface p-6">
         {list.isError && !items ? (
           <div role="alert" className="flex flex-col items-start gap-3 py-8 text-gms-body text-gms-text">
-            {SETTINGS_LOAD_ERROR}
+            {tx(SETTINGS_LOAD_ERROR)}
             <Button onClick={() => void list.refetch()}>Retry</Button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] border-collapse text-left">
-              <caption className="sr-only">Approval settings</caption>
+              <caption className="sr-only">{tx("Approval settings")}</caption>
               <thead>
                 <tr className="h-14 border-b border-gms-border bg-gms-page text-gms-body font-semibold text-gms-text">
-                  <th scope="col" className="w-[24%] min-w-[240px] pl-8 pr-4">Menu</th>
-                  <th scope="col" className="w-[200px] px-4">Waiting for approval</th>
-                  <th scope="col" className="w-[180px] px-4" title={canEdit ? undefined : VIEW_ONLY_HINT}>
+                  <th scope="col" className="w-[24%] min-w-[240px] pl-8 pr-4">{tx("Menu")}</th>
+                  <th scope="col" className="w-[200px] px-4">{tx("Waiting for approval")}</th>
+                  <th scope="col" className="w-[180px] px-4" title={canEdit ? undefined : tx(VIEW_ONLY_HINT)}>
                     <span className="inline-flex items-center gap-1.5">
-                      Require approval
+                      {tx("Require approval")}
                       <SaveFlowInfo />
                     </span>
-                    {!canEdit && <span className="ml-2 text-gms-label font-normal text-gms-text-secondary">({VIEW_ONLY_HINT})</span>}
+                    {!canEdit && <span className="ml-2 text-gms-label font-normal text-gms-text-secondary">({tx(VIEW_ONLY_HINT)})</span>}
                   </th>
                 </tr>
               </thead>
@@ -174,10 +176,10 @@ function ApprovalSetupWorkspace({ canEdit }: { canEdit: boolean }) {
         body={
           dialog?.text.lead ? (
             <p>
-              <strong className="font-semibold">{dialog.text.lead}</strong> {dialog.text.body}
+              <strong className="font-semibold">{tx(dialog.text.lead)}</strong> {tx(dialog.text.body)}
             </p>
           ) : (
-            <p>{dialog?.text.body}</p>
+            <p>{tx(dialog?.text.body ?? "")}</p>
           )
         }
         cancelLabel={dialog?.text.cancelLabel ?? "Cancel"}
@@ -203,6 +205,7 @@ export function SettingRow({ menu, setting, canEdit, canOpenApprove, saving, onT
   onToggle: (next: boolean) => void;
 }) {
   const Icon = menu.icon;
+  const tx = useDocText();
   const locked = rowLocked(menu, setting);
   const notAvailable = locked === "not-available";
   // Not-available types read On (Q-AS-04); a loading row shows its last known value only once loaded.
@@ -212,12 +215,12 @@ export function SettingRow({ menu, setting, canEdit, canOpenApprove, saving, onT
       <th scope="row" className="pl-8 pr-4 text-left font-normal">
         <span className="flex items-center gap-3 text-gms-body font-semibold text-gms-text">
           <Icon aria-hidden size={20} strokeWidth={1.5} className="shrink-0" />
-          {menu.label}
+          {tx(menu.label)}
         </span>
       </th>
       <td className="px-4">
         {locked === "loading" ? (
-          <span aria-label="Loading" className="block h-4 w-24 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
+          <span aria-label={tx("Loading")} className="block h-4 w-24 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
         ) : (
           <WaitingCellView menu={menu} waiting={on && !notAvailable ? setting?.waiting : null} canOpenApprove={canOpenApprove} />
         )}
@@ -233,7 +236,7 @@ export function SettingRow({ menu, setting, canEdit, canOpenApprove, saving, onT
             hint={notAvailable ? "Not available yet" : undefined}
             onChange={onToggle}
           />
-          {saving && <LoaderCircle aria-label="Saving" size={14} className="animate-spin text-gms-text-muted" />}
+          {saving && <LoaderCircle aria-label={tx("Saving")} size={14} className="animate-spin text-gms-text-muted" />}
         </span>
       </td>
     </tr>
@@ -250,15 +253,16 @@ const chipClass: Record<ChipTone, string> = {
 
 function StatusChainView({ on }: { on: boolean }) {
   const chain = statusChain(on);
+  const tx = useDocText();
   return (
-    <ol aria-label="Status after Save" className="flex flex-wrap items-center gap-2">
+    <ol aria-label={tx("Status after Save")} className="flex flex-wrap items-center gap-2">
       {chain.map((step, index) => (
         <li key={index} className="flex items-center gap-2">
           {index > 0 && <ArrowRight aria-hidden size={16} className="text-gms-text-muted" />}
           {step.map((chip, chipIndex) => (
             <Fragment key={chip.label}>
               {chipIndex > 0 && <span aria-hidden className="px-1 text-gms-text-muted">/</span>}
-              <span className={cx("inline-flex h-5 items-center rounded-gms-sm px-1.5 text-gms-label font-medium", chipClass[chip.tone])}>{chip.label}</span>
+              <span className={cx("inline-flex h-5 items-center rounded-gms-sm px-1.5 text-gms-label font-medium", chipClass[chip.tone])}>{tx(chip.label)}</span>
             </Fragment>
           ))}
         </li>
@@ -272,11 +276,12 @@ function StatusChainView({ on }: { on: boolean }) {
  * keyboard focus / tap (the button takes focus), so it is not hover-only; the text is the button's description.
  */
 export function SaveFlowInfo() {
+  const tx = useDocText();
   return (
     <span className="group relative inline-flex">
       <button
         type="button"
-        aria-label="What happens when a document is saved"
+        aria-label={tx("What happens when a document is saved")}
         aria-describedby="approval-save-flow"
         className={cx("inline-flex size-5 items-center justify-center rounded-full text-gms-text-muted hover:text-gms-text", focusRing)}
       >
@@ -287,28 +292,30 @@ export function SaveFlowInfo() {
         role="tooltip"
         className="absolute right-0 top-full z-40 mt-2 hidden w-max max-w-[420px] rounded-gms-md border border-gms-border bg-gms-surface p-4 text-left text-gms-label font-normal text-gms-text shadow-gms-overlay group-focus-within:block group-hover:block"
       >
-        <span className="block font-semibold text-gms-text-heading">When a document is saved</span>
-        <span className="mt-3 block font-medium">On</span>
+        <span className="block font-semibold text-gms-text-heading">{tx("When a document is saved")}</span>
+        <span className="mt-3 block font-medium">{tx("On")}</span>
         <span className="mt-1.5 block"><StatusChainView on /></span>
-        <span className="mt-1.5 block text-gms-text-muted">{SAVE_FLOW_ON_TEXT}</span>
-        <span className="mt-3 block font-medium">Off</span>
+        <span className="mt-1.5 block text-gms-text-muted">{tx(SAVE_FLOW_ON_TEXT)}</span>
+        <span className="mt-3 block font-medium">{tx("Off")}</span>
         <span className="mt-1.5 block"><StatusChainView on={false} /></span>
-        <span className="mt-1.5 block text-gms-text-muted">{SAVE_FLOW_OFF_TEXT}</span>
-        <span className="mt-3 block text-gms-text-muted">{SAVE_FLOW_BLOCKED_TEXT}</span>
+        <span className="mt-1.5 block text-gms-text-muted">{tx(SAVE_FLOW_OFF_TEXT)}</span>
+        <span className="mt-3 block text-gms-text-muted">{tx(SAVE_FLOW_BLOCKED_TEXT)}</span>
       </span>
     </span>
   );
 }
 
 function WaitingCellView({ menu, waiting, canOpenApprove }: { menu: ApproveMenu; waiting: number | null | undefined; canOpenApprove: boolean }) {
+  const tx = useDocText();
   const cell = waitingCell(waiting);
-  if (cell.kind === "none-applicable") return <span aria-label="Not applicable" className="text-gms-body text-gms-text-muted">—</span>;
-  if (cell.kind === "zero") return <span className="text-gms-body text-gms-text-muted">No documents</span>;
-  const label = `${cell.text.replace(/ documents?$/, "")} ${menu.label} ${cell.total === 1 ? "document" : "documents"} waiting for approval or sent back`;
-  if (!canOpenApprove || isNotAvailable(menu)) return <span aria-label={label} className="text-gms-body font-semibold text-gms-warning-text">{cell.text}</span>;
+  if (cell.kind === "none-applicable") return <span aria-label={tx("Not applicable")} className="text-gms-body text-gms-text-muted">—</span>;
+  if (cell.kind === "zero") return <span className="text-gms-body text-gms-text-muted">{tx("No documents")}</span>;
+  const label = tx(`${cell.text.replace(/ documents?$/, "")} ${menu.label} ${cell.total === 1 ? "document" : "documents"} waiting for approval or sent back`);
+  const text = tx(cell.text);
+  if (!canOpenApprove || isNotAvailable(menu)) return <span aria-label={label} className="text-gms-body font-semibold text-gms-warning-text">{text}</span>;
   return (
     <Link href={approveMenuHref(menu.slug)} aria-label={label} className={cx("inline-flex items-center gap-1 rounded-gms-sm text-gms-body font-semibold text-gms-warning-text hover:underline", focusRing)}>
-      {cell.text}
+      {text}
       <ChevronRight aria-hidden size={14} />
     </Link>
   );

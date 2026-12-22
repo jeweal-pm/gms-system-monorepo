@@ -110,6 +110,7 @@ export function LabeledCheckbox({ id, label, checked, onChange, locked = false, 
   const hasHint = Boolean(hint) && locked && !readOnly;
   // The hint is always the accessible description; it becomes visible after an attempt to change the locked box.
   const [attempted, setAttempted] = useState(false);
+  const tx = useDocText();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <label htmlFor={id} className={cx("inline-flex items-center gap-2.5 text-gms-body text-gms-text", blocked ? "cursor-default" : "cursor-pointer")}>
@@ -135,11 +136,11 @@ export function LabeledCheckbox({ id, label, checked, onChange, locked = false, 
             )}
           />
         </span>
-        {label}
+        {tx(label)}
       </label>
       {hasHint && (
         <span id={`${id}-hint`} className={cx("text-gms-label text-gms-text-secondary", !attempted && "sr-only")}>
-          {hint}
+          {tx(hint ?? "")}
         </span>
       )}
     </div>

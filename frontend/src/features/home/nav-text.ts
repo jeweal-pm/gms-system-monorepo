@@ -73,6 +73,8 @@ export const NAV_TEXT_KEYS: Readonly<Record<string, NavTextKey>> = {
   Notifications: "notifications",
   "Document Setup": "documentSetup",
   "Approval Setup": "approvalSetup",
+  // Setup › Approval: breadcrumb and tab title of the approval setup page.
+  Approval: "approval",
   "Decimal Setup": "decimalSetup",
   "Company Profile": "companyProfile",
   "User and permission": "userAndPermission",

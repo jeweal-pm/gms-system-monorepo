@@ -38,14 +38,14 @@ const stoneGroup = STONE_PAGES[0]!;
 describe("master, document setup and approve text (FE-I18N-004)", () => {
   it("Stone Master pages use the glossary in the menu, breadcrumbs and tab titles", () => {
     const nav = navTextOf((key) => MESSAGES.th.nav[key], (name) => `${name}ใหม่`);
-    expect(STONE_PAGES.map((page) => nav.label(page.navLabel))).toEqual(["กลุ่มพลอย", "ชื่อพลอย", "ขนาด", "รูปทรง", "สี", "การเจียระไน", "ความสะอาด", "คุณภาพ", "รหัสพลอย"]);
+    expect(STONE_PAGES.map((page) => nav.label(page.navLabel))).toEqual(["กลุ่มอัญมณี", "ชื่ออัญมณี", "ขนาด", "รูปทรง", "สี", "การเจียระไน", "ความสะอาด", "คุณภาพ", "รหัสอัญมณี"]);
     expect(navTextOf((key) => MESSAGES.en.nav[key], (name) => `New ${name}`).label("Stone Group")).toBe("Stone Group");
   });
 
   it("master page text: entity names translate in any letter case or plural; record data stays", () => {
-    expect(th("Add Stone Group")).toBe("เพิ่มกลุ่มพลอย");
-    expect(th("Stone Group List 12")).toBe("รายการกลุ่มพลอย 12");
-    expect(th("Print saved stone group")).toBe("พิมพ์กลุ่มพลอยที่บันทึกแล้ว");
+    expect(th("Add Stone Group")).toBe("เพิ่มกลุ่มอัญมณี");
+    expect(th("Stone Group List 12")).toBe("รายการกลุ่มอัญมณี 12");
+    expect(th("Print saved stone group")).toBe("พิมพ์กลุ่มอัญมณีที่บันทึกแล้ว");
     expect(th("Hide clarities panel")).toBe("ซ่อนแผงความสะอาด");
     expect(th("Keep location")).toBe("เก็บที่เก็บสินค้าไว้");
     expect(th("Delete Blue?")).toBe("ลบ Blue หรือไม่?");
@@ -69,7 +69,7 @@ describe("master, document setup and approve text (FE-I18N-004)", () => {
     expect(en).toContain("Stone Group List 3");
     expect(en).toContain('title="Refresh"');
     const thai = inLocale("th", createElement(PartnerPageHeader, header));
-    for (const text of ["เพิ่มกลุ่มพลอย", "รายการกลุ่มพลอย 3", "สร้างกลุ่มพลอย", "ยกเลิก", "บันทึก", "แก้ไข", "ลบ", 'title="พิมพ์กลุ่มพลอยที่บันทึกแล้ว"', 'title="รีเฟรช"', 'title="คัดลอกกลุ่มพลอย"']) {
+    for (const text of ["เพิ่มกลุ่มอัญมณี", "รายการกลุ่มอัญมณี 3", "สร้างกลุ่มอัญมณี", "ยกเลิก", "บันทึก", "แก้ไข", "ลบ", 'title="พิมพ์กลุ่มอัญมณีที่บันทึกแล้ว"', 'title="รีเฟรช"', 'title="คัดลอกกลุ่มอัญมณี"']) {
       expect(thai).toContain(text);
     }
     expect(inLocale("th", createElement(PartnerPageHeader, { ...header, mode: "view" as const, recordName: "Blue", savedLoaded: true }))).toContain(">Blue</h1>");
@@ -77,7 +77,7 @@ describe("master, document setup and approve text (FE-I18N-004)", () => {
     const list = { data: { pages: [{ items: [{ id: "1", name: "Blue", code: "BL", active: false }] }] }, error: null, isPending: false, isError: false, isSuccess: true, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: async () => undefined, refetch: async () => undefined };
     const drawer = { entity: stoneGroup.entity, open: true, total: 1, query: "", search: "", maxSearchLength: 100, onQueryChange: noop, list, loadErrorMessage: () => "", draft: true, draftSelected: true, selectedId: null, onSelectDraft: noop, onSelectItem: noop, onClose: noop, searchPlaceholder: stoneGroup.searchPlaceholder };
     const panel = inLocale("th", createElement(PartnerDrawer, drawer));
-    for (const text of ["กลุ่มพลอยใหม่", "ยังไม่ได้บันทึก", "ฉบับร่าง", "ไม่ใช้งาน", 'placeholder="ค้นหารหัสหรือชื่อ..."', "Blue", "BL"]) expect(panel).toContain(text);
+    for (const text of ["กลุ่มอัญมณีใหม่", "ยังไม่ได้บันทึก", "ฉบับร่าง", "ไม่ใช้งาน", 'placeholder="ค้นหารหัสหรือชื่อ..."', "Blue", "BL"]) expect(panel).toContain(text);
     expect(inLocale("en", createElement(PartnerDrawer, drawer))).toContain("New stone group");
   });
 
@@ -99,7 +99,7 @@ describe("master, document setup and approve text (FE-I18N-004)", () => {
     expect(english).toContain('placeholder="e.g. PURCHASE ORDER"');
     const dialog = { open: true, title: "Delete Blue?", body: "The stone group will be permanently deleted. This can't be undone. A record that other records use can't be deleted; turn off Active instead.", cancelLabel: "Keep stone group", confirmLabel: "Delete", pendingLabel: "Deleting...", pending: false, onCancel: noop, onConfirm: noop };
     const confirm = inLocale("th", createElement(ConfirmDialog, dialog));
-    for (const text of ["ลบ Blue หรือไม่?", "กลุ่มพลอยจะถูกลบถาวร", "เก็บกลุ่มพลอยไว้"]) expect(confirm).toContain(text);
+    for (const text of ["ลบ Blue หรือไม่?", "กลุ่มอัญมณีจะถูกลบถาวร", "เก็บกลุ่มอัญมณีไว้"]) expect(confirm).toContain(text);
   });
 
   it("Document Setup transactions panel: menu names for document types, codes stay", () => {

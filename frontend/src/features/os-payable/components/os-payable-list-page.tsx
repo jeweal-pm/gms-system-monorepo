@@ -47,6 +47,7 @@ import { OsPayableTable } from "./os-payable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsPayableViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -62,13 +63,15 @@ const serverToday = () => "";
 /** `/account/account-outstanding/payable`: needs outstanding-payable VIEW (the server checks every call). */
 export function OsPayableListPage() {
   const access = useOsPayableAccess();
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  if (!access.view) return <p className={message}>{tx(NO_ACCESS)}</p>;
   return <OsPayableList canPrint={access.print} canExcel={access.excel} canOpenPurchase={access.purchaseView} canOpenPayable={access.payableView} />;
 }
 
 function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: { canPrint: boolean; canExcel: boolean; canOpenPurchase: boolean; canOpenPayable: boolean }) {
   const router = useRouter();
+  const tx = useDocText();
   const pathname = usePathname();
   const params = useSearchParams();
   const nf = useNumberFormat();
@@ -189,7 +192,7 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
     navigate(clearFilters(state));
   };
 
-  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
+  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{tx(NO_ACCESS)}</p>;
 
   const loadFailed = page.isError && !page.data;
 
@@ -229,7 +232,7 @@ function OsPayableList({ canPrint, canExcel, canOpenPurchase, canOpenPayable }: 
 
   return (
     <div className={REPORT_PAGE}>
-      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{tx(PAGE_TITLE)}</h1>
       <CustomizeViewLayout panel={<OsPayableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className={`${REPORT_CARD} print:hidden`}>
           {selected.size > 0 ? (

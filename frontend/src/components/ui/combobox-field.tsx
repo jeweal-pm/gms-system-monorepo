@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useDocText } from "@/i18n/doc-text";
 import { ChevronDown } from "lucide-react";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { cx } from "./button";
@@ -83,6 +84,7 @@ export function ComboboxField({
 }: ComboboxFieldProps) {
   const listId = `${id}-listbox`;
   const common = useTranslations("common");
+  const tx = useDocText();
   const optionIdPrefix = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
@@ -178,7 +180,7 @@ export function ComboboxField({
           readOnly={readOnly}
           disabled={disabled || readOnly}
           value={loading ? "" : shownText}
-          placeholder={readOnly ? undefined : loading ? common("loading") : placeholder}
+          placeholder={readOnly ? undefined : loading ? common("loading") : tx(placeholder)}
           onChange={(event) => {
             setQuery(event.target.value);
             if (!open) setOpen(true);

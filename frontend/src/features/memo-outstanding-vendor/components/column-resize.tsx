@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useTranslations } from "next-intl";
 import { cx, focusRing } from "@/components/ui/button";
 
 /**
@@ -85,6 +86,7 @@ function pick(custom: Record<string, number>, columns: readonly TableColumn[]) {
 /** Drag handle on a header's right edge; arrows resize by 16 px, double click restores the default width. */
 export function ResizeHandle({ label, width, onResize, onReset }: { label: string; width: number; onResize: (width: number) => void; onReset: () => void }) {
   const start = useRef<{ x: number; width: number } | null>(null);
+  const t = useTranslations("columnResizer");
   const onPointerDown = (event: PointerEvent<HTMLSpanElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -106,11 +108,11 @@ export function ResizeHandle({ label, width, onResize, onReset }: { label: strin
     <span
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Resize ${label} column`}
+      aria-label={t("resize", { label })}
       aria-valuenow={width}
       aria-valuemin={MIN_COLUMN_WIDTH}
       tabIndex={0}
-      title="Drag to resize · double click to reset"
+      title={t("hint")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={stop}

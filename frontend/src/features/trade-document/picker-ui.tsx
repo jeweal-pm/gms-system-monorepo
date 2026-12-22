@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, 
 import { SortIcon } from "@/components/ui/sort-icon";
 import { ReportDateRange } from "@/components/ui/report-date-range";
 import { Button, cx, IconButton } from "@/features/quotation/components/ui";
+import { useDocText } from "@/i18n/doc-text";
 import { headCase } from "./table-row";
 import { ItemSelectionBar } from "./item-selection-bar";
 import { useHeadBand } from "./use-head-band";
@@ -367,28 +368,31 @@ export function PickerTh({ title, sub, right, className, rowSpan, sort }: Picker
 
 /** A column group's title over its sub-columns (design: PENDING orange, OUTSTANDING green). */
 export function PickerGroupTh({ title, span, tone }: { title: string; span: number; tone: PickerGroupTone }) {
+  const tx = useDocText();
   return (
     <th scope="colgroup" colSpan={span} className={cx("h-9 px-3 text-center text-sm font-medium", pickerGroupTone[tone].head)}>
-      {headCase(title)}
+      {tx(headCase(title))}
     </th>
   );
 }
 
 export function PickerGroupSubTh({ title, tone, className, sort }: { title: string; tone: PickerGroupTone; className?: string; sort?: PickerSortProps }) {
+  const tx = useDocText();
+  const shown = tx(headCase(title));
   return (
     <th scope="col" aria-sort={ariaSort(sort)} className={cx("h-8 px-3 text-right text-sm font-medium", pickerGroupTone[tone].sub, className)}>
       {sort ? (
         <button
           type="button"
-          aria-label={`Sort by ${headCase(title)}`}
+          aria-label={tx(`Sort by ${headCase(title)}`)}
           onClick={sort.onSort}
           className="inline-flex cursor-pointer flex-row-reverse items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
         >
-          <span>{headCase(title)}</span>
+          <span>{shown}</span>
           <SortIcon direction={sort.direction} className="shrink-0" />
         </button>
       ) : (
-        headCase(title)
+        shown
       )}
     </th>
   );

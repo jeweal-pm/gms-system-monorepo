@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { cx, focusRing } from "./button";
 
 /** One switchable column as the Customize view lists it. */
@@ -14,9 +15,11 @@ export type CustomizeViewColumn<K extends string = string> = { key: K; label: st
  */
 export function ColumnSwitch({ id, label, checked, locked = false, onToggle }: { id: string; label: string; checked: boolean; locked?: boolean; onToggle?: () => void }) {
   const t = useTranslations("customizeView");
+  // i18n FE-I18N-004: column names stay English data (view prefs, tests); the panel shows them in the chosen language.
+  const tx = useDocText();
   return (
     <li className="flex h-[35px] items-center justify-between gap-4">
-      <span id={`${id}-label`} className={cx("truncate text-gms-body", locked ? "text-gms-text-placeholder" : "text-gms-text")}>{label}</span>
+      <span id={`${id}-label`} className={cx("truncate text-gms-body", locked ? "text-gms-text-placeholder" : "text-gms-text")}>{tx(label)}</span>
       <button
         id={id}
         type="button"

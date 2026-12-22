@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, type MouseEvent } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
@@ -48,6 +49,7 @@ const fromControl = (event: MouseEvent) => (event.target as HTMLElement).closest
  */
 export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, selected, onToggle, onOpen }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const showLocation = isShown(prefs, "location");
   const showLot = isShown(prefs, "lot");
   // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
@@ -57,11 +59,11 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Stock card: balance by stone code, location and lot</caption>
+        <caption className="sr-only">{tx("Stock card: balance by stone code, location and lot")}</caption>
         <thead className={pickerHead}>
           <tr>
             <PlainTh rowSpan={2} className="w-14">
-              <span className="sr-only">Select</span>
+              <span className="sr-only">{tx("Select")}</span>
             </PlainTh>
             <PlainTh rowSpan={2} className="w-8 text-right">
               #
@@ -94,7 +96,7 @@ export function StockCardTable({ rows, page, pageSize, prefs, sort, onSort, sele
                 <td className={pickerCheckCell}>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${name}`}
+                    aria-label={tx(`Select ${name}`)}
                     checked={checked}
                     onChange={() => onToggle(row)}
                     className={cx(pickerCheckbox, "cursor-pointer", focusRing)}

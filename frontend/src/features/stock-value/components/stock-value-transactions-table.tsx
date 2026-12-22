@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL } from "@/features/trade-document/table-row";
 import { useHeadBand } from "@/features/trade-document/use-head-band";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
@@ -33,6 +34,7 @@ const hovers = { in: pickerGroupHover.green, out: pickerGroupHover.orange, balan
  */
 export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort, onSort }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const places = nf.weightPlaces;
   // Owner 2026-12-18: fixed-height scroll box like the other reports, so the pager stays on screen.
   const band = useRef<HTMLDivElement>(null);
@@ -41,7 +43,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1500px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Stock value transactions with running balance and current value</caption>
+        <caption className="sr-only">{tx("Stock value transactions with running balance and current value")}</caption>
         <thead className={pickerHead}>
           <tr>
             <PlainTh rowSpan={2} className="w-12 text-right">
@@ -81,7 +83,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
                   ) : (
                     <span className="font-semibold">{number}</span>
                   )}
-                  {row.docTypeLabel && <div className={pickerSub}>{row.docTypeLabel}</div>}
+                  {row.docTypeLabel && <div className={pickerSub}>{tx(row.docTypeLabel)}</div>}
                 </td>
                 <td className={pickerCell}>{formatShortDate(row.docDate)}</td>
                 <td className={cx(pickerCell, row.stockId ? "" : "text-gms-text-muted")}>{stockIdText(row.stockId, row.stockIdExtra)}</td>
@@ -105,7 +107,7 @@ export function StockValueTransactionsTable({ rows, totals, page, pageSize, sort
         <tfoot>
           <tr className="h-10 border-t border-gms-border bg-gms-table-total font-semibold">
             <th scope="row" colSpan={5} className="px-3 py-2 text-left">
-              <span className="pl-[60px]">Total</span>
+              <span className="pl-[60px]">{tx("Total")}</span>
             </th>
             <td className={numCell}>{formatPcs(totals.inPcs)}</td>
             <td className={numCell}>{formatWeight(totals.inWeightCt, places)}</td>

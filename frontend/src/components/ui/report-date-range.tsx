@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { formatDateText, maskDateText, parseDateText } from "./date-input";
 import { MonthCalendar } from "./month-calendar";
 import { CalendarIcon } from "./report-icons";
+import { useDocText } from "@/i18n/doc-text";
 
 /*
  * Report date range (owner Figma 2026-12-03, sizes/states 2026-12-14): one 36 px box "[cal] Start → [cal] Due" that hugs
@@ -48,6 +49,7 @@ function Half({
   }
   const shown = text || placeholder;
   const t = useTranslations("calendar");
+  const tx = useDocText();
   return (
     <div className={part} data-active={active ? "" : undefined} data-side={side}>
       <button
@@ -95,7 +97,7 @@ function Half({
       {value && (
         <button
           type="button"
-          aria-label={`Clear ${label}`}
+          aria-label={`${tx("Clear")} ${label}`}
           data-clear
           className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-[#C7E2E2] text-[#006A70] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 hover:bg-[#9CCFCF] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gms-primary"
           onClick={() => onChange("")}
@@ -157,8 +159,10 @@ export function ReportDateRange({
 }) {
   const [side, setSideState] = useState<Side | null>(defaultSide);
   const t = useTranslations("calendar");
-  const fromPlaceholder = fromPlaceholderProp ?? t("start");
-  const toPlaceholder = toPlaceholderProp ?? t("due");
+  // i18n FE-I18N-004: callers pass English labels (report filters); they are shown in the chosen language.
+  const tx = useDocText();
+  const fromPlaceholder = fromPlaceholderProp === undefined ? t("start") : tx(fromPlaceholderProp);
+  const toPlaceholder = toPlaceholderProp === undefined ? t("due") : tx(toPlaceholderProp);
   const setSide = (next: Side | null) => {
     setSideState(next);
     if (next === null) onClose?.();
@@ -197,13 +201,13 @@ export function ReportDateRange({
     <div
       ref={box}
       role="group"
-      aria-label={label}
+      aria-label={tx(label)}
       data-invalid={invalid ? "" : undefined}
       className={`relative flex h-9 w-fit items-center gap-2 rounded-gms-md border border-gms-border bg-gms-surface px-1 data-[invalid]:border-gms-danger ${className ?? ""}`}
     >
       <Half
         side="from"
-        label={fromLabel}
+        label={tx(fromLabel)}
         placeholder={fromPlaceholder}
         value={from}
         active={side === "from"}
@@ -212,7 +216,7 @@ export function ReportDateRange({
         onChange={onFrom}
       />
       <ArrowRight aria-hidden className="size-4 shrink-0 text-gms-text" />
-      <Half side="to" label={toLabel} placeholder={toPlaceholder} value={to} active={side === "to"} invalid={invalid} onOpen={setSide} onChange={onTo} />
+      <Half side="to" label={tx(toLabel)} placeholder={toPlaceholder} value={to} active={side === "to"} invalid={invalid} onOpen={setSide} onChange={onTo} />
       {side && <RangeCalendar key={side} from={from} to={to} side={side} onPick={pick} anchorRef={box} />}
     </div>
   );

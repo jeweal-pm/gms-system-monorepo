@@ -161,8 +161,8 @@ describe("Setup page text (FE-I18N-004)", () => {
   });
 
   it("a tile that is not available yet says so per language", () => {
-    const tile = { label: "โรงงานพลอย", icon: () => null, color: "stone" as const, variant: "landing" as const };
-    expect(inLocale("th", createElement(SetupTileUnavailable, tile))).toContain('title="โรงงานพลอย ยังไม่พร้อมใช้งาน"');
+    const tile = { label: "โรงงานอัญมณี", icon: () => null, color: "stone" as const, variant: "landing" as const };
+    expect(inLocale("th", createElement(SetupTileUnavailable, tile))).toContain('title="โรงงานอัญมณี ยังไม่พร้อมใช้งาน"');
     expect(inLocale("en", createElement(SetupTileUnavailable, { ...tile, label: "Stone Factory" }))).toContain('title="Stone Factory isn&#x27;t available yet"');
   });
 });

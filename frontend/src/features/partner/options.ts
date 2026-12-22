@@ -34,3 +34,8 @@ export function toSelectOptions(output: PartnerOptionsOutput): SelectOptions {
 export function currencyChoices(currencies: readonly CurrencySelectOption[], current: string): CurrencySelectOption[] {
   return currencies.filter((option) => option.active || option.value === current);
 }
+
+/** i18n FE-I18N-004: `currencyChoices` with the " (inactive)" mark in the chosen language; code and name stay as saved. */
+export function localizedCurrencyChoices(currencies: readonly CurrencySelectOption[], current: string, tx: (text: string) => string): CurrencySelectOption[] {
+  return currencyChoices(currencies, current).map((option) => (option.active ? option : { ...option, label: tx(option.label) }));
+}

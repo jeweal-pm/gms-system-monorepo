@@ -3,6 +3,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cx } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 
 export type SectionOption = { value: string; label: string };
 
@@ -22,6 +23,7 @@ type SectionFilterProps = {
  */
 export function SectionFilter({ options, value, onChange, disabled = false }: SectionFilterProps) {
   const baseId = useId();
+  const tx = useDocText();
   const listId = `${baseId}-list`;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -85,7 +87,7 @@ export function SectionFilter({ options, value, onChange, disabled = false }: Se
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={`Show permissions: ${selected?.label ?? ""}`}
+        aria-label={tx(`Show permissions: ${selected?.label ?? ""}`)}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={(event) => {
@@ -99,7 +101,7 @@ export function SectionFilter({ options, value, onChange, disabled = false }: Se
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary",
         )}
       >
-        <span className="truncate">{selected?.label}</span>
+        <span className="truncate">{tx(selected?.label ?? "")}</span>
         <ChevronDown size={16} aria-hidden className={cx("shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
@@ -108,7 +110,7 @@ export function SectionFilter({ options, value, onChange, disabled = false }: Se
           id={listId}
           role="listbox"
           tabIndex={-1}
-          aria-label="Permission sections"
+          aria-label={tx("Permission sections")}
           aria-activedescendant={`${baseId}-option-${active}`}
           onKeyDown={onListKeyDown}
           className="absolute top-full left-0 z-30 mt-1 max-h-72 min-w-[210px] overflow-y-auto rounded-gms-lg border border-gms-border bg-gms-surface p-1.5 shadow-gms-overlay outline-none"
@@ -130,7 +132,7 @@ export function SectionFilter({ options, value, onChange, disabled = false }: Se
                   isSelected && "font-medium",
                 )}
               >
-                <span className="truncate">{option.label}</span>
+                <span className="truncate">{tx(option.label)}</span>
                 {isSelected && <Check size={16} aria-hidden className="shrink-0 text-gms-text" />}
               </li>
             );

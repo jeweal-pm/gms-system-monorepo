@@ -33,6 +33,7 @@ import { StockCardTable } from "./stock-card-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { StockCardViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -45,13 +46,15 @@ const serverView = () => DEFAULT_VIEW;
 /** `/report/stock-movement/stock-card`: needs stock-card VIEW (the server checks every call). */
 export function StockCardListPage() {
   const access = useStockCardAccess();
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  if (!access.view) return <p className={message}>{tx(NO_ACCESS)}</p>;
   return <StockCardList canPrint={access.print} canExcel={access.excel} />;
 }
 
 function StockCardList({ canPrint, canExcel }: { canPrint: boolean; canExcel: boolean }) {
   const router = useRouter();
+  const tx = useDocText();
   const pathname = usePathname();
   const params = useSearchParams();
   const state = useMemo(() => parseListState(params), [params]);
@@ -126,13 +129,13 @@ function StockCardList({ canPrint, canExcel }: { canPrint: boolean; canExcel: bo
     navigate(clearFilters(state));
   };
 
-  if (isPermissionDenied(cards.error)) return <p className={message}>{NO_ACCESS}</p>;
+  if (isPermissionDenied(cards.error)) return <p className={message}>{tx(NO_ACCESS)}</p>;
 
   const loadFailed = cards.isError && !cards.data;
 
   return (
     <div className={REPORT_PAGE}>
-      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">Stock Card</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{tx("Stock Card")}</h1>
       <CustomizeViewLayout panel={<StockCardViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className={`${REPORT_CARD} print:hidden`}>
           <div className="flex flex-wrap items-start justify-between gap-3">

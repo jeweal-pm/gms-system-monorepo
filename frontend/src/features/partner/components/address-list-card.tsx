@@ -18,6 +18,7 @@ import {
   type PartnerAddressValues,
 } from "../schema";
 import { AddressItem, type AddressLayout } from "./address-item";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Internal view of the form: only the configured address array is touched. */
 type AddressForm = Record<AddressArrayName, AddressFormValue[]>;
@@ -51,6 +52,7 @@ export function AddressListCard<TForm extends FieldValues & PartnerAddressValues
 }: AddressListCardProps<TForm>) {
   const { control, getValues, setValue } = form as unknown as UseFormReturn<AddressForm>;
   const arrayName = type.arrayName;
+  const tx = useDocText();
   const { fields, append, remove } = useFieldArray({ control, name: arrayName, keyName: "fieldKey" });
   const defaultInputs = useRef(new Map<string, HTMLInputElement>());
   const { errors } = useFormState({ control, name: arrayName });
@@ -131,11 +133,11 @@ export function AddressListCard<TForm extends FieldValues & PartnerAddressValues
               )}
             >
               <Plus size={18} aria-hidden />
-              {`Add another ${type.key} address`}
+              {tx(`Add another ${type.key} address`)}
             </button>
             {atLimit && (
               <p id={limitHelpId} className="mt-1.5 text-gms-label text-gms-text-secondary">
-                {`Up to ${ADDRESS_MAX} ${type.key} addresses`}
+                {tx(`Up to ${ADDRESS_MAX} ${type.key} addresses`)}
               </p>
             )}
           </div>

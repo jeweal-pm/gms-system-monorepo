@@ -78,6 +78,8 @@ describe("shell text (FE-I18N-002)", () => {
     expect(th.label("Load to Stock")).toBe("โหลดของเข้าสต๊อก");
     expect(th.label("Memo")).toBe("มีโม่");
     expect(th.label("Memo Receive")).toBe("มีโม่เข้า");
+    expect(th.label("Approval")).toBe("ตั้งค่าการอนุมัติ");
+    expect(translate("en").label("Approval")).toBe("Approval");
     expect(th.label("Memo Return")).toBe("คืนมีโม่เข้า");
     expect(th.label("Memo Out")).toBe("มีโม่ออก");
     expect(th.label("Memo Out Return")).toBe("รับคืนมีโม่ออก");

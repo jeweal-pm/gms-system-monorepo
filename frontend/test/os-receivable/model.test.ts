@@ -12,6 +12,7 @@ import {
   hasFilters,
   isForeign,
   lineSummary,
+  lineSummaryParts,
   pageToClamp,
   parseListState,
   pendingCaption,
@@ -129,6 +130,8 @@ describe("UT-OR-02 due caption", () => {
     expect(lineSummary(SALE_USD)).toBe("3 lines · RB-OV-1 +1");
     expect(lineSummary(SALE_THB_OVERDUE)).toBe("1 line · RU-RO-1500-011");
     expect(lineSummary({ lineCount: 2, firstStoneCode: "", extraStoneCodes: 0 })).toBe("2 lines");
+    expect(lineSummaryParts(SALE_USD)).toEqual({ count: "3 lines", stone: " · RB-OV-1 +1" });
+    expect(lineSummaryParts({ lineCount: 1, firstStoneCode: "", extraStoneCodes: 0 })).toEqual({ count: "1 line", stone: "" });
   });
 });
 

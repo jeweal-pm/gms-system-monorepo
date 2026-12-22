@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button, cx } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import { draftFrom, lastUpdatedText, loadErrorMessage, mapSaveError, toSaveInput
 import { useDecimalSetupQuery, useSaveDecimalSetup } from "./number-format-provider";
 import { choicesFor, exampleText, type DecimalDraft, type DecimalKind } from "./pages";
 import { SelectPopup } from "@/components/ui/select-popup";
+import { useDocText } from "@/i18n/doc-text";
 
 /** Gate (FE-DEC-103, Q-DEC-14): its own `decimal-setup` leaf — VIEW to open, EDIT to change. */
 export const DECIMAL_SETUP_ENTITY = { key: "decimal-setup", singular: "Decimal Setup", plural: "Decimal Setups" };
@@ -34,6 +36,8 @@ export function isDraftDirty(draft: DecimalDraft | null, saved: { weightPlaces: 
 
 function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  const tx = useDocText();
+  const setupText = useTranslations("setup");
   const authUtils = authTrpc.useUtils();
   // The page always re-reads on open so Edit starts from the latest version; the provider shares the result.
   const saved = useDecimalSetupQuery({ refetchOnMount: "always" });
@@ -89,8 +93,8 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 pb-6 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-            <h1 className="text-gms-title font-medium text-gms-text-heading">Decimal Setup</h1>
-            <span className="text-gms-body text-gms-text-secondary">Weight and price decimal places for the whole website</span>
+            <h1 className="text-gms-title font-medium text-gms-text-heading">{tx("Decimal Setup")}</h1>
+            <span className="text-gms-body text-gms-text-secondary">{tx("Weight and price decimal places for the whole website")}</span>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             <Button onClick={() => (dirty ? setPendingDiscard(true) : cancelEdit())} disabled={!editing || saving} className="h-[38px] min-w-[100px]">
@@ -117,10 +121,10 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
           </div>
         )}
         {saved.isError && !setup && <DetailLoadError message={loadErrorMessage(saved.error)} onRetry={() => void saved.refetch()} />}
-        {saved.isPending && <div aria-busy="true" aria-label="Loading decimal setup" className="h-[180px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
+        {saved.isPending && <div aria-busy="true" aria-label={tx("Loading decimal setup")} className="h-[180px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />}
 
         {shown && (
-          <Card className="flex-1" title="Default" titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text">
+          <Card className="flex-1" title={setupText("decimalDefault")} titleId="decimal-default-title" titleClassName="text-gms-heading font-medium text-gms-text">
             <div className="flex flex-col gap-4" aria-live={editing ? "polite" : undefined}>
               <PlacesField id="decimal-weight" label="Weight (cts) decimals" kind="weight" value={shown.weightPlaces} disabled={!editing || saving}
                 onChange={(weightPlaces) => setDraft((current) => (current ? { ...current, weightPlaces } : current))} />
@@ -128,9 +132,9 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
                 onChange={(pricePlaces) => setDraft((current) => (current ? { ...current, pricePlaces } : current))} />
             </div>
             <p className="mt-4 text-gms-body text-gms-text-secondary">
-              Applies to every page. Pieces are always whole numbers; percentages and exchange rates keep their own decimals.
+              {tx("Applies to every page. Pieces are always whole numbers; percentages and exchange rates keep their own decimals.")}
             </p>
-            {updated && <p className="mt-2 text-gms-body text-gms-text-secondary">{updated}</p>}
+            {updated && <p className="mt-2 text-gms-body text-gms-text-secondary">{tx(updated)}</p>}
           </Card>
         )}
       </div>
@@ -150,9 +154,10 @@ function DecimalSetupWorkspace({ access }: { access: PartnerAccess }) {
 }
 
 export function PlacesField({ id, label, kind, value, disabled, onChange }: { id: string; label: string; kind: DecimalKind; value: number; disabled: boolean; onChange: (value: number) => void }) {
+  const tx = useDocText();
   return (
     <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[180px_auto_1fr]">
-      <label htmlFor={id} className="text-gms-body font-medium text-gms-text">{label}</label>
+      <label htmlFor={id} className="text-gms-body font-medium text-gms-text">{tx(label)}</label>
       <select
         id={id}
         value={value}
@@ -167,7 +172,7 @@ export function PlacesField({ id, label, kind, value, disabled, onChange }: { id
         ))}
       </select>
       <SelectPopup />
-      <span className="tabular-nums text-gms-body text-gms-text-secondary">Example {exampleText(kind, value)}</span>
+      <span className="tabular-nums text-gms-body text-gms-text-secondary">{tx(`Example ${exampleText(kind, value)}`)}</span>
     </div>
   );
 }

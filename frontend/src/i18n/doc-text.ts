@@ -20,6 +20,9 @@ const PATTERNS: { key: DocTextKey; re: RegExp; names: string[]; literal: number 
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Placeholders that only ever hold a number ("{n}d overdue", "Page {n}"): matched as digits, so short patterns stay exact. */
+const NUMBER_VALUES = new Set(["n", "days", "first", "last"]);
+
 for (const [key, template] of Object.entries(en.doc) as [DocTextKey, string][]) {
   if (!template.includes("{")) {
     if (!EXACT.has(template)) EXACT.set(template, key);
@@ -32,7 +35,7 @@ for (const [key, template] of Object.entries(en.doc) as [DocTextKey, string][]) 
       const name = /^\{(\w+)\}$/.exec(part)?.[1];
       if (!name) return escapeRe(part);
       names.push(name);
-      return "([\\s\\S]+?)";
+      return NUMBER_VALUES.has(name) ? "(-?[\\d,]+(?:\\.\\d+)?)" : "([\\s\\S]+?)";
     })
     .join("");
   PATTERNS.push({ key, re: new RegExp(`^${source}$`), names, literal: template.replace(/\{\w+\}/g, "").length });
@@ -53,8 +56,11 @@ function navNoun(text: string): NavTextKey | undefined {
 
 export const TX_MAX_LENGTH = 500;
 
-/** Placeholders that hold typed or sample data ("e.g. {example}", a search text, a code): shown as given, never translated. */
-const RAW_VALUES = new Set(["example", "search", "code"]);
+/**
+ * Placeholders that hold typed or sample data ("e.g. {example}", a search text, a code) or formatted values (a quantity, a
+ * money amount, a date, a document reference): shown as given, never translated.
+ */
+const RAW_VALUES = new Set(["example", "search", "code", "qty", "money", "date", "ref", "n", "days", "first", "last"]);
 
 /** The plain translator behind `useDocText` (tested without React). */
 export function docTextOf(t: DocTranslate, nav: (key: NavTextKey) => string): (text: string) => string {
