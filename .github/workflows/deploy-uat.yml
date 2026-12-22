@@ -312,6 +312,18 @@ jobs:
                 | tail -n 30 \
                 | sed -E 's#postgres(ql)?://[^[:space:]]+#postgresql://[redacted]#g; s/(password|token|secret)([=: ]+)[^[:space:],;]+/\1\2[redacted]/Ig' || true
             fi
+            nginx_container="$(docker ps -aq --filter label=com.docker.compose.project=gms --filter label=com.docker.compose.service=nginx | head -n 1)"
+            if [[ -n "$nginx_container" ]]; then
+              echo '--- nginx health probe results ---'
+              docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{range .State.Health.Log}}{{printf "\nexit=%d output=%s" .ExitCode .Output}}{{end}}{{else}}no-healthcheck{{end}}' "$nginx_container" || true
+              echo '--- nginx internal readiness response ---'
+              docker exec "$nginx_container" sh -c 'wget -S -O /dev/null --header="Host: $GMS_PUBLIC_HOST" http://127.0.0.1:8080/nginx-healthz' 2>&1 || true
+              echo '--- nginx recent error lines ---'
+              docker logs --tail=100 "$nginx_container" 2>&1 \
+                | grep -Ei 'error|warn|failed|emerg|crit|permission|upstream' \
+                | tail -n 30 \
+                | sed -E 's/(password|token|secret)([=: ]+)[^[:space:],;]+/\1\2[redacted]/Ig' || true
+            fi
           else
             echo 'Docker is not installed.'
           fi
