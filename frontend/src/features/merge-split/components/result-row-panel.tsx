@@ -10,6 +10,7 @@ import { rowLocationOptions } from "@/features/load-to-stock/components/load-tab
 import { mergeSplitPhotoUrl, uploadMergeSplitPhoto } from "../api";
 import { LOT_MAX, PHOTO_MAX, rowCost, unitLabel, UNIT_COST_PLACES, type MsFormValues, type MsRowValues } from "../form";
 import type { MsAttrs } from "../types";
+import { useDocText } from "@/i18n/doc-text";
 
 const withCurrent = (names: readonly string[], current: string): Option[] => {
   const options = names.map((name) => ({ value: name, label: name }));
@@ -41,12 +42,13 @@ export function MergeSplitRowPanel({ row, index, total, values, locations, curre
   onClose: () => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const cost = rowCost(values, index);
   const merge = values.mode === "MERGE";
   const setAttr = (field: keyof MsAttrs, value: string) => onChange({ attrs: { ...row.attrs, [field]: value } });
   const part = (field: TextPart) => (
-    <Field label={PART_LABEL[field]}>
-      <TextInput compact aria-label={PART_LABEL[field]} maxLength={60} value={row.attrs[field]} onChange={(event) => setAttr(field, event.target.value)} />
+    <Field label={tx(PART_LABEL[field])}>
+      <TextInput compact aria-label={tx(PART_LABEL[field])} maxLength={60} value={row.attrs[field]} onChange={(event) => setAttr(field, event.target.value)} />
     </Field>
   );
 
@@ -55,7 +57,7 @@ export function MergeSplitRowPanel({ row, index, total, values, locations, curre
       index={index}
       total={total}
       readOnly={readOnly}
-      title={row.attrs.stoneCode || (row.stockId ? `Stock ID ${row.stockId}` : "Result row")}
+      title={row.attrs.stoneCode || (row.stockId ? `Stock ID ${row.stockId}` : tx("Result row"))}
       nextRowDisabled={index >= total - 1}
       onPrev={onPrev}
       onNext={onNext}
@@ -64,59 +66,59 @@ export function MergeSplitRowPanel({ row, index, total, values, locations, curre
       onClose={onClose}
     >
       <div key={row.key} data-editor-row={index} className="space-y-1">
-        {merge && <p className="pt-3 text-xs text-[#6B7480]">Merged row · pcs and weight are the sum of the picked stocks</p>}
-        <EditorSection title="Info">
+        {merge && <p className="pt-3 text-xs text-[#6B7480]">{tx("Merged row · pcs and weight are the sum of the picked stocks")}</p>}
+        <EditorSection title={tx("Info")}>
           <div>
-            <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder="Auto" /></Field>
-            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">Assigned when the document is applied</p>}
+            <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder={tx("Auto")} /></Field>
+            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Assigned when the document is applied")}</p>}
           </div>
           <Field label="Lot" error={errors.lot}><TextInput compact aria-label="Lot" maxLength={LOT_MAX} value={row.lot} onChange={(event) => onChange({ lot: event.target.value })} /></Field>
-          <Field label="Location" required error={errors.location}>
+          <Field label={tx("Location")} required error={errors.location}>
             <SelectMenu compact portal value={row.location} placeholder="Select location" options={rowLocationOptions(locations, row.location)} onChange={(location) => onChange({ location })} />
           </Field>
         </EditorSection>
-        <EditorSection title="Stone">
-          <Field label="Stone Code" className="col-span-2"><ReadonlyBox compact value={row.attrs.stoneCode} placeholder="—" /></Field>
+        <EditorSection title={tx("Stone")}>
+          <Field label={tx("Stone Code")} className="col-span-2"><ReadonlyBox compact value={row.attrs.stoneCode} placeholder="—" /></Field>
           {part("stone")}
           {part("shape")}
           {part("size")}
         </EditorSection>
-        <EditorSection title="Stone Quality">
+        <EditorSection title={tx("Stone Quality")}>
           {part("color")}
           {part("clarity")}
           {part("cutting")}
           {part("quality")}
         </EditorSection>
-        <EditorSection title="Certificate">
-          <Field label="Cer Type">
+        <EditorSection title={tx("Certificate")}>
+          <Field label={tx("Cer Type")}>
             <SelectMenu compact portal value={row.attrs.cerType} options={withCurrent(CER_TYPES.map((option) => option.value), row.attrs.cerType)} onChange={(value) => setAttr("cerType", value)} />
           </Field>
-          <Field label="Cer No.">
-            <TextInput compact aria-label="Cer No." maxLength={60} value={row.attrs.cerNo} onChange={(event) => setAttr("cerNo", event.target.value)} />
+          <Field label={tx("Cer No.")}>
+            <TextInput compact aria-label={tx("Cer No.")} maxLength={60} value={row.attrs.cerNo} onChange={(event) => setAttr("cerNo", event.target.value)} />
           </Field>
         </EditorSection>
-        <EditorSection title="Quantity & Price">
+        <EditorSection title={tx("Quantity & Price")}>
           <Field label="PCS" required error={errors.pcs}>
             <NumberInput compact decimals={0} value={row.pcs} readOnly={merge} onChange={(event) => onChange({ pcs: event.target.value })} />
           </Field>
-          <Field label="Weight (cts)" required error={errors.weightCt}>
+          <Field label={tx("Weight (cts)")} required error={errors.weightCt}>
             <NumberInput compact decimals={nf.weightInputDecimals} value={row.weightCt} readOnly={merge} onChange={(event) => onChange({ weightCt: event.target.value })} />
           </Field>
-          <Field label="Price Unit"><ReadonlyBox compact value={unitLabel(cost.unit)} /></Field>
-          <Field label="Price"><ReadonlyBox compact value={`${nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} ${currency}`} /></Field>
-          <Field label="Stock Price" required error={errors.stockPrice}>
+          <Field label={tx("Price Unit")}><ReadonlyBox compact value={tx(unitLabel(cost.unit))} /></Field>
+          <Field label={tx("Price")}><ReadonlyBox compact value={`${nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} ${currency}`} /></Field>
+          <Field label={tx("Stock Price")} required error={errors.stockPrice}>
             <NumberInput compact decimals={2} suffix={currency} value={row.stockPrice} placeholder="0.00" onChange={(event) => onChange({ stockPrice: event.target.value })} />
           </Field>
-          <Field label="Sale Price" required error={errors.salePrice}>
+          <Field label={tx("Sale Price")} required error={errors.salePrice}>
             <NumberInput compact decimals={2} suffix={currency} value={row.salePrice} placeholder="0.00" onChange={(event) => onChange({ salePrice: event.target.value })} />
           </Field>
         </EditorSection>
-        <EditorSection title={`Photos ${row.photoIds.length} / ${PHOTO_MAX}`}>
+        <EditorSection title={`${tx("Photos")} ${row.photoIds.length} / ${PHOTO_MAX}`}>
           <div className="col-span-2">
             <RowPhotos photoIds={row.photoIds} readOnly={readOnly} rowKey={row.key} onChange={(photoIds) => onChange({ photoIds })} upload={(file) => uploadMergeSplitPhoto(file)} photoUrl={mergeSplitPhotoUrl} />
           </div>
         </EditorSection>
-        <EditorSection title="Item Note">
+        <EditorSection title={tx("Item Note")}>
           <RowNoteField value={row.itemNote} readOnly={readOnly} onChange={(itemNote) => onChange({ itemNote })} />
         </EditorSection>
       </div>

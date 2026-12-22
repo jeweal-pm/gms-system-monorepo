@@ -6,6 +6,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { cx, NumberInput, TextInput } from "@/features/quotation/components/ui";
 import { diff, nextStoneSort, sanitize, sortByStoneCode, type AdjustmentLine, type StoneSort } from "../form";
 import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
+import { useDocText } from "@/i18n/doc-text";
 
 export const EMPTY_ROW_TEXT = "Empty row · click to pick from stock";
 export type PhysicalField = "physicalPcs" | "physicalWeightCt" | "physicalPrice" | "remark";
@@ -39,6 +40,7 @@ export type AdjustmentTableProps = {
  */
 export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onSelect, onSelectAll, onChange, onRemove, onPick }: AdjustmentTableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const [sort, setSort] = useState<StoneSort>(null);
   const numberOf = new Map(lines.map((line, index) => [line.key, index + 1]));
   const view = sortByStoneCode(lines, sort);
@@ -47,35 +49,35 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
 
   return (
     <div className="overflow-x-auto rounded-lg">
-      <table className="w-full min-w-[1400px] border-collapse text-sm text-[#1C252E]" aria-label="Adjustment rows">
+      <table className="w-full min-w-[1400px] border-collapse text-sm text-[#1C252E]" aria-label={tx("Adjustment rows")}>
         <thead className={cx("text-left", TABLE_HEAD)}>
           <tr>
             <th rowSpan={2} scope="col" className="w-10 px-3 py-3">
-              <input type="checkbox" aria-label="Select all adjustment rows" className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={!editable || lines.length === 0} onChange={() => onSelectAll(!allChecked)} />
+              <input type="checkbox" aria-label={tx("Select all adjustment rows")} className="size-5 accent-[#0E5E63]" checked={allChecked} disabled={!editable || lines.length === 0} onChange={() => onSelectAll(!allChecked)} />
             </th>
-            <th rowSpan={2} scope="col" className="w-8 px-1 py-3"><span className="sr-only">Remove</span></th>
+            <th rowSpan={2} scope="col" className="w-8 px-1 py-3"><span className="sr-only">{tx("Remove")}</span></th>
             <th rowSpan={2} scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
             <th rowSpan={2} scope="col" aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : "none"} className="min-w-[300px] px-3 py-3 font-medium">
               <button type="button" onClick={() => setSort(nextStoneSort)} className="inline-flex items-center gap-2 text-left">
                 <span className="leading-tight">
-                  <span className="block">Stone code</span>
-                  <span className="block text-[11px] font-normal text-[#6B7480]">Stock ID · lot</span>
+                  <span className="block">{tx("Stone code")}</span>
+                  <span className="block text-[11px] font-normal text-[#6B7480]">{tx("Stock ID · lot")}</span>
                 </span>
                 <ChevronsUpDown aria-hidden className={cx("size-3", sort ? "text-[#1C252E]" : "text-[#95A0A9]")} />
               </button>
             </th>
             {GROUPS.map((group) => (
               <th key={group} colSpan={3} scope="colgroup" className={cx("px-3 py-4 text-center font-medium", GROUP_TONE[group].head)}>
-                {GROUP_LABEL[group]}
+                {tx(GROUP_LABEL[group])}
               </th>
             ))}
-            <th rowSpan={2} scope="col" className="min-w-[220px] px-2 py-3 font-medium">Remark</th>
+            <th rowSpan={2} scope="col" className="min-w-[220px] px-2 py-3 font-medium">{tx("Remark")}</th>
           </tr>
           <tr>
             {GROUPS.flatMap((group) =>
               SUBS.map((label) => (
                 <th key={`${group}-${label}`} scope="col" className={cx("px-2 py-3 text-right font-medium", GROUP_TONE[group].sub, label === "Price" ? "w-[130px]" : "w-[90px]")}>
-                  {label}
+                  {tx(label)}
                 </th>
               )),
             )}
@@ -101,7 +103,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
             return (
               <tr key={`empty-${number}`} className={TABLE_ROW} data-empty-row="">
                 <td className="px-3 py-4">
-                  <input type="checkbox" aria-label={`Select empty row ${number}`} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
+                  <input type="checkbox" aria-label={tx(`Select empty row ${number}`)} className="size-5 accent-[#0E5E63]" disabled checked={false} readOnly />
                 </td>
                 <td className="px-1 py-3.5">
                   <span aria-hidden className="text-[#E74C50]"><CircleMinus className="size-5" /></span>
@@ -110,7 +112,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
                 <td colSpan={COLUMNS - 3} className="p-0">
                   {editable ? (
                     <button type="button" onClick={onPick} className="block h-10 w-full px-3 text-left text-sm text-[#95A0A9]">
-                      {EMPTY_ROW_TEXT}
+                      {tx(EMPTY_ROW_TEXT)}
                     </button>
                   ) : (
                     <span className="block h-10" />
@@ -146,6 +148,7 @@ function AdjustmentRow({
   editable: boolean;
   nf: ReturnType<typeof useNumberFormat>;
 } & Pick<AdjustmentTableProps, "onSelect" | "onChange" | "onRemove">) {
+  const tx = useDocText();
   const dPcs = diff(line.physicalPcs, line.stockPcs, 0);
   const dCts = diff(line.physicalWeightCt, line.stockWeightCt, 3);
   const dPrice = diff(line.physicalPrice, line.stockPrice, 2);
@@ -161,10 +164,10 @@ function AdjustmentRow({
     <>
       <tr className={TABLE_ROW} {...rowState({ checked, error: Boolean(error) })} aria-selected={checked} data-row-key={line.key}>
         <td className="px-3 py-4">
-          <input type="checkbox" aria-label={`Select ${line.stockId}`} className="size-5 accent-[#0E5E63]" checked={checked} disabled={!editable} onChange={(event) => onSelect(line.key, event.target.checked)} />
+          <input type="checkbox" aria-label={tx(`Select ${line.stockId}`)} className="size-5 accent-[#0E5E63]" checked={checked} disabled={!editable} onChange={(event) => onSelect(line.key, event.target.checked)} />
         </td>
         <td className="px-1 py-3.5">
-          <button type="button" aria-label={`Remove ${line.stockId}`} disabled={!editable} onClick={() => onRemove(line.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
+          <button type="button" aria-label={tx(`Remove ${line.stockId}`)} disabled={!editable} onClick={() => onRemove(line.key)} className="text-[#E74C50] disabled:text-[#F3A5A7]">
             <CircleMinus className="size-5" />
           </button>
         </td>
@@ -183,7 +186,7 @@ function AdjustmentRow({
         <td className={stock}>{nf.weight(line.stockWeightCt)} cts</td>
         <td className={stock}>
           {nf.unitPrice(line.stockPrice)}
-          <div className="mt-1 text-xs text-[#6B7480]">per {unit}</div>
+          <div className="mt-1 text-xs text-[#6B7480]">{tx(`per ${unit}`)}</div>
         </td>
         <td className={physical}>
           <NumberInput compact decimals={0} aria-label={`${line.stockId} Physical Pcs`} placeholder="0" value={line.physicalPcs} readOnly={!editable} onChange={edit("physicalPcs", 0)} className={cellInput} />
@@ -198,13 +201,13 @@ function AdjustmentRow({
         {diffCell(dCts, dCts === null ? "" : nf.weight(dCts))}
         {diffCell(dPrice, dPrice === null ? "" : nf.unitPrice(dPrice))}
         <td className="px-2 py-3">
-          <TextInput compact aria-label={`${line.stockId} Remark`} maxLength={250} autoComplete="off" placeholder="Remark" value={line.remark} readOnly={!editable} onChange={edit("remark", 0)} className={cellInput} />
+          <TextInput compact aria-label={`${line.stockId} ${tx("Remark")}`} maxLength={250} autoComplete="off" placeholder={tx("Remark")} value={line.remark} readOnly={!editable} onChange={edit("remark", 0)} className={cellInput} />
         </td>
       </tr>
       {error && (
         <tr className="bg-white">
           <td colSpan={COLUMNS} className="px-12 pb-2 shadow-[inset_3px_0_0_#D9535C] text-xs text-[#E5484D]" role="alert">
-            Row {number}: {error}
+            {tx(`Row ${number}: ${error}`)}
           </td>
         </tr>
       )}

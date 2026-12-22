@@ -13,7 +13,7 @@ describe("Split group rows pin their actions in the locked columns", () => {
       expect(source).toContain('<td data-group-split className="gms-end2 bg-[#F9F9F9] px-3 py-3 text-right">');
       expect(source).toContain('<td data-group-remove className="gms-end bg-[#F9F9F9] px-3 py-3">');
       const split = source.indexOf("data-group-split");
-      expect(source.indexOf("<Plus className=\"size-4\" /> Split", split)).toBeGreaterThan(split);
+      expect(source.indexOf("<Plus className=\"size-4\" /> {tx(\"Split\")}", split)).toBeGreaterThan(split);
       expect(source.indexOf("<Trash2 className=\"size-4\" />", split)).toBeGreaterThan(source.indexOf("data-group-remove"));
     });
   }

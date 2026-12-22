@@ -28,6 +28,7 @@ import type { PurchaseLineRef } from "../types";
 import { GradeCell, StoneCell } from "./cells";
 import { priceSub } from "./load-source-table";
 import { stoneFilterDefs, usePickerFilters } from "@/features/trade-document/picker-filters";
+import { useDocText } from "@/i18n/doc-text";
 
 export const PICKER_EMPTY_TEXT = "No purchase lines left to load";
 export const PICKER_SEARCH_PLACEHOLDER = "Search PU no., stone code, lot, cer no.";
@@ -63,6 +64,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
   onConfirm: (picked: PurchaseLineRef[]) => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const titleId = useId();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -157,8 +159,8 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
           {search$.isError && (
             <tr>
               <td colSpan={12} className="py-16 text-center">
-                <p role="alert" className="text-[#E5484D]">{loadLoadError(search$.error, "purchase lines")}</p>
-                <Button size="sm" className="mt-3" onClick={() => void search$.refetch()}>Retry</Button>
+                <p role="alert" className="text-[#E5484D]">{tx(loadLoadError(search$.error, "purchase lines"))}</p>
+                <Button size="sm" className="mt-3" onClick={() => void search$.refetch()}>{tx("Retry")}</Button>
               </td>
             </tr>
           )}
@@ -170,7 +172,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
                 <td className={pickerCheckCell}>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${item.stoneCode || "line"} from ${item.purchase.docNo}`}
+                    aria-label={tx(`Select ${item.stoneCode || "line"} from ${item.purchase.docNo}`)}
                     className={pickerCheckbox}
                     checked={on}
                     onChange={() => toggle(item.purchaseLineId)}
@@ -186,7 +188,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
                   {/* Design 148: "New on load" (the Stock ID is issued on save) with the lot chip. */}
                   <div className="font-medium">{item.stoneCode || "—"}</div>
                   <div className={cx(pickerSub, "flex flex-wrap items-center gap-1.5")}>
-                    <span>New on load</span>
+                    <span>{tx("New on load")}</span>
                     {item.lot && <span aria-hidden>·</span>}
                     {item.lot && <PickerLot>{item.lot}</PickerLot>}
                   </div>
@@ -201,14 +203,14 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
                       <div className={pickerSub}>{item.cerNo}</div>
                     </>
                   ) : (
-                    <span className="text-xs text-gms-text-secondary">No certificate</span>
+                    <span className="text-xs text-gms-text-secondary">{tx("No certificate")}</span>
                   )}
                 </td>
                 <td className={cx(pickerCell, "text-right tabular-nums")}>{item.remainingPcs}</td>
                 <td className={cx(pickerCell, "text-right tabular-nums")}>{nf.weight(item.remainingWeightCt)}</td>
                 <td className={cx(pickerCell, "text-right tabular-nums")}>
                   {nf.unitPrice(item.unitPrice)} {item.purchase.currency}
-                  <div className={pickerSub}>{priceSub(item, companyCurrency)}</div>
+                  <div className={pickerSub}>{tx(priceSub(item, companyCurrency))}</div>
                 </td>
                 <td className={cx(pickerCell, "text-right tabular-nums")}>
                   {nf.money(item.remainingAmountBase)}

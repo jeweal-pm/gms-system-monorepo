@@ -7,6 +7,7 @@ import { formatDate } from "@/features/quotation/lib/format";
 import { shortDate } from "@/features/approve-center/model";
 import { money, originalCurrencyText, overdueDays, REMARK_MAX, rowBalanceOf, settlementTotals, type SettlementLabels, type SettlementRow } from "../form";
 import { MoneyInput } from "./money-input";
+import { useDocText } from "@/i18n/doc-text";
 
 type Labels = Pick<SettlementLabels, "idPrefix" | "amountField" | "amount" | "documentNo" | "tableCaption" | "balanceLeft" | "emptyTable" | "messages">;
 
@@ -56,25 +57,26 @@ export function SettlementTable({
   onRemarkChange: (index: number, value: string) => void;
   onRemove: (index: number) => void;
 }) {
+  const tx = useDocText();
   const totals = settlementTotals(rows);
   const th = "h-14 px-3 text-left text-[13px] font-medium whitespace-nowrap text-[#1C252E]";
   const td = "border-b border-gms-border px-3 py-2 align-top";
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">
       <table className="w-full min-w-[900px] border-collapse text-sm text-[#1C252E]">
-        <caption className="sr-only">{labels.tableCaption}</caption>
+        <caption className="sr-only">{tx(labels.tableCaption)}</caption>
         <thead className="bg-[#EEF0F2]">
           <tr>
-            {!readOnly && <th scope="col" className={cx(th, "w-6")}><span className="sr-only">Remove</span></th>}
+            {!readOnly && <th scope="col" className={cx(th, "w-6")}><span className="sr-only">{tx("Remove")}</span></th>}
             <th scope="col" className={cx(th, "w-10")}>#</th>
-            <th scope="col" className={th}>{labels.documentNo}</th>
-            <th scope="col" className={cx(th, "text-right")}>Outstanding</th>
+            <th scope="col" className={th}>{tx(labels.documentNo)}</th>
+            <th scope="col" className={cx(th, "text-right")}>{tx("Outstanding")}</th>
             <th scope="col" className={cx(th, "w-[180px] text-right")}>
-              {labels.amount}
+              {tx(labels.amount)}
               {!readOnly && <span className="text-gms-danger"> *</span>}
             </th>
-            <th scope="col" className={cx(th, "text-right")}>Balance</th>
-            <th scope="col" className={th}>Remark</th>
+            <th scope="col" className={cx(th, "text-right")}>{tx("Balance")}</th>
+            <th scope="col" className={th}>{tx("Remark")}</th>
           </tr>
         </thead>
         <tbody>
@@ -82,8 +84,8 @@ export function SettlementTable({
             <tr>
               <td colSpan={readOnly ? 6 : 7} className="py-12 text-center text-gms-text-secondary">
                 <Inbox aria-hidden className="mx-auto mb-2 size-8 text-gms-text-muted" />
-                <span className="block font-medium text-[#1C252E]">No data</span>
-                <span className="block text-xs">{labels.emptyTable}</span>
+                <span className="block font-medium text-[#1C252E]">{tx("No data")}</span>
+                <span className="block text-xs">{tx(labels.emptyTable)}</span>
               </td>
             </tr>
           ) : (
@@ -98,7 +100,7 @@ export function SettlementTable({
                 <tr key={row.key} data-row={index} className={cx("gms-tint", error ? "bg-[#FDECEC]" : "bg-white")}>
                   {!readOnly && (
                     <td className={td}>
-                      <button type="button" aria-label={`Remove ${row.docNo}`} onClick={() => onRemove(index)} className="mt-2 text-[#E74C50] hover:text-[#DF1016]">
+                      <button type="button" aria-label={tx(`Remove ${row.docNo}`)} onClick={() => onRemove(index)} className="mt-2 text-[#E74C50] hover:text-[#DF1016]">
                         <MinusCircle aria-hidden className="size-4" />
                       </button>
                     </td>
@@ -113,8 +115,8 @@ export function SettlementTable({
                       <span className="font-medium">{row.docNo}</span>
                     )}
                     <span className="mt-0.5 block text-xs text-gms-text-secondary">
-                      {shortDate(row.docDate)} · due {shortDate(row.dueDate)}
-                      {late > 0 && <span className="text-[#DF1016]"> · {late} d overdue</span>}
+                      {shortDate(row.docDate)} · {tx(`due ${shortDate(row.dueDate)}`)}
+                      {late > 0 && <span className="text-[#DF1016]"> · {tx(`${late} d overdue`)}</span>}
                     </span>
                   </td>
                   <td className={cx(td, "text-right tabular-nums")}>
@@ -127,7 +129,7 @@ export function SettlementTable({
                     ) : (
                       <>
                         <MoneyInput
-                          aria-label={`${labels.amount} for ${row.docNo}`}
+                          aria-label={tx(`${labels.amount} for ${row.docNo}`)}
                           name={`lines.${index}.${labels.amountField}`}
                           value={row.amount}
                           onValueChange={(value) => onAmountChange(index, value)}
@@ -136,7 +138,7 @@ export function SettlementTable({
                         />
                         {error && (
                           <span id={errorId} className="mt-1 block text-left text-xs text-[#DF1016]">
-                            {error}
+                            {tx(error)}
                           </span>
                         )}
                       </>
@@ -144,17 +146,17 @@ export function SettlementTable({
                   </td>
                   <td className={cx(td, "text-right tabular-nums")}>
                     <span className={cx("block pt-2 font-medium", sub.over && "text-[#DF1016]")}>{money(balance)}</span>
-                    <span className={cx("block text-xs", sub.over ? "text-[#DF1016]" : "text-gms-text-secondary")}>{sub.text}</span>
+                    <span className={cx("block text-xs", sub.over ? "text-[#DF1016]" : "text-gms-text-secondary")}>{tx(sub.text)}</span>
                   </td>
                   <td className={td}>
                     {readOnly ? (
                       <span className="block pt-2">{row.remark.trim() || "–"}</span>
                     ) : (
                       <input
-                        aria-label={`Remark for ${row.docNo}`}
+                        aria-label={tx(`Remark for ${row.docNo}`)}
                         value={row.remark}
                         maxLength={REMARK_MAX}
-                        placeholder="Remark"
+                        placeholder={tx("Remark")}
                         onChange={(event) => onRemarkChange(index, event.target.value)}
                         className="h-10 w-full rounded-gms-md border border-gms-border px-3 text-sm outline-none focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20"
                       />
@@ -169,7 +171,7 @@ export function SettlementTable({
           <tfoot className="bg-[#F4F6F8] font-medium">
             <tr>
               <td className="px-3 py-3" colSpan={readOnly ? 2 : 3}>
-                Total
+                {tx("Total")}
               </td>
               <td className="px-3 py-3 text-right tabular-nums">{money(totals.outstanding)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(totals.amount)}</td>

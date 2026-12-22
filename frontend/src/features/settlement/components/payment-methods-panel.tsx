@@ -30,6 +30,7 @@ import {
 import { BankAccountSelect, type BankAccountChoices } from "./bank-account-select";
 import { MoneyInput } from "./money-input";
 import { SlipAttachment } from "./slip-attachment";
+import { useDocText } from "@/i18n/doc-text";
 
 /** INV-20261204-001 P-8: the Bank Date box keeps a fixed width for "dd/mm/yyyy" + the calendar button. */
 export const PAID_DATE_WRAPPER = "w-[150px] shrink-0";
@@ -76,6 +77,7 @@ export function PaymentMethodsPanel({
   uploadSlip?: (file: File) => Promise<string>;
   slipUrl?: (fileId: string) => string;
 }) {
+  const tx = useDocText();
   const locked = methodsLocked(grandTotal);
   const shown = effectivePayments(payments, grandTotal);
   const status = splitStatus([...payments], grandTotal);
@@ -83,10 +85,10 @@ export function PaymentMethodsPanel({
   return (
     <section aria-labelledby="payment-methods-title" className="flex w-full flex-col gap-4">
       <h2 id="payment-methods-title" className="flex h-9 items-center text-base font-medium text-[#1C252E]">
-        Payment Methods
+        {tx("Payment Methods")}
       </h2>
       <div className="flex h-20 items-center justify-between rounded-[8px] bg-[#1C252E] px-5 text-white">
-        <span className="text-base font-medium">Grand Total</span>
+        <span className="text-base font-medium">{tx("Grand Total")}</span>
         <span className="tabular-nums">
           <span data-testid="grand-total" className="text-[32px] leading-10 font-semibold">{money(toFixed(grandTotal))}</span>
           <span className="ml-2 text-base font-medium">{currency}</span>
@@ -95,7 +97,7 @@ export function PaymentMethodsPanel({
 
       {!readOnly && locked && (
         <p className="flex items-start gap-2 rounded-gms-md border border-dashed border-[#E3E6EA] bg-[#F6F7F8] p-3 text-xs text-gms-text-secondary">
-          <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" /> {labels.lockedNotice}
+          <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" /> {tx(labels.lockedNotice)}
         </p>
       )}
 
@@ -110,7 +112,7 @@ export function PaymentMethodsPanel({
       )}
 
       <fieldset disabled={readOnly || locked} className="flex flex-col gap-3">
-        <legend className="sr-only">Payment methods</legend>
+        <legend className="sr-only">{tx("Payment methods")}</legend>
         {visible.map((payment, index) => (
           <MethodBlock
             key={payment.method}
@@ -149,7 +151,7 @@ export function PaymentMethodsPanel({
           }
         />
       )}
-      {!readOnly && <p className="text-xs text-gms-text-secondary">{methodsHelper([...payments])}</p>}
+      {!readOnly && <p className="text-xs text-gms-text-secondary">{tx(methodsHelper([...payments]))}</p>}
     </section>
   );
 }
@@ -167,6 +169,7 @@ function SplitPanel({
   failed: boolean;
   onAction: (kind: "add" | "use-grand-total") => void;
 }) {
+  const tx = useDocText();
   const text = splitText(status, payments, amountWord);
   return (
     <div
@@ -179,21 +182,21 @@ function SplitPanel({
         <div className={cx("h-1 rounded", failed ? "bg-[#DF1016]" : "bg-[#F5A524]")} style={{ width: `${Math.round(status.ratio * 100)}%` }} />
       </div>
       <p>
-        <strong>{text.lead}</strong>
-        {text.body}
+        <strong>{text.lead}</strong> {tx(text.body.trim())}
       </p>
       {text.action && (
         <button type="button" onClick={() => onAction(text.action!.kind)} className="mt-1 block text-xs font-medium text-[#0E5E63] hover:underline">
-          {text.action.label}
+          {tx(text.action.label)}
         </button>
       )}
-      <p className="mt-1 text-gms-text-secondary">{text.hint}</p>
+      <p className="mt-1 text-gms-text-secondary">{tx(text.hint)}</p>
     </div>
   );
 }
 
 /** INV-20261204-001 P-3: the menu closes on Esc (focus back on the button) and on a click outside, as other menus do. */
 function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method: PaymentMethod) => void }) {
+  const tx = useDocText();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLUListElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -210,7 +213,7 @@ function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method:
         onClick={() => setOpen((value) => !value)}
         className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#EDEDED] px-4 text-sm font-medium text-[#1C252E] hover:bg-[#F6F7F8]"
       >
-        <Plus aria-hidden className="size-4" /> Add method
+        <Plus aria-hidden className="size-4" /> {tx("Add method")}
       </button>
       {open && (
         <ul ref={menuRef} role="menu" className="absolute z-20 mt-1 w-64 rounded-gms-md border border-gms-border bg-white py-1 shadow-lg">
@@ -225,7 +228,7 @@ function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method:
                 }}
                 className="w-full px-3 py-2 text-left text-sm hover:bg-[#F6F7F8]"
               >
-                {METHOD_LABELS[method]}
+                {tx(METHOD_LABELS[method])}
               </button>
             </li>
           ))}
@@ -236,9 +239,10 @@ function AddMethod({ unused, onAdd }: { unused: PaymentMethod[]; onAdd: (method:
 }
 
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  const tx = useDocText();
   return message ? (
     <span id={id} className="mt-1 block text-xs text-[#DF1016]">
-      {message}
+      {tx(message)}
     </span>
   ) : null;
 }
@@ -282,7 +286,8 @@ function MethodBlock({
   slipUrl?: (fileId: string) => string;
   first: boolean;
 }) {
-  const label = METHOD_LABELS[payment.method];
+  const tx = useDocText();
+  const label = tx(METHOD_LABELS[payment.method]);
   const name = (field: string) => `payments.${index}.${field}`;
   const error = (field: string) => errors.get(name(field));
   const id = (field: string) => `${idPrefix}-${payment.method}-${field}`;
@@ -310,14 +315,14 @@ function MethodBlock({
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-medium text-[#1C252E]">{label}</span>
         {canRemove && (
-          <button type="button" aria-label={`Remove ${label}`} onClick={onRemove} className="text-gms-text-muted hover:text-[#1C252E]">
+          <button type="button" aria-label={`${tx("Remove")} ${label}`} onClick={onRemove} className="text-gms-text-muted hover:text-[#1C252E]">
             <X aria-hidden className="size-4" />
           </button>
         )}
       </div>
       <div className="flex items-center gap-2">
         <MoneyInput
-          aria-label={`${label} amount`}
+          aria-label={`${label} ${tx("amount")}`}
           name={name("amount")}
           value={payment.amount}
           suffix={currency}
@@ -326,7 +331,7 @@ function MethodBlock({
         />
         {showFill && (
           <button type="button" onClick={onFill} className="shrink-0 text-xs font-medium text-[#0E5E63] hover:underline">
-            Fill
+            {tx("Fill")}
           </button>
         )}
       </div>
@@ -345,11 +350,11 @@ function MethodBlock({
           />
           <div className="text-xs font-medium text-[#1C252E]">
             <span>
-              Date &amp; Time<span className="text-gms-danger"> *</span>
+              {tx("Date & Time")}<span className="text-gms-danger"> *</span>
             </span>
             <div className="mt-1 flex gap-2">
               <DateInput
-                aria-label="Payment date"
+                aria-label={tx("Payment date")}
                 name={name("paidAt")}
                 value={payment.paidDate}
                 onChange={(date) => onField({ paidDate: date })}
@@ -360,7 +365,7 @@ function MethodBlock({
               />
               <input
                 type="time"
-                aria-label="Payment time"
+                aria-label={tx("Payment time")}
                 value={payment.paidTime}
                 onChange={(event) => onField({ paidTime: event.target.value })}
                 aria-invalid={Boolean(error("paidAt")) || undefined}
@@ -374,13 +379,13 @@ function MethodBlock({
       )}
       {(payment.method === "CARD" || payment.method === "OTHER") && (
         <label className="mt-3 block text-xs font-medium text-[#1C252E]">
-          {payment.method === "CARD" ? "Note" : "Describe"}
+          {tx(payment.method === "CARD" ? "Note" : "Describe")}
           {payment.method === "OTHER" && <span className="text-gms-danger"> *</span>}
           <input
             name={name("note")}
             value={payment.note}
             maxLength={NOTE_MAX}
-            placeholder={payment.method === "CARD" ? "Card type, last 4 digits, approval code" : "e.g. offset with deposit DP2610003"}
+            placeholder={tx(payment.method === "CARD" ? "Card type, last 4 digits, approval code" : "e.g. offset with deposit DP2610003")}
             aria-invalid={Boolean(error("note")) || undefined}
             aria-describedby={error("note") ? id("note-error") : undefined}
             onChange={(event) => onField({ note: event.target.value })}
