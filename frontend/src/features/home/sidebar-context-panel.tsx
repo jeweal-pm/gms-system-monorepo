@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
+import { useNavText } from "./nav-text";
 import { isNavItemActive, visibleContextGroups, type ContextNav } from "./navigation";
 import { NavLabel, sidebarFocusRing, UPCOMING_TEXT } from "./sidebar-disclosure";
 import { useMenuAccess } from "./use-menu-access";
@@ -16,11 +17,12 @@ import { useMenuAccess } from "./use-menu-access";
  */
 export function SidebarContextPanel({ nav, pathname, onNavigate }: Readonly<{ nav: ContextNav; pathname: string; /** Called when a link is followed (closes the mobile drawer). */ onNavigate?: () => void }>) {
   const titleId = useId();
+  const text = useNavText();
   const groups = visibleContextGroups(nav, useMenuAccess());
   return (
     <nav aria-labelledby={titleId} className="flex h-full w-gms-sidebar shrink-0 flex-col border-r border-gms-border bg-gms-surface-muted px-[14px] py-4">
       <h2 id={titleId} className="shrink-0 px-1.5 pt-2.5 text-gms-heading font-semibold text-gms-text">
-        {nav.title}
+        {text.label(nav.title)}
       </h2>
       <ul className="scrollbar-none mt-[26px] flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {groups.map((group) => {

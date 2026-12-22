@@ -242,7 +242,7 @@ export function MergeSplitResultTable(props: ResultTableProps) {
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
             <HeaderCell title="Pcs" right className="w-[90px] min-w-[90px]" />
-            <HeaderCell title="Weight (ct)" right className="w-[120px] min-w-[120px]" />
+            <HeaderCell title="Weight (cts)" right className="w-[120px] min-w-[120px]" />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
             <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">More</th>

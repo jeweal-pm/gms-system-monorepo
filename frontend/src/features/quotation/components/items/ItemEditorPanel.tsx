@@ -16,6 +16,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { LinePhotosField } from "./LinePhotosField";
 import { AutocompleteInput, Button, cx, ViewModeProvider, Field, FormSelect, IconButton, NumberInput, ReadonlyBox, TextInput } from "../ui";
 import { pageZoom, viewportHeight } from "@/lib/viewport";
+import { useDocText } from "@/i18n/doc-text";
 
 const PRICE_UNITS = [
   { value: "PER_CT", label: "per cts" },
@@ -153,6 +154,7 @@ function useEditorWidth(): EditorWidth {
 function EditorResizeHandle({ width }: Readonly<{ width: EditorWidth }>) {
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const tx = useDocText();
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -193,12 +195,12 @@ function EditorResizeHandle({ width }: Readonly<{ width: EditorWidth }>) {
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize the item editor"
+      aria-label={tx("Resize the item editor")}
       aria-valuemin={EDITOR_WIDTH_MIN}
       aria-valuemax={EDITOR_WIDTH_MAX}
       aria-valuenow={width.value}
       tabIndex={0}
-      title="Drag right to narrow · double-click to reset"
+      title={tx("Drag right to narrow · double-click to reset")}
       data-editor-resize
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -264,21 +266,23 @@ export function ItemEditorShell({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // FE-I18N-004: the row panel's frame and buttons, shared by every document page.
+  const tx = useDocText();
   return (
     <aside className="flex h-full w-[var(--item-editor-width,460px)] shrink-0 flex-col overflow-hidden rounded-r-gms-md border-l border-[#E3E6EA] bg-white shadow-[-8px_0_16px_-8px_rgb(16_40_40/0.18)]">
       <header className="border-b border-[#E3E6EA] px-5 pt-4 pb-5">
         <div className="flex items-center justify-between">
           <span className="text-xs text-[#6B7480]">
-            Row {index + 1} of {total}
+            {tx(`Row ${index + 1} of ${total}`)}
           </span>
           <div className="flex items-center gap-1">
-            <IconButton label="Previous row" onClick={onPrev} disabled={index === 0}>
+            <IconButton label={tx("Previous row")} onClick={onPrev} disabled={index === 0}>
               <ChevronUp className="size-4" />
             </IconButton>
-            <IconButton label="Next row" onClick={onNext} disabled={index >= total - 1}>
+            <IconButton label={tx("Next row")} onClick={onNext} disabled={index >= total - 1}>
               <ChevronDown className="size-4" />
             </IconButton>
-            <IconButton label="Close" onClick={onClose} className="rounded-full bg-[#F6F7F8]">
+            <IconButton label={tx("Close")} onClick={onClose} className="rounded-full bg-[#F6F7F8]">
               <X className="size-4" />
             </IconButton>
           </div>
@@ -295,13 +299,13 @@ export function ItemEditorShell({
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E6EA] px-5 py-4 [&_button]:whitespace-nowrap [&_button]:px-4">
         {!readOnly && (
           <Button variant="danger-outline" onClick={onRemove}>
-            Remove row
+            {tx("Remove row")}
           </Button>
         )}
         <div className="ml-auto flex gap-2">
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{tx("Close")}</Button>
           <Button variant="primary" onClick={onNextRow} disabled={nextRowDisabled}>
-            Next row
+            {tx("Next row")}
           </Button>
         </div>
       </footer>
@@ -338,6 +342,7 @@ export function ItemEditorPanel({
   const refreshOptions = useRefreshLineOptions();
   // decimal-setup FE-DEC-105: typing is capped at min(places, storage scale); display places come from the setting.
   const nf = useNumberFormat();
+  const tx = useDocText();
   if (!line) return null;
 
   const fromStock = line.source === "STOCK";
@@ -427,10 +432,10 @@ export function ItemEditorPanel({
       readOnly={readOnly}
       title={
         <>
-          {!isFilledLine(line) ? "New item" : kind.stockId === "lot" ? line.stoneCode || line.lot || "Item" : kind.stoneCode ? line.stoneCode || line.stockId || "Item" : line.stockId ? `Stock ID ${line.stockId}` : "Item"}
+          {!isFilledLine(line) ? tx("New item") : kind.stockId === "lot" ? line.stoneCode || line.lot || tx("Item") : kind.stoneCode ? line.stoneCode || line.stockId || tx("Item") : line.stockId ? `Stock ID ${line.stockId}` : tx("Item")}
           {fromStock && (
             <span className="inline-flex items-center gap-1 rounded bg-[#EEF0F2] px-2 py-0.5 text-xs font-normal text-[#6B7480]">
-              <Lock className="size-3" /> From stock
+              <Lock className="size-3" /> {tx(kind.sourceTag?.(line) ?? "From stock")}
             </span>
           )}
         </>
@@ -448,7 +453,7 @@ export function ItemEditorPanel({
         Keyed by the row, every input is created fresh with its row's value; the scroll box above keeps its position.
       */}
       <div key={line?.key ?? index} data-editor-row={index} className="space-y-1">
-      <EditorSection title="Info">
+      <EditorSection title={tx("Info")}>
         {/* Quotation: Stock ID / Location come from From Stock only. Memo Receive (rev 3, owner 2026-10-29): the
             server assigns the Stock ID (YY####) on save, and there is no Location field. */}
         {kind.stockId === "auto" ? (
@@ -456,7 +461,7 @@ export function ItemEditorPanel({
             <Field label="Stock ID">
               <ReadonlyBox compact value={line.stockId} placeholder="Auto" />
             </Field>
-            {!line.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">Assigned when you save</p>}
+            {!line.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Assigned when you save")}</p>}
           </div>
         ) : kind.stockId === "lot" ? null : kind.stockId === "from-stock" ? (
           <Field label="Stock ID">
@@ -467,7 +472,7 @@ export function ItemEditorPanel({
           <TextInput compact readOnly={locked} placeholder="e.g. L-2609-001" maxLength={30} {...register(name("lot"))} />
         </Field>
         {kind.location && (
-          <Field label="Location">
+          <Field label={tx("Location")}>
             {kind.locations === "text" ? (
               <TextInput compact readOnly={locked} placeholder="e.g. Safe A" maxLength={40} {...register(name("locationId"))} />
             ) : kind.locations ? (
@@ -479,8 +484,8 @@ export function ItemEditorPanel({
         )}
       </EditorSection>
 
-      <EditorSection title="Stone">
-        {kind.stoneCode && <Field label="Stone Code" className="col-span-2">
+      <EditorSection title={tx("Stone")}>
+        {kind.stoneCode && <Field label={tx("Stone Code")} className="col-span-2">
           <AutocompleteInput
             compact
             readOnly={locked}
@@ -492,29 +497,29 @@ export function ItemEditorPanel({
             onOpen={refreshOptions}
           />
         </Field>}
-        <Field label="Stone">{select("stone", stone?.stones)}</Field>
-        <Field label="Shape">{select("shape", stone?.shapes)}</Field>
-        <Field label="Size">{select("size", stone?.sizes)}</Field>
+        <Field label={tx("Stone")}>{select("stone", stone?.stones)}</Field>
+        <Field label={tx("Shape")}>{select("shape", stone?.shapes)}</Field>
+        <Field label={tx("Size")}>{select("size", stone?.sizes)}</Field>
       </EditorSection>
 
-      <EditorSection title="Stone Quality">
-        <Field label="Color">{select("color", stone?.colors)}</Field>
-        <Field label="Clarity">{select("clarity", stone?.clarities)}</Field>
-        <Field label="Cutting">{select("cutting", stone?.cuttings)}</Field>
-        <Field label="Quality">{select("quality", stone?.qualities)}</Field>
+      <EditorSection title={tx("Stone Quality")}>
+        <Field label={tx("Color")}>{select("color", stone?.colors)}</Field>
+        <Field label={tx("Clarity")}>{select("clarity", stone?.clarities)}</Field>
+        <Field label={tx("Cutting")}>{select("cutting", stone?.cuttings)}</Field>
+        <Field label={tx("Quality")}>{select("quality", stone?.qualities)}</Field>
       </EditorSection>
 
-      <EditorSection title="Certificate">
-        <Field label="Cer Type">
+      <EditorSection title={tx("Certificate")}>
+        <Field label={tx("Cer Type")}>
           <FormSelect<QuotationFormValues> compact disabled={locked} name={name("cerType")} options={withCurrent(CER_TYPES, line.cerType)} />
         </Field>
-        <Field label="Cer No.">
+        <Field label={tx("Cer No.")}>
           <TextInput compact readOnly={locked} maxLength={60} {...register(name("cerNo"))} />
         </Field>
       </EditorSection>
 
       {/* ราคาแก้ได้แม้มาจาก stock; จำนวน/น้ำหนักล็อกตาม stock */}
-      <EditorSection title="Quantity & Price">
+      <EditorSection title={tx("Quantity & Price")}>
         <Field label="PCS" error={stockQuantity ? lineErrors?.pcs?.message : undefined}>
           <NumberInput
             compact
@@ -527,7 +532,7 @@ export function ItemEditorPanel({
             })}
           />
         </Field>
-        <Field label="Weight (ct)" error={stockQuantity ? lineErrors?.weightCt?.message : undefined}>
+        <Field label={tx("Weight (cts)")} error={stockQuantity ? lineErrors?.weightCt?.message : undefined}>
           <NumberInput compact decimals={nf.weightInputDecimals} placeholder="0.00" readOnly={quantityReadOnly} {...register(name("weightCt"), { onBlur: (event: { target: { value: string } }) => clampQuantity("weightCt", event.target.value) })} />
         </Field>
         {stockQuantity && (
@@ -535,10 +540,10 @@ export function ItemEditorPanel({
             {kind.stockNote?.(line) ?? (stockPending.lotKey && kind.stockId === "lot" ? `Max ${stockPending.stockPendingPcs || "0"} pcs / ${nf.weight(stockPending.stockPendingWeightCt || "0")} ct${line.lot ? ` in lot ${line.lot}` : " in this lot"}` : `${stockPending.ownStockId ? "Available" : "Pending"} ${stockPending.stockPendingPcs || "0"} pcs / ${nf.weight(stockPending.stockPendingWeightCt || "0")} ct`)}
           </p>
         )}
-        <Field label="Price Unit">
-          <FormSelect<QuotationFormValues> compact disabled={readOnly || stockQuantity} name={name("priceUnit")} options={PRICE_UNITS} />
+        <Field label={tx("Price Unit")}>
+          <FormSelect<QuotationFormValues> compact disabled={readOnly || stockQuantity} name={name("priceUnit")} options={PRICE_UNITS.map((unit) => ({ ...unit, label: tx(unit.label) }))} />
         </Field>
-        <Field label={kind.priceTitle ?? DEFAULT_PRICE_TITLE} error={stockQuantity ? lineErrors?.unitPrice?.message : undefined}>
+        <Field label={tx(kind.priceTitle ?? DEFAULT_PRICE_TITLE)} error={stockQuantity ? lineErrors?.unitPrice?.message : undefined}>
           <NumberInput compact decimals={nf.priceInputDecimals} placeholder="0.00" suffix={currency || undefined} {...register(name("unitPrice"))} />
         </Field>
         {/* Owner 2026-10-27: typing either one fills the other; the Amount shows in the table, not here. */}
@@ -563,8 +568,8 @@ export function ItemEditorPanel({
         </div>
       </EditorSection>
 
-      <EditorSection title={kind.itemNote.section}>
-        <Field label="Note" className="col-span-2">
+      <EditorSection title={tx(kind.itemNote.section)}>
+        <Field label={tx("Note")} className="col-span-2">
           <TextInput compact maxLength={kind.itemNote.max} placeholder={kind.itemNote.placeholder} {...register(name("itemNote"))} />
         </Field>
       </EditorSection>
@@ -592,9 +597,10 @@ export function EditorSection({ title, children }: { title: ReactNode; children:
 function PhotoCountTitle({ count, row }: { count: number; row: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useCountBump(ref, count, row);
+  const tx = useDocText();
   return (
     <>
-      Photos{" "}
+      {tx("Photos")}{" "}
       <span ref={ref} className="inline-block tabular-nums">
         {count} / {MAX_LINE_PHOTOS}
       </span>

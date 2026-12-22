@@ -162,7 +162,8 @@ export function invalidateAfterReview(queryClient: QueryClient, proc: ApprovalPr
   // FE-LS-011: an inventory review refreshes every inventory read (its list, document, picker, summary, settings).
   if (proc === "loadToStock") return Promise.all([queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY }), queryClient.invalidateQueries({ queryKey: [["purchase"]] })]);
   // sale FE-SL-009: an approved sale moves Reserve lines and Memo Stock (master).
-  if (proc === "sale") return Promise.all([INVENTORY_QUERY_KEY, [["memoStock"]], [["reserve"]]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  // sale FE-SL-018: a sale From Memo Out also lowers the Memo Out outstanding.
+  if (proc === "sale") return Promise.all([INVENTORY_QUERY_KEY, [["memoStock"]], [["reserve"]], [["memoOut"]], [["memoOutReturn"]], [["memoOutstanding"]]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   // stock-transfer-location FE-STL-005: an approved transfer moves stock (Stock Card / Stock Value live under the inventory key).
   if (proc === "stockTransferLocation") return queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
   // receivable FE-RC-009: every review changes the sales' held / received amounts (all under the inventory key).

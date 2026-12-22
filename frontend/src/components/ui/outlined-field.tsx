@@ -1,6 +1,7 @@
 "use client";
 
 import type { InputHTMLAttributes, ReactNode, Ref } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { cx } from "./button";
 
 export function fieldBoxClass({ invalid, readOnly, disabled }: { invalid?: boolean; readOnly?: boolean; disabled?: boolean }) {
@@ -77,6 +78,8 @@ export const LABEL_FOCUS_DANGER = "group-focus-within/field:bg-[linear-gradient(
  * is visual; controls also set aria-required. Errors render below in italics.
  */
 export function FieldShell({ id, label, required, error, labelAsText, readOnly, disabled, labelPosition = "notch", children, className }: FieldShellProps) {
+  // FE-I18N-004: the label and error are app text (English data), shown in the chosen language.
+  const tx = useDocText();
   const labelClass = cx(
     "absolute z-[1] text-gms-label font-medium leading-4",
     labelPosition === "above" ? "top-0 left-1" : cx("-top-2 left-3 px-1", labelBackground({ invalid: Boolean(error), readOnly, disabled }), error ? LABEL_FOCUS_DANGER : LABEL_FOCUS_SURFACE),
@@ -84,7 +87,7 @@ export function FieldShell({ id, label, required, error, labelAsText, readOnly, 
   );
   const labelContent = (
     <>
-      {label}
+      {tx(label)}
       {required && <span aria-hidden className="ml-0.5 text-gms-danger">*</span>}
     </>
   );
@@ -98,7 +101,7 @@ export function FieldShell({ id, label, required, error, labelAsText, readOnly, 
       {children}
       {error && (
         <p id={`${id}-error`} className="mt-1 pl-4 text-gms-label italic text-gms-danger">
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>
@@ -116,7 +119,8 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id"> & {
 };
 
 /** C-09 / C-10 OutlinedTextField (also used for the password field). */
-export function TextField({ id, label, error, required, readOnly, disabled, labelPosition, endIcon, className, ref, ...props }: TextFieldProps) {
+export function TextField({ id, label, error, required, readOnly, disabled, labelPosition, endIcon, className, ref, placeholder, ...props }: TextFieldProps) {
+  const tx = useDocText();
   const showEndIcon = Boolean(endIcon) && !readOnly;
   const input = (
     <input
@@ -134,6 +138,7 @@ export function TextField({ id, label, error, required, readOnly, disabled, labe
         disabled ? "placeholder:text-gms-checkbox-readonly" : "placeholder:text-gms-text-placeholder",
         fieldFocusClass,
       )}
+      placeholder={placeholder === undefined ? undefined : tx(placeholder)}
       {...props}
     />
   );

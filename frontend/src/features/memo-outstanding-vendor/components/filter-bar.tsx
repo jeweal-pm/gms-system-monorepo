@@ -7,6 +7,7 @@ import { ReportDateRange } from "@/components/ui/report-date-range";
 import { ExcelIcon, PartyIcon, SubtasksIcon } from "@/components/ui/report-icons";
 import { dateRangeProblem, SEARCH_MAX, VENDOR_FILTER_MAX, type SubtaskMode, type VendorOption } from "../model";
 import { useReportSpec } from "./report-context";
+import { useDocText } from "@/i18n/doc-text";
 import { trapTab, useDismiss } from "./parts";
 
 /** export-print FE-EP-010 (S-08, S-11): Excel shows with the leaf's EXCEL grant and downloads the .xlsx directly. */
@@ -17,6 +18,7 @@ type VendorFilterProps = { vendors: readonly VendorOption[] | undefined; loading
 /** Vendor multi-select popover (D 02): checkboxes by name and a "Clear" link. */
 export function VendorFilter({ vendors, loading, selected, onChange }: VendorFilterProps) {
   const party = useReportSpec().party;
+  const tx = useDocText();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -33,32 +35,32 @@ export function VendorFilter({ vendors, loading, selected, onChange }: VendorFil
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`Select a ${party.toLowerCase()} to filter the results.`}
+        title={tx(`Select a ${party.toLowerCase()} to filter the results.`)}
         onClick={() => setOpen((current) => !current)}
         // Owner Figma 2026-12-03: people icon; with a selection the button is tinted and reads "Vendor 2" (no chevron).
         className={cx("inline-flex h-9 items-center gap-2 rounded-gms-md border px-2 text-gms-body", selected.length ? "border-transparent bg-[#E3F0F0] font-medium text-gms-primary" : open ? "border-[#1C252E] bg-gms-surface text-gms-text" : "border-gms-border bg-gms-surface text-gms-text", focusRing)}
       >
         <PartyIcon />
-        {selected.length ? `${party} ${selected.length}` : party}
+        {selected.length ? `${tx(party)} ${selected.length}` : tx(party)}
         {!selected.length && <ChevronDown size={16} aria-hidden />}
       </button>
       {open && (
         <div
           ref={box}
           role="dialog"
-          aria-label={`Filter by ${party.toLowerCase()}`}
+          aria-label={tx(`Filter by ${party.toLowerCase()}`)}
           onKeyDown={(event) => trapTab(event, box.current)}
           className="absolute top-full left-0 z-40 mt-1 w-[240px] rounded-gms-md border border-gms-border bg-gms-surface py-2 shadow-lg"
         >
           <div className="flex items-center justify-between px-3 pb-1">
-            <span className="text-gms-label text-gms-text-secondary">{party}</span>
+            <span className="text-gms-label text-gms-text-secondary">{tx(party)}</span>
             <button type="button" className={cx("rounded px-1 text-gms-label font-medium text-gms-primary disabled:opacity-40", focusRing)} disabled={selected.length === 0} onClick={() => onChange([])}>
-              Clear
+              {tx("Clear")}
             </button>
           </div>
           <ul className="max-h-[260px] overflow-y-auto">
-            {loading && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">Loading…</li>}
-            {!loading && (vendors?.length ?? 0) === 0 && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">{`No ${party.toLowerCase()}s`}</li>}
+            {loading && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">{tx("Loading…")}</li>}
+            {!loading && (vendors?.length ?? 0) === 0 && <li className="px-3 py-2 text-gms-body text-gms-text-secondary">{tx(`No ${party.toLowerCase()}s`)}</li>}
             {vendors?.map((vendor) => {
               const checked = selected.includes(vendor.id);
               return (
@@ -98,7 +100,8 @@ type FiltersProps = {
 
 /** Search "Search Doc No. / Vendor", Vendor popover, Doc Date range Start → Due (Q-MOV-03). */
 export function Filters({ query, onQuery, vendors, from, to, onFrom, onTo }: FiltersProps) {
-  const searchLabel = `Search Doc No. / ${useReportSpec().party}`;
+  const tx = useDocText();
+  const searchLabel = tx(`Search Doc No. / ${useReportSpec().party}`);
   const problem = dateRangeProblem(from, to);
   return (
     <div className="flex flex-wrap items-start gap-2">
@@ -117,7 +120,7 @@ export function Filters({ query, onQuery, vendors, from, to, onFrom, onTo }: Fil
       <VendorFilter {...vendors} />
       <div>
         <ReportDateRange label="Doc date range" fromLabel="Doc date from" toLabel="Doc date to" from={from} to={to} onFrom={onFrom} onTo={onTo} invalid={Boolean(problem)} />
-        {problem && <p role="alert" className="mt-1 text-gms-label text-gms-danger">{problem}</p>}
+        {problem && <p role="alert" className="mt-1 text-gms-label text-gms-danger">{tx(problem)}</p>}
       </div>
     </div>
   );
@@ -128,6 +131,7 @@ type SubtasksMenuProps = { mode: SubtaskMode; onMode: (mode: SubtaskMode) => voi
 /** Show subtasks (D 03): Collapsed (default) / Expanded, kept per browser. */
 export function SubtasksMenu({ mode, onMode }: SubtasksMenuProps) {
   const [open, setOpen] = useState(false);
+  const tx = useDocText();
   const trigger = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -147,21 +151,21 @@ export function SubtasksMenu({ mode, onMode }: SubtasksMenuProps) {
       className={cx("flex w-full items-center justify-between gap-6 rounded-gms-sm px-3 py-2 text-left text-gms-body", mode === value ? "bg-gms-surface-sunken" : "hover:bg-gms-surface-sunken", focusRing)}
     >
       <span>
-        {label} {hint && <span className="text-gms-label text-gms-text-secondary">{hint}</span>}
+        {tx(label)} {hint && <span className="text-gms-label text-gms-text-secondary">{tx(hint)}</span>}
       </span>
       {mode === value && <Check size={16} className="text-gms-primary" aria-hidden />}
     </button>
   );
   return (
     <div className="relative">
-      <IconButton ref={trigger} label="Show subtasks" aria-haspopup="menu" aria-expanded={open} title="Display subtasks under each task." onClick={() => setOpen((current) => !current)}>
+      <IconButton ref={trigger} label="Show subtasks" aria-haspopup="menu" aria-expanded={open} title={tx("Display subtasks under each task.")} onClick={() => setOpen((current) => !current)}>
         <SubtasksIcon />
       </IconButton>
       {open && (
         <div
           ref={box}
           role="menu"
-          aria-label="Show subtasks"
+          aria-label={tx("Show subtasks")}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
@@ -173,7 +177,7 @@ export function SubtasksMenu({ mode, onMode }: SubtasksMenuProps) {
           }}
           className="absolute top-full right-0 z-40 mt-1 w-[200px] rounded-gms-md border border-gms-border bg-gms-surface p-1.5 shadow-lg"
         >
-          <p className="px-3 py-1 text-gms-label text-gms-text-secondary">Show subtasks</p>
+          <p className="px-3 py-1 text-gms-label text-gms-text-secondary">{tx("Show subtasks")}</p>
           {item("collapsed", "Collapsed", "(default)")}
           {item("expanded", "Expanded")}
         </div>

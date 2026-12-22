@@ -317,6 +317,8 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     const reserve = await headerOf("reserve", reserveId);
     expect(reserve).toMatchObject({ syncState: "IDLE", holdRevision: 1, status: "APPROVED" });
     expect((await holds("reserve", reserveId)).map((hold) => [hold.stock_uuid, hold.pcs, hold.kind, hold.document_no])).toEqual([[own.stocks[0].id, 2, "RESERVED", reserve.docNo]]);
+    // stock-value rev 6 (IT-SV-R6-05 end to end): the approval's one PUT already carries the Reserve price (line 500 per unit, THB)
+    expect((await holds("reserve", reserveId)).map((hold) => hold.unit_price_base?.toFixed(4) ?? null)).toEqual(["500.0000"]);
     expect((await h.ownerDb.stock_movement.findMany({ where: { document_id: reserveId } })).map((m) => [m.kind, m.pcs_delta])).toEqual([["HOLD_RESERVE", -2]]);
     expect((await prisma().memoStock.findUniqueOrThrow({ where: { id: memo.id } })).reservedPcs).toBe(1);
     expect((await svc.reserve.get(reserveId)).syncState).toBe("IDLE");
@@ -708,6 +710,36 @@ describe.runIf(canRun)("IT-LS-P2 own stock in master documents on PostgreSQL", (
     await svc.reserve.delete(TAG, saved.id, (await headerOf("reserve", saved.id)).version);
     expect(await holds("reserve", saved.id)).toEqual([]);
     await approval.setApproval(prisma(), "reserve", true);
+  });
+
+  it("IT-SV-R6-05 (stock-value rev 6) the Reserve price reaches inventory: create stores it; a price-only edit sends one replay PUT that only rewrites it; an edit without a price change sends none", async () => {
+    await approval.setApproval(prisma(), "reserve", false);
+    try {
+      const lot = `LOT-R6-${TAG.slice(-4)}`;
+      const own = await ownStocks([{ pcs: 6, weightCt: "3", lot }], "2081-03-05");
+      const key = await lotKeyOf(own.stocks[0].id);
+      const saved = await svc.reserve.create(TAG, memoOutInput([line({}, 4, "2", { lotKey: key })]));
+      const priceOf = async () => (await holds("reserve", saved.id)).map((hold: any) => [hold.pcs, hold.unit_price_base?.toFixed(4) ?? null]);
+      const unit = (await svc.reserve.get(saved.id)).lines[0].priceUnit === "PER_PCS" ? { at500: "1000.0000", at600: "1200.0000" } : { at500: "500.0000", at600: "600.0000" };
+      expect(await priceOf()).toEqual([[4, unit.at500]]); // line 500 per unit, THB, one stock of the lot
+      const moved = await h.ownerDb.stock_movement.count({ where: { document_id: saved.id } });
+      const revision = (await headerOf("reserve", saved.id)).holdRevision;
+
+      calls = [];
+      const priced = await svc.reserve.update(TAG, saved.id, (await headerOf("reserve", saved.id)).version, memoOutInput([line({}, 4, "2", { lotKey: key, unitPrice: "600" })]));
+      const puts = calls.filter((call) => call.op === "put:reserve");
+      expect(puts.map((call) => call.body.revision)).toEqual([revision]); // the applied revision again: a replay
+      expect(await priceOf()).toEqual([[4, unit.at600]]);
+      expect(await h.ownerDb.stock_movement.count({ where: { document_id: saved.id } })).toBe(moved);
+      expect(await headerOf("reserve", saved.id)).toMatchObject({ syncState: "IDLE", holdRevision: revision });
+
+      calls = [];
+      await svc.reserve.update(TAG, saved.id, priced.version, memoOutInput([line({}, 4, "2", { lotKey: key, unitPrice: "600" })], { documentNote: "no price change" }));
+      expect(calls.filter((call) => call.op === "put:reserve")).toEqual([]);
+      expect(await priceOf()).toEqual([[4, unit.at600]]);
+      await svc.reserve.delete(TAG, saved.id, (await headerOf("reserve", saved.id)).version);
+      expect(await holds("reserve", saved.id)).toEqual([]);
+    } finally { await approval.setApproval(prisma(), "reserve", true); }
   });
 
   it("IT-LOT-F1 two drafts naming the same own lot (5 pcs): the first approve holds it, the second is refused with PENDING_SHORT and writes no hold, no allocation, no status change", async () => {

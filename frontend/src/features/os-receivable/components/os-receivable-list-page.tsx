@@ -47,6 +47,7 @@ import { OsReceivableTable } from "./os-receivable-table";
 import { CustomizeViewLayout } from "@/components/ui/customize-view";
 import { OsReceivableViewPanel } from "./view-panel";
 import { ReportListSkeleton } from "@/components/ui/page-skeleton";
+import { useDocText } from "@/i18n/doc-text";
 import { REPORT_CARD, REPORT_PAGE } from "@/features/trade-document/table-row";
 
 const message = "p-10 text-gms-body text-gms-text-secondary";
@@ -62,13 +63,15 @@ const serverToday = () => "";
 /** `/account/account-outstanding/receivable`: needs outstanding-receivable VIEW (the server checks every call). */
 export function OsReceivableListPage() {
   const access = useOsReceivableAccess();
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{NO_ACCESS}</p>;
+  if (!access.view) return <p className={message}>{tx(NO_ACCESS)}</p>;
   return <OsReceivableList canPrint={access.print} canExcel={access.excel} canOpenSale={access.saleView} canOpenReceivable={access.receivableView} />;
 }
 
 function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }: { canPrint: boolean; canExcel: boolean; canOpenSale: boolean; canOpenReceivable: boolean }) {
   const router = useRouter();
+  const tx = useDocText();
   const pathname = usePathname();
   const params = useSearchParams();
   const nf = useNumberFormat();
@@ -189,7 +192,7 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
     navigate(clearFilters(state));
   };
 
-  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{NO_ACCESS}</p>;
+  if (isPermissionDenied(page.error) || isPermissionDenied(options.error)) return <p className={message}>{tx(NO_ACCESS)}</p>;
 
   const loadFailed = page.isError && !page.data;
 
@@ -229,7 +232,7 @@ function OsReceivableList({ canPrint, canExcel, canOpenSale, canOpenReceivable }
 
   return (
     <div className={REPORT_PAGE}>
-      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{PAGE_TITLE}</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{tx(PAGE_TITLE)}</h1>
       <CustomizeViewLayout panel={<OsReceivableViewPanel open={customizeOpen} prefs={prefs} onChange={setPrefs} onClose={() => setCustomizeOpen(false)} returnFocus={customizeRef} />}>
         <div className={`${REPORT_CARD} print:hidden`}>
           {selected.size > 0 ? (

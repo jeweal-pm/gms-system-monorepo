@@ -3,6 +3,7 @@
 import { Check, Undo2, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "./button";
+import { useDocText } from "@/i18n/doc-text";
 
 /**
  * Toast Kit (owner 2026-12-11, ERP prototype): two shapes — Icon + Text (success, warning, error, revise, info) and
@@ -189,6 +190,8 @@ const roleOf = (tone: ToastTone) => (tone === "error" || tone === "warning" ? "a
  */
 export function ToastView({ tone, message, action, durationMs, onDismiss, paused = false }: { tone: ToastTone; message: string; action?: ToastAction; durationMs: number; onDismiss: () => void; paused?: boolean }) {
   const [phase, setPhase] = useState<ToastPhase>("starting");
+  // FE-I18N-004: `useToast().show(tone, english)` callers pass English; the pill shows it in the chosen language.
+  const tx = useDocText();
   // The latest onDismiss without restarting the timer when a page re-renders with a new inline callback.
   const dismissRef = useRef(onDismiss);
   useEffect(() => {
@@ -229,7 +232,7 @@ export function ToastView({ tone, message, action, durationMs, onDismiss, paused
       )}
     >
       <ToastMark tone={tone} />
-      <p className="min-w-0">{message}</p>
+      <p className="min-w-0">{tx(message)}</p>
       {action && (
         <>
           <span aria-hidden className="h-4 w-px shrink-0 bg-white/40" />
@@ -270,9 +273,11 @@ export function inferToastTone(message: string): ToastTone {
  * so the timer runs outside the tab (hidden tabs pause their effects) and showing the same message again stacks a new one.
  * Without a provider (tests, isolated renders) it shows the pill in place.
  */
-export function Toast({ message, onClose, tone }: { message: string; onClose: () => void; tone?: ToastTone }) {
+export function Toast({ message: english, onClose, tone }: { message: string; onClose: () => void; tone?: ToastTone }) {
   const api = useContext(ToastContext);
-  const shown = tone ?? inferToastTone(message);
+  // FE-I18N-004: the tone is read from the English message; the shown text follows the chosen language.
+  const shown = tone ?? inferToastTone(english);
+  const message = useDocText()(english);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;

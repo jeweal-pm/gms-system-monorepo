@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useDocText } from "@/i18n/doc-text";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type Ref } from "react";
 import { cx } from "./button";
@@ -32,7 +34,13 @@ type MultiSelectProps = {
  * Backspace removes the last chip. Chips outside the combobox have their own
  * remove buttons.
  */
-export function MultiSelect({ id, label, options, value, onChange, onBlur, error, required, readOnly, status = "ready", comboboxRef, placeholder = "Select location", loadErrorText = "Couldn't load locations.", emptyText = "No locations" }: MultiSelectProps) {
+export function MultiSelect({ id, label, options, value, onChange, onBlur, error, required, readOnly, status = "ready", comboboxRef, placeholder: placeholderText, loadErrorText: loadErrorProp, emptyText: emptyProp }: MultiSelectProps) {
+  const t = useTranslations("multiSelect");
+  const common = useTranslations("common");
+  const tx = useDocText();
+  const placeholder = placeholderText === undefined ? t("placeholder") : tx(placeholderText);
+  const loadErrorText = loadErrorProp === undefined ? t("loadError") : tx(loadErrorProp);
+  const emptyText = emptyProp === undefined ? t("empty") : tx(emptyProp);
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -102,14 +110,14 @@ export function MultiSelect({ id, label, options, value, onChange, onBlur, error
         }}
       >
         {selected.length > 0 && (
-          <ul aria-label={`Selected ${label}`} className="flex min-w-0 flex-wrap gap-1.5">
+          <ul aria-label={t("selected", { label })} className="flex min-w-0 flex-wrap gap-1.5">
             {selected.map((option) => (
               <li key={option.id} className="inline-flex h-7 items-center gap-1.5 rounded-gms-sm bg-gms-surface-sunken pl-2 pr-1.5 text-gms-label text-gms-text">
                 {option.label}
                 {!readOnly && (
                   <button
                     type="button"
-                    aria-label={`Remove ${option.label}`}
+                    aria-label={t("remove", { label: option.label })}
                     onClick={(event) => {
                       event.stopPropagation();
                       onChange(value.filter((entry) => entry !== option.id));
@@ -157,7 +165,7 @@ export function MultiSelect({ id, label, options, value, onChange, onBlur, error
           hidden={!open}
           className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-auto rounded-gms-md border border-gms-border bg-gms-surface py-1 shadow-gms-overlay"
         >
-          {status === "loading" && <li className="px-4 py-2 text-gms-body text-gms-text-secondary">Loading…</li>}
+          {status === "loading" && <li className="px-4 py-2 text-gms-body text-gms-text-secondary">{common("loading")}</li>}
           {status === "error" && <li className="px-4 py-2 text-gms-body text-gms-danger">{loadErrorText}</li>}
           {status === "ready" && options.length === 0 && <li className="px-4 py-2 text-gms-body text-gms-text-secondary">{emptyText}</li>}
           {hasOptions &&

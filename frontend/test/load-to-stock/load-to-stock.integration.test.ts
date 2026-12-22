@@ -245,7 +245,7 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
   it("Pcs / Weight columns keep a minimum width so the number is never squeezed out of its input (owner 2026-12-17)", () => {
     const html = table(applyPick(base, LINES, "NONE"));
     expect(html).toMatch(/<th[^>]*min-w-\[90px\][^>]*>[\s\S]*?Pcs/);
-    expect(html).toMatch(/<th[^>]*min-w-\[120px\][^>]*>[\s\S]*?Weight \(ct\)/);
+    expect(html).toMatch(/<th[^>]*min-w-\[120px\][^>]*>[\s\S]*?Weight \(cts\)/);
     expect(html.match(/<td class="min-w-\[90px\][^"]*"/g)).toHaveLength(3);
     expect(html.match(/<td class="min-w-\[120px\][^"]*"/g)).toHaveLength(3);
     // Read-only: the boxes drop the arrow padding (NumberInput pr-3), so the columns keep their original width and Price

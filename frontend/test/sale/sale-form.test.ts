@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearMemoOutRows,
   clearReserveRows,
+  clearSourceRows,
   emptySale,
   lotToSaleLine,
+  memoOutLineAmount,
+  memoOutLineToSaleLine,
+  memoOutRowCount,
+  pickedMemoOutLineIds,
   pickedReserveLineIds,
   pickedStockIds,
   reserveLineToSaleLine,
@@ -14,13 +20,14 @@ import {
   saleLineSource,
   salePickerBlocked,
   saleSchema,
+  saleSourceTag,
   saleStockNote,
   saleTableLine,
   toSaleInput,
   type SaleFormValues,
   type SaleLine,
 } from "@/features/sale/form";
-import { ID, LOT, RESERVE_LINE, reserveLine, STOCK, stockItem } from "./fixtures";
+import { ID, LOT, MEMO_OUT_LINE, memoOutLine, RESERVE_LINE, reserveLine, STOCK, stockItem } from "./fixtures";
 
 /** UT-SL-01…04 and UT-SL-06: the Sale form model (sale UI rev 1 + SA rev 1, FE-SL-003). */
 
@@ -138,7 +145,7 @@ describe("UT-SL-03 row rules (Q-SL-06/08)", () => {
 
   it("a filled row without a picker source is refused (pick-only)", () => {
     const typed = { ...emptySale().lines[0]!, stone: "Ruby", pcs: "1", unitPrice: "10" };
-    expect(issues(valid([typed]))).toContainEqual(["lines.0.pcs", "Pick this item From Reserve or From Stock"]);
+    expect(issues(valid([typed]))).toContainEqual(["lines.0.pcs", "Pick this item From Reserve, From Memo Out or From Stock"]);
   });
 });
 
@@ -212,5 +219,80 @@ describe("UT-SL-06 customer / currency change clears From Reserve rows only (Q-S
       confirmVariant: "primary",
     });
     expect(saleHeaderChangeConfirm(1, "customer", { from: "THB", to: "USD" }).title).toBe("Change the customer?");
+  });
+});
+
+describe("UT-SL-09 From Memo Out row (sale UI rev 2, P-03 / T-09b)", () => {
+  it("an outstanding Memo Out line fills a locked row at its outstanding with the Memo Out net price (2 dp) and its Memo Out No.", () => {
+    const line = memoOutLineToSaleLine(memoOutLine());
+    expect(line).toMatchObject({
+      source: "STOCK", saleSource: "MEMO_OUT", memoOutLineId: MEMO_OUT_LINE, reserveLineId: "", memoStockId: "", lotKey: "", sourceDocNo: "MO-26120004",
+      stockId: "260021", lot: "L-2612-001", locationId: "Bangkok", stone: "Sapphire", cerNo: "GRS-77", stoneCode: "SP-RD",
+      pcs: "2", weightCt: "1.400", priceUnit: "PER_CT", unitPrice: "950.50", stockPendingPcs: "2", stockPendingWeightCt: "1.400",
+    });
+    expect(saleLineSource(line)).toBe("MEMO_OUT");
+    // A lot Memo Out line has no Stock ID: the caption stands alone.
+    expect(saleTableLine(memoOutLineToSaleLine(memoOutLine({ stockId: "" }))).stockId).toBe("from MO-26120004");
+    expect(saleTableLine(line).stockId).toBe("260021 · from MO-26120004");
+  });
+
+  it("P-03c Amount: net price × outstanding weight (per ct) or pcs (per pcs), 2 dp", () => {
+    expect(memoOutLineAmount(memoOutLine())).toBe("1330.70");
+    expect(memoOutLineAmount(memoOutLine({ priceUnit: "PER_PCS" }))).toBe("1901.00");
+  });
+});
+
+describe("UT-SL-10 From Memo Out caps and Save (T-09b, api-contract rev 2)", () => {
+  it("Pcs / Weight > 0 and ≤ the outstanding; Sale Price > 0", () => {
+    expect(issues(valid([{ ...memoOutLineToSaleLine(memoOutLine()), pcs: "1", weightCt: "0.7" }]))).toEqual([]);
+    const over = issues(valid([{ ...memoOutLineToSaleLine(memoOutLine()), pcs: "3", weightCt: "1.5", unitPrice: "0" }]));
+    expect(over).toEqual(
+      expect.arrayContaining([
+        ["lines.0.pcs", "More than the outstanding 2 pcs"],
+        ["lines.0.weightCt", "More than the outstanding 1.400 ct"],
+        ["lines.0.unitPrice", "Enter the sale price"],
+      ]),
+    );
+  });
+
+  it("toSaleInput sends only the Memo Out line reference with Pcs / Weight / price / discount", () => {
+    const row = { ...memoOutLineToSaleLine(memoOutLine()), pcs: "1", weightCt: "0.7", unitPrice: "1000", discountValue: "10" };
+    expect(toSaleInput(valid([row])).lines).toEqual([
+      { source: "MEMO_OUT", memoOutLineId: MEMO_OUT_LINE, pcs: 1, weightCt: "0.7", unitPrice: "1000", discount: { type: "PERCENT", value: "10" }, itemNote: "", photoIds: [] },
+    ]);
+  });
+
+  it("row panel note: Out x pcs / y ct · Memo Out No.", () => {
+    expect(saleStockNote(memoOutLineToSaleLine(memoOutLine()))).toBe("Out 2 pcs / 1.400 ct · MO-26120004");
+    expect(saleSourceTag(memoOutLineToSaleLine(memoOutLine()))).toBe("From Memo Out");
+    expect(saleSourceTag(lotToSaleLine(stockItem()))).toBeNull();
+    expect(saleSourceTag(emptySale().lines[0]!)).toBeNull();
+  });
+});
+
+describe("UT-SL-11 From Memo Out helpers (I-02b)", () => {
+  const lines = () => [reserveLineToSaleLine(reserveLine()), memoOutLineToSaleLine(memoOutLine()), lotToSaleLine(stockItem()), ...emptySale().lines.slice(3)];
+
+  it("each customer picker leaves out only its own lines; From Stock ignores Memo Out rows", () => {
+    expect([...pickedMemoOutLineIds(lines())]).toEqual([MEMO_OUT_LINE]);
+    expect([...pickedReserveLineIds(lines())]).toEqual([RESERVE_LINE]);
+    expect([...pickedStockIds(lines())]).toEqual([LOT]);
+  });
+
+  it("clears Memo Out rows alone, Reserve rows alone, or both (customer / currency change); From Stock stays", () => {
+    expect(memoOutRowCount(lines())).toBe(1);
+    expect(reserveRowCount(lines())).toBe(1);
+    const memoCleared = clearMemoOutRows(lines())!;
+    expect(memoCleared.map((line) => line.saleSource).slice(0, 3)).toEqual(["RESERVE", "", "STOCK"]);
+    expect(memoCleared[1]).toMatchObject({ memoOutLineId: "", sourceDocNo: "", pcs: "" });
+    expect(clearReserveRows(lines())!.map((line) => line.saleSource).slice(0, 3)).toEqual(["", "MEMO_OUT", "STOCK"]);
+    expect(clearSourceRows(lines())!.map((line) => line.saleSource).slice(0, 3)).toEqual(["", "", "STOCK"]);
+    expect(clearMemoOutRows([lotToSaleLine(stockItem())])).toBeNull();
+  });
+
+  it("the confirm names both kinds with the total row count", () => {
+    expect(saleHeaderChangeConfirm({ reserve: 1, memoOut: 2 }, "customer").body).toBe("This removes the 3 rows taken From Reserve and From Memo Out. Rows taken From Stock stay.");
+    expect(saleHeaderChangeConfirm({ reserve: 0, memoOut: 1 }, "currency").body).toBe("This removes the 1 row taken From Memo Out. Rows taken From Stock stay.");
+    expect(saleHeaderChangeConfirm({ reserve: 0, memoOut: 0 }, "currency").body).toBe("");
   });
 });

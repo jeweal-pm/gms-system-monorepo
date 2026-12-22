@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fromSale, mapSaleSaveError, saleCalls, saleDeleted, saleFlow, saleLoadError, salePhotoUrl, saleRestoreError, uploadSalePhoto } from "@/features/sale/api";
-import { emptySale, lotToSaleLine, reserveLineToSaleLine, toSaleInput, type SaleFormValues } from "@/features/sale/form";
+import { emptySale, lotToSaleLine, memoOutLineToSaleLine, reserveLineToSaleLine, toSaleInput, type SaleFormValues, type SaleInput } from "@/features/sale/form";
 import { InventoryApiError } from "@/lib/inventory-client";
-import { CUSTOMER_B, ID, LOT, RESERVE_LINE, reserveLine, saleOut, STOCK, stockItem } from "./fixtures";
+import { CUSTOMER_B, ID, LOT, MEMO_OUT_LINE, memoOutLine, memoOutLineOut, RESERVE_LINE, reserveLine, saleOut, STOCK, stockItem } from "./fixtures";
 
 /** UT-SL-07 (FE-SL-006/007): the inventory REST adapter, server → form mapping, Flow, and the error mapping. */
 
@@ -43,6 +43,15 @@ describe("UT-SL-07a REST calls (verified contract)", () => {
     ]);
   });
 
+  it("UT-SL-12 memo out lines: GET /sale/memo-out-lines with the same filter query; the rows parse (lot line: no Stock ID)", async () => {
+    const { calls, sent } = controlled(() => ({ body: { items: [memoOutLine(), { ...memoOutLine({ memoOutLineId: "l2" }), stockId: null, lotKey: "OL-1", stockCount: 3 }], nextCursor: "n2" } }));
+    const page = await calls.memoOutLines({ customerId: ID, currency: "USD", q: "", from: "", to: "2026-12-31", exclude: [MEMO_OUT_LINE] });
+    expect(sent[0]!.url).toBe(`/api/inventory/v1/sale/memo-out-lines?customerId=${ID}&currency=USD&to=2026-12-31&exclude=${MEMO_OUT_LINE}&limit=50`);
+    expect(page.nextCursor).toBe("n2");
+    expect(page.items[0]).toMatchObject({ memoOutNo: "MO-26120004", outstandingPcs: 2, outstandingWeightCt: "1.400", netUnitPrice: "950.5000" });
+    expect(page.items[1]).toMatchObject({ stockId: "", lotKey: "OL-1", stockCount: 3 });
+  });
+
   it("writes: create / update / submit / delete / restore / review with expectedVersion, JSON and the CSRF header", async () => {
     const { calls, sent } = controlled((entry) => ({ status: entry.url.endsWith("/sale") ? 201 : 200, body: { id: ID, docNo: "SL-1", version: 2, status: "DRAFT" } }));
     const input = toSaleInput(valid());
@@ -74,6 +83,9 @@ const valid = (): SaleFormValues => ({
   lines: [emptySale().lines[0]!, reserveLineToSaleLine(reserveLine()), { ...lotToSaleLine(stockItem()), unitPrice: "950" }, ...emptySale().lines.slice(3)],
 });
 
+const reference = (line: SaleInput["lines"][number]) =>
+  "reserveLineId" in line ? line.reserveLineId : "memoOutLineId" in line ? line.memoOutLineId : "lotKey" in line ? line.lotKey : line.memoStockId;
+
 describe("UT-SL-07b server → form, Flow, deleted", () => {
   it("fromSale: lines in position order with source, reference, caption, live cap, price, discount and photos; header money fields", () => {
     const form = fromSale(saleOut());
@@ -88,7 +100,18 @@ describe("UT-SL-07b server → form, Flow, deleted", () => {
     expect(form.serviceCharges).toEqual([{ chargeId: "SHIPPING", amount: "10.00" }]);
     // Sent back unchanged: each line keeps its id and reference.
     const input = toSaleInput(form);
-    expect(input.lines.map((line) => [line.id, line.source, "reserveLineId" in line ? line.reserveLineId : "lotKey" in line ? line.lotKey : line.memoStockId])).toEqual([["line-1", "RESERVE", RESERVE_LINE], ["line-2", "STOCK", LOT]]);
+    expect(input.lines.map((line) => [line.id, line.source, reference(line)])).toEqual([["line-1", "RESERVE", RESERVE_LINE], ["line-2", "STOCK", LOT]]);
+  });
+
+  it("UT-SL-12 fromSale / toSaleInput: a From Memo Out line keeps its Memo Out line, caption and outstanding cap; Save sends only the line ref", () => {
+    const form = fromSale(saleOut({ lines: [...saleOut().lines, memoOutLineOut()] }));
+    expect(form.lines[2]).toMatchObject({ lineId: "line-3", saleSource: "MEMO_OUT", memoOutLineId: MEMO_OUT_LINE, sourceDocNo: "MO-26120004", stockId: "260021", stockPendingPcs: "2", stockPendingWeightCt: "1.400", unitPrice: "990.00" });
+    const sent = toSaleInput(form).lines[2]!;
+    expect(sent).toEqual({ id: "line-3", source: "MEMO_OUT", memoOutLineId: MEMO_OUT_LINE, pcs: 1, weightCt: "0.700", unitPrice: "990.00", discount: { type: "NONE", value: "0" }, itemNote: "", photoIds: [] });
+    expect(sent).not.toHaveProperty("lotKey");
+    expect(sent).not.toHaveProperty("memoStockId");
+    // An older server without the rev 2 fields still parses (no memo-out reference).
+    expect(fromSale(saleOut()).lines.every((line) => line.memoOutLineId === "")).toBe(true);
   });
 
   it("saleFlow uses the server flags; a syncing sale can't be edited or deleted; deleted info", () => {
@@ -111,6 +134,22 @@ describe("UT-SL-07c error mapping (error-handling.md)", () => {
     const validation = mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "lines.0.pcs", code: "exceeds_open", params: { availablePcs: 1, availableWeightCt: "8.4" } }, { path: "dueDate", code: "before_doc_date" }] }), values);
     expect(validation.fieldErrors).toEqual([{ name: "dueDate", message: "Due date must be on or after doc date" }, { name: "lines.1.pcs", message: "Only 1 pcs / 8.4 ct are available" }]);
     expect(validation.message).toBe("Row 2: Only 1 pcs / 8.4 ct are available");
+  });
+
+  it("UT-SL-12 Memo Out rows: exceeds_outstanding names the outstanding; reference required / duplicate / invalid land on the row", () => {
+    const memo = { ...valid(), lines: [memoOutLineToSaleLine(memoOutLine()), memoOutLineToSaleLine(memoOutLine({ memoOutLineId: "l2" })), ...emptySale().lines.slice(2)] };
+    const short = mapSaleSaveError(fail(409, "SALE_SOURCE_SHORT", { fieldErrors: [{ path: "lines.1.pcs", code: "exceeds_outstanding", params: { availablePcs: 1, availableWeightCt: "0.700" } }] }), memo);
+    expect(short.fieldErrors).toEqual([{ name: "lines.1.pcs", message: "Only 1 pcs / 0.700 ct are still out on the Memo Out" }]);
+    expect(short.message).toBe("Row 2: Only 1 pcs / 0.700 ct are still out on the Memo Out");
+    const validation = mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "lines.0.weightCt", code: "exceeds_outstanding", params: { availablePcs: 2, availableWeightCt: "1.400" } }] }), memo);
+    expect(validation.fieldErrors).toEqual([{ name: "lines.0.weightCt", message: "Only 2 pcs / 1.400 ct are still out on the Memo Out" }]);
+    const refs = (code: string) => mapSaleSaveError(fail(422, "VALIDATION_ERROR", { fieldErrors: [{ path: "lines.1.reference", code }] }), memo);
+    expect(refs("required").fieldErrors).toEqual([{ name: "lines.1.pcs", message: "Pick this item again." }]);
+    expect(refs("duplicate").message).toBe("Row 2: This item is already on the sale. Remove the row.");
+    expect(refs("invalid").message).toBe("Row 2: This item is no longer available. Remove the row.");
+    expect(refs("unavailable").message).toBe("Row 2: This item is no longer available. Remove the row.");
+    expect(refs("other").message).toBe("Row 2: This item is no longer available. Remove the row.");
+    expect(mapSaleSaveError(fail(422, "SALE_REFERENCE_INVALID", { fieldErrors: [{ path: "lines.0.reference", code: "unavailable" }] }), memo).message).toBe("Row 1: This item is no longer available. Remove the row.");
   });
 
   it("FE-LOT-R2-001 duplicate_lot (422 VALIDATION_ERROR): the form row, naming the earlier line with the same lot when known", () => {

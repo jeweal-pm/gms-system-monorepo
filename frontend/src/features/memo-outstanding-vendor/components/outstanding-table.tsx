@@ -27,6 +27,7 @@ import {
 } from "../model";
 import { ResizeHandle, stickyOffsets, useColumnWidths, type TableColumn } from "./column-resize";
 import { useReportSpec } from "./report-context";
+import { useDocText } from "@/i18n/doc-text";
 import { DueLabel } from "./parts";
 import { COLUMN_TONE, REPORT_TABLE_FRAME, REPORT_TABLE_SCROLL, rowState, TABLE_ROW } from "@/features/trade-document/table-row";
 import { useStickyGroups } from "@/features/trade-document/use-sticky-groups";
@@ -88,11 +89,12 @@ export function tableColumns(buckets: readonly Bucket[], showPrice: boolean): Ta
 
 function SortButton({ label, sortKey, sort, onSort, sub, align = "left" }: { label: string; sortKey: SortKey; sort: TableProps["sort"]; onSort: (key: SortKey) => void; sub?: string; align?: "left" | "right" }) {
   const active = sort.key === sortKey;
+  const tx = useDocText();
   return (
-    <button type="button" onClick={() => onSort(sortKey)} className={cx("inline-flex items-center gap-1 rounded", align === "right" ? "text-right" : "text-left", focusRing)} aria-label={`Sort by ${label}`}>
+    <button type="button" onClick={() => onSort(sortKey)} className={cx("inline-flex items-center gap-1 rounded", align === "right" ? "text-right" : "text-left", focusRing)} aria-label={tx(`Sort by ${label}`)}>
       <span>
-        <span className="block">{label}</span>
-        {sub && <span className="block text-gms-label font-normal text-gms-text-secondary">{sub}</span>}
+        <span className="block">{tx(label)}</span>
+        {sub && <span className="block text-gms-label font-normal text-gms-text-secondary">{tx(sub)}</span>}
       </span>
       <SortIcon direction={active ? sort.dir : undefined} className="ml-0.5 shrink-0" />
     </button>
@@ -121,6 +123,7 @@ function BucketCells({ value, buckets, doc = false }: { value: Pick<VendorListRo
 
 function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: { item: VendorItem; prefs: ViewPrefs; buckets: readonly Bucket[]; showPrice: boolean; checked: boolean; onToggle: () => void; left: readonly CSSProperties[] }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const spec = itemSpecParts(item, { colorClarity: isShown(prefs, "colorClarity"), cerType: isShown(prefs, "cerType") });
   const stockLot = [item.stockId, item.lot].filter(Boolean).join(" · ");
   return (
@@ -133,7 +136,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
           <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" data-item-check>
             <input
               type="checkbox"
-              aria-label={`Select ${item.stockId || item.stone || "item"}`}
+              aria-label={tx(`Select ${item.stockId || item.stone || "item"}`)}
               checked={checked}
               onChange={onToggle}
               className={cx("h-5 w-5 cursor-pointer appearance-none rounded-gms-sm border", checked ? "border-gms-primary bg-gms-primary" : "border-gms-border bg-gms-surface", focusRing)}
@@ -149,7 +152,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
               <p className="text-gms-label text-gms-text-secondary">
                 {isShown(prefs, "stockLot") && stockLot}
                 {isShown(prefs, "stockLot") && isShown(prefs, "location") && stockLot && " · "}
-                {isShown(prefs, "location") && `Location ${item.location}`}
+                {isShown(prefs, "location") && `${tx("Location")} ${item.location}`}
               </p>
             )}
             {isShown(prefs, "remark") && item.itemNote.trim() && (
@@ -165,7 +168,7 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
       {showPrice && (
         <td className={cx(numCell, "border-l border-[#E9EDED]")}>
           <span className="block font-medium">{`${formatUnitPrice(item.netUnitPrice, nf.pricePlaces)} ${item.currency}`}</span>
-          <span className="block text-gms-label text-gms-text-secondary">{unitCaption(item.priceUnit)}</span>
+          <span className="block text-gms-label text-gms-text-secondary">{tx(unitCaption(item.priceUnit))}</span>
         </td>
       )}
     </tr>
@@ -174,8 +177,9 @@ function ItemRow({ item, prefs, buckets, showPrice, checked, onToggle, left }: {
 
 /** Skeleton for the first load: 5 rows (ui-spec States). */
 export function TableSkeleton() {
+  const tx = useDocText();
   return (
-    <div className="space-y-2" aria-busy="true" aria-label="Loading documents">
+    <div className="space-y-2" aria-busy="true" aria-label={tx("Loading documents")}>
       {[0, 1, 2, 3, 4].map((index) => <div key={index} className="h-11 animate-pulse rounded-gms-md bg-gms-surface-sunken" />)}
     </div>
   );
@@ -187,6 +191,7 @@ export function TableSkeleton() {
  */
 export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggleOpen, itemsLoading, itemsError, onRetryItems, selected, onToggleItem }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const spec = useReportSpec();
   const buckets = shownBuckets(prefs, spec);
   const showPrice = isShown(prefs, "price");
@@ -197,18 +202,18 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
   useStickyGroups(boxRef);
   const left: CSSProperties[] = stickyOffsets(columns, widths, 4).map((offset) => ({ left: offset }));
   const tableWidth = columns.reduce((sum, column) => sum + widths[column.key], 0);
-  const handle = (key: string, label: string) => <ResizeHandle label={label} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;
+  const handle = (key: string, label: string) => <ResizeHandle label={tx(label)} width={widths[key]} onResize={(width) => resize(key, width)} onReset={() => reset(key)} />;
   return (
     <div className={cx(REPORT_TABLE_FRAME, "border-[#E9EDED]")}>
     <div ref={boxRef} className={REPORT_TABLE_SCROLL}>
       <table className="table-fixed border-collapse text-gms-body" style={{ width: tableWidth }}>
-        <caption className="sr-only">{spec.tableCaption}</caption>
+        <caption className="sr-only">{tx(spec.tableCaption)}</caption>
         <colgroup>
           {columns.map((column) => <col key={column.key} style={{ width: widths[column.key] }} />)}
         </colgroup>
         <thead className={cx("gms-head sticky top-0 z-[4]", headBg)}>
           <tr>
-            <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], headBg)}><span className="sr-only">Expand</span></th>
+            <th rowSpan={2} style={left[0]} className={cx(stickyTh[0], headBg)}><span className="sr-only">{tx("Expand")}</span></th>
             <th rowSpan={2} scope="col" aria-sort={ariaSort(sort, "docNo")} style={left[1]} className={cx(stickyTh[1], headCell, headBg, "text-left")}>
               <SortButton label="Doc Number" sub="Doc Date" sortKey="docNo" sort={sort} onSort={onSort} />
               {handle("docNo", "Doc Number")}
@@ -238,11 +243,11 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
               <Fragment key={bucket}>
                 <th scope="col" className={cx("relative gms-th-start px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
                   Pcs
-                  {handle(`${bucket}.pcs`, `${bucketLabel(spec, bucket)} Pcs`)}
+                  {handle(`${bucket}.pcs`, `${tx(bucketLabel(spec, bucket))} Pcs`)}
                 </th>
                 <th scope="col" className={cx("relative px-3 py-2 text-right text-gms-body font-medium text-gms-text", subHeadBg)}>
-                  Weight
-                  {handle(`${bucket}.weight`, `${bucketLabel(spec, bucket)} Weight`)}
+                  {tx("Weight")}
+                  {handle(`${bucket}.weight`, `${tx(bucketLabel(spec, bucket))} ${tx("Weight")}`)}
                 </th>
               </Fragment>
             ))}
@@ -258,8 +263,8 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
                     <button
                       type="button"
                       aria-expanded={open}
-                      aria-label={`View items in ${row.docNo}`}
-                      title="View items in this document"
+                      aria-label={tx(`View items in ${row.docNo}`)}
+                      title={tx("View items in this document")}
                       onClick={() => onToggleOpen(row.memoReceiveId)}
                       className={cx("inline-flex h-7 w-7 items-center justify-center rounded-gms-sm hover:bg-gms-surface-sunken", focusRing)}
                     >
@@ -281,7 +286,7 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
                   {showPrice && (
                     <td className={cx(numCell, "border-l border-[#E9EDED]")}>
                       <span className="block font-semibold">{`${formatMoney(row.openValue, nf.pricePlaces)} ${row.currency}`}</span>
-                      <span className="block text-gms-label text-gms-text-secondary">{spec.openValueCaption}</span>
+                      <span className="block text-gms-label text-gms-text-secondary">{tx(spec.openValueCaption)}</span>
                     </td>
                   )}
                 </tr>
@@ -290,18 +295,18 @@ export function OutstandingTable({ entries, prefs, sort, onSort, isOpen, onToggl
                     <td colSpan={columnCount} className="px-12 py-2.5 text-gms-label text-gms-text-secondary">
                       {itemsError && !itemsLoading ? (
                         <span role="alert">
-                          {"Couldn't load the items. "}
-                          <button type="button" onClick={onRetryItems} className={cx("font-medium text-gms-primary underline", focusRing)}>Try again</button>
+                          {`${tx("Couldn't load the items.")} `}
+                          <button type="button" onClick={onRetryItems} className={cx("font-medium text-gms-primary underline", focusRing)}>{tx("Try again")}</button>
                         </span>
                       ) : (
-                        <span aria-busy="true">Loading items…</span>
+                        <span aria-busy="true">{tx("Loading items…")}</span>
                       )}
                     </td>
                   </tr>
                 )}
                 {open && items?.length === 0 && (
                   <tr className="border-t border-[#E9EDED] bg-gms-surface-muted">
-                    <td colSpan={columnCount} className="px-12 py-2.5 text-gms-label text-gms-text-secondary">No outstanding items in this document.</td>
+                    <td colSpan={columnCount} className="px-12 py-2.5 text-gms-label text-gms-text-secondary">{tx("No outstanding items in this document.")}</td>
                   </tr>
                 )}
                 {open && items?.map((item) => (

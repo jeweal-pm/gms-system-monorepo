@@ -26,7 +26,8 @@ describe("tab strip colours and body background", () => {
   });
 
   it("UT-TAB-11 (owner 2026-11-13): the shown tab always shows its ×; another tab shows it on hover or keyboard focus", () => {
-    expect(source).toContain("<CloseButton title={tab.title} alwaysVisible={active} onClick={() => onClose(tab.id)} />");
+    // i18n FE-I18N-002: `title` is the tab title in the chosen language.
+    expect(source).toContain("<CloseButton title={title} alwaysVisible={active} onClick={() => onClose(tab.id)} />");
     expect(source).toContain('alwaysVisible ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"');
   });
 

@@ -2,6 +2,7 @@
 
 import { Check, Minus } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
+import { useDocText } from "@/i18n/doc-text";
 import { cx, focusRing } from "./button";
 
 export type CheckState = "checked" | "unchecked" | "indeterminate";
@@ -18,6 +19,7 @@ type TriStateCheckboxProps = {
  */
 export function TriStateCheckbox({ label, state, onToggle }: TriStateCheckboxProps) {
   const ref = useRef<HTMLInputElement>(null);
+  const tx = useDocText();
 
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = state === "indeterminate";
@@ -30,7 +32,7 @@ export function TriStateCheckbox({ label, state, onToggle }: TriStateCheckboxPro
       <input
         ref={ref}
         type="checkbox"
-        aria-label={label}
+        aria-label={tx(label)}
         checked={state === "checked"}
         onChange={onToggle}
         className={cx(
@@ -108,6 +110,7 @@ export function LabeledCheckbox({ id, label, checked, onChange, locked = false, 
   const hasHint = Boolean(hint) && locked && !readOnly;
   // The hint is always the accessible description; it becomes visible after an attempt to change the locked box.
   const [attempted, setAttempted] = useState(false);
+  const tx = useDocText();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <label htmlFor={id} className={cx("inline-flex items-center gap-2.5 text-gms-body text-gms-text", blocked ? "cursor-default" : "cursor-pointer")}>
@@ -133,11 +136,11 @@ export function LabeledCheckbox({ id, label, checked, onChange, locked = false, 
             )}
           />
         </span>
-        {label}
+        {tx(label)}
       </label>
       {hasHint && (
         <span id={`${id}-hint`} className={cx("text-gms-label text-gms-text-secondary", !attempted && "sr-only")}>
-          {hint}
+          {tx(hint ?? "")}
         </span>
       )}
     </div>

@@ -165,22 +165,24 @@ export async function consumeOwn(tx: Tx, context: OwnContext, lines: readonly Ow
 
 /** Returns exactly what the Sale's stored own allocation took (void / edit / delete); a Sale with none is a no-op. One read + one move. */
 export async function releaseOwn(tx: Tx, context: OwnContext): Promise<boolean> {
-  const allocs = await tx.$queryRaw<{ id: string; own_stock_uuid: string; pcs: number; weight_ct: string; from_reserve: boolean; reserve_id: string | null }[]>`
-    SELECT a."id", a."own_stock_uuid", a."pcs", a."weight_ct"::text AS "weight_ct", (l."source" = 'RESERVE') AS "from_reserve", l."reserve_id"
+  const allocs = await tx.$queryRaw<{ id: string; own_stock_uuid: string; pcs: number; weight_ct: string; from_reserve: boolean; from_memo_out: boolean; reserve_id: string | null }[]>`
+    SELECT a."id", a."own_stock_uuid", a."pcs", a."weight_ct"::text AS "weight_ct", (l."source" = 'RESERVE') AS "from_reserve", (l."source" = 'MEMO_OUT') AS "from_memo_out", l."reserve_id"
     FROM "inventory"."sale_line_alloc" a JOIN "inventory"."sale_line" l ON l."id" = a."sale_line_id"
     WHERE l."sale_id" = ${context.saleId}::uuid AND a."own_stock_uuid" IS NOT NULL`;
   if (allocs.length === 0) return false;
   // Same lock order as consume / holds (id order).
   const sorted = [...allocs].sort((a, b) => (a.own_stock_uuid < b.own_stock_uuid ? -1 : a.own_stock_uuid > b.own_stock_uuid ? 1 : 0));
   await tx.$queryRaw`SELECT "id" FROM "inventory"."stock" WHERE "id" = ANY(${sorted.map((row) => row.own_stock_uuid)}::uuid[]) ORDER BY "id" FOR UPDATE`;
-  const values = sorted.map((row) => Prisma.sql`(${row.own_stock_uuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weight_ct).toFixed(3)}::numeric, ${row.from_reserve}::boolean)`);
-  // A Sale line taken From Reserve returns to the Reserve's reserved bucket (and its hold), an own-stock line to on-hand.
+  const values = sorted.map((row) => Prisma.sql`(${row.own_stock_uuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weight_ct).toFixed(3)}::numeric, ${row.from_reserve}::boolean, ${row.from_memo_out}::boolean)`);
+  // A Sale line taken From Reserve returns to the Reserve's reserved bucket (and its hold); From Memo Out (sale SA rev 2) back to
+  // memo_out (the Memo Out's holds were never changed); an own-stock line to on-hand.
   await tx.$executeRaw(Prisma.sql`
     UPDATE "inventory"."stock" AS s SET
-      "on_hand_pcs" = s."on_hand_pcs" + CASE WHEN v.r THEN 0 ELSE v.p END, "on_hand_weight_ct" = s."on_hand_weight_ct" + CASE WHEN v.r THEN 0 ELSE v.w END,
+      "on_hand_pcs" = s."on_hand_pcs" + CASE WHEN v.r OR v.m THEN 0 ELSE v.p END, "on_hand_weight_ct" = s."on_hand_weight_ct" + CASE WHEN v.r OR v.m THEN 0 ELSE v.w END,
       "reserved_pcs" = s."reserved_pcs" + CASE WHEN v.r THEN v.p ELSE 0 END, "reserved_weight_ct" = s."reserved_weight_ct" + CASE WHEN v.r THEN v.w ELSE 0 END,
+      "memo_out_pcs" = s."memo_out_pcs" + CASE WHEN v.m THEN v.p ELSE 0 END, "memo_out_weight_ct" = s."memo_out_weight_ct" + CASE WHEN v.m THEN v.w ELSE 0 END,
       "sold_pcs" = s."sold_pcs" - v.p, "sold_weight_ct" = s."sold_weight_ct" - v.w, "version" = s."version" + 1, "updated_at" = now()
-    FROM (VALUES ${Prisma.join(values)}) AS v(id, p, w, r) WHERE s."id" = v.id`);
+    FROM (VALUES ${Prisma.join(values)}) AS v(id, p, w, r, m) WHERE s."id" = v.id`);
   const holds = sorted.filter((row) => row.from_reserve && row.reserve_id);
   if (holds.length > 0) {
     const hv = holds.map((row) => Prisma.sql`(${row.reserve_id}::uuid, ${row.own_stock_uuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weight_ct).toFixed(3)}::numeric)`);
@@ -221,44 +223,67 @@ export type ReserveOwnRow = { lineId: string; seq: number; stockUuid: string; st
  * it moves the Reserve's hold into sold: `reserved -> sold` per stock, the Reserve's `stock_hold` shrinks by the same quantity (a row
  * that reaches zero is deleted), the allocation is stored on the Sale line (a delete / edit returns exactly this) and `SALE_OUT`
  * ledger rows are appended. Called in tx1 after master applied; short stock throws (the saga parks the op, nothing half-applied).
+ * sale SA rev 2 / ADR-0069 D3: rows of a From Memo Out line move `memo_out -> sold` instead (the stone is already out; on-hand is never
+ * touched) and leave every hold alone; the line source decides (≤ 4 statements for that branch: lines, lock, move, ledger + alloc).
  */
 export async function settleReserveOwn(tx: Tx, context: OwnContext, rows: readonly ReserveOwnRow[]): Promise<void> {
   const used = rows.filter((row) => row.pcs > 0 || new Decimal(row.weightCt).gt(0));
   if (used.length === 0) return;
-  const lines = await tx.$queryRaw<{ id: string; position: number; reserve_id: string }[]>`
-    SELECT "id", "position", "reserve_id" FROM "inventory"."sale_line" WHERE "sale_id" = ${context.saleId}::uuid AND "id" = ANY(${[...new Set(used.map((row) => row.lineId))]}::uuid[])`;
+  const lines = await tx.$queryRaw<{ id: string; position: number; reserve_id: string | null; source: string }[]>`
+    SELECT "id", "position", "reserve_id", "source" FROM "inventory"."sale_line" WHERE "sale_id" = ${context.saleId}::uuid AND "id" = ANY(${[...new Set(used.map((row) => row.lineId))]}::uuid[])`;
   const lineOf = new Map(lines.map((line) => [line.id, line]));
   const sorted = [...used].sort((a, b) => (a.stockUuid < b.stockUuid ? -1 : a.stockUuid > b.stockUuid ? 1 : 0));
-  const locked = await tx.$queryRaw<{ id: string; reserved_pcs: number; reserved_weight_ct: string; load_syncing: boolean }[]>`
-    SELECT s."id", s."reserved_pcs", s."reserved_weight_ct"::text AS "reserved_weight_ct", (l."sync_state" = 'SYNCING') AS "load_syncing"
+  const locked = await tx.$queryRaw<{ id: string; reserved_pcs: number; reserved_weight_ct: string; memo_out_pcs: number; memo_out_weight_ct: string; load_syncing: boolean }[]>`
+    SELECT s."id", s."reserved_pcs", s."reserved_weight_ct"::text AS "reserved_weight_ct", s."memo_out_pcs", s."memo_out_weight_ct"::text AS "memo_out_weight_ct", (l."sync_state" = 'SYNCING') AS "load_syncing"
     FROM "inventory"."stock" s JOIN "inventory"."load_to_stock" l ON l."id" = s."load_id"
     WHERE s."id" = ANY(${sorted.map((row) => row.stockUuid)}::uuid[]) ORDER BY s."id" FOR UPDATE OF s`;
   const stockOf = new Map(locked.map((stock) => [stock.id, stock]));
+  const memoOut = (row: ReserveOwnRow) => lineOf.get(row.lineId)?.source === "MEMO_OUT";
+  // Per stock: what this call takes from its reserved / memo_out bucket (a stock may appear on several lines).
+  const need = new Map<string, { reserved: { pcs: number; weight: Dec }; memo: { pcs: number; weight: Dec } }>();
+  for (const row of sorted) {
+    const entry = need.get(row.stockUuid) ?? { reserved: { pcs: 0, weight: new Decimal(0) }, memo: { pcs: 0, weight: new Decimal(0) } };
+    const bucket = memoOut(row) ? entry.memo : entry.reserved;
+    bucket.pcs += row.pcs;
+    bucket.weight = bucket.weight.plus(row.weightCt);
+    need.set(row.stockUuid, entry);
+  }
   const short: FieldError[] = [];
   for (const row of sorted) {
     const stock = stockOf.get(row.stockUuid);
     const line = lineOf.get(row.lineId);
-    if (!stock || !line || stock.reserved_pcs < row.pcs || new Decimal(stock.reserved_weight_ct).lt(row.weightCt)) {
+    const fromMemo = memoOut(row);
+    const has = stock ? (fromMemo ? { pcs: stock.memo_out_pcs, weight: new Decimal(stock.memo_out_weight_ct) } : { pcs: stock.reserved_pcs, weight: new Decimal(stock.reserved_weight_ct) }) : { pcs: 0, weight: new Decimal(0) };
+    const want = need.get(row.stockUuid)![fromMemo ? "memo" : "reserved"];
+    if (!stock || !line || has.pcs < want.pcs || has.weight.lt(want.weight)) {
       const index = (line?.position ?? 1) - 1;
-      short.push({ path: `lines.${index}.pcs`, code: "exceeds_open", params: { availablePcs: stock?.reserved_pcs ?? 0, availableWeightCt: new Decimal(stock?.reserved_weight_ct ?? 0).toFixed(3) } });
+      short.push({ path: `lines.${index}.pcs`, code: fromMemo ? "exceeds_outstanding" : "exceeds_open", params: { availablePcs: has.pcs, availableWeightCt: has.weight.toFixed(3) } });
     }
   }
   if (short.length > 0) throw new AppError(409, "SALE_SOURCE_SHORT", { fieldErrors: short.slice(0, 50) });
-  const values = sorted.map((row) => Prisma.sql`(${row.stockUuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weightCt).toFixed(3)}::numeric)`);
+  const values = sorted.map((row) => Prisma.sql`(${row.stockUuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weightCt).toFixed(3)}::numeric, ${memoOut(row)}::boolean)`);
   await tx.$executeRaw(Prisma.sql`
     UPDATE "inventory"."stock" AS s SET
-      "reserved_pcs" = s."reserved_pcs" - v.p, "reserved_weight_ct" = s."reserved_weight_ct" - v.w,
-      "sold_pcs" = s."sold_pcs" + v.p, "sold_weight_ct" = s."sold_weight_ct" + v.w, "version" = s."version" + 1, "updated_at" = now()
-    FROM (VALUES ${Prisma.join(values)}) AS v(id, p, w) WHERE s."id" = v.id`);
-  const hv = sorted.map((row) => Prisma.sql`(${lineOf.get(row.lineId)!.reserve_id}::uuid, ${row.stockUuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weightCt).toFixed(3)}::numeric)`);
-  // The hold keeps exactly the Reserve's still-open quantity: a fully sold row goes, the others shrink (CHECK pcs > 0 OR weight > 0).
-  await tx.$executeRaw(Prisma.sql`
-    DELETE FROM "inventory"."stock_hold" h USING (VALUES ${Prisma.join(hv)}) AS v(doc, stock, p, w)
-    WHERE h."document_type" = 'reserve' AND h."document_id" = v.doc AND h."stock_uuid" = v.stock AND h."pcs" <= v.p AND h."weight_ct" <= v.w`);
-  await tx.$executeRaw(Prisma.sql`
-    UPDATE "inventory"."stock_hold" h SET "pcs" = GREATEST(h."pcs" - v.p, 0), "weight_ct" = GREATEST(h."weight_ct" - v.w, 0), "updated_at" = now()
-    FROM (VALUES ${Prisma.join(hv)}) AS v(doc, stock, p, w)
-    WHERE h."document_type" = 'reserve' AND h."document_id" = v.doc AND h."stock_uuid" = v.stock`);
+      "reserved_pcs" = s."reserved_pcs" - x.rp, "reserved_weight_ct" = s."reserved_weight_ct" - x.rw,
+      "memo_out_pcs" = s."memo_out_pcs" - x.mp, "memo_out_weight_ct" = s."memo_out_weight_ct" - x.mw,
+      "sold_pcs" = s."sold_pcs" + x.rp + x.mp, "sold_weight_ct" = s."sold_weight_ct" + x.rw + x.mw, "version" = s."version" + 1, "updated_at" = now()
+    FROM (
+      SELECT v.id, sum(CASE WHEN v.m THEN 0 ELSE v.p END)::int AS rp, sum(CASE WHEN v.m THEN 0 ELSE v.w END) AS rw,
+        sum(CASE WHEN v.m THEN v.p ELSE 0 END)::int AS mp, sum(CASE WHEN v.m THEN v.w ELSE 0 END) AS mw
+      FROM (VALUES ${Prisma.join(values)}) AS v(id, p, w, m) GROUP BY v.id
+    ) x WHERE s."id" = x.id`);
+  const reserveRows = sorted.filter((row) => !memoOut(row));
+  if (reserveRows.length > 0) {
+    const hv = reserveRows.map((row) => Prisma.sql`(${lineOf.get(row.lineId)!.reserve_id}::uuid, ${row.stockUuid}::uuid, ${row.pcs}::int, ${new Decimal(row.weightCt).toFixed(3)}::numeric)`);
+    // The hold keeps exactly the Reserve's still-open quantity: a fully sold row goes, the others shrink (CHECK pcs > 0 OR weight > 0).
+    await tx.$executeRaw(Prisma.sql`
+      DELETE FROM "inventory"."stock_hold" h USING (VALUES ${Prisma.join(hv)}) AS v(doc, stock, p, w)
+      WHERE h."document_type" = 'reserve' AND h."document_id" = v.doc AND h."stock_uuid" = v.stock AND h."pcs" <= v.p AND h."weight_ct" <= v.w`);
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "inventory"."stock_hold" h SET "pcs" = GREATEST(h."pcs" - v.p, 0), "weight_ct" = GREATEST(h."weight_ct" - v.w, 0), "updated_at" = now()
+      FROM (VALUES ${Prisma.join(hv)}) AS v(doc, stock, p, w)
+      WHERE h."document_type" = 'reserve' AND h."document_id" = v.doc AND h."stock_uuid" = v.stock`);
+  }
   await tx.sale_line_alloc.createMany({
     data: used.map((row) => ({ id: uuidV7(), sale_line_id: row.lineId, seq: row.seq, own_stock_uuid: row.stockUuid, stock_id: row.stockId.slice(0, 10), pcs: row.pcs, weight_ct: new Decimal(row.weightCt).toFixed(3) })),
   });

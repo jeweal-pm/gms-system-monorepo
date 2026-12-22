@@ -35,6 +35,8 @@ function lineRow(saleId: string, line: NormalizedLine) {
     reserve_line_id: line.reserveLineId, reserve_id: line.reserveId, reserve_doc_no: line.reserveDocNo,
     memo_stock_id: line.memoStockId, lot_key: line.lotKey, stock_count: line.stockCount, stock_id: line.stockId.slice(0, 10), memo_receive_id: line.memoReceiveId, memo_receive_doc_no: line.memoReceiveDocNo,
     load_id: line.loadId, load_doc_no: line.loadDocNo ? line.loadDocNo.slice(0, 40) : null,
+    memo_out_line_id: line.memoOutLineId ?? null, memo_out_id: line.memoOutId ?? null, memo_out_doc_no: line.memoOutDocNo ? line.memoOutDocNo.slice(0, 40) : null,
+    memo_out_net_unit_price: line.memoOutNetUnitPrice ?? null,
     stone_code: line.attrs.stoneCode.slice(0, 60), stone: line.attrs.stone.slice(0, 60), shape: line.attrs.shape.slice(0, 60), size: line.attrs.size.slice(0, 60),
     color: line.attrs.color.slice(0, 60), clarity: line.attrs.clarity.slice(0, 60), cutting: line.attrs.cutting.slice(0, 60), quality: line.attrs.quality.slice(0, 60),
     lot: line.attrs.lot.slice(0, 40), location: line.attrs.location.slice(0, 40), cer_type: line.attrs.cerType.slice(0, 20), cer_no: line.attrs.cerNo.slice(0, 60),

@@ -208,3 +208,61 @@ erDiagram
 - Both migrations are additive; defaults 0 need no backfill (no Sale exists). Run master first (internal API depends on it), then inventory.
 - Rollback before the first applied Sale: drop the new tables/columns/indexes and the `approval_setting` row (down scripts provided). After applied sales exist: release auto-approved sales through Delete first; approval-ON sales are final (Q-SL-16), so rollback becomes forward-fix only — recorded in ADR-0054.
 - Retention: `stored_file` rows and bytes under `files/sale/` are never deleted by any migration or rollback (ADR-0030).
+
+## SA revision 2 delta: From Memo Out (pending-review)
+
+Status **pending-review** (2026-12-18, [ADR-0069](../../../../adr/0069-sale-from-memo-out.md) D8). Additive only; applied migrations are not edited.
+
+```mermaid
+erDiagram
+  memo_out ||--o{ memo_out_line : "partner"
+  memo_out_line ||--o{ memo_out_line_alloc : "FIFO seq"
+  memo_out_line ||--o{ sale_consumption_line : "MEMO_OUT, memo stock"
+  memo_out_line ||--o{ sale_consumption_own_line : "MEMO_OUT, own stock"
+  sale_line ||--o{ sale_line_alloc : "inventory"
+  memo_out_line {
+    int sold_pcs "NEW default 0"
+    decimal12_3 sold_weight_ct "NEW default 0"
+  }
+  memo_out_line_alloc {
+    int sold_pcs "NEW default 0"
+    decimal12_3 sold_weight_ct "NEW default 0"
+  }
+  sale_consumption_line {
+    varchar10 source "RESERVE|STOCK|MEMO_OUT"
+    uuid memo_out_line_id "NEW FK RESTRICT, MEMO_OUT only"
+  }
+  sale_consumption_own_line {
+    uuid reserve_line_id "now NULLABLE"
+    uuid memo_out_line_id "NEW FK RESTRICT"
+  }
+  sale_line {
+    varchar10 source "RESERVE|STOCK|OWN_STOCK|MEMO_OUT"
+    uuid memo_out_line_id "NEW, no cross-service FK"
+    uuid memo_out_id "NEW (Stock Card attribution)"
+    varchar40 memo_out_doc_no "NEW"
+    decimal18_4 memo_out_net_unit_price "NEW"
+  }
+```
+
+### Master migration `20261218090000_sale_from_memo_out` (schema `partner`)
+
+- `memo_out_line`: `sold_pcs int NOT NULL DEFAULT 0`, `sold_weight_ct numeric(12,3) NOT NULL DEFAULT 0`; CHECK `memo_out_line_sold_check`: `sold_pcs ≥ 0 AND sold_weight_ct ≥ 0 AND returned_pcs + sold_pcs ≤ pcs AND returned_weight_ct + sold_weight_ct ≤ weight_ct`.
+- `memo_out_line_alloc`: same two columns; CHECK `memo_out_line_alloc_sold_check`: `sold ≥ 0 AND settled + sold ≤ pcs / weight_ct`.
+- `memo_out_line_open_idx` dropped and recreated: `(memo_out_id) WHERE (memo_stock_id IS NOT NULL OR own_stock_id IS NOT NULL OR lot_key IS NOT NULL) AND (returned_pcs + sold_pcs < pcs OR returned_weight_ct + sold_weight_ct < weight_ct)` (serves Memo Out Return, Memo Outstanding › Customer and the Sale picker).
+- New `memo_out_sale_pick_idx` on `memo_out (customer_id, currency_code, doc_date, id) WHERE status = 'APPROVED' AND deleted_at IS NULL` (the existing `memo_out_customer_idx` has no currency / status predicate).
+- `sale_consumption_line`: `memo_out_line_id uuid NULL` FK RESTRICT → `memo_out_line`; source CHECK widened to `MEMO_OUT`; shape CHECK: `RESERVE ⇒ reserve_line_id NOT NULL AND memo_out_line_id NULL`, `MEMO_OUT ⇒ memo_out_line_id NOT NULL AND reserve_line_id NULL`, `STOCK ⇒ both NULL`; index `(memo_out_line_id)`.
+- `sale_consumption_own_line`: `reserve_line_id` → NULLABLE; `memo_out_line_id uuid NULL` FK RESTRICT; CHECK exactly one of the two; index `(memo_out_line_id)`. PK unchanged.
+- Locks are row locks only; no table rewrite (new columns have constant defaults; PostgreSQL 18 adds them without rewrite). Index rebuild of `memo_out_line_open_idx` is `CREATE INDEX` on a small partial set (online window ≤ seconds at current volumes; use `CONCURRENTLY` only if the table exceeds 1M rows).
+
+### Inventory migration `20261218090000_sale_from_memo_out` (schema `inventory`)
+
+- `sale_line`: `memo_out_line_id uuid NULL`, `memo_out_id uuid NULL`, `memo_out_doc_no varchar(40) NULL`, `memo_out_net_unit_price numeric(18,4) NULL`; source CHECK widened to `MEMO_OUT`; reference CHECK: `MEMO_OUT ⇒ memo_out_line_id, memo_out_id NOT NULL AND reserve_line_id, memo_stock_id, lot_key NULL`; partial unique `sale_line_memo_out_line_key (sale_id, memo_out_line_id) WHERE memo_out_line_id IS NOT NULL`.
+- `sale_line_alloc`: unchanged (own rows already carry `own_stock_uuid`; Memo Stock rows `memo_stock_id`).
+- `stock_movement`: **no kind change** (`SALE_OUT` / `SALE_OUT_REVERSAL` reused). `stock` buckets unchanged (`memo_out`, `sold` exist; `pcs = Σ buckets` CHECK holds for `memo_out → sold`).
+- Roles: existing default privileges (no grant change).
+
+### Backfill and rollback
+
+- No backfill: every new column defaults to 0 / NULL and no Sale has a `MEMO_OUT` line yet.
+- Order: master first, then inventory, then code. Down scripts refuse (`RAISE EXCEPTION`) when any `sold_pcs > 0 OR sold_weight_ct > 0` on `memo_out_line`, any `MEMO_OUT` consumption/own row, or any `sale_line.source = 'MEMO_OUT'` exists; after that rollback is forward-fix only (the ledger is append-only).

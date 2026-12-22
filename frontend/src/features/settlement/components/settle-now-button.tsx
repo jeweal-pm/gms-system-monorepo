@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { prefillHref, singleParty, type PartyKey } from "../prefill";
 
 export type SettleNowCopy = { label: string; party: string; documents: string; settledLabel: string };
@@ -41,11 +42,12 @@ export function SettleNowButton<T>({
   copy: SettleNowCopy;
 }) {
   const router = useRouter();
+  const tx = useDocText();
   if (rows.length === 0) return null;
   const block = settleNowBlock(rows, partyOf, settled, copy, noRate);
   const party = singleParty(rows, partyOf);
   return (
-    <span className="inline-flex" title={block ?? undefined}>
+    <span className="inline-flex" title={block ? tx(block) : undefined}>
       <Button
         variant="primary"
         disabled={Boolean(block) || !party}

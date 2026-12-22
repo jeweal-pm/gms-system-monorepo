@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useWatch, type Control, type FieldErrors } from "react-hook-form";
 import { cx } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { BANK_ACCOUNTS_MAX } from "../bank-accounts";
 import { emptyBankAccount, type CompanyProfileFormValues } from "../schema";
 import { BankAccountCard, bankAccountDomId } from "./bank-account-card";
@@ -28,6 +29,7 @@ export function BankAccountsSection({
   errors: FieldErrors<CompanyProfileFormValues>["bankAccounts"];
   readOnly: boolean;
 }>) {
+  const tx = useDocText();
   const { fields, append, remove } = useFieldArray({ control, name: "bankAccounts", keyName: "key" });
   const values = useWatch({ control, name: "bankAccounts" }) ?? [];
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -97,27 +99,27 @@ export function BankAccountsSection({
       id={BANK_ACCOUNTS_SECTION_ID}
       title="Select Bank"
       titleAdornment={
-        <span aria-label={`${count} bank accounts`} className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-gms-count-badge px-2 text-xs font-semibold text-gms-count-badge-text">
+        <span aria-label={tx(`${count} bank accounts`)} className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-gms-count-badge px-2 text-xs font-semibold text-gms-count-badge-text">
           {count}
         </span>
       }
       actions={
         <div className={cx("flex items-center", count === 0 && "invisible")} aria-hidden={count === 0 || undefined}>
           <button type="button" className={linkClass} onClick={() => setExpanded(new Set(fields.map((field) => field.key)))} tabIndex={count === 0 ? -1 : undefined}>
-            Show all
+            {tx("Show all")}
           </button>
           <span aria-hidden className="text-gms-text-placeholder">
             |
           </span>
           <button type="button" className={linkClass} onClick={() => setExpanded(new Set())} tabIndex={count === 0 ? -1 : undefined}>
-            Hide all
+            {tx("Hide all")}
           </button>
         </div>
       }
     >
-      <p className="mt-2 mb-6 text-sm text-gms-text-secondary">{BANK_ACCOUNTS_DESCRIPTION}</p>
+      <p className="mt-2 mb-6 text-sm text-gms-text-secondary">{tx(BANK_ACCOUNTS_DESCRIPTION)}</p>
       {count === 0 ? (
-        <div className="rounded-[14px] border border-gms-border px-6 py-8 text-center text-sm text-gms-text-secondary">No bank accounts yet.</div>
+        <div className="rounded-[14px] border border-gms-border px-6 py-8 text-center text-sm text-gms-text-secondary">{tx("No bank accounts yet.")}</div>
       ) : (
         <div className="flex flex-col gap-4">
           {fields.map((field, index) => (
@@ -138,7 +140,7 @@ export function BankAccountsSection({
       )}
       {listError && (
         <p role="alert" className="mt-2 text-gms-label italic text-gms-danger">
-          {listError}
+          {tx(listError)}
         </p>
       )}
       {canAdd && (
@@ -149,11 +151,11 @@ export function BankAccountsSection({
           className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-gms-text-placeholder bg-gms-surface text-[15px] font-medium text-gms-primary hover:border-gms-primary hover:bg-gms-primary-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
         >
           <Plus size={20} aria-hidden />
-          {count === 0 ? "Add bank account" : "Add another bank account"}
+          {tx(count === 0 ? "Add bank account" : "Add another bank account")}
         </button>
       )}
       <p aria-live="polite" className="sr-only">
-        {announcement}
+        {tx(announcement)}
       </p>
     </ProfileSection>
   );

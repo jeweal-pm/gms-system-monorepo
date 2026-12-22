@@ -549,7 +549,7 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                         <dt className="text-[#6B7480]">Pcs</dt>
                         <dd className="text-right tabular-nums">{sourceSum.pcs}</dd>
                         <dd className="text-right tabular-nums">{resultSum.pcs}</dd>
-                        <dt className="text-[#6B7480]">Weight (ct)</dt>
+                        <dt className="text-[#6B7480]">Weight (cts)</dt>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(sourceSum.weightCt, 3))}</dd>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(resultSum.weightCt, 3))}</dd>
                         <dt className="font-medium">Cost ({currency})</dt>

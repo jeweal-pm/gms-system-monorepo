@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ItemToolButtons } from "@/features/trade-document/document-form";
+import { extraPickerButton, ItemToolButtons } from "@/features/trade-document/document-form";
 
 /** UT-PU-01 (purchase FE-PU-001): the shared form's optional second item button. */
 
@@ -64,5 +64,48 @@ describe("UT-PU-01 item tool buttons", () => {
     const users = files.filter((file) => /secondaryPicker:/.test(readFileSync(file, "utf8"))).map((file) => file.slice(root.length + 1).replaceAll("\\", "/"));
     // sale FE-SL-003: Sale is the second page with two item buttons (From Reserve, then From Stock).
     expect(users.sort()).toEqual(["features/purchase/components/PurchasePage.tsx", "features/sale/components/SalePage.tsx"]);
+  });
+
+  it("sale UI rev 2: a middle picker sits between the first and the second, each with its own describedby id", () => {
+    const middle = { label: "From Memo Out", hint: "Pick outstanding memo out lines", onClick: noop };
+    const secondary = { label: "From Stock", hint: "Pick stones from stock", onClick: noop };
+    const html = render({ primary: { ...primary, label: "From Reserve" }, readOnly: false, middle, secondary });
+    expect(darkButtons(html).map((b) => /(From \w+(?: \w+)?)<\/button>/.exec(b)?.[1])).toEqual(["From Reserve", "From Memo Out", "From Stock"]);
+    expect(html).toContain('<span title="Pick outstanding memo out lines">');
+    const disabled = render({ primary, readOnly: false, middle: { ...middle, disabledReason: "Not yet" }, secondary: { ...secondary, disabledReason: "Later" } });
+    const ids = [...disabled.matchAll(/aria-describedby="([^"]+)"/g)].map((match) => match[1]);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(darkButtons(render({ primary, readOnly: true, middle, secondary })).slice(1).every((b) => b.includes('disabled=""'))).toBe(true);
+  });
+
+  it("only sale configures a middle picker", () => {
+    const root = join(process.cwd(), "src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(name)) files.push(path);
+      }
+    };
+    walk(root);
+    const users = files.filter((file) => /middlePicker:/.test(readFileSync(file, "utf8"))).map((file) => file.slice(root.length + 1).replaceAll("\\", "/"));
+    expect(users).toEqual(["features/sale/components/SalePage.tsx"]);
+  });
+
+  it("extraPickerButton: a blocked picker toasts its reason instead of opening; otherwise it opens", () => {
+    const events: string[] = [];
+    const picker = { label: "From Memo Out", hint: "h", render: () => null, addedToast: () => "", blockedReason: (v: { customerId: string }) => (v.customerId ? null : "Choose a customer first") };
+    let values = { customerId: "" };
+    const button = extraPickerButton(picker, () => values, () => events.push("open"), (message) => events.push(`toast:${message}`));
+    expect(button).toMatchObject({ label: "From Memo Out", hint: "h", disabledReason: undefined });
+    button.onClick();
+    values = { customerId: "c1" };
+    button.onClick();
+    expect(events).toEqual(["toast:Choose a customer first", "open"]);
+    const plain = extraPickerButton({ label: "From Stock", hint: "h", render: () => null, addedToast: () => "" }, () => values, () => events.push("open2"), () => events.push("toast"));
+    plain.onClick();
+    expect(events.at(-1)).toBe("open2");
   });
 });

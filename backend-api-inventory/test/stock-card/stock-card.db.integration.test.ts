@@ -7,7 +7,7 @@ import { AppError } from "../../src/platform/errors";
 import { reverseStocks } from "../../src/modules/stock/stock";
 import { ReportGuard, runReport } from "../../src/modules/reports/stock-card/guard";
 import { canRun, startHarness, type Harness } from "../support/harness";
-import { cleanupLoads, GRANT, internalApi, seedLoad, w, type Internal, type SeededStock } from "./support";
+import { addLoadStock, cleanupLoads, GRANT, internalApi, seedLoad, w, type Internal, type SeededStock } from "./support";
 
 /**
  * Stock Card on PostgreSQL (stock-card SA rev 1 testing.md): IT-SC-M1, L1-L7, A1, B1, B2, I1, I2. Own stock is seeded through the
@@ -144,9 +144,36 @@ describe.runIf(canRun)("IT-SC stock card on PostgreSQL", () => {
       expect(page.items.map((row) => row.stockIdExtra)).toEqual([0, 0, 0]);
       expect(page.items.map((row) => row.accountName)).toEqual(["Bangkok Gem Supply", "Khun Nida Jewelry", "Khun Nida Jewelry"]);
       expect(page.items[1].accountId).toBe(customer.id);
-      expect(page.items[0].id).toBe(`load-to-stock:${load.loadId}`);
+      expect(page.items[0].id).toBe(`load-to-stock:${load.loadId}:${load.stockId}`);
+      expect(page.items[1].id).toBe(`memo-out:${out}`);
       expect(page.opening).toEqual({ pcs: 0, weightCt: "0.000" });
       expect(page.totals).toEqual({ inPcs: 6, inWeightCt: "1.860", outPcs: 2, outWeightCt: "0.620", balancePcs: 4, balanceWeightCt: "1.240" });
+    });
+
+    it("one row per Stock ID (2026-12-18): a Load with two stocks on the card gives two IN rows, each with its own Stock ID and running balance; a hidden-Stock-ID document stays one row", async () => {
+      const n = uniq();
+      const load = await seed({ stoneCode: code(n), docDate: "2026-09-04", pcs: 5, weightCt: "1.000" });
+      const second = await addLoadStock(h, load, { stoneCode: code(n), pcs: 2, weightCt: "0.410" });
+      const key = await cardKeyOf(load.id);
+      expect(await cardKeyOf(second.id)).toBe(key);
+      const out = doc();
+      expect((await internal.hold("memo-out", out, [{ stockUuid: load.id, pcs: 1, weightCt: "0.200" }, { stockUuid: second.id, pcs: 1, weightCt: "0.200" }], { docDate: "2026-09-18", party: party() }, `MO-PS-${TAG}`)).status).toBe(200);
+
+      const page = await transactions(key);
+      expect(page.total).toBe(3);
+      expect(page.items.map((row) => [row.docType, row.docNo, row.stockId, row.stockIdExtra, row.inPcs, row.inWeightCt, row.outPcs, row.outWeightCt, row.balancePcs, row.balanceWeightCt])).toEqual([
+        ["load-to-stock", load.docNo, load.stockId, 0, 5, "1.000", null, null, 5, "1.000"],
+        ["load-to-stock", load.docNo, second.stockId, 0, 2, "0.410", null, null, 7, "1.410"],
+        ["memo-out", `MO-PS-${TAG}`, null, 0, null, null, 2, "0.400", 5, "1.010"],
+      ]);
+      expect(new Set(page.items.map((row) => row.id)).size).toBe(3);
+      expect(page.totals).toEqual({ inPcs: 7, inWeightCt: "1.410", outPcs: 2, outWeightCt: "0.400", balancePcs: 5, balanceWeightCt: "1.010" });
+
+      const searched = await transactions(key, `?q=${second.stockId}`);
+      expect(searched.items.map((row) => row.stockId)).toEqual([second.stockId]);
+      expect(searched.items[0]).toMatchObject({ inPcs: 2, balancePcs: 7 });
+      const byStock = await transactions(key, "?sort=stockId&dir=desc");
+      expect(byStock.items.map((row) => row.stockId)).toEqual([second.stockId, load.stockId, null]);
     });
 
     it("Reserve is OUT on the card (2026-12-11): OUT row, balance = on hand; an edit shows the new net; release removes the row", async () => {

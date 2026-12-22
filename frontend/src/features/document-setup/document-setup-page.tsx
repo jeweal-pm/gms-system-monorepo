@@ -14,9 +14,10 @@ import { DiscardChangesDialog } from "@/features/partner/components/discard-chan
 import { DetailLoadError, FormErrorBanner, PartnerAccessGuard } from "@/features/partner/components/partner-page-parts";
 import { useUnsavedChangesPrompt } from "@/features/partner/hooks";
 import { DRAWER_PUSH_CLASS, useDrawerState } from "@/lib/drawer-layout";
+import { useDocText } from "@/i18n/doc-text";
 import { loadErrorMessage, mapSaveError, savedRowOrder } from "./api";
 import { NumberingCard } from "./components/numbering-card";
-import { TRANSACTIONS_DRAWER_ID, TransactionsDrawer } from "./components/transactions-drawer";
+import { TRANSACTIONS_DRAWER_ID, TransactionsDrawer, transactionDisplayLabel } from "./components/transactions-drawer";
 import { useDocumentSetup, useDocumentSetupCache, useDocumentTransactions, useSaveDocumentSetup } from "./hooks";
 import { DECLARATION_MAX, defaultFormValues, documentSetupFormSchema, toFormValues, toSaveInput, type DocumentSetupFormValues, type DocumentTransaction } from "./schema";
 
@@ -52,6 +53,9 @@ export function DocumentSetupPage() {
 
 function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
   const toast = useToast();
+  // FE-I18N-004: page text in the chosen language; buttons, fields, cards, toasts and dialogs translate in the shared
+  // components. Document type names use the menu names.
+  const tx = useDocText();
   const cache = useDocumentSetupCache();
   const transactions = useDocumentTransactions();
   const items = transactions.data?.items;
@@ -164,8 +168,8 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
         <div className={cx("relative flex min-w-0 flex-1 flex-col overflow-y-auto p-4 sm:pb-6 sm:pl-6 sm:pr-10 sm:pt-6", drawer.open && DRAWER_PUSH_CLASS)}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-              <h1 className="text-gms-title font-medium text-gms-text-heading">Document Setup</h1>
-              {selected && <span className="text-gms-body text-gms-text-secondary">{selected.label}</span>}
+              <h1 className="text-gms-title font-medium text-gms-text-heading">{tx("Document Setup")}</h1>
+              {selected && <span className="text-gms-body text-gms-text-secondary">{tx(transactionDisplayLabel(selectedLabel ?? ""))}</span>}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2.5">
               <Button onClick={cancel} disabled={!editing || save.isPending} className="h-[38px] min-w-[100px]">
@@ -192,7 +196,7 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
           {transactions.isError && !items && <DetailLoadError message={loadErrorMessage(transactions.error, "transactions")} onRetry={() => void transactions.refetch()} />}
           {selectedKey !== null && detail.isError && <DetailLoadError message={loadErrorMessage(detail.error, "this document setup")} onRetry={() => void detail.refetch()} />}
           {selectedKey !== null && !loaded && !detail.isError && (
-            <div aria-busy="true" aria-label="Loading document setup" className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
+            <div aria-busy="true" aria-label={tx("Loading document setup")} className="h-[320px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
           )}
 
           {loaded && selected && (
@@ -200,13 +204,13 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
               id={FORM_ID}
               noValidate
               onSubmit={(event) => void form.handleSubmit(onValid, onInvalid)(event)}
-              aria-label={editing ? `Edit document setup for ${selected.label}` : `Document setup for ${selected.label}`}
+              aria-label={tx(editing ? `Edit document setup for ${selected.label}` : `Document setup for ${selected.label}`)}
               className="flex flex-col gap-4"
             >
               {formError && <FormErrorBanner message={formError.message} onReload={formError.stale ? () => void reloadLatest() : undefined} reloading={detail.isFetching} />}
               {!savedSetup && (
                 <p role="status" className="rounded-gms-md border border-gms-border bg-gms-surface-muted px-4 py-3 text-gms-body text-gms-text-secondary">
-                  Not set up yet — numbers use these defaults.
+                  {tx("Not set up yet — numbers use these defaults.")}
                 </p>
               )}
               <Card title="Document Setup" titleId="document-setup-title" titleClassName="text-gms-heading font-medium text-gms-text">
@@ -251,7 +255,7 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
                     })}
                   />
                 </div>
-                <p className="mt-3 text-gms-label text-gms-text-secondary">Name is printed as the document header. Start From is the Start No for new rows.</p>
+                <p className="mt-3 text-gms-label text-gms-text-secondary">{tx("Name is printed as the document header. Start From is the Start No for new rows.")}</p>
               </Card>
 
               <NumberingCard form={form} readOnly={readOnly} />
@@ -268,7 +272,7 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
                   readOnly={readOnly}
                   rows={6}
                   maxLength={DECLARATION_MAX}
-                  placeholder="Text printed on the document"
+                  placeholder={tx("Text printed on the document")}
                   error={form.formState.errors.declaration?.message}
                   {...form.register("declaration")}
                 />
@@ -282,7 +286,7 @@ function DocumentSetupWorkspace({ access }: { access: PartnerAccess }) {
           type="button"
           aria-expanded={drawer.open}
           aria-controls={TRANSACTIONS_DRAWER_ID}
-          aria-label={drawer.open ? "Hide transactions panel" : "Show transactions panel"}
+          aria-label={tx(drawer.open ? "Hide transactions panel" : "Show transactions panel")}
           onClick={() => drawer.setOpen(!drawer.open)}
           className={cx(
             "absolute top-4 z-40 flex h-10 w-6 items-center justify-center rounded-l-gms-sm bg-gms-primary-strong text-gms-on-primary print:hidden",

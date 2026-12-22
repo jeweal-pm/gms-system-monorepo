@@ -26,6 +26,7 @@ import { APPROVE_MENUS } from "@/features/approve-center/menus";
 import { approveOptions, countEnabled, grantsFromValues, matrixApplicableCount, valuesFromGrants } from "./permission-utils";
 import { emptyUserForm, userFormSchema, type UserFormValues } from "./schema";
 import { useScrolledPast } from "./use-scrolled-past";
+import { useDocText } from "@/i18n/doc-text";
 import { useSetupExport } from "@/features/export-print/components/setup-export";
 import { userSections } from "./record";
 
@@ -61,11 +62,12 @@ function PageFrame({ children }: { children: React.ReactNode }) {
 
 function AccessGuard() {
   const mine = usePermissionMine();
+  const tx = useDocText();
 
   if (mine.isPending) {
     return (
       <PageFrame>
-        <div aria-busy="true" aria-label="Checking access" className="space-y-4">
+        <div aria-busy="true" aria-label={tx("Checking access")} className="space-y-4">
           <div className="h-8 w-80 animate-pulse rounded-gms-sm bg-gms-surface-sunken" />
           <div className="h-[220px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
         </div>
@@ -83,7 +85,7 @@ function AccessGuard() {
     return (
       <PageFrame>
         <div role="alert" className="flex flex-col items-start gap-3 rounded-gms-lg border border-gms-border bg-gms-surface p-6">
-          <p className="text-gms-body text-gms-text">{message}</p>
+          <p className="text-gms-body text-gms-text">{tx(message)}</p>
           <Button onClick={() => void mine.refetch()}>Retry</Button>
         </div>
       </PageFrame>
@@ -97,11 +99,11 @@ function AccessGuard() {
         <section aria-labelledby="access-denied-title" className="flex flex-col items-start gap-3 rounded-gms-lg border border-gms-border bg-gms-surface p-8">
           <ShieldAlert size={28} className="text-gms-text-secondary" aria-hidden />
           <h1 id="access-denied-title" className="text-gms-title font-medium text-gms-text-heading">
-            You don&apos;t have access to User and permission
+            {tx("You don't have access to User and permission")}
           </h1>
-          <p className="text-gms-body text-gms-text-secondary">Ask an administrator for the User and Permission VIEW permission.</p>
+          <p className="text-gms-body text-gms-text-secondary">{tx("Ask an administrator for the User and Permission VIEW permission.")}</p>
           <Link href="/" className={cx("mt-2 rounded-gms-md border border-gms-border px-4 py-2 text-gms-body font-medium text-gms-text hover:bg-gms-surface-sunken", focusRing)}>
-            Back to Home
+            {tx("Back to Home")}
           </Link>
         </section>
       </PageFrame>
@@ -126,6 +128,7 @@ function formFromDetail(user: UserDetail, catalog: PermissionCatalog | undefined
 
 function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
   const toast = useToast();
+  const tx = useDocText();
   const utils = authTrpc.useUtils();
   const session = authClient.useSession();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -409,11 +412,11 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
 
           {selectedUserId !== null && detail.isError ? (
             <div role="alert" className="flex flex-col items-start gap-3 rounded-gms-lg border border-gms-border bg-gms-surface p-6">
-              <p className="text-gms-body text-gms-text">{loadErrorMessage(detail.error, "this user")}</p>
+              <p className="text-gms-body text-gms-text">{tx(loadErrorMessage(detail.error, "this user"))}</p>
               {!detailNotFound && <Button onClick={() => void detail.refetch()}>Retry</Button>}
             </div>
           ) : !showForm ? (
-            <div aria-busy="true" aria-label="Loading user" className="space-y-4">
+            <div aria-busy="true" aria-label={tx("Loading user")} className="space-y-4">
               <div className="h-[220px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
               <div className="h-[420px] animate-pulse rounded-gms-lg bg-gms-surface-sunken" />
             </div>
@@ -423,11 +426,11 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
               noValidate
               onSubmit={onSubmit}
               className="flex flex-col gap-4 print:block print:space-y-4"
-              aria-label={formMode === "create" ? "Create user" : formMode === "edit" ? "Edit user" : "User details"}
+              aria-label={tx(formMode === "create" ? "Create user" : formMode === "edit" ? "Edit user" : "User details")}
             >
               {formError && (
                 <p role="alert" className="rounded-gms-md border border-gms-danger bg-gms-danger-subtle px-4 py-3 text-gms-body text-gms-danger">
-                  {formError}
+                  {tx(formError)}
                 </p>
               )}
               {/* Zero-height sticky anchor: the summary overlays the content without shifting it. It sticks at
@@ -498,7 +501,7 @@ function UserPermissionWorkspace({ access }: { access: UserAdminAccess }) {
           type="button"
           aria-expanded={drawerOpen}
           aria-controls={USERS_DRAWER_ID}
-          aria-label={drawerOpen ? "Hide users panel" : "Show users panel"}
+          aria-label={tx(drawerOpen ? "Hide users panel" : "Show users panel")}
           onClick={() => drawer.setOpen(!drawerOpen)}
           className={cx(
             "absolute top-4 z-40 flex h-10 w-6 items-center justify-center rounded-l-gms-sm bg-gms-primary-strong text-gms-on-primary print:hidden",

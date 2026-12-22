@@ -812,6 +812,8 @@ model MemoOut {
   @@unique([runningNo], where: { numberingId: null }, map: "memo_out_plain_running_no_key")
   @@index([docDate(sort: Desc), createdAt(sort: Desc), id(sort: Desc)], map: "memo_out_list_idx")
   @@index([customerId, docDate(sort: Desc)], map: "memo_out_customer_idx")
+  /// sale SA rev 2 / ADR-0069: the Sale From Memo Out picker (approved, live Memo Outs of a customer in a currency, oldest first).
+  @@index([customerId, currencyCode, docDate, id], where: raw("(((status)::text = 'APPROVED'::text) AND (deleted_at IS NULL))"), map: "memo_out_sale_pick_idx")
   @@index([status, docDate(sort: Desc), createdAt(sort: Desc), id(sort: Desc)], map: "memo_out_status_idx")
   @@index([shippingAddressId], map: "memo_out_shipping_address_idx")
   @@index([invoiceAddressId], map: "memo_out_invoice_address_idx")
@@ -869,8 +871,12 @@ model MemoOutLine {
   /// memo-out-return SA-MOR-14: quantity brought back by approved Memo Out Returns; outstanding = pcs / weight − returned.
   returnedPcs          Int                 @default(0) @map("returned_pcs")
   returnedWeightCt     Decimal             @default(0) @map("returned_weight_ct") @db.Decimal(12, 3)
+  /// sale SA rev 2 / ADR-0069 D2: quantity applied Sales took From Memo Out; outstanding = qty − returned − sold.
+  soldPcs              Int                 @default(0) @map("sold_pcs")
+  soldWeightCt         Decimal             @default(0) @map("sold_weight_ct") @db.Decimal(12, 3)
   memoStock            MemoStock?          @relation(fields: [memoStockId], references: [id], onDelete: Restrict)
   returnLines          MemoOutReturnLine[]
+  saleConsumptionLines SaleConsumptionLine[]
   allocs               MemoOutLineAlloc[]
 
   /// Line photos in order (ADR-0048, owner 2026-11-11).
@@ -880,7 +886,7 @@ model MemoOutLine {
   @@unique([memoOutId, memoStockId], map: "memo_out_line_memo_stock_key")
   @@index([stoneCodeId], map: "memo_out_line_stone_code_idx")
   @@index([memoStockId], map: "memo_out_line_memo_stock_idx")
-  @@index([memoOutId], where: raw("(((memo_stock_id IS NOT NULL) OR (own_stock_id IS NOT NULL)) AND ((returned_pcs < pcs) OR (returned_weight_ct < weight_ct)))"), map: "memo_out_line_open_idx")
+  @@index([memoOutId], where: raw("(((memo_stock_id IS NOT NULL) OR (own_stock_id IS NOT NULL) OR (lot_key IS NOT NULL)) AND (((returned_pcs + sold_pcs) < pcs) OR ((returned_weight_ct + sold_weight_ct) < weight_ct)))"), map: "memo_out_line_open_idx")
   @@unique([memoOutId, ownStockId], map: "memo_out_line_own_stock_key")
   @@index([ownStockId], map: "memo_out_line_own_stock_idx")
   @@map("memo_out_line")
@@ -2136,23 +2142,27 @@ model SaleConsumption {
 }
 
 /// The Sale's applied quantity per Sale line: RESERVE lines consume a Reserve line's open quantity (Memo Stock
-/// reserved → sold), STOCK lines a Memo Stock item's pending (pending → sold).
+/// reserved → sold), STOCK lines a Memo Stock item's pending (pending → sold), MEMO_OUT lines a Memo Out line (reserved → sold).
 model SaleConsumptionLine {
   saleId        String          @map("sale_id") @db.Uuid
   lineId        String          @map("line_id") @db.Uuid
   source        String          @db.VarChar(10)
   reserveLineId String?         @map("reserve_line_id") @db.Uuid
   memoStockId   String          @map("memo_stock_id") @db.Uuid
+  /// sale SA rev 2 / ADR-0069: source MEMO_OUT names the Memo Out line (Memo Stock reserved → sold).
+  memoOutLineId String?         @map("memo_out_line_id") @db.Uuid
   pcs           Int
   weightCt      Decimal         @map("weight_ct") @db.Decimal(12, 3)
   consumption   SaleConsumption @relation(fields: [saleId], references: [saleId], onDelete: Cascade, map: "sale_consumption_line_sale_fkey")
   reserveLine   ReserveLine?    @relation(fields: [reserveLineId], references: [id], onDelete: Restrict, map: "sale_consumption_line_reserve_line_fkey")
+  memoOutLine   MemoOutLine?    @relation(fields: [memoOutLineId], references: [id], onDelete: Restrict, map: "sale_consumption_line_memo_out_line_fkey")
   memoStock     MemoStock       @relation(fields: [memoStockId], references: [id], onDelete: Restrict, map: "sale_consumption_line_memo_stock_fkey")
 
   /// ADR-0055 D7: one row per (sale, line, memo stock); a lot line or a lot Reserve line consumes several items.
   @@id([saleId, lineId, memoStockId])
   @@index([reserveLineId], map: "sale_consumption_line_reserve_line_idx")
   @@index([memoStockId], map: "sale_consumption_line_memo_stock_idx")
+  @@index([memoOutLineId], where: raw("(memo_out_line_id IS NOT NULL)"), map: "sale_consumption_line_memo_out_line_idx")
   @@map("sale_consumption_line")
   @@schema("partner")
 }
@@ -2219,6 +2229,9 @@ model MemoOutLineAlloc {
   /// Returned by applied Memo Out Returns (oldest seq first).
   settledPcs      Int        @default(0) @map("settled_pcs")
   settledWeightCt Decimal    @default(0) @map("settled_weight_ct") @db.Decimal(12, 3)
+  /// sale SA rev 2 / ADR-0069 D2: taken by applied Sales From Memo Out (oldest seq first); settled + sold ≤ pcs / weight.
+  soldPcs         Int        @default(0) @map("sold_pcs")
+  soldWeightCt    Decimal    @default(0) @map("sold_weight_ct") @db.Decimal(12, 3)
   line            MemoOutLine @relation(fields: [lineId], references: [id], onDelete: Cascade, map: "memo_out_line_alloc_line_fkey")
   memoStock       MemoStock? @relation(fields: [memoStockId], references: [id], onDelete: Restrict, map: "memo_out_line_alloc_memo_stock_fkey")
   returns         MemoOutReturnLineAlloc[]

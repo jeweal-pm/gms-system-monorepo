@@ -1,6 +1,7 @@
 "use client";
 
 import { Minimize, Scan } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 import { AccountMenu, type AccountMenuUser } from "./account-menu";
@@ -68,6 +69,7 @@ const serverTrue = () => true;
 function FullscreenButton() {
   const isFullscreen = useSyncExternalStore(subscribeToFullscreen, readFullscreen, serverFalse);
   const isEnabled = useSyncExternalStore(subscribeToFullscreen, readFullscreenEnabled, serverTrue);
+  const t = useTranslations("shell");
   if (!isEnabled) return null;
 
   function toggle() {
@@ -76,7 +78,7 @@ function FullscreenButton() {
     request.catch(() => undefined);
   }
 
-  const label = isFullscreen ? "Exit full screen" : "Enter full screen";
+  const label = isFullscreen ? t("exitFullScreen") : t("enterFullScreen");
   const Icon = isFullscreen ? Minimize : Scan;
   return (
     <button type="button" onClick={toggle} aria-label={label} title={label} className={topbarIconButton}>

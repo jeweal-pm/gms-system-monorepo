@@ -379,6 +379,103 @@ describe.runIf(canRun)("IT-SL master sale consumption on PostgreSQL", () => {
     expect(reference.body).toMatchObject({ currencies: expect.arrayContaining(["THB"]), chargeTypes: expect.arrayContaining(["SHIPPING"]), numbering: { configured: expect.any(Boolean) } });
   });
 
+  // ---------- sale SA rev 2 / ADR-0069: From Memo Out (Memo Stock lines; own-stock lines run in the inventory suite) ----------
+
+  /** An auto-approved Memo Out over Memo Stock lines (approval OFF), its line ids. */
+  async function approvedMemoOut(lines: Record<string, unknown>[], patch: Record<string, unknown> = {}) {
+    await setApproval(prisma, "memo-out", false);
+    try {
+      const saved = await memoOut.create(ACTOR, docInput(lines, patch));
+      const rows = await prisma.memoOutLine.findMany({ where: { memoOutId: saved.id }, orderBy: { position: "asc" } });
+      return { id: saved.id, docNo: saved.docNo as string, lineIds: rows.map((row) => row.id) };
+    } finally {
+      await setApproval(prisma, "memo-out", true);
+    }
+  }
+  const moLine = (memoOutLineId: string, pcs: number, weightCt: string, lineId: string = randomUUID()) => ({ lineId, source: "MEMO_OUT", memoOutLineId, pcs, weightCt });
+  const memoOutSold = async (lineId: string) => {
+    const l = await prisma.memoOutLine.findUniqueOrThrow({ where: { id: lineId } });
+    const a = await prisma.memoOutLineAlloc.findMany({ where: { lineId } });
+    return { sold: [l.soldPcs, l.soldWeightCt.toFixed(3)], allocSold: a.map((row) => row.soldPcs) };
+  };
+
+  it("IT-SL-M21 migration: sold CHECKs on Memo Out line / allocation (returned + sold <= qty); new indexes; consumption shape CHECKs", async () => {
+    const [a] = await approvedStock([receiveLine({ pcs: 3, weightCt: "1.5" })]);
+    const out = await approvedMemoOut([stockLine(a.id, 2, "1")]);
+    const state = async (sql: string) => prisma.$executeRawUnsafe(sql).then(() => "accepted", (error: unknown) => (/23514|check constraint/i.test(JSON.stringify(error, Object.getOwnPropertyNames(error))) ? "23514" : String(error)));
+    expect(await state(`UPDATE "partner"."memo_out_line" SET returned_pcs = 1, sold_pcs = 2 WHERE id = '${out.lineIds[0]}'`)).toBe("23514");
+    expect(await state(`UPDATE "partner"."memo_out_line" SET sold_weight_ct = 1.001 WHERE id = '${out.lineIds[0]}'`)).toBe("23514");
+    expect(await state(`UPDATE "partner"."memo_out_line_alloc" SET sold_pcs = 3 WHERE line_id = '${out.lineIds[0]}'`)).toBe("23514");
+    const saleId = newSale();
+    await prisma.saleConsumption.create({ data: { saleId, saleDocNo: "SL-CHK", customerId: customer.id, currencyCode: "THB" } });
+    expect(await state(`INSERT INTO "partner"."sale_consumption_line" (sale_id, line_id, source, memo_stock_id, memo_out_line_id, pcs, weight_ct) VALUES ('${saleId}', gen_random_uuid(), 'STOCK', '${a.id}', '${out.lineIds[0]}', 1, 0)`)).toBe("23514");
+    expect(await state(`INSERT INTO "partner"."sale_consumption_own_line" (sale_id, line_id, reserve_line_id, memo_out_line_id, own_stock_id, stock_id, pcs, weight_ct) VALUES ('${saleId}', gen_random_uuid(), NULL, NULL, gen_random_uuid(), 'T1', 1, 0)`)).toBe("23514");
+    await prisma.saleConsumption.delete({ where: { saleId } });
+    const indexes = await prisma.$queryRawUnsafe<{ indexname: string }[]>(`SELECT indexname FROM pg_indexes WHERE schemaname = 'partner' AND indexname IN ('memo_out_line_open_idx', 'memo_out_sale_pick_idx', 'sale_consumption_line_memo_out_line_idx', 'sale_consumption_own_line_memo_out_line_idx') ORDER BY indexname`);
+    expect(indexes.map((row) => row.indexname)).toEqual(["memo_out_line_open_idx", "memo_out_sale_pick_idx", "sale_consumption_line_memo_out_line_idx", "sale_consumption_own_line_memo_out_line_idx"]);
+  });
+
+  it("IT-SL-M22..M25/M27/M29 Memo Stock line From Memo Out: search + prepare; apply sold on line / alloc, Memo Stock reserved -> sold; replay; over outstanding; unavailable; MEMO_OUT_IN_USE; release", async () => {
+    const [a] = await approvedStock([receiveLine({ pcs: 5, weightCt: "2.5" })]);
+    const out = await approvedMemoOut([stockLine(a.id, 4, "2")]);
+    const line = out.lineIds[0];
+    const base = { customerId: customer.id, currency: "THB" };
+    const found = await measured(() => call("POST", "/sale/memo-out-lines/search", { ...base, q: out.docNo, limit: 50 }));
+    expect(found.count).toBe(1);
+    expect(found.result.body.items).toEqual([expect.objectContaining({ memoOutLineId: line, memoOutId: out.id, memoOutNo: out.docNo, stockKind: "MEMO_STOCK", sentPcs: 4, outstandingPcs: 4, outstandingWeightCt: "2.000" })]);
+    expect(JSON.stringify(found.result.body)).not.toMatch(/cost|vendor/i);
+    expect((await call("POST", "/sale/memo-out-lines/search", { ...base, customerId: other.id, q: out.docNo })).body.items).toEqual([]);
+    expect((await call("POST", "/sale/memo-out-lines/search", { ...base, currency: "USD", q: out.docNo })).body.items).toEqual([]);
+    expect((await call("POST", "/sale/memo-out-lines/search", { ...base, q: out.docNo, exclude: [line] })).body.items).toEqual([]);
+    const before = await buckets(a.id);
+    expect(before).toMatchObject({ pending: 1, reserved: 4, sold: 0 });
+
+    const saleId = newSale();
+    const lineId = randomUUID();
+    const applied = await put(saleId, 1, [moLine(line, 3, "1.5", lineId)]);
+    expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+    expect(await memoOutSold(line)).toMatchObject({ sold: [3, "1.500"] });
+    expect(await buckets(a.id)).toMatchObject({ pending: 1, reserved: 1, sold: 3 });
+    // M29 replay: same revision + payload, no double move
+    expect((await put(saleId, 1, [moLine(line, 3, "1.5", lineId)])).status).toBe(200);
+    expect(await buckets(a.id)).toMatchObject({ reserved: 1, sold: 3 });
+    // prepare: CLOSED-or-OPEN status and caps (+ own applied with saleId), ≤ 5 queries
+    const prepared = await measured(() => call("POST", "/sale/prepare", { currency: "THB", reserveLineIds: [], memoStockIds: [], memoOutLineIds: [line] }));
+    expect(prepared.count).toBeLessThanOrEqual(5);
+    expect(prepared.result.body.memoOutLines).toEqual([expect.objectContaining({ memoOutLineId: line, status: "OPEN", outstandingPcs: 1, customerId: customer.id, currency: "THB" })]);
+    const own = await call("POST", "/sale/prepare", { currency: "THB", reserveLineIds: [], memoStockIds: [], memoOutLineIds: [line], saleId });
+    expect((own.body.memoOutLines as unknown[])[0]).toMatchObject({ outstandingPcs: 4, outstandingWeightCt: "2.000" });
+    // over what is still out (own applied counts as open again): 5 > 4
+    const over = await put(saleId, 2, [moLine(line, 5, "2.5", lineId)]);
+    expect(over.body.error).toMatchObject({ code: "SALE_CONSUMPTION_EXCEEDS_AVAILABLE", details: { lines: expect.arrayContaining([expect.objectContaining({ code: "exceeds_outstanding", availablePcs: 4 })]) } });
+    // unavailable: other customer / currency
+    expect((await put(newSale(), 1, [moLine(line, 1, "0.5")], { customerId: other.id })).body.error?.code).toBe("SALE_CONSUMPTION_LINE_UNAVAILABLE");
+    expect((await put(newSale(), 1, [moLine(line, 1, "0.5")], { currency: "USD" })).body.error?.code).toBe("SALE_CONSUMPTION_LINE_UNAVAILABLE");
+    // M27: the auto-approved Memo Out is used by the Sale
+    const version = (await prisma.memoOut.findUniqueOrThrow({ where: { id: out.id } })).version;
+    await setApproval(prisma, "memo-out", false);
+    try {
+      expect(await domainCode(memoOut.update(ACTOR, out.id, version, docInput([stockLine(a.id, 4, "2")])))).toEqual({ code: "MEMO_OUT_IN_USE", details: { usedBy: `SL-${saleId.slice(0, 6)}` } });
+      // release restores what is out
+      expect((await put(saleId, 3, [])).status).toBe(200);
+      expect(await memoOutSold(line)).toMatchObject({ sold: [0, "0.000"] });
+      expect(await buckets(a.id)).toEqual(before);
+      expect((await domainCode(memoOut.delete(ACTOR, out.id, version))).code).toBe("ok");
+    } finally {
+      await setApproval(prisma, "memo-out", true);
+    }
+  });
+
+  it("IT-SL-M26 concurrency: two Sales on one Memo Out line in parallel totalling more than is out -> one 200, one refused; CHECK holds", async () => {
+    const [a] = await approvedStock([receiveLine({ pcs: 3, weightCt: "1.5" })]);
+    const out = await approvedMemoOut([stockLine(a.id, 3, "1.5")]);
+    const results = await Promise.all([put(newSale(), 1, [moLine(out.lineIds[0], 2, "1")]), put(newSale(), 1, [moLine(out.lineIds[0], 2, "1")])]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error?.code).toBe("SALE_CONSUMPTION_EXCEEDS_AVAILABLE");
+    expect(await memoOutSold(out.lineIds[0])).toMatchObject({ sold: [2, "1.000"] });
+    expect(await buckets(a.id)).toMatchObject({ reserved: 1, sold: 2 });
+  });
+
   it("IT-SL-M12/M13 service token and numbering: sale routes refuse a missing or wrong token; `sale` numbering resolves (markUsed) and an unknown key is refused", async () => {
     for (const [method, path] of [["GET", "/sale/reference"], ["POST", "/sale/prepare"], ["POST", "/sale/reserve-lines/search"], ["PUT", `/sale-consumptions/${randomUUID()}`], ["GET", `/sale-consumptions/${randomUUID()}`]] as const) {
       expect((await call(method, path, method === "GET" ? undefined : {}, "wrong-token-".repeat(4))).status).toBe(401);

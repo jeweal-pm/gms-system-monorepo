@@ -68,14 +68,14 @@ type TransactionsQuery = {
 };
 
 type Txn = {
-  id: string;                               // `${docType}:${docId}`, stable React key
+  id: string;                               // `${docType}:${docId}:${stockId}` (or `${docType}:${docId}` when no Stock ID is shown), stable React key; one row per Stock ID since 2026-12-18 (decisions.md "Revision 2 delta")
   docType: string;                          // "load-to-stock" | "memo-out" | "memo-out-return" | later "sale" … (open set)
   docTypeLabel: string;                     // "Load to Stock" | "Memo Out" | "Memo Out Return" | "Sale"
   docId: string;                            // uuid for the document route
   docNo: string;                            // "" only for a hold document applied before its number was stored
   docDate: string;                          // YYYY-MM-DD
   stockId: string | null;                   // null on Memo Out and on any hidden type
-  stockIdExtra: number;                     // visible Stock IDs of the document beyond the first (0 normally)
+  stockIdExtra: number;                     // always 0 since 2026-12-18 (one row per Stock ID); kept for compatibility
   accountId: string | null;                 // vendor / customer id when known
   accountName: string;                      // "" when unknown
   inPcs: number | null; inWeightCt: Weight | null;

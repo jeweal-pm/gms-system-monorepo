@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Monitor } from "lucide-react";
 
 /**
@@ -9,6 +10,8 @@ export const MOBILE_TITLE = "Not available on mobile";
 export const MOBILE_TEXT = "This page needs a larger screen. Open it on a computer or an iPad in landscape.";
 
 export function ScreenSizeGuard() {
+  // i18n FE-I18N-003: MOBILE_TITLE / MOBILE_TEXT stay the English wording (en.json screenGuard).
+  const t = useTranslations("screenGuard");
   return (
     <div
       data-screen-guard
@@ -22,9 +25,9 @@ export function ScreenSizeGuard() {
           <Monitor size={28} strokeWidth={1.75} />
         </span>
         <h2 id="screen-guard-title" className="text-lg leading-7 font-semibold text-[#1C252E]">
-          {MOBILE_TITLE}
+          {t("title")}
         </h2>
-        <p className="text-sm leading-5 text-gms-text-secondary">{MOBILE_TEXT}</p>
+        <p className="text-sm leading-5 text-gms-text-secondary">{t("text")}</p>
       </div>
     </div>
   );

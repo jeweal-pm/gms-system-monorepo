@@ -61,7 +61,8 @@ describe("Toast Kit", () => {
     expect(toastDuration({ tone: "info", durationMs: 8000 })).toBe(8000);
     expect(readFileSync("src/components/ui/toast.tsx", "utf8")).toContain("onMouseEnter={() => onHover(true)}");
     const host = readFileSync("src/features/home/tabs/tab-host.tsx", "utf8");
-    expect(host).toContain('{ label: "Undo", onClick: undo }, { durationMs: TAB_UNDO_MS }');
+    // i18n FE-I18N-002: the Undo label comes from the messages (common.undo).
+    expect(host).toContain('{ label: common("undo"), onClick: undo }, { durationMs: TAB_UNDO_MS }');
   });
 
   it("UT-TOAST-07 the older page toast reads a tone from its text and uses the same pill", () => {
@@ -109,7 +110,7 @@ describe("UT-TOAST-08 stack (owner 2026-12-14)", () => {
   });
 
   it("page toasts go to the shell stack, once per message, and clear the page state at once", () => {
-    const source = readFileSync("src/components/ui/toast.tsx", "utf8");
+    const source = readFileSync("src/components/ui/toast.tsx", "utf8").replace(/\r\n/g, "\n");
     expect(source).toContain("api.show(shown, message);\n    closeRef.current();");
     expect(source).toContain("if (sent.current === key) return;");
   });

@@ -4,6 +4,7 @@ import type { Ref } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ACTION_BUTTON_CLASS, ACTION_ROW_CLASS, ActionDivider, DuplicateIcon, EXCEL_BUTTON_CLASS, ExcelIcon, PrintIcon, RefreshIcon } from "@/components/ui/document-actions";
 import { Button, IconButton, cx } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { lowerSingular, type PartnerEntity } from "../entity";
 
 /**
@@ -109,12 +110,15 @@ export function PartnerPageHeader({
 }: PartnerPageHeaderProps) {
   const noun = lowerSingular(entity);
   const enabled = partnerHeaderButtons({ mode, savedLoaded, gone, submitting, deleting });
+  // FE-I18N-004: app text in the chosen language; a saved record's name is shown as typed.
+  const tx = useDocText();
+  const title = partnerTitle(entity, mode, recordName);
   return (
     <div className="mb-4 space-y-3 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h1 className="min-w-0 break-words text-gms-title font-medium text-gms-text-heading">{partnerTitle(entity, mode, recordName)}</h1>
-          <span className="text-gms-body text-gms-text-secondary">{total === undefined ? `${entity.singular} List` : `${entity.singular} List ${total}`}</span>
+          <h1 className="min-w-0 break-words text-gms-title font-medium text-gms-text-heading">{title === recordName ? title : tx(title)}</h1>
+          <span className="text-gms-body text-gms-text-secondary">{tx(total === undefined ? `${entity.singular} List` : `${entity.singular} List ${total}`)}</span>
         </div>
         {/* Owner design 2026-12-12: Print · Excel | Duplicate · Refresh (components/ui/document-actions). */}
         <div className={ACTION_ROW_CLASS}>

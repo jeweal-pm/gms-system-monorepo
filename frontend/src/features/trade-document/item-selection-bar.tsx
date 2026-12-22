@@ -3,6 +3,7 @@
 import { Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 
 type ItemSelectionBarProps = {
   /** Ticked rows. The bar renders nothing while this is 0. */
@@ -30,27 +31,28 @@ type ItemSelectionBarProps = {
  * The header needs `relative` (ITEM_SECTION_HEAD has it).
  */
 export function ItemSelectionBar({ count, total, onSelectAll, onClear, onRemove, allSelected, actions, labels, inline = false }: ItemSelectionBarProps) {
+  const tx = useDocText();
   if (count <= 0) return null;
   const all = allSelected ?? (total > 0 && count >= total);
   const link = cx("rounded-gms-sm text-sm font-medium text-gms-primary underline-offset-2 hover:underline", focusRing);
   return (
     <div
       role="toolbar"
-      aria-label="Selected items"
+      aria-label={tx("Selected items")}
       data-item-selection-bar=""
       className={cx("flex items-center gap-3 bg-gms-surface", inline ? "min-h-9 w-full" : "absolute inset-0 z-10")}
     >
       <span className="text-sm text-[#1C252E]" aria-live="polite">
-        {all ? (labels?.allCount ?? `All ${count} selected`) : `${count} selected`}
+        {tx(all ? (labels?.allCount ?? `All ${count} selected`) : `${count} selected`)}
       </span>
       <span aria-hidden className="text-[#919EAB]">·</span>
       {all ? (
         <button type="button" className={link} onClick={onClear}>
-          {labels?.clear ?? "Clear selection"}
+          {tx(labels?.clear ?? "Clear selection")}
         </button>
       ) : (
         <button type="button" className={link} onClick={onSelectAll}>
-          {labels?.selectAll ?? `Select all (${total})`}
+          {tx(labels?.selectAll ?? `Select all (${total})`)}
         </button>
       )}
       {actions && <span className="ml-3 flex items-center gap-1">{actions}</span>}
@@ -64,12 +66,12 @@ export function ItemSelectionBar({ count, total, onSelectAll, onClear, onRemove,
               focusRing,
             )}
           >
-            <Trash2 className="size-4" aria-hidden /> Remove
+            <Trash2 className="size-4" aria-hidden /> {tx("Remove")}
           </button>
         )}
         <button
           type="button"
-          aria-label="Clear selection"
+          aria-label={tx("Clear selection")}
           onClick={onClear}
           className={cx("inline-flex size-8 items-center justify-center rounded-gms-md text-[#637381] hover:bg-black/5", focusRing)}
         >

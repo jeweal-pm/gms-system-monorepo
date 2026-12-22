@@ -9,9 +9,10 @@ import { composeInput, texts } from "../export-print/compose";
 import { StockValueTable } from "@/features/stock-value/components/stock-value-table";
 import { StockValueTransactionsTable } from "@/features/stock-value/components/stock-value-transactions-table";
 import { StockValueViewPanel } from "@/features/stock-value/components/view-panel";
-import { AmountText, Dash, PriceBlock, ProfitLossText } from "@/features/stock-value/components/value-cells";
+import { AmountText, Dash, PriceBlock, ProfitLossText, ReservedNote } from "@/features/stock-value/components/value-cells";
 import { DEFAULT_VIEW, hideAllColumns, setColumnShown } from "@/features/stock-value/view-prefs";
-import { HEADER_A, KEY_A, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_LOSS, ROW_NO_PRICE, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS } from "./fixtures";
+import { AMOUNT_TOOLTIP } from "@/features/stock-value/model";
+import { HEADER_A, KEY_A, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_LOSS, ROW_NO_PRICE, ROW_RESERVED, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS } from "./fixtures";
 
 /**
  * UT-SV-13 / FE-SV-003, 006, 008, 011, 012 view behaviour: the pages are built from presentational pieces so the markup can
@@ -92,7 +93,7 @@ describe("list table (FE-SV-006, V1 / V4)", () => {
     for (const label of ["Pcs", "Weight", "Price", "Unit", "Amount"]) expect(markup).toContain(`>${label}<span role="separator"`);
     expect(markup).toContain('aria-label="Sort by Profit/Loss"');
     expect(markup).toMatch(/rowSpan="2"|rowspan="2"/);
-    expect(markup).toContain('title="Balance weight x price, rounded by the system"');
+    expect(markup).toContain(`title="${AMOUNT_TOOLTIP}"`);
     expect(markup).toContain('aria-sort="ascending"');
   });
 
@@ -262,6 +263,44 @@ describe("FE-SV-301 Profit/Loss meaning (stock-value SA rev 3)", () => {
     expect(PL_TOOLTIP).toBe("Cumulative sales minus cost of goods received (0 = break-even)");
     expect(html(listTable())).toContain(`title="${PL_TOOLTIP}"`);
     expect(html(txnTable())).toContain(`title="${PL_TOOLTIP}"`);
+  });
+});
+
+describe("FE-SV-601 reserved goods at the Reserve price (stock-value SA rev 6)", () => {
+  it("both Amount headers say Memo Out and Reserve are included", () => {
+    expect(AMOUNT_TOOLTIP).toContain("Reserve price");
+    expect(AMOUNT_TOOLTIP).toContain("Memo Out");
+    expect(html(listTable())).toContain(`title="${AMOUNT_TOOLTIP}"`);
+    expect(html(txnTable())).toContain(`title="${AMOUNT_TOOLTIP}"`);
+  });
+
+  it("a reserved card shows the server amount with 'incl. reserved 2.00 ct at Reserve price' and the reserved value on hover", () => {
+    const markup = html(listTable({ rows: [ROW_RESERVED] }));
+    expect(markup).toContain("16,000.00");
+    expect(markup).toContain("incl. reserved 2.00 ct at Reserve price");
+    expect(markup).toContain('title="Reserved 2 pcs, 2.00 ct valued at the Reserve price: 6,000.00"');
+  });
+
+  it("no caption when nothing is reserved; the Total row shows the reserved part of the whole set", () => {
+    const plain = html(listTable());
+    expect(plain).not.toContain("incl. reserved");
+    expect(plain).not.toContain("Reserve price:");
+    const totals = html(listTable({ rows: [ROW_RESERVED], totals: { ...LIST_TOTALS, reservedPcs: 3, reservedWeightCt: "2.500", reservedValue: "7500.00" } }));
+    expect(totals).toContain("incl. reserved 3 pcs, 2.50 ct at Reserve price");
+    expect(totals).toContain("7,500.00");
+  });
+
+  it("a card priced by piece names pieces; the note renders nothing when nothing is reserved", () => {
+    expect(html(createElement(ReservedNote, { part: ROW_RESERVED, unit: "PCS" }))).toContain("incl. reserved 2 pcs at Reserve price");
+    expect(html(createElement(ReservedNote, { part: ROW_LIST, unit: "CT" }))).toBe("");
+  });
+
+  it("a Reserve detail row shows its 'Reserve' label and OUT quantity like any other document", () => {
+    const reserve = { ...TXN_OUT, id: "reserve:rs1", docType: "reserve", docTypeLabel: "Reserve", docNo: "RS-1", outPcs: 2, outWeightCt: "2.000", balancePcs: 8, balanceWeightCt: "8.000", amount: "22000.00" };
+    const markup = html(txnTable({ rows: [reserve] }));
+    expect(markup).toContain("RS-1");
+    expect(markup).toContain(">Reserve<");
+    expect(markup).toContain("22,000.00");
   });
 });
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useDocText } from "@/i18n/doc-text";
 
 /** `confirmVariant`: "primary" for a safe action (Send to approve); default danger. */
 export type ConfirmRequest = { title: string; body: string; cancelLabel: string; confirmLabel: string; confirmVariant?: "danger" | "primary" };
@@ -39,6 +40,8 @@ export function restoreDocumentConfirm(docNo: string | undefined, statusLabel: s
 export function useConfirm() {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const resolveRef = useRef<((ok: boolean) => void) | null>(null);
+  // FE-I18N-004: requests stay English (pages and tests build them); the dialog shows them in the chosen language.
+  const tx = useDocText();
 
   const confirm = useCallback(
     (next: ConfirmRequest) =>
@@ -59,10 +62,10 @@ export function useConfirm() {
   const dialog = (
     <ConfirmDialog
       open={request !== null}
-      title={request?.title ?? ""}
-      body={request?.body ?? ""}
-      cancelLabel={request?.cancelLabel ?? "Cancel"}
-      confirmLabel={request?.confirmLabel ?? "OK"}
+      title={tx(request?.title ?? "")}
+      body={tx(request?.body ?? "")}
+      cancelLabel={tx(request?.cancelLabel ?? "Cancel")}
+      confirmLabel={tx(request?.confirmLabel ?? "OK")}
       pendingLabel=""
       pending={false}
       confirmVariant={request?.confirmVariant}

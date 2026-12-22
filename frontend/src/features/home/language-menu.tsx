@@ -1,7 +1,11 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { setLocale } from "@/i18n/actions";
+import { resolveLocale, type Locale } from "@/i18n/config";
 
 /** Owner design 2026-11-12: the language button shows the current language's round flag at 18 × 18. */
 export const LANGUAGE_FLAG_SIZE = 18;
@@ -31,11 +35,34 @@ export function UsFlagIcon({ size = LANGUAGE_FLAG_SIZE }: Readonly<{ size?: numb
   );
 }
 
+/** Thai flag (owner 2026-12-18), same 18-unit round artboard: red, white, blue (double), white, red. */
+export function ThFlagIcon({ size = LANGUAGE_FLAG_SIZE }: Readonly<{ size?: number }>) {
+  const clipId = `flag-th-${useId().replace(/:/g, "")}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden data-flag="th" className="shrink-0">
+      <g clipPath={`url(#${clipId})`}>
+        <rect width="18" height="18" fill="#F0F0F0" />
+        <rect width="18" height="3" fill="#D80027" />
+        <rect y="6" width="18" height="6" fill="#0052B4" />
+        <rect y="15" width="18" height="3" fill="#D80027" />
+      </g>
+      <defs>
+        <clipPath id={clipId}>
+          <circle cx="9" cy="9" r="9" />
+        </clipPath>
+      </defs>
+    </svg>
+  );
+}
+
 /**
- * The languages the UI offers. The app is English-only today (no translation layer yet), so the
- * menu lists English alone; another language is added here once its translations exist.
+ * The languages the UI offers (owner 2026-12-18: English and Thai). Each is named in its own language so a user can
+ * always find theirs. The choice is saved in the NEXT_LOCALE cookie and the page re-renders with its messages.
  */
-export const LANGUAGES = [{ code: "en", label: "English", Flag: UsFlagIcon }] as const;
+export const LANGUAGES = [
+  { code: "en", label: "English", Flag: UsFlagIcon },
+  { code: "th", label: "ไทย", Flag: ThFlagIcon },
+] as const satisfies readonly { code: Locale; label: string; Flag: (props: { size?: number }) => React.JSX.Element }[];
 export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 const itemClass =
@@ -47,13 +74,25 @@ const itemClass =
  */
 export function LanguageMenu({ topbarIconButton }: Readonly<{ topbarIconButton: string }>) {
   const [isOpen, setIsOpen] = useState(false);
-  const [current] = useState<LanguageCode>("en");
+  const current: LanguageCode = resolveLocale(useLocale());
+  const t = useTranslations("language");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const active = LANGUAGES.find((language) => language.code === current) ?? LANGUAGES[0];
-  const label = `Language: ${active.label}`;
+  const label = t("current", { name: active.label });
+
+  function choose(code: LanguageCode) {
+    close(true);
+    if (code === current) return;
+    startTransition(async () => {
+      await setLocale(code);
+      router.refresh();
+    });
+  }
 
   useEffect(() => {
     if (!isOpen) return;
@@ -88,6 +127,7 @@ export function LanguageMenu({ topbarIconButton }: Readonly<{ topbarIconButton: 
         title={label}
         aria-haspopup="menu"
         aria-expanded={isOpen}
+        aria-busy={pending || undefined}
         aria-controls={isOpen ? menuId : undefined}
         onClick={() => setIsOpen((open) => !open)}
         className={topbarIconButton}
@@ -99,7 +139,7 @@ export function LanguageMenu({ topbarIconButton }: Readonly<{ topbarIconButton: 
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label="Language"
+          aria-label={t("menu")}
           onKeyDown={handleMenuKeyDown}
           className="absolute right-0 top-full z-50 mt-1 min-w-40 overflow-hidden rounded-gms-md border border-gms-border bg-gms-surface py-1 shadow-gms-overlay"
         >
@@ -109,7 +149,8 @@ export function LanguageMenu({ topbarIconButton }: Readonly<{ topbarIconButton: 
               type="button"
               role="menuitemradio"
               aria-checked={language.code === current}
-              onClick={() => close(true)}
+              lang={language.code}
+              onClick={() => choose(language.code)}
               className={itemClass}
             >
               <language.Flag />

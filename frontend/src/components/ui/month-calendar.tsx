@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
@@ -172,6 +173,7 @@ export function MonthCalendar({
   const start = [anchor, from, to].find((iso) => iso && ISO.test(iso)) ?? todayIso();
   const [view, setView] = useState(() => ({ year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 }));
   const today = todayIso();
+  const t = useTranslations("calendar");
   const thisYear = Number(today.slice(0, 4));
   const years = Array.from({ length: 21 }, (_, index) => thisYear - 10 + index);
   if (!years.includes(view.year)) years.push(view.year);
@@ -179,7 +181,7 @@ export function MonthCalendar({
   return (
     <div
       role="dialog"
-      aria-label="Choose a date"
+      aria-label={t("choose")}
       data-calendar
       ref={cardRef}
       popover={anchorRef ? "manual" : undefined}
@@ -192,7 +194,7 @@ export function MonthCalendar({
       <div className="mb-4 flex items-center gap-2">
         <span className="relative">
           <select
-            aria-label="Month"
+            aria-label={t("month")}
             data-native-picker
             value={view.month}
             onChange={(event) => setView((current) => ({ ...current, month: Number(event.target.value) }))}
@@ -209,7 +211,7 @@ export function MonthCalendar({
         </span>
         <span className="relative">
           <select
-            aria-label="Year"
+            aria-label={t("year")}
             data-native-picker
             value={view.year}
             onChange={(event) => setView((current) => ({ ...current, year: Number(event.target.value) }))}
@@ -232,7 +234,7 @@ export function MonthCalendar({
           className="ml-auto rounded px-1 text-sm text-[#2F80ED] hover:underline focus-visible:outline-2 focus-visible:outline-gms-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:no-underline"
           onClick={() => onPick(today)}
         >
-          To day
+          {t("today")}
         </button>
       </div>
       <div className="mb-6 grid grid-cols-7 text-center text-xs leading-5 font-medium text-[#637381]">

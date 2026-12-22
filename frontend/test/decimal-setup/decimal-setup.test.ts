@@ -71,7 +71,8 @@ describe("UT-DEC-05 page layout and gate", () => {
   const source = readFileSync(new URL("../../src/features/decimal-setup/decimal-setup-page.tsx", import.meta.url), "utf8");
 
   it("has one Default card, no per-page table, Apply to all or search", () => {
-    expect(source).toContain('title="Default"');
+    // i18n FE-I18N-004: the title is the `setup.decimalDefault` message ("Default" in English).
+    expect(source).toContain('title={setupText("decimalDefault")}');
     expect(source).not.toContain("Decimal Places by Page");
     expect(source).not.toContain("Apply to all");
     expect(source).not.toContain("Search page");
@@ -304,7 +305,7 @@ describe("Decimal Setup layout", () => {
     const { readFileSync } = await import("node:fs");
     const page = readFileSync("src/features/decimal-setup/decimal-setup-page.tsx", "utf8");
     expect(page).toContain("flex min-w-0 flex-1 flex-col overflow-y-auto p-4 pb-6 sm:p-6");
-    expect(page).toContain("<Card className=\"flex-1\" title=\"Default\"");
+    expect(page).toContain("<Card className=\"flex-1\" title={setupText(\"decimalDefault\")}");
   });
 
   // Owner 2026-12-16: labels, examples and notes are 14 px.

@@ -9,7 +9,7 @@ import { activeListSort, cardName, pageToClamp, parseListState, parseTxnState, s
 import type { ValueRow, ValueTxn } from "@/features/stock-value/types";
 import { DEFAULT_VIEW } from "@/features/stock-value/view-prefs";
 import { controlledInventory, envelope } from "../load-to-stock/fixtures";
-import { HEADER_A, KEY_A, KEY_B, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS } from "./fixtures";
+import { HEADER_A, KEY_A, KEY_B, LIST_TOTALS, ROW_LAST_SALE, ROW_LIST, ROW_NO_PRICE, TXN_LOAD, TXN_NEW_TYPE, TXN_OUT, TXN_TOTALS, TXN_TOTALS_WIRE } from "./fixtures";
 
 /**
  * IT-SV-01 (FE-SV-005/006/007/008): list -> open a card -> header and transactions against a typed in-memory service that
@@ -112,6 +112,19 @@ describe("IT-SV-01 list to card", () => {
     expect(markup).toContain('href="/inventory/load-to-stock/0192a"');
     expect(markup).toContain("9,000.00");
     expect(markup).toContain("-47,120.00");
+  });
+
+  it("owner amendment: the Total row shows the card price the server sends in `valuation` (not \"No price\")", async () => {
+    const bare = TXN_TOTALS_WIRE;
+    const server = controlledInventory(() => ({
+      body: { items: [TXN_LOAD], total: 1, page: 1, pageSize: 25, opening: { pcs: 0, weightCt: "0.000", amount: "0.00", profitLoss: "0.00" }, totals: bare, valuation: { unit: "CT", price: "12500.0000", priceSource: "PRICE_LIST", priceSourceLabel: "Price list", priceRef: null } },
+    }));
+    const page = await stockValueCalls({ fetch: server.fetch, renew }).transactions(KEY_A, parseTxnState(new URLSearchParams("")));
+    const markup = renderToStaticMarkup(createElement(StockValueTransactionsTable, { rows: page.items, totals: page.totals, page: 1, pageSize: 25, sort: { key: "date", dir: "asc" }, onSort: noop }));
+    const total = /<tfoot>[\s\S]*<\/tfoot>/.exec(markup)?.[0] ?? "";
+    expect(total).toContain("12,500.00");
+    expect(total).toContain("Price list");
+    expect(total).not.toContain("No price");
   });
 
   it("the detail search narrows the rows; Back returns to the list with its filters", async () => {

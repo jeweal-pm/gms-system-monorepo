@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { cx, focusRing } from "./button";
 
@@ -100,6 +101,7 @@ function parts(element: HTMLElement) {
 }
 
 export function ColumnResizer({ label }: { label: string }) {
+  const t = useTranslations("columnResizer");
   const start = useRef<{ x: number; width: number; zoom: number } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLSpanElement>) => {
     const found = parts(event.currentTarget);
@@ -130,9 +132,9 @@ export function ColumnResizer({ label }: { label: string }) {
     <span
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Resize ${label} column`}
+      aria-label={t("resize", { label })}
       tabIndex={0}
-      title="Drag to resize · double click to reset"
+      title={t("hint")}
       data-column-resizer=""
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

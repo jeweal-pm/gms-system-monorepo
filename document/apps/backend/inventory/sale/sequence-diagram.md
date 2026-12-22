@@ -168,3 +168,76 @@ sequenceDiagram
   M-->>I: items + nextCursor
   I-->>UI: 200 / 503 MASTER_UNAVAILABLE (dialog Retry)
 ```
+
+## SA revision 2: From Memo Out (pending-review)
+
+Status **pending-review** (2026-12-18, [ADR-0069](../../../../adr/0069-sale-from-memo-out.md)). Main flow: [diagram/sale-flow.md](../../../../diagram/sale-flow.md) (unchanged entry; From Memo Out is a third picker).
+
+### Picker and Save
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as Browser (Sale page)
+  participant NG as Nginx
+  participant INV as backend-api-inventory (sale)
+  participant MA as backend-api-master (internal)
+  participant PGM as PostgreSQL partner
+  participant PGI as PostgreSQL inventory
+  UI->>NG: GET /api/inventory/v1/sale/memo-out-lines?customerId&currency&q&exclude&cursor
+  NG->>INV: same (session cookie)
+  INV->>INV: auth sale:VIEW, Zod bounds
+  INV->>MA: POST /internal/v1/inventory/sale/memo-out-lines/search (token, 2 s)
+  MA->>PGM: 1 page query (memo_out_sale_pick_idx + memo_out_line_open_idx), qty − returned − sold > 0
+  MA-->>INV: items ≤ 50, nextCursor
+  INV-->>UI: 200 MemoOutLineRef[] (no cost / vendor)
+  alt master down
+    INV-->>UI: 503 MASTER_UNAVAILABLE (Retry-After 5)
+  end
+  UI->>NG: POST /api/inventory/v1/sale (lines incl. MEMO_OUT memoOutLineId, pcs, weight, price)
+  NG->>INV: same + CSRF
+  INV->>MA: POST /sale/prepare {memoOutLineIds, saleId?}
+  MA->>PGM: ≤ 5 reads (status, customer, currency, outstanding + own applied)
+  MA-->>INV: memoOutLines[status, caps, stone fields]
+  alt CLOSED / UNAVAILABLE / over cap
+    INV-->>UI: 422 SALE_REFERENCE_INVALID or field exceeds_outstanding (nothing saved)
+  else ok
+    INV->>PGI: tx0 insert sale + lines (copied fields, caps), op row if auto-approved
+    INV-->>UI: 201 DRAFT (approval ON) / continue to apply (approval OFF)
+  end
+```
+
+### Apply (Approve, or auto-approved Save / Edit / Delete)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant INV as backend-api-inventory (sale)
+  participant MA as backend-api-master (internal)
+  participant PGM as PostgreSQL partner
+  participant PGI as PostgreSQL inventory
+  INV->>PGI: tx0 guarded status update + sale_sync_op (revision r)
+  INV->>MA: PUT /sale-consumptions/{saleId} {revision r, lines incl. MEMO_OUT}
+  MA->>PGM: BEGIN; header upsert-lock; replay if same r + hash
+  MA->>PGM: lock reserve headers FOR SHARE → reserve lines FOR UPDATE → memo_out headers FOR SHARE → memo_out_line FOR NO KEY UPDATE (id order) → memo_stock FOR NO KEY UPDATE
+  MA->>MA: plan: per line want − applied ≤ outstanding + own; customer / currency / APPROVED / not deleted
+  alt short / unavailable / in use
+    MA-->>INV: 409 EXCEEDS_AVAILABLE (exceeds_outstanding) | 422 LINE_UNAVAILABLE | 409 IN_USE
+    INV->>PGI: refuseOp: reverse tx0 own-stock delta, status back, 409 SALE_SOURCE_SHORT / 422 / 409
+  else ok
+    MA->>PGM: memo_out_line.sold += d; memo_out_line_alloc.sold += parts (oldest seq); memo_stock reserved −= d, sold += d (memo lines)
+    MA->>PGM: sale_consumption_line / sale_consumption_own_line replace; header revision r; COMMIT
+    MA-->>INV: 200 {caps, allocations (OWN_STOCK rows for own Memo Out lines)}
+    INV->>PGI: tx1 lock stocks FOR UPDATE (id order); memo_out −= q, sold += q (MEMO_OUT lines; no hold change)
+    INV->>PGI: SALE_OUT ledger (−q, cost 0); sale_line_alloc; stock_hold_document('sale'); op DONE; sale APPLIED
+  end
+  Note over INV,MA: crash after master 200 → re-drive replays (same r + hash), tx1 runs once
+```
+
+### Release (edit down / delete of an auto-approved Sale)
+
+Same path with the smaller set: master `memo_out_line.sold −= d` (exact stored parts, newest first), Memo Stock `sold → reserved` (refused `IN_USE` below `purchased`); inventory tx1 `sold → memo_out` per stored `sale_line_alloc`, `SALE_OUT_REVERSAL`. Memo Out Return afterwards sees the outstanding grow back.
+
+### Concurrent Memo Out Return vs Sale on one Memo Out line
+
+Both take `memo_out_line FOR NO KEY UPDATE` first (id order) and then Memo Stock; the second waits and re-reads `returned + sold`. Whichever exceeds `qty` is refused (`exceeds_outstanding`); CHECK `memo_out_line_sold_check` is the last guard. Inventory buckets cannot go short: each per-row master CHECK bounds the `memo_out` decrements of both documents.

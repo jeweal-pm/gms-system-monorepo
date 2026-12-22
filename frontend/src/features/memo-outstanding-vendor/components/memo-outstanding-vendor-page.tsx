@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { useDebouncedSearch } from "@/features/partner/hooks";
 import { useExportPrint } from "@/features/export-print/components/use-export-print";
 import type { ExportJob } from "@/features/export-print/model/job";
@@ -74,8 +75,9 @@ export function MemoOutstandingVendorPage() {
 /** A memo outstanding report page (From Vendor / From Customer): needs its leaf's VIEW (the server checks every call). */
 export function MemoOutstandingPage({ report }: { report: OutstandingReport }) {
   const access = useMemoOutstandingAccess(report.spec.menuKey);
+  const tx = useDocText();
   if (!access) return <ReportListSkeleton />;
-  if (!access.view) return <p className={message}>{report.spec.noAccess}</p>;
+  if (!access.view) return <p className={message}>{tx(report.spec.noAccess)}</p>;
   return (
     <ReportSpecContext.Provider value={report.spec}>
       <OutstandingReport access={access} report={report} />
@@ -94,6 +96,7 @@ export function filterSummary(state: ListState, vendors: readonly VendorOption[]
 
 function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; report: OutstandingReport }) {
   const { spec } = report;
+  const tx = useDocText();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -210,7 +213,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
   };
 
   const denied = isPermissionDenied(list.error) || isPermissionDenied(summary.error);
-  if (denied) return <p className={message}>{spec.noAccess}</p>;
+  if (denied) return <p className={message}>{tx(spec.noAccess)}</p>;
 
   const firstLoad = list.isPending;
   const loadFailed = (list.isError && !list.data) || summary.isError;
@@ -219,7 +222,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
 
   return (
     <div className={REPORT_PAGE}>
-      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{spec.title}</h1>
+      <h1 className="text-gms-title font-medium text-gms-text-heading print:hidden">{tx(spec.title)}</h1>
       <div className={REPORT_CARD}>
       <div className="print:hidden">
         <KpiCards summary={summary.data} loading={summary.isPending} />
@@ -271,7 +274,7 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
         <div className="print:hidden">
           {loadFailed ? (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-gms-md border border-gms-danger bg-gms-danger-subtle px-4 py-3 text-gms-body">
-              <span>{loadErrorMessage(list.error ?? summary.error)}</span>
+              <span>{tx(loadErrorMessage(list.error ?? summary.error))}</span>
               <Button onClick={() => void refresh()}>Retry</Button>
             </div>
           ) : firstLoad ? (
@@ -313,9 +316,10 @@ function OutstandingReport({ access, report }: { access: MemoOutstandingAccess; 
 
 /** Empty states (ui-spec States). */
 export function EmptyState({ filtered, onClear, emptyText = "No memo items outstanding from vendors." }: { filtered: boolean; onClear: () => void; emptyText?: string }) {
+  const tx = useDocText();
   return (
     <div className="rounded-gms-md border border-gms-border bg-gms-surface px-6 py-12 text-center">
-      <p className="text-gms-body text-gms-text-secondary">{filtered ? "No documents match these filters." : emptyText}</p>
+      <p className="text-gms-body text-gms-text-secondary">{tx(filtered ? "No documents match these filters." : emptyText)}</p>
       {filtered && (
         <Button className="mt-3" onClick={onClear}>Clear filters</Button>
       )}

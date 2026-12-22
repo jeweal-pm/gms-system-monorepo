@@ -3,6 +3,7 @@
 import type { Ref, TextareaHTMLAttributes } from "react";
 import { cx } from "@/components/ui/button";
 import { fieldFocusClass, readOnlyControlClass } from "@/components/ui/outlined-field";
+import { useDocText } from "@/i18n/doc-text";
 
 type PlainTextFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id"> & {
   id: string;
@@ -18,8 +19,9 @@ type PlainTextFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id
  * Terms and Conditions, formerly Company Bank Details (UI revision 3 R3-07, SA-CP-13), and bank account details: a plain multi-line text box with a vertical
  * resize handle. The value is text only; it is never rendered as HTML.
  */
-export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, className, ref, ...props }: PlainTextFieldProps) {
+export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, className, ref, placeholder, ...props }: PlainTextFieldProps) {
   const errorId = `${id}-error`;
+  const tx = useDocText();
   const description = [describedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   return (
     <div className={className}>
@@ -31,6 +33,7 @@ export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, c
         aria-describedby={description}
         readOnly={readOnly}
         disabled={readOnly}
+        placeholder={placeholder === undefined ? undefined : tx(placeholder)}
         rows={5}
         className={cx(
           "block min-h-[120px] w-full resize-y rounded-gms-md border px-4 py-3 text-gms-body text-gms-text placeholder:text-gms-text-placeholder transition-colors",
@@ -42,7 +45,7 @@ export function PlainTextField({ id, labelledBy, describedBy, error, readOnly, c
       />
       {error && (
         <p id={errorId} className="mt-1 pl-4 text-gms-label italic text-gms-danger">
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>

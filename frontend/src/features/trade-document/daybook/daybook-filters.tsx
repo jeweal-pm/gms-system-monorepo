@@ -17,6 +17,7 @@ import {
   type PartyOption,
 } from "./model";
 import type { DaybookController } from "./use-daybook";
+import { useDocText } from "@/i18n/doc-text";
 
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 
@@ -50,6 +51,7 @@ export function FilterDropdown<T extends string>({
   const needle = query.trim().toLowerCase();
   const shown = needle ? options.filter((option, index) => index === 0 || option.label.toLowerCase().includes(needle)) : options;
   const selected = options.find((option) => option.value === value) ?? options[0];
+  const tx = useDocText();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -99,7 +101,7 @@ export function FilterDropdown<T extends string>({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={`${label}: ${selected?.label ?? ""}`}
+        aria-label={`${tx(label)}: ${selected?.label ?? ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
@@ -115,17 +117,17 @@ export function FilterDropdown<T extends string>({
             <input
               ref={searchRef}
               type="search"
-              aria-label={`Search ${label.toLowerCase()}`}
+              aria-label={tx(`Search ${tx(label) === label ? label.toLowerCase() : tx(label)}`)}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActive(0);
               }}
-              placeholder="Search"
+              placeholder={tx("Search")}
               className="mx-2 mb-1 h-8 w-[calc(100%-1rem)] rounded-md border border-[#E3E6EA] px-2 text-sm outline-none focus:border-[#0E5E63]"
             />
           )}
-          <ul id={listId} role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
+          <ul id={listId} role="listbox" aria-label={tx(label)} className="max-h-64 overflow-y-auto">
             {shown.map((option, index) => (
               <li
                 key={option.value}
@@ -178,7 +180,8 @@ export function DateRangeFilter({
   const [draft, setDraft] = useState({ from, to });
   const errorId = useId();
   const error = rangeError(draft.from, draft.to);
-  const label = rangeShortLabel(from, to);
+  const tx = useDocText();
+  const label = tx(rangeShortLabel(from, to));
 
   const change = (patch: Partial<typeof draft>) => {
     const next = { ...draft, ...patch };
@@ -200,9 +203,9 @@ export function DateRangeFilter({
         }}
       >
         <ReportDateRange
-          label="Doc date"
-          fromLabel="Doc date from"
-          toLabel="Doc date to"
+          label={tx("Doc date")}
+          fromLabel={tx("Doc date from")}
+          toLabel={tx("Doc date to")}
           from={draft.from}
           to={draft.to}
           onFrom={(value) => change({ from: value })}
@@ -213,7 +216,7 @@ export function DateRangeFilter({
         />
         {error && (
           <p id={errorId} role="alert" className="mt-1 text-xs leading-4 text-[#DF1016]">
-            {error}
+            {tx(error)}
           </p>
         )}
       </div>
@@ -222,7 +225,7 @@ export function DateRangeFilter({
   return (
     <button
       type="button"
-      aria-label={`Doc date: ${label}`}
+      aria-label={tx(`Doc date: ${rangeShortLabel(from, to)}`)}
       aria-haspopup="dialog"
       aria-expanded={false}
       onClick={() => {
@@ -245,6 +248,9 @@ export function DaybookFilterRow({ daybook, partyOptions }: { daybook: DaybookCo
   const { filters, setFilters, config } = daybook;
   const kind = config.partyKind;
   const [picking, setPicking] = useState(false);
+  // FE-I18N-004: the fixed choices are shown in the chosen language; party names stay as they are.
+  const tx = useDocText();
+  const sortOptions = SORT_OPTIONS.map((option) => ({ ...option, label: tx(option.label) }));
   return (
     <div className="px-5 pb-3">
       <div className="flex items-center gap-2">
@@ -254,12 +260,12 @@ export function DaybookFilterRow({ daybook, partyOptions }: { daybook: DaybookCo
             label="Party"
             searchable
             value={filters.partyId ?? ALL}
-            options={[{ value: ALL, label: ALL_PARTIES_LABEL[kind] }, ...partyOptions]}
+            options={[{ value: ALL, label: tx(ALL_PARTIES_LABEL[kind]) }, ...partyOptions]}
             onChange={(value) => setFilters({ partyId: value === ALL ? null : value })}
             className="flex-1"
           />
         )}
-        {!picking && <FilterDropdown label="Sort" value={filters.sort} options={SORT_OPTIONS} onChange={(sort) => setFilters({ sort })} className="w-[96px] shrink-0" />}
+        {!picking && <FilterDropdown label="Sort" value={filters.sort} options={sortOptions} onChange={(sort) => setFilters({ sort })} className="w-[96px] shrink-0" />}
       </div>
     </div>
   );
@@ -268,10 +274,11 @@ export function DaybookFilterRow({ daybook, partyOptions }: { daybook: DaybookCo
 /** Status toggle chips with backend counts (S-04); off = grey dot, grey struck-through text. */
 export function StatusChips({ daybook, counts }: { daybook: DaybookController; counts: DaybookCounts | undefined }) {
   const { filters, setFilters, requireApproval } = daybook;
+  const tx = useDocText();
   const toggle = (chip: ChipKey) =>
     setFilters({ off: filters.off.includes(chip) ? filters.off.filter((key) => key !== chip) : [...filters.off, chip] });
   return (
-    <div role="group" aria-label="Status filter" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#E3E6EA] px-5 pb-3">
+    <div role="group" aria-label={tx("Status filter")} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#E3E6EA] px-5 pb-3">
       {visibleChips(counts, requireApproval).map((chip) => {
         const on = !filters.off.includes(chip);
         const n = chipCount(chip, counts, requireApproval);
@@ -280,12 +287,12 @@ export function StatusChips({ daybook, counts }: { daybook: DaybookController; c
             key={chip}
             type="button"
             aria-pressed={on}
-            aria-label={`${CHIP_LABEL[chip]}, ${n === 1 ? "1 document" : `${n} documents`}`}
+            aria-label={tx(`${CHIP_LABEL[chip]}, ${n === 1 ? "1 document" : `${n} documents`}`)}
             onClick={() => toggle(chip)}
             className={cx("inline-flex items-center gap-1.5 rounded text-[13px]", on ? "text-[#1C252E]" : "text-[#A9B1B9] line-through")}
           >
             <span aria-hidden className={cx("size-2 shrink-0 rounded-full", on ? CHIP_DOT[chip] : "bg-[#A9B1B9]")} />
-            {CHIP_LABEL[chip]}
+            {tx(CHIP_LABEL[chip])}
             {n > 0 && ` ${n}`}
           </button>
         );

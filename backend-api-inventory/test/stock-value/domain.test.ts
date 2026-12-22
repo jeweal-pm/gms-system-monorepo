@@ -8,8 +8,8 @@ import { type AppEnv, errorResponse } from "../../src/platform/http";
 import { createLogger } from "../../src/platform/logger";
 import type { Principal } from "../../src/platform/auth/principal";
 import { Prisma } from "../../src/platform/db";
-import { entriesSql, groupedCardsSql } from "../../src/modules/stock/card";
-import { cumulativePl, lastSalePrice, saleAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
+import { entriesSql, groupedCardsSql, saleAmountsCte } from "../../src/modules/stock/card";
+import { cumulativePl, lastSalePrice, plCost, memoAmount, NO_RESERVE, reservedValue, saleAmount, valueAmount, valuate, valueOrderBy, valueTxnOrderBy, type LastSaleLine, type StockForValue } from "../../src/modules/stock/value";
 import { ReportGuard, STOCK_VALUE_CODES, runReport } from "../../src/modules/reports/guard";
 import { ReportGuard as ReExportedGuard } from "../../src/modules/reports/stock-card/guard";
 import { cardsQuerySchema, transactionsQuerySchema } from "../../src/modules/reports/stock-card/schemas";
@@ -137,6 +137,23 @@ describe("UT-SV-R3 cumulative Profit/Loss (decisions D-R3-1 / D-R3-2)", () => {
   });
 });
 
+describe("UT-SV-R5 Stock Adjustment is P/L-neutral (decisions D-R5-1 / D-R5-2)", () => {
+  it("UT-SV-R5-01: minus, plus and reversed adjustments add no cost; every other kind keeps its cost_delta_base", () => {
+    expect(plCost("ADJUST", "-1000.00")).toBe("0");
+    expect(plCost("ADJUST", "500.00")).toBe("0");
+    expect(plCost("ADJUST_REVERSAL", "1000.00")).toBe("0");
+    expect(plCost("LOAD_IN", "10000.00")).toBe("10000.00");
+    expect(plCost("TRANSFER_OUT", "-3000.00")).toBe("-3000.00");
+    // F-ADJUST: Load 10 x 1,000; a lost stone (-1 ct); a Sale of 9 ct at 3,000
+    const entries = [
+      { kind: "LOAD_IN", cost: "10000.00", sales: [] as string[] },
+      { kind: "ADJUST", cost: "-1000.00", sales: [] as string[] },
+      { kind: "SALE_OUT", cost: "0.00", sales: ["27000.00"] },
+    ];
+    expect(cumulativePl(entries.map((e) => ({ costDeltas: [plCost(e.kind, e.cost)], saleAmounts: e.sales })))).toEqual(["-10000.00", "-10000.00", "17000.00"]);
+  });
+});
+
 describe("UT-SV-R3-10 Stock Card text is opt-in", () => {
   it("entriesSql without withPl carries no cost / Sale-amount columns (Stock Card and the shared list fragments are byte-identical to before); with withPl it adds them", () => {
     const filter = Prisma.sql`s."card_key" = ${"SC1"}`;
@@ -148,7 +165,10 @@ describe("UT-SV-R3-10 Stock Card text is opt-in", () => {
     const withPl = entriesSql(filter, null, { withPl: true }).sql;
     expect(withPl).toContain("pl_delta");
     expect(withPl).toContain('m."cost_delta_base"');
-    expect(withPl).toContain("round(sum(x.\"part\")");
+    // 2026-12-18 one row per Stock ID: the rounded per-Sale amount is split over the Sale's stocks and joined per stock.
+    expect(withPl).toContain("round(sum(y.\"part\") OVER k");
+    expect(withPl).toContain('sl."stock_uuid" = d."split_key"');
+    expect(saleAmountsCte(filter).sql).toContain("round(sum(x.\"part\")");
     expect(groupedCardsSql({ from: "2026-01-01" }).sql.sql).not.toContain("pl_delta");
     expect(groupedCardsSql({ from: "2026-01-01" }, { withPl: true }).sql.sql).toContain('a."pl"');
   });
@@ -241,7 +261,7 @@ describe("UT-SV-03 SQL builders", () => {
     expect(sqlOf(valueOrderBy("stoneCode", "desc"))).toContain("DESC");
     expect(sqlOf(valueOrderBy("balanceWeightCt", "asc"))).toContain('g."bal_w" ASC');
     expect(sqlOf(valueOrderBy("amount", "asc"))).toMatch(/g\."card_key"$/);
-    expect(sqlOf(valueTxnOrderBy("profitLoss", "desc"))).toBe('"profit_loss" DESC NULLS LAST, "doc_date", "first_at", "document_id", "document_type"');
+    expect(sqlOf(valueTxnOrderBy("profitLoss", "desc"))).toBe('"profit_loss" DESC NULLS LAST, "doc_date", "first_at", "document_id", "document_type", "stock_id"');
     expect(sqlOf(valueTxnOrderBy("date", "desc"))).toContain('"doc_date" DESC');
     expect(() => valueOrderBy("amount; DROP TABLE stock" as never, "asc")).toThrow();
   });
@@ -379,5 +399,65 @@ describe("UT-SV-R2-4 rate_missing log", () => {
     warns.length = 0;
     await run(null);
     expect(warns).toEqual([]);
+  });
+});
+
+describe("UT-SV-R4-01 Memo Out at cost (stock-value rev 4, owner amendment A-2)", () => {
+  it("in-hand basis at price plus what is still out on memo at cost, each rounded once (owner worked example)", () => {
+    expect(memoAmount("2040", "5", { pcs: 5, weightCt: "2.5", cost: "1000" })).toBe("11200.00");
+    expect(memoAmount("2040", "10", { pcs: 0, weightCt: "0", cost: "0" })).toBe("20400.00");
+    expect(memoAmount("12000", "1.5", { pcs: 0, weightCt: "0.5", cost: "4000" })).toBe("22000.00");
+    expect(memoAmount("1.005", "1", { pcs: 1, weightCt: "0", cost: "0.005" })).toBe("1.02");
+  });
+
+  it("no price: null while anything is in hand; the memo cost alone when nothing is; null with nothing out either", () => {
+    expect(memoAmount(null, "2", { pcs: 1, weightCt: "0.5", cost: "200" })).toBeNull();
+    expect(memoAmount(null, "0", { pcs: 1, weightCt: "0.5", cost: "200" })).toBe("200.00");
+    expect(memoAmount(null, "0", { pcs: 1, weightCt: "0.5", cost: "0" })).toBe("0.00");
+    expect(memoAmount(null, "0", { pcs: 0, weightCt: "0", cost: "0" })).toBeNull();
+  });
+});
+
+describe("UT-SV-R6-01 Reserve at the Reserve price (stock-value rev 6, D-R6-2)", () => {
+  const memoNone = { pcs: 0, weightCt: "0", cost: "0" };
+  it("in hand at the card price + memo at cost + reserved at the Reserve price, each rounded once (worked example D-R6-6)", () => {
+    // RS-1 row: 8 ct in hand at 2,000 + 2 ct reserved at 3,000
+    expect(valueAmount("2000", "8", memoNone, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBe("22000.00");
+    // SL2 row: 5 ct in hand + the same 2 ct reserved
+    expect(valueAmount("2000", "5", memoNone, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBe("16000.00");
+    // with memo too: 5 x 2,000 + memo cost 1,000 + reserved 6,000
+    expect(valueAmount("2000", "5", { pcs: 1, weightCt: "1", cost: "1000" }, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBe("17000.00");
+    expect(valueAmount("1", "0", memoNone, { pcs: 1, weightCt: "1", priced: "0.005", unpricedBasis: "0" })).toBe("0.01");
+    expect(valueAmount("2000", "5", memoNone, NO_RESERVE)).toBe(memoAmount("2000", "5", memoNone));
+  });
+
+  it("NULL Reserve price (hold saved before rev 6) is valued at the card price: today's total", () => {
+    expect(reservedValue("2000", { pcs: 2, weightCt: "2", priced: "0", unpricedBasis: "2" })).toBe("4000.00");
+    expect(valueAmount("2000", "5", memoNone, { pcs: 2, weightCt: "2", priced: "0", unpricedBasis: "2" })).toBe("14000.00");
+    // half priced, half not
+    expect(reservedValue("2000", { pcs: 2, weightCt: "2", priced: "3000", unpricedBasis: "1" })).toBe("5000.00");
+  });
+
+  it("NONE card: the priced reserved part is its value; null while anything in hand (or reserved without a price) needs the card price", () => {
+    expect(valueAmount(null, "0", memoNone, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBe("6000.00");
+    expect(valueAmount(null, "0", { pcs: 1, weightCt: "1", cost: "200" }, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBe("6200.00");
+    expect(valueAmount(null, "3", memoNone, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "0" })).toBeNull();
+    expect(valueAmount(null, "0", memoNone, { pcs: 2, weightCt: "2", priced: "0", unpricedBasis: "2" })).toBeNull();
+    expect(valueAmount(null, "0", memoNone, NO_RESERVE)).toBeNull();
+    expect(reservedValue(null, { pcs: 2, weightCt: "2", priced: "6000", unpricedBasis: "1" })).toBe("6000.00");
+  });
+
+  it("the Stock Value SQL reads the Stock Card view and adds the reserve channel only with withPl (Stock Card text unchanged)", () => {
+    const filter = Prisma.sql`s."card_key" = ${"SC1"}`;
+    for (const options of [{}, { reserveOut: true }]) {
+      const text = entriesSql(filter, null, options).sql;
+      expect(text).not.toContain("unit_price_base");
+      expect(text).not.toContain("rs_val");
+    }
+    const value = entriesSql(filter, null, { reserveOut: true, withPl: true }).sql;
+    expect(value).toContain('rh."unit_price_base"');
+    expect(value).toContain("'reserve'::varchar"); // soldFromReserve add-back
+    expect(groupedCardsSql({}, { reserveOut: true }).sql.sql).not.toContain("stock_hold");
+    expect(groupedCardsSql({}, { reserveOut: true, withPl: true }).sql.sql).toContain('h."unit_price_base" IS NOT NULL');
   });
 });

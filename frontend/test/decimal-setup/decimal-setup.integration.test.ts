@@ -151,7 +151,7 @@ describe("IT-DEC-F4 Decimal Setup page composition (gate, view mode, last update
   it("with decimal-setup VIEW + EDIT: values shown read-only, Edit on, Save / Cancel off, Last updated shown", () => {
     const html = page(["decimal-setup:VIEW", "decimal-setup:EDIT"]);
     expect(html).toContain(">Decimal Setup<");
-    expect(html).toContain("Weight (ct) decimals");
+    expect(html).toContain("Weight (cts) decimals");
     expect(html).toMatch(/<option value="3" selected="">3<\/option>/);
     expect(html).toMatch(/<option value="0" selected="">0<\/option>/);
     expect(html).toContain("Example 1.235 ct");
@@ -171,7 +171,7 @@ describe("IT-DEC-F4 Decimal Setup page composition (gate, view mode, last update
 
   it("without decimal-setup VIEW (Document Setup grants alone no longer open it) the page is refused", () => {
     const html = page(["document-setup:VIEW", "document-setup:EDIT"]);
-    expect(html).not.toContain("Weight (ct) decimals");
+    expect(html).not.toContain("Weight (cts) decimals");
     expect(html).toMatch(/permission/i);
   });
 });

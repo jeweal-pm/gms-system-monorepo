@@ -247,14 +247,15 @@ const STOCK_LINE = Prisma.sql`(l.memo_stock_id IS NOT NULL OR l.own_stock_id IS 
 
 /**
  * SA-MOC-05: open value = amount × outstanding basis ÷ lent basis (weight for PER_CT, pcs for PER_PCS), 2 dp half-up, in
- * the document currency; a zero basis uses the unit price × outstanding quantity. Sold is 0 until Sale exists.
+ * the document currency; a zero basis uses the unit price × outstanding quantity. sale SA rev 2 / ADR-0069 D4 (SQ-SL-09): Sold = the
+ * quantity Sales took From Memo Out (`memo_out_line.sold_*`); Outstanding = Memo − Return − Sold.
  */
 const CUSTOMER_OPEN_VALUE = Prisma.sql`round(CASE WHEN l.price_unit = 'PER_CT' THEN
-    CASE WHEN l.weight_ct = 0 THEN l.unit_price * (l.weight_ct - l.returned_weight_ct)
-      ELSE l.amount * (l.weight_ct - l.returned_weight_ct) / l.weight_ct END
+    CASE WHEN l.weight_ct = 0 THEN l.unit_price * (l.weight_ct - l.returned_weight_ct - l.sold_weight_ct)
+      ELSE l.amount * (l.weight_ct - l.returned_weight_ct - l.sold_weight_ct) / l.weight_ct END
   ELSE
-    CASE WHEN l.pcs = 0 THEN l.unit_price * (l.pcs - l.returned_pcs)
-      ELSE l.amount * (l.pcs - l.returned_pcs) / l.pcs END
+    CASE WHEN l.pcs = 0 THEN l.unit_price * (l.pcs - l.returned_pcs - l.sold_pcs)
+      ELSE l.amount * (l.pcs - l.returned_pcs - l.sold_pcs) / l.pcs END
   END, 2)`;
 
 /** SA-MOC-05: the Sale Price after the line discount per ct or per pcs (4 dp; the page shows 2). */
@@ -266,15 +267,15 @@ const CUSTOMER_NET_PRICE = Prisma.sql`round(CASE WHEN l.price_unit = 'PER_CT'
  * SA-MOC-03: a document is listed while any stock line still has something out. INV-20261029-004: an `EXISTS` before
  * grouping through the partial index `memo_out_line_open_idx` (same predicate), not `HAVING` after it.
  */
-const CUSTOMER_LINE_OPEN = Prisma.sql`(l.returned_pcs < l.pcs OR l.returned_weight_ct < l.weight_ct)`;
+const CUSTOMER_LINE_OPEN = Prisma.sql`(l.returned_pcs + l.sold_pcs < l.pcs OR l.returned_weight_ct + l.sold_weight_ct < l.weight_ct)`;
 const HAS_OUT_LINE = Prisma.sql`EXISTS (SELECT 1 FROM "partner"."memo_out_line" x WHERE x.memo_out_id = o.id
-  AND (x.memo_stock_id IS NOT NULL OR x.own_stock_id IS NOT NULL OR x.lot_key IS NOT NULL) AND (x.returned_pcs < x.pcs OR x.returned_weight_ct < x.weight_ct))`;
+  AND (x.memo_stock_id IS NOT NULL OR x.own_stock_id IS NOT NULL OR x.lot_key IS NOT NULL) AND (x.returned_pcs + x.sold_pcs < x.pcs OR x.returned_weight_ct + x.sold_weight_ct < x.weight_ct))`;
 
 const CUSTOMER_DOC_SUMS = Prisma.sql`
   sum(l.pcs)::bigint AS memo_pcs, sum(l.weight_ct) AS memo_wt,
   sum(l.returned_pcs)::bigint AS return_pcs, sum(l.returned_weight_ct) AS return_wt,
-  0::bigint AS sold_pcs, 0::numeric AS sold_wt,
-  sum(l.pcs - l.returned_pcs)::bigint AS outstanding_pcs, sum(l.weight_ct - l.returned_weight_ct) AS outstanding_wt,
+  sum(l.sold_pcs)::bigint AS sold_pcs, sum(l.sold_weight_ct) AS sold_wt,
+  sum(l.pcs - l.returned_pcs - l.sold_pcs)::bigint AS outstanding_pcs, sum(l.weight_ct - l.returned_weight_ct - l.sold_weight_ct) AS outstanding_wt,
   sum(${CUSTOMER_OPEN_VALUE}) AS open_value`;
 
 /** Whitelisted ORDER BY columns of the grouped customer `docs` CTE (SA-MOC-04). Never built from client text. */
@@ -660,7 +661,7 @@ export class MemoOutstandingService {
         SELECT l.id::text AS id, l.memo_out_id::text AS memo_out_id, l.position, l.stock_id, l.lot, l.location, (l.own_stock_id IS NOT NULL OR l.lot_key LIKE 'O%') AS own_stock,
           l.stone, l.shape, l.size, l.color, l.clarity, l.cutting, l.quality, l.cer_type, l.cer_no, l.item_note,
           l.pcs AS memo_pcs, l.weight_ct AS memo_wt, l.returned_pcs AS return_pcs, l.returned_weight_ct AS return_wt,
-          0 AS sold_pcs, 0 AS sold_wt, (l.pcs - l.returned_pcs) AS outstanding_pcs, (l.weight_ct - l.returned_weight_ct) AS outstanding_wt,
+          l.sold_pcs, l.sold_weight_ct AS sold_wt, (l.pcs - l.returned_pcs - l.sold_pcs) AS outstanding_pcs, (l.weight_ct - l.returned_weight_ct - l.sold_weight_ct) AS outstanding_wt,
           ${CUSTOMER_OPEN_VALUE} AS open_value, l.price_unit, ${CUSTOMER_NET_PRICE} AS net_unit_price, o.currency_code
         FROM "partner"."memo_out_line" l
         JOIN "partner"."memo_out" o ON o.id = l.memo_out_id

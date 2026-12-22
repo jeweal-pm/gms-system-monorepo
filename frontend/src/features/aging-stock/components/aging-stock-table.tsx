@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { cx, focusRing } from "@/components/ui/button";
+import { useDocText } from "@/i18n/doc-text";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { GroupSortTh, PlainTh, SortTh } from "@/features/stock-card/components/parts";
 import { AmountText, PriceBlock } from "@/features/stock-value/components/value-cells";
@@ -69,6 +70,7 @@ const H = AGING_HEADINGS;
  */
 export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, selected, onToggle, onTogglePage, canOpenLoad }: TableProps) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const showLoadNo = isShown(prefs, "loadNo");
   const showAccount = isShown(prefs, "account");
   const showDetails = isShown(prefs, "details");
@@ -80,13 +82,13 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
     <div className={cx(REPORT_TABLE_FRAME, "border-gms-border")}>
     <div ref={band} className={REPORT_TABLE_SCROLL}>
       <table className="w-full min-w-[1100px] border-collapse whitespace-nowrap text-sm text-gms-text-heading">
-        <caption className="sr-only">Aging stock: days each Stock ID has been held since its load or last location change</caption>
+        <caption className="sr-only">{tx("Aging stock: days each Stock ID has been held since its load or last location change")}</caption>
         <thead className={pickerHead}>
           <tr className="h-9">
             <PlainTh rowSpan={2} className="w-14">
               <input
                 type="checkbox"
-                aria-label="Select all rows on this page"
+                aria-label={tx("Select all rows on this page")}
                 checked={allTicked}
                 ref={(input) => {
                   if (input) input.indeterminate = someTicked;
@@ -121,7 +123,7 @@ export function AgingStockTable({ rows, page, pageSize, prefs, sort, onSort, sel
             return (
               <tr key={row.stockUuid} data-state={checked ? "selected" : undefined} className={rowClass(checked)}>
                 <td className={pickerCheckCell}>
-                  <input type="checkbox" aria-label={`Select ${row.stockId}`} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
+                  <input type="checkbox" aria-label={tx(`Select ${row.stockId}`)} checked={checked} onChange={() => onToggle(row)} className={cx(pickerCheckbox, "cursor-pointer", focusRing)} />
                 </td>
                 <td className={cx(pickerIndexCell, "pr-3 text-right")}>{rowNumber(page, pageSize, index)}</td>
                 <td className={pickerCell}>

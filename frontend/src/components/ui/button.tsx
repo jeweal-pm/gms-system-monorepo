@@ -2,6 +2,7 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useId, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
+import { useDocText } from "@/i18n/doc-text";
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary";
 
@@ -25,7 +26,10 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   ref?: Ref<HTMLButtonElement>;
 };
 
-export function Button({ variant = "secondary", icon, loading = false, loadingLabel, disabled, className, children, type = "button", ...props }: ButtonProps) {
+export function Button({ variant = "secondary", icon, loading = false, loadingLabel, disabled, className, children, type = "button", title, ...props }: ButtonProps) {
+  // FE-I18N-004: a plain-text label (Save, Cancel, Retry…), the loading label and the tooltip follow the chosen language.
+  const tx = useDocText();
+  const shown = typeof children === "string" ? tx(children) : children;
   return (
     <button
       type={type}
@@ -38,10 +42,11 @@ export function Button({ variant = "secondary", icon, loading = false, loadingLa
         focusRing,
         className,
       )}
+      title={title === undefined ? undefined : tx(title)}
       {...props}
     >
       {loading ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : icon}
-      {loading ? (loadingLabel ?? children) : children}
+      {loading ? (loadingLabel === undefined ? shown : tx(loadingLabel)) : shown}
     </button>
   );
 }
@@ -58,8 +63,12 @@ type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 /** Icon-only button: accessible name plus a native tooltip. */
-export function IconButton({ label, className, children, type = "button", unavailableReason, ...props }: IconButtonProps) {
+export function IconButton({ label: english, className, children, type = "button", unavailableReason: reason, ...props }: IconButtonProps) {
   const tooltipId = useId();
+  // FE-I18N-004: the accessible name / tooltip and the unavailable reason follow the chosen language.
+  const tx = useDocText();
+  const label = tx(english);
+  const unavailableReason = reason === undefined ? undefined : tx(reason);
   if (unavailableReason) {
     const { onClick: _ignored, ...rest } = props;
     void _ignored;

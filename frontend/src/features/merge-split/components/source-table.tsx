@@ -30,7 +30,7 @@ export function MergeSplitSourceTable({ sources, currency }: { sources: readonly
             <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
             <HeaderCell title="Cer Type" sub="Cer No." />
             <HeaderCell title="Pcs" right />
-            <HeaderCell title="Weight (ct)" right />
+            <HeaderCell title="Weight (cts)" right />
             <HeaderCell title="Price" sub="Unit" right />
             <HeaderCell title="Amount" right />
           </tr>
