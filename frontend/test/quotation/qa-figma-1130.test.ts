@@ -53,7 +53,8 @@ describe("UT-QA-1201 Quotation QA fixes carried to the other transaction pages",
     for (const f of ["trade-document/document-form.tsx", "load-to-stock/components/LoadToStockPage.tsx", "merge-split/components/MergeSplitPage.tsx", "stock-adjustment/components/StockAdjustmentPage.tsx", "stock-transfer-location/components/StockTransferLocationPage.tsx"]) {
       const src = read(f);
       expect(src, f).not.toContain('variant="dark" size="sm"');
-      expect(src, f).toContain('variant="dark" className="px-4"');
+      // px-4 first; Load to Stock adds its disabled look after it (INV-20261223-001 item 6).
+      expect(src, f).toMatch(/variant="dark" className="px-4[" ]/);
     }
   });
   it("Totals rows 40 px #F9F9F9 semibold; Add row 12 / 400 on #F3F3F3", () => {

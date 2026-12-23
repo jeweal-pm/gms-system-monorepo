@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadToStockHref } from "@/features/load-to-stock/api";
 import { memoOutHref } from "@/features/memo-out/api";
 import { memoOutReturnHref } from "@/features/memo-out-return/api";
+import { reserveHref } from "@/features/reserve/api";
 import { showingText } from "@/features/memo-outstanding-vendor/model";
 import { saleHref } from "@/features/sale/form";
 import {
@@ -166,6 +167,8 @@ describe("UT-SC-03 document route map", () => {
     expect(docHref("sale", "abc")).toBe(saleHref("abc"));
     expect(docHref("memo-receive", "abc")).toBe("/memo/memo-receive/abc");
     expect(docHref("memo-return", "abc")).toBe("/memo/memo-return/abc");
+    // The Reserve OUT row (RS-1) opens the Reserve, in Stock Card and Stock Value alike.
+    expect(docHref("reserve", "abc")).toBe(reserveHref("abc"));
   });
 
   it("an unknown type (or no id) has no link; the number then renders as text", () => {

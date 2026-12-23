@@ -27,7 +27,7 @@
 | Q-LS-03 several PUs/currencies, one vendor | `vendor_id` on the header; every source's PU must have it (SA-LS-08). |
 | Q-LS-12 "ก" | Cost by price unit at PU rate (SA-LS-10). |
 | Q-LS-11/13/14 | Location required; Stock/Sale Price required, empty; PU photos copied, ≤ 5 (SA-LS-04, SA-LS-11, SA-LS-13). |
-| Q-LS-04 default | Stock ID issued when the stock is created; "Auto" before; never reused (SA-LS-03). |
+| Q-LS-04 default (owner confirmed 2026-12-23 "ใช้ค่าตั้งต้นต่อ") | Stock ID issued when the stock is created; "Auto" before; never reused (SA-LS-03). |
 
 ## Decisions
 

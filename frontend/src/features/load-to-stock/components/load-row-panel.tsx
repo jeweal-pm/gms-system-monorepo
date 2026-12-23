@@ -94,7 +94,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
         <EditorSection title={tx("Info")}>
           <div>
             <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder={tx("Auto")} /></Field>
-            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Assigned when you save")}</p>}
+            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Issued on save, or on approval when approval is on")}</p>}
           </div>
           <Field label="Lot" error={errors.lot}><TextInput compact aria-label="Lot" maxLength={LOT_MAX} value={row.attrs.lot} onChange={(event) => setAttr("lot", event.target.value)} /></Field>
           <Field label={tx("Location")} required error={errors.location}>
@@ -124,7 +124,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
           </Field>
         </EditorSection>
         <EditorSection title={tx("Quantity & Price")}>
-          <Field label="PCS" required error={errors.pcs}>
+          <Field label={tx("Pcs")} required error={errors.pcs}>
             <NumberInput compact decimals={0} value={row.pcs} readOnly={merge} onChange={(event) => onChange({ pcs: event.target.value })} />
           </Field>
           <Field label={tx("Weight (cts)")} required error={errors.weightCt}>

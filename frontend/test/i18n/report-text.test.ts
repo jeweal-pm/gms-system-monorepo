@@ -38,7 +38,7 @@ describe("report text (FE-I18N-004 reports)", () => {
     expect(th("Stock Card")).toBe("สต๊อกการ์ด");
     expect(th("Stock Value")).toBe("มูลค่าสต๊อก");
     expect(th("Aging Stock")).toBe("อายุสต๊อก");
-    expect(th("Memo Outstanding")).toBe("มีโม่คงค้าง");
+    expect(th("Memo Outstanding")).toBe("รายการสินค้าคงค้าง");
     expect(th("Profit/Loss")).toBe("กำไร/ขาดทุน");
     expect(th("Customize view")).toBe("ปรับมุมมอง");
     expect(th("Loading documents")).toBe("กำลังโหลดเอกสาร");
@@ -46,7 +46,7 @@ describe("report text (FE-I18N-004 reports)", () => {
     expect(th("Out")).toBe("ออก");
     // Server document kinds fall back to their menu names.
     expect(th("Load to Stock")).toBe("โหลดของเข้าสต๊อก");
-    expect(th("Memo Out Return")).toBe("รับคืนมีโม่ออก");
+    expect(th("Memo Out Return")).toBe("ใบรับคืนสินค้า");
     expect(th("Reserve")).toBe("ใบจอง");
     // Sentence-case headings find the same words.
     expect(th("Due date")).toBe("วันครบกำหนด");
@@ -82,7 +82,7 @@ describe("report text (FE-I18N-004 reports)", () => {
     expect(th("This stock card no longer exists.")).toBe("สต๊อกการ์ดนี้ไม่มีอยู่แล้ว");
     expect(th("Couldn't load Stock Value.")).toBe("โหลดมูลค่าสต๊อกไม่สำเร็จ");
     expect(th("Couldn't load transactions. The inventory service can't be reached.")).toBe("โหลดรายการไม่สำเร็จ เชื่อมต่อบริการคลังสินค้าไม่ได้");
-    expect(th("You don't have permission to view memo outstanding from vendors.")).toBe("คุณไม่มีสิทธิ์ดูมีโม่คงค้างจากผู้ขาย");
+    expect(th("You don't have permission to view memo outstanding from vendors.")).toBe("คุณไม่มีสิทธิ์ดูรายการสินค้าคงค้างจากผู้ขาย");
     expect(th("Back to Stock Value")).toBe("กลับไปมูลค่าสต๊อก");
   });
 

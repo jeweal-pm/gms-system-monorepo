@@ -1,7 +1,7 @@
 "use client";
 
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
-import { shortDate, unitLabel } from "../form";
+import { shortDate, unitLabel, type LoadRowValues } from "../form";
 import type { PurchaseLineRef } from "../types";
 import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
 import { TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
@@ -14,10 +14,18 @@ export function priceSub(ref: Pick<PurchaseLineRef, "priceUnit" | "purchase">, c
 }
 
 /**
+ * The Stock IDs issued from a PU line, in row order (INV-20261223-001 item 7): once a load is approved its Item table shows
+ * them instead of "New on load · Auto". A merged row's one ID belongs to each of its lines.
+ */
+export function issuedStockIds(rows: readonly Pick<LoadRowValues, "sources" | "stockId">[], purchaseLineId: string): string {
+  return [...new Set(rows.filter((row) => row.stockId && row.sources.includes(purchaseLineId)).map((row) => row.stockId))].join(", ");
+}
+
+/**
  * T-04 Item table (FE-LS-003): the picked PU lines, read-only, one row each. Pcs / Weight / Amount are the line's
  * remaining before this document (IT-7…10); the location is the PU line's (IT-3, DV-03).
  */
-export function LoadSourceTable({ sources, companyCurrency }: { sources: readonly PurchaseLineRef[]; companyCurrency: string }) {
+export function LoadSourceTable({ sources, rows = [], companyCurrency }: { sources: readonly PurchaseLineRef[]; rows?: readonly Pick<LoadRowValues, "sources" | "stockId">[]; companyCurrency: string }) {
   const nf = useNumberFormat();
   const tx = useDocText();
   // Owner design 2026-11-30: the Item table keeps a fixed 200 px height; the empty state is the bordered "No data" box.
@@ -40,11 +48,13 @@ export function LoadSourceTable({ sources, companyCurrency }: { sources: readonl
           </tr>
         </thead>
         <tbody className="whitespace-nowrap">
-          {sources.map((ref, index) => (
+          {sources.map((ref, index) => {
+            const stockIds = issuedStockIds(rows, ref.purchaseLineId);
+            return (
             <tr key={ref.purchaseLineId} className={TABLE_ROW}>
               <td className="px-3 py-4 text-[#6B7480]">{index + 1}</td>
               <td className="px-3 py-4">
-                <StoneCodeCell code={ref.stoneCode} label="New on load" stockId={null} lot={ref.lot} note={`From ${ref.purchase.docNo} · ${shortDate(ref.purchase.docDate)}`} />
+                <StoneCodeCell code={ref.stoneCode} label={stockIds ? "Stock ID" : "New on load"} stockId={stockIds || null} lot={ref.lot} note={`From ${ref.purchase.docNo} · ${shortDate(ref.purchase.docDate)}`} />
               </td>
               <td className="px-3 py-4">{ref.location || "—"}</td>
               <td className="px-3 py-4"><StoneCell attrs={ref} /></td>
@@ -58,7 +68,8 @@ export function LoadSourceTable({ sources, companyCurrency }: { sources: readonl
               </td>
               <td className="px-3 py-4 text-right font-medium tabular-nums">{nf.money(ref.remainingAmountBase)}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
