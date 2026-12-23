@@ -5,7 +5,7 @@ No permission catalog change, no new auth leaf, no auth migration.
 | Operation | Rule | Change |
 |---|---|---|
 | `memoStock.lots` | VIEW on `memo-return` or `memo-receive` | same as the removed `memoStock.list` |
-| `fromStock.lots` | VIEW on any of `quotation`, `reserve`, `memo-out`, `sale` | `sale` added. Sale From Stock read `memoStock.list` under `sale:VIEW` (ADR-0054 D10); it moves to this procedure. |
+| `fromStock.lots` | VIEW on any of `quotation`, `reserve`, `memo-out`, `sale` | `sale` added. Sale From Stock read `memoStock.list` under `sale:VIEW` (ADR-0054 D10); it moves to this procedure. Since sale-own-stock (migration `20261123120000_sale_own_stock`) Sale also sells our own stock, so a `sale:VIEW` user needs the own-stock lot rows too (no cost, price or vendor on them); INV-20261121-002 R2-F1 resolved by design (re-review 2026-12-23). |
 | `purchase.memoStockLots` | `purchase:VIEW` | same as the removed `purchase.memoStock` |
 | Document save / approve with lot lines | Unchanged per document (ADD/EDIT, APPROVE; ADR-0050 flow) | none |
 | `memoOutstanding` (MOR picker) | unchanged | none |

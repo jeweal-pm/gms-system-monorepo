@@ -12,8 +12,10 @@ import { SplitGroupRow } from "./split-group-row";
 import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 import { useDocText } from "@/i18n/doc-text";
 
-/** Owner design 2026-11-30: the hint on each empty row of a new Load table. */
-export const EMPTY_ROW_TEXT = "Empty row · click to pick a PU line, or use Load in PU Items";
+/** Owner design 2026-11-30: the hint on each empty row of a new Load table (INV-20261223-001: names the real button). */
+export const EMPTY_ROW_TEXT = "Empty row · click to pick PU lines, or use From Purchase above";
+/** INV-20261223-001 item 2: with approval on, the Stock ID is issued on approval, not on save (text only). */
+export const STOCK_ID_PENDING = "Stock ID on save or approval";
 /** Empty rows a new Load table starts with. */
 export const EMPTY_ROWS = 5;
 
@@ -174,12 +176,12 @@ export function LoadTable(props: LoadTableProps) {
         </thead>
         {/* Owner 2026-11-30: cells keep one line each (value, then its sub line); the table scrolls sideways. */}
         <tbody className="whitespace-nowrap">{body}</tbody>
-        {/* Owner design 2026-11-30 (as the Quotation Totals, QA TC-31): 40 px, #F9F9F9, 600; Weight and Amount. */}
+        {/* Owner design 2026-11-30 (as the Quotation Totals, QA TC-31): 40 px, #F9F9F9, 600; Pcs (INV-20261223-001), Weight and Amount. */}
         {(!empty || !readOnly) && (
           <tfoot>
             <tr className="h-10 bg-[#F9F9F9] font-semibold">
               <td colSpan={8} className="px-3">{tx("Totals")}</td>
-              <td />
+              <td data-total-pcs className="px-3 text-right tabular-nums">{totals.pcs}</td>
               <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
               <td className="gms-end2 bg-[#F9F9F9] px-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
@@ -222,7 +224,7 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         </td>
         <td className="px-2 py-4 text-[#6B7480]">{number}</td>
         <td className="px-3 py-4">
-          <StoneCodeCell code={row.attrs.stoneCode} label={row.stockId ? "Stock ID" : "Stock ID on save"} stockId={row.stockId} lot={row.attrs.lot} note={fromText(row, refs)} />
+          <StoneCodeCell code={row.attrs.stoneCode} label={row.stockId ? "Stock ID" : STOCK_ID_PENDING} stockId={row.stockId} lot={row.attrs.lot} note={fromText(row, refs)} />
         </td>
         <td className="min-w-[170px] px-3 py-3" onClick={(event) => event.stopPropagation()}>
           <SelectMenu

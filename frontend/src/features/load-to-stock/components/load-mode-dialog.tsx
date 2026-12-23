@@ -16,6 +16,17 @@ export const MODE_TITLE: Record<LoadMode, string> = {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+/**
+ * A picked line's price in the dialog (INV-20261223-001 item 3): "PU-3 · 500.00 THB per pcs". The amount per piece in
+ * the company currency follows only when it says something new (a per-ct line, another currency or a net price), so a
+ * per-pcs line no longer shows the same figure twice.
+ */
+export function linePriceText(ref: PurchaseLineRef, currency: string, nf: Pick<NumberFormat, "money" | "unitPrice">, tx: (text: string) => string = (text) => text): string {
+  const unitPrice = `${nf.unitPrice(ref.unitPrice)} ${ref.purchase.currency} ${tx(unitLabel(ref.priceUnit))}`;
+  const perPiece = `${nf.money(toFixed(amountPerPiece(ref), UNIT_COST_PLACES))} ${currency} ${tx(unitLabel("PER_PCS"))}`;
+  return unitPrice === perPiece ? `${ref.purchase.docNo} · ${unitPrice}` : `${ref.purchase.docNo} · ${unitPrice} · ${perPiece}`;
+}
+
 /** The card texts of P-02 (source 02/06) for the picked lines; Merge uses every line it would contain. */
 export function modeTexts(picked: readonly PurchaseLineRef[], mergeLines: readonly PurchaseLineRef[], currency: string, nf: Pick<NumberFormat, "money" | "weight">): Record<LoadMode, string[]> {
   const n = picked.length;
@@ -33,7 +44,7 @@ export function modeTexts(picked: readonly PurchaseLineRef[], mergeLines: readon
     MERGE: [
       `${plural(mergeLines.length, "line")} → 1 row · ${merge.pcs} pcs · ${nf.weight(toFixed(merge.weightCt, 3))} ct · average ${nf.money(toFixed(merge.price, UNIT_COST_PLACES))} ${currency} ${unitLabel(merge.unit)}`,
       suggested
-        ? `Suggested details come from the most expensive line per piece: ${stoneLine(suggested) || suggested.stoneCode} (${suggested.purchase.docNo}, ${nf.money(toFixed(amountPerPiece(suggested), UNIT_COST_PLACES))} ${currency} per pc). Change stone, grading and certificate in the row if needed. Pcs and weight come from the PU lines. A merged row can't be split later.`
+        ? `Suggested details come from the most expensive line per piece: ${stoneLine(suggested) || suggested.stoneCode} (${suggested.purchase.docNo}, ${nf.money(toFixed(amountPerPiece(suggested), UNIT_COST_PLACES))} ${currency} per pcs). Change stone, grading and certificate in the row if needed. Pcs and weight come from the PU lines. A merged row can't be split later.`
         : "Pcs and weight come from the PU lines. A merged row can't be split later.",
     ],
   };
@@ -94,7 +105,7 @@ export function LoadModeDialog({ picked, existing = [], documentMode, currency, 
                     {gradeLine(ref) ? ` · ${gradeLine(ref)}` : ""}
                   </span>
                   <span className="block truncate text-xs text-[#6B7480]">
-                    {ref.purchase.docNo} · {nf.unitPrice(ref.unitPrice)} {ref.purchase.currency} {tx(unitLabel(ref.priceUnit))} · {nf.money(toFixed(amountPerPiece(ref), UNIT_COST_PLACES))} {currency} {tx("per pc")}
+                    {linePriceText(ref, currency, nf, tx)}
                   </span>
                 </span>
                 <span className="shrink-0 text-right">

@@ -100,13 +100,13 @@ describe("UT-LS-02 split (Q-LS-10)", () => {
     expect(issues.find((issue) => issue.path.join(".") === "rows.2.pcs")?.message).toBe(MESSAGES.pcs);
   });
 
-  it("over-allocation names every row of the line: 'Up to {p} pcs / {w} ct left on {PU}'", () => {
+  it("over-allocation marks every row of the line with one total message (INV-20261223-001 item 4)", () => {
     let values = applyPick(base(), [LINE1], "SPLIT");
     values = addSplitChild({ ...values, rows: [{ ...values.rows[0]!, pcs: "6", weightCt: "6.000" }] }, L1);
     values = { ...values, rows: values.rows.map((row, index) => (index === 1 ? { ...row, pcs: "5" } : row)) };
     const issues = validateLoad(valid(values));
     expect(issues.filter((issue) => issue.message === exceedsMessage(LINE1)).map((issue) => issue.path.join("."))).toEqual(["rows.0.pcs", "rows.1.pcs"]);
-    expect(exceedsMessage(LINE1)).toBe("Up to 10 pcs / 12.400 ct left on PU2610-031");
+    expect(exceedsMessage(LINE1)).toBe("Rows add up to more than the 10 pcs / 12.400 ct left on PU2610-031");
   });
 
   it("+ Split only works in a Split document", () => {
@@ -157,7 +157,7 @@ describe("UT-LS-03 None rows: limits, remove, mode reset", () => {
     const issues = validateLoad(values);
     expect(issues.filter((issue) => issue.path[1] === 0).map((issue) => issue.message)).toEqual([MESSAGES.location, MESSAGES.stockPrice, MESSAGES.salePrice]);
     expect(firstRowIssue(issues)).toEqual({ index: 0, message: MESSAGES.location });
-    expect(invalidMessage(issues)).toBe("Row 1: Location is required");
+    expect(invalidMessage(issues)).toBe("Row 1: Select a location");
     const money = validateLoad({ ...values, rows: values.rows.map((row) => ({ ...row, location: "A", stockPrice: "1.234", salePrice: "x" })) });
     expect(money.map((issue) => issue.message)).toEqual([MESSAGES.money, MESSAGES.money, MESSAGES.money, MESSAGES.money]);
   });

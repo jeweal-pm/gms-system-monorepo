@@ -325,7 +325,8 @@ export const MESSAGES = {
   vendor: "Choose an account",
   rows: "Pick at least one PU line to load",
   tooManyRows: `Up to ${ROW_MAX} load rows`,
-  location: "Location is required",
+  // INV-20261223-001 item 5: Location is picked from a list ("Select", not "enter").
+  location: "Select a location",
   stockPrice: "Stock Price is required",
   salePrice: "Sale Price is required",
   money: "Enter an amount of 0 or more (2 decimals)",
@@ -334,8 +335,9 @@ export const MESSAGES = {
   weightFormat: `Enter a weight (up to ${WEIGHT_PLACES} decimals)`,
 } as const;
 
+/** INV-20261223-001 item 4: the rows of a line together exceed its remainder, so the message names the total, not one row. */
 export const exceedsMessage = (ref: Pick<PurchaseLineRef, "remainingPcs" | "remainingWeightCt" | "purchase">) =>
-  `Up to ${ref.remainingPcs} pcs / ${toFixed(dec(ref.remainingWeightCt), WEIGHT_PLACES)} ct left on ${ref.purchase.docNo}`;
+  `Rows add up to more than the ${ref.remainingPcs} pcs / ${toFixed(dec(ref.remainingWeightCt), WEIGHT_PLACES)} ct left on ${ref.purchase.docNo}`;
 
 type Issue = { path: (string | number)[]; message: string };
 
