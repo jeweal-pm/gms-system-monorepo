@@ -108,7 +108,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                     <span className="inline-flex items-center gap-1.5">
                       <span className="leading-tight">
                         <span className="block">{headCase(c.title)}</span>
-                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
+                        {c.sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
                       </span>
                       <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                     </span>
@@ -120,7 +120,7 @@ export function returnItemTable(options: ReturnTableOptions) {
                   <span className="inline-flex flex-row-reverse items-center gap-1.5">
                     <span className="leading-tight">
                       <span className="block whitespace-nowrap">Memo price</span>
-                      <span className="block text-[11px] font-normal text-[#6B7480]">Unit</span>
+                      <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">Unit</span>
                     </span>
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
                   </span>

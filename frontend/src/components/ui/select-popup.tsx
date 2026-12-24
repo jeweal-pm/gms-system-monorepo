@@ -169,7 +169,7 @@ export function SelectPopup() {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(item)}
                 className={cx(
-                  "flex items-center justify-between gap-3 px-5 py-2.5 text-[15px] whitespace-nowrap text-gms-text",
+                  "flex items-center justify-between gap-3 px-5 py-2.5 text-[length:calc(15px+var(--gms-text-step))] whitespace-nowrap text-gms-text",
                   item.disabled ? "cursor-not-allowed text-gms-text-placeholder" : "cursor-pointer",
                   index === active && !item.disabled && "bg-gms-surface-sunken",
                   chosen && "font-medium",

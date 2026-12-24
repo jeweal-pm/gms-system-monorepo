@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 import { AccountMenu, type AccountMenuUser } from "./account-menu";
 import { LanguageMenu } from "./language-menu";
+import { TextSizeMenu } from "./text-size-menu";
 
 export const topbarIconButton =
   "relative flex size-8 shrink-0 items-center justify-center rounded-gms-md text-gms-text transition-colors hover:bg-gms-nav-active focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gms-primary";
@@ -111,6 +112,7 @@ export function Topbar({
         <HeaderClock />
         {/* Owner design 2026-11-12: language, notifications, full screen, account. */}
         <LanguageMenu topbarIconButton={topbarIconButton} />
+        <TextSizeMenu topbarIconButton={topbarIconButton} />
         <NotificationsBell />
         <FullscreenButton />
         <AccountMenu user={user} onSignOut={onSignOut} />

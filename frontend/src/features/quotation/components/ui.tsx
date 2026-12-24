@@ -48,7 +48,7 @@ export function Button({
       type="button"
       className={cx(
         "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed",
-        size === "md" ? "h-9 px-5 text-sm" : "h-8 px-3 text-[13px]",
+        size === "md" ? "h-9 px-5 text-sm" : "h-8 px-3 text-[length:calc(13px+var(--gms-text-step))]",
         buttonVariants[variant],
         className,
       )}
@@ -425,7 +425,7 @@ export function SelectMenu({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(i)}
               className={cx(
-                "flex cursor-pointer items-center justify-between gap-2 px-5 py-2.5 text-[15px] text-gms-text",
+                "flex cursor-pointer items-center justify-between gap-2 px-5 py-2.5 text-[length:calc(15px+var(--gms-text-step))] text-gms-text",
                 i === active && "bg-gms-surface-sunken",
                 o.value === value && "font-medium",
               )}
@@ -615,7 +615,7 @@ export function AutocompleteInput({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(o)}
               className={cx(
-                "flex cursor-pointer items-center justify-between gap-2 px-5 py-2.5 text-[15px] text-gms-text",
+                "flex cursor-pointer items-center justify-between gap-2 px-5 py-2.5 text-[length:calc(15px+var(--gms-text-step))] text-gms-text",
                 i === active && "bg-gms-surface-sunken",
                 o.value === value && "font-medium",
               )}
@@ -702,7 +702,7 @@ export function FormSelect<T extends FieldValues = FieldValues>({
 
 export function Checkbox({ label, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode }) {
   return (
-    <label className={cx("inline-flex cursor-pointer items-center gap-3 text-[15px] text-[#1C252E]", className)}>
+    <label className={cx("inline-flex cursor-pointer items-center gap-3 text-[length:calc(15px+var(--gms-text-step))] text-[#1C252E]", className)}>
       <input type="checkbox" className="size-5 cursor-pointer rounded border-[#D5DADF] accent-[#0E5E63] disabled:cursor-not-allowed" {...props} />
       {label}
     </label>

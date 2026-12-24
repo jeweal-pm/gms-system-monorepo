@@ -61,7 +61,7 @@ export function AdjustmentTable({ lines, editable, selected, rowErrors = {}, onS
               <button type="button" onClick={() => setSort(nextStoneSort)} className="inline-flex items-center gap-2 text-left">
                 <span className="leading-tight">
                   <span className="block">{tx("Stone code")}</span>
-                  <span className="block text-[11px] font-normal text-[#6B7480]">{tx("Stock ID · lot")}</span>
+                  <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{tx("Stock ID · lot")}</span>
                 </span>
                 <ChevronsUpDown aria-hidden className={cx("size-3", sort ? "text-[#1C252E]" : "text-[#95A0A9]")} />
               </button>

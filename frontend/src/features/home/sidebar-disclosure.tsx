@@ -25,7 +25,7 @@ export function NavLabel({ label, stage, className = "" }: Readonly<{ label: str
       {stage === "building" && (
         <>
           {/* align-top (not a raised sup): the label truncates, so anything above its line box would be clipped. */}
-          <span aria-hidden className="ml-0.5 align-top text-[13px] leading-[14px] font-semibold text-[#DF1016]">*</span>
+          <span aria-hidden className="ml-0.5 align-top text-[length:calc(13px+var(--gms-text-step))] leading-[14px] font-semibold text-[#DF1016]">*</span>
           <span className="sr-only">{t("inDevelopment")}</span>
         </>
       )}

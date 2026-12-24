@@ -91,7 +91,7 @@ export function SlipChip({ slip, onPreview, onRemove }: { slip: SlipRef; onPrevi
         <img src={slip.url} alt="" className="size-8 shrink-0 rounded object-cover" />
         <span className="min-w-0">
           <span className="block truncate text-xs font-medium text-[#1C252E]">{slip.name}</span>
-          <span className="block text-[10px] text-gms-text-muted">{fileSizeText(slip.sizeBytes)} • {tx("Click to preview")}</span>
+          <span className="block text-[length:calc(10px+var(--gms-text-step))] text-gms-text-muted">{fileSizeText(slip.sizeBytes)} • {tx("Click to preview")}</span>
         </span>
       </button>
       {onRemove && (

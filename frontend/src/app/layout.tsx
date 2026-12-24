@@ -3,6 +3,7 @@ import { IBM_Plex_Sans_Thai } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { AppProviders } from "@/providers/app-providers";
+import { TEXT_SIZE_INIT_SCRIPT } from "@/lib/text-size";
 import "./globals.css";
 
 const ibmPlexSansThai = IBM_Plex_Sans_Thai({
@@ -22,6 +23,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
     <html lang={locale} className={ibmPlexSansThai.variable} suppressHydrationWarning>
+      <head>
+        {/* Owner 2026-12-24: apply the saved text size before first paint (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_INIT_SCRIPT }} />
+      </head>
       <body>
         <NextIntlClientProvider locale={locale} messages={messages}>
           <AppProviders>{children}</AppProviders>

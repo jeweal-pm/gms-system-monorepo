@@ -80,8 +80,8 @@ export function CustomizeViewPanelShell<K extends string>({ open, onClose, retur
 
   if (!open) return null;
 
-  const link = cx("rounded px-1 text-[13px] leading-5 font-medium text-gms-primary disabled:cursor-not-allowed disabled:opacity-40", focusRing);
-  const heading = "text-[13px] leading-5 text-gms-text-secondary";
+  const link = cx("rounded px-1 text-[length:calc(13px+var(--gms-text-step))] leading-5 font-medium text-gms-primary disabled:cursor-not-allowed disabled:opacity-40", focusRing);
+  const heading = "text-[length:calc(13px+var(--gms-text-step))] leading-5 text-gms-text-secondary";
 
   return (
     <aside
@@ -100,7 +100,7 @@ export function CustomizeViewPanelShell<K extends string>({ open, onClose, retur
     >
       <div className="flex h-full flex-col overflow-y-auto px-6 py-5 lg:sticky lg:top-0 lg:h-auto lg:max-h-[calc(var(--app-vh)-6rem)]">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 id={titleId} className="text-[16px] leading-6 font-medium text-gms-text">{t("title")}</h2>
+          <h2 id={titleId} className="text-[length:calc(16px+var(--gms-text-step))] leading-6 font-medium text-gms-text">{t("title")}</h2>
           <button ref={closeRef} type="button" aria-label={common("close")} onClick={onClose} className={cx("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gms-surface-sunken text-gms-text", focusRing)}>
             <X size={18} aria-hidden />
           </button>

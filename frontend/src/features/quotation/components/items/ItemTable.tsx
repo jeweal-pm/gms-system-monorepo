@@ -133,7 +133,7 @@ export function ItemTable({
                   <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
                     <span className="leading-tight">
                       <span className="block">{head(c.title)}</span>
-                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{head(c.sub)}</span>}
+                      {c.sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{head(c.sub)}</span>}
                     </span>
                     {/* TODO: sorting */}
                     <ChevronsUpDown className="size-3 text-[#95A0A9]" />
