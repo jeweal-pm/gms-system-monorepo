@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { readTextSize, saveTextSize, TEXT_SIZES, type TextSize } from "@/lib/text-size";
 
 /** Fixed "Aa" sample size per row (owner design 2026-12-24); not scaled by the current text size. */
@@ -15,17 +15,27 @@ const itemClass =
  * Topbar text size button (owner 2026-12-24): "A" with a chevron, between the language flag and the bell. Opens a radio
  * menu (Small / Medium / Large); the choice sets html[data-text-size] and is saved on this computer only.
  */
+// The saved size lives in localStorage (an external store). Listeners re-read it after a change here or in another tab.
+const textSizeListeners = new Set<() => void>();
+function subscribeTextSize(listener: () => void) {
+  textSizeListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    textSizeListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+const serverTextSize = (): TextSize => "small";
+
 export function TextSizeMenu({ topbarIconButton }: Readonly<{ topbarIconButton: string }>) {
   const t = useTranslations("textSize");
   const [isOpen, setIsOpen] = useState(false);
-  const [current, setCurrent] = useState<TextSize>("small");
+  // The layout's inline script already applied the saved size; read the same value so the menu matches it.
+  const current = useSyncExternalStore(subscribeTextSize, readTextSize, serverTextSize);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-
-  // The layout's inline script already applied the saved size; read it so the menu shows the same one.
-  useEffect(() => setCurrent(readTextSize()), []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -43,8 +53,8 @@ export function TextSizeMenu({ topbarIconButton }: Readonly<{ topbarIconButton: 
   }
 
   function choose(size: TextSize) {
-    setCurrent(size);
     saveTextSize(size);
+    textSizeListeners.forEach((listener) => listener());
     close(true);
   }
 
