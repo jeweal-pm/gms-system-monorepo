@@ -96,6 +96,21 @@ describe("UT-LS-B03 Save validation", () => {
     expect(closed.code).toBe("VALIDATION_ERROR");
   });
 
+  it("SA rev 3 (IT-LS-R3-01/03/06 inventory part): a Purchase STOCK line (master reports its IN_STOCK part as remaining: 4 of 10) loads like any line in NONE / SPLIT / MERGE, new Stock IDs, no source-specific rule", () => {
+    const stock = (id: string, patch: Partial<BatchLine> = {}) => ({ ...line(id, { remainingPcs: 4, remainingWeightCt: "2.000", lot: "MLOT", ...patch }), source: "STOCK" }) as BatchLine;
+    const none = prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 3, weightCt: "1.5" }])])), context([stock(L1)]));
+    expect(none.rows[0]).toMatchObject({ pcs: 3, weightCt: "1.500", costAmountBase: "1500.00" });
+    const over = failure(() => prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 5, weightCt: "1" }])])), context([stock(L1)])));
+    expect(over.details).toEqual({ fieldErrors: [{ path: "rows.0.pcs", code: "exceeds_remaining", params: { purchaseLineId: L1, remainingPcs: 4, remainingWeightCt: "2.000" } }] });
+    const split = prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 1, weightCt: "0.5" }]), row([{ purchaseLineId: L1, pcs: 3, weightCt: "1.5" }])], "SPLIT")), context([stock(L1)]));
+    expect(split.rows.map((r) => r.pcs)).toEqual([1, 3]);
+    expect(allocationLines(split.rows)).toEqual([{ purchaseLineId: L1, pcs: 4, weightCt: "2.000" }]);
+    const merged = prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 0, weightCt: "0" }, { purchaseLineId: L2, pcs: 0, weightCt: "0" }])], "MERGE")), context([stock(L1), line(L2, { remainingPcs: 2, remainingWeightCt: "1.000" })]));
+    expect(merged.rows[0]).toMatchObject({ pcs: 6, weightCt: "3.000" });
+    // A sold-only STOCK line is reported UNAVAILABLE by master and refused here.
+    expect(failure(() => prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 1, weightCt: "1" }])])), context([stock(L1, { status: "UNAVAILABLE", remainingPcs: 0 })]))).code).toBe("LOAD_TO_STOCK_LINE_UNAVAILABLE");
+  });
+
   it("MERGE takes each source's full remaining (client quantities ignored), mixed units → PER_CT", () => {
     const doc = prepareDocument(loadInputSchema.parse(input([row([{ purchaseLineId: L1, pcs: 0, weightCt: "0" }, { purchaseLineId: L2, pcs: 0, weightCt: "0" }])], "MERGE")),
       context([line(L1, { remainingPcs: 3, remainingWeightCt: "1.500" }), line(L2, { priceUnit: "PER_PCS", unitCostBase: "300.0000", remainingPcs: 2, remainingWeightCt: "1.000" })]));

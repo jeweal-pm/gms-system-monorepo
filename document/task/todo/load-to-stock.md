@@ -116,10 +116,22 @@ Bundle: [ADR-0052 Amendment 2](../../adr/0052-load-to-stock-in-backend-api-inven
 | [x] config 2026-11-18 (parent, serialized) | INF-LS-P2-01 | infra | Secret `master_inventory_service_token` (≥ 32 random bytes, 0400) mounted in api-master and inventory as `MASTER_INVENTORY_SERVICE_TOKEN_FILE`; master env `INVENTORY_INTERNAL_URL=http://backend-api-inventory:3301`; existing `inventory-master` network; **no** `depends_on` from master to inventory; checks per the [handoff delta](../../coordination/handoffs/load-to-stock-infra-devops.md#phase-2b-delta-sa-revision-2-proposed) | Compose overlay + `.env.example` (parent-serialized), `document/infra/services/backend-api-inventory/**` | SA rev 2 approval | master → inventory 200 with token, 401 without; nginx does not route `/internal` | infra checks |
 | [ ] | DO-LS-P2-01 | devops | Variables/secrets ledger: new secret name; CI unchanged otherwise | `document/devops/**` (parent-serialized) | INF-LS-P2-01 | ledger updated; no publication | devops checks |
 
+## Revision 3 — Purchase STOCK lines
+
+- status: **approved** 2026-12-24 (owner "อนุมัติ revision 3 เริ่มแก้โค้ดได้เลย"; was pending-review) (SA revision 3, ADR-0052 Amendment 3 D24-D26; INV-20261224-001; owner revision 2026-12-24: load like a normal PU line, new Stock ID). Owner approval of the exact revision starts BE-LS-R3 then FE-LS-R3 immediately. No new package.
+- bundle: [decisions SA rev 3](../../apps/backend/inventory/load-to-stock/decisions.md#sa-revision-3--purchase-stock-lines-proposed), [api-contract](../../apps/backend/inventory/load-to-stock/api-contract.md#revision-3-purchase-stock-lines-proposed), [database-diagram](../../apps/backend/inventory/load-to-stock/database-diagram.md#d-revision-3-purchase-stock-lines-proposed), [testing](../../apps/backend/inventory/load-to-stock/testing.md#revision-3-verification-plan-purchase-stock-lines-proposed).
+
+| Done | ID | Owner | Task / component | Allowed files | Depends on | Acceptance criteria | Verification |
+|---|---|---|---|---|---|---|---|
+| [x] | BE-LS-R3-01 | backend (master) | Migration (relax `purchase_line_loaded_check`, recreate `purchase_line_loadable_idx`); IN_STOCK loadable quantity (alloc aggregate) in picker search, batch and allocation PUT; STOCK no longer UNAVAILABLE | `backend-api-master/prisma/**`, load-allocation / inventory-api services | SA rev 3 approved | D25, D26; PU-5 loadable with no data change; SOLD never | IT-LS-R3-01…05 |
+| [x] | BE-LS-R3-02 | backend (inventory) | Accept STOCK lines in search / create / update (no schema change); verify lot grouping and the full suites | `backend-api-inventory/src/modules/load-to-stock/**` | BE-LS-R3-01 | D24; all modes, partial loads, new IDs | IT-LS-R3-01/03/06 |
+| [x] | FE-LS-R3-01 | frontend | Picker lists STOCK lines like other lines (source "Memo Stock" tag, remaining = in-stock part); no mode or row change; tests | `frontend/src/features/load-to-stock/**` | BE-LS-R3-01/02 | PU-5 appears and loads | component test, manual-tester pass on PU-5 |
+
 ## Approval and revisions
 
 | Revision | Date | Change | Status |
 |---|---|---|---|
+| SA 3 (Purchase STOCK lines) | 2026-12-24 | ADR-0052 Amendment 3 D24-D26 (revised by owner): STOCK lines load like PU lines, partial / all modes / new Stock ID; IN_STOCK part only; master CHECK + index relaxed | **pending-review** |
 | SA 2 (Phase 2) | 2026-11-18 | ADR-0052 Amendment 2 D16–D23: master-merged one From Stock list (single existing cursor; FE-LS-P2-02 dropped), Quotation copy, inventory holds + master acquire→local→release saga, Lot (owner Q-LS-P2-02, no migration), `MASTER_INVENTORY_SERVICE_TOKEN`; BE-LS-P2-01…09, FE-LS-018, INF-LS-P2-01, DO-LS-P2-01; Q-LS-P2-06/07 | pending-review |
 | Phase 2 (UI) | 2026-11-18 | Own stock in From Stock (D15 2a+2b): quotation rev 3, reserve rev 2, memo-out rev 4, memo-out-return rev 5; one list (owner 2026-11-18); FE-LS-P2-01…08, Q-LS-P2-01…05, SA handoff load-to-stock-p2-sa | pending-review |
 | 1 | 2026-11-16 | Initial UI spec from source 01–05 + owner text; Q-LS-01…22 | draft, awaiting owner |

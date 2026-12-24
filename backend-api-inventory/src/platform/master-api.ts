@@ -15,6 +15,8 @@ export type PurchaseLineRef = StoneAttrs & {
   priceUnit: PriceUnit;
   unitPrice: string; netUnitPrice: string; unitCostBase: string;
   pcs: number; weightCt: string;
+  // SA rev 3 (INV-20261224-001): STOCK = bought from Memo Stock; remaining is its in-stock part.
+  source?: "MANUAL" | "PURCHASE_ORDER" | "STOCK";
   remainingPcs: number; remainingWeightCt: string; remainingAmountBase: string;
   photoCount: number;
   itemNote: string;

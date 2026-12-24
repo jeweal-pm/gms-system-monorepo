@@ -174,6 +174,13 @@ describe("IT-LS-01 Add From Purchase picker (FE-LS-004)", () => {
     expect(html).toContain('<tr class="gms-tint cursor-pointer border-b border-gms-border bg-white">');
   });
 
+  it("revision 3: a line bought from Memo Stock shows the source tag; other lines do not", () => {
+    const queryClient = seeded(ALL);
+    queryClient.setQueryData(loadKeys.search(input), { pages: [{ items: [{ ...LINE1, source: "STOCK" as const }, { ...LINE3, source: "MANUAL" as const }], nextCursor: null, total: 2 }], pageParams: [null] });
+    const html = render(queryClient, createElement(PurchaseLinePicker, { vendorId: VENDOR.id, companyCurrency: "THB", excludeLineIds: [L2], onCancel: vi.fn(), onConfirm: vi.fn() }));
+    expect(html.split("From Memo Stock").length - 1).toBe(1);
+  });
+
   it("empty: 'No purchase lines left to load'", () => {
     const queryClient = seeded(ALL);
     queryClient.setQueryData(loadKeys.search({ ...input, excludeLineIds: [] }), { pages: [{ items: [], nextCursor: null, total: 0 }], pageParams: [null] });

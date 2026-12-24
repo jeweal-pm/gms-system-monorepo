@@ -191,6 +191,7 @@ export function PurchaseLinePicker({ vendorId, companyCurrency, excludeLineIds, 
                     <span>{tx("New on load")}</span>
                     {item.lot && <span aria-hidden>·</span>}
                     {item.lot && <PickerLot>{item.lot}</PickerLot>}
+                    {item.source === "STOCK" && <PickerChip>{tx("From Memo Stock")}</PickerChip>}
                   </div>
                 </td>
                 <td className={pickerCell}>{item.location || "—"}</td>
