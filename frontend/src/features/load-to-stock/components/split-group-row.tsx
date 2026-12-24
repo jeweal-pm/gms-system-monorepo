@@ -5,6 +5,7 @@ import { useNumberFormat } from "@/features/decimal-setup/number-format-provider
 import { Button, IconButton } from "@/features/quotation/components/ui";
 import { add, dec, toFixed } from "@/features/quotation/lib/decimal";
 import { unitLabel, type SplitGroup } from "../form";
+import { useDocText } from "@/i18n/doc-text";
 
 /** "→ No location yet" / "→ 1 location" / "→ 3 locations" (distinct non-empty locations of the group's rows). */
 export function groupLocationText(group: SplitGroup): string {
@@ -34,6 +35,7 @@ export function SplitGroupRow({ group, number, collapsed, readOnly, currency, co
   onRemove: () => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const { ref } = group;
   const loadedPcs = group.rows.reduce((sum, { row }) => sum + (Number.parseInt(row.pcs || "0", 10) || 0), 0);
   const loadedWeight = add(...group.rows.map(({ row }) => dec(row.weightCt)));
@@ -43,7 +45,7 @@ export function SplitGroupRow({ group, number, collapsed, readOnly, currency, co
     <tr className="border-b border-[#EEF0F2] bg-[#F9F9F9] align-top" data-split-group={ref.purchaseLineId}>
       <td colSpan={columns - 2} className="px-3 py-3">
         <div className="flex flex-wrap items-start gap-3">
-          <IconButton label={collapsed ? "Expand group" : "Collapse group"} aria-expanded={!collapsed} onClick={onToggle} className="size-7">
+          <IconButton label={tx(collapsed ? "Expand group" : "Collapse group")} aria-expanded={!collapsed} onClick={onToggle} className="size-7">
             {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
           </IconButton>
           <span className="pt-1 font-medium text-[#0E5E63]">{number}</span>
@@ -54,8 +56,8 @@ export function SplitGroupRow({ group, number, collapsed, readOnly, currency, co
             <div className="mt-1 text-xs text-[#6B7480]">{sub}</div>
           </div>
           <div className="min-w-[140px] text-sm">
-            <div>{groupLocationText(group)}</div>
-            <div className="mt-1 text-xs text-[#6B7480]">{groupRowsText(group)}</div>
+            <div>{tx(groupLocationText(group))}</div>
+            <div className="mt-1 text-xs text-[#6B7480]">{tx(groupRowsText(group))}</div>
           </div>
           <div className="min-w-[200px] text-right">
             <div className={over ? "font-medium text-[#E5484D]" : "font-medium"}>
@@ -64,20 +66,20 @@ export function SplitGroupRow({ group, number, collapsed, readOnly, currency, co
             <div className="mt-1 text-xs text-[#6B7480]">
               {nf.money(ref.remainingAmountBase)} {currency} · {nf.money(toFixed(dec(ref.unitCostBase), 4))}/{unitLabel(ref.priceUnit).replace("per ", "")}
             </div>
-            {over && <div className="mt-1 text-xs text-[#E5484D]">Rows add up to more than is left on {ref.purchase.docNo}</div>}
+            {over && <div className="mt-1 text-xs text-[#E5484D]">{tx(`Rows add up to more than is left on ${ref.purchase.docNo}`)}</div>}
           </div>
         </div>
       </td>
       <td data-group-split className="gms-end2 bg-[#F9F9F9] px-3 py-3 text-right">
         {!readOnly && (
-          <Button size="sm" onClick={onSplit} aria-label={`Split ${ref.purchase.docNo} ${ref.stone}`}>
-            <Plus className="size-4" /> Split
+          <Button size="sm" onClick={onSplit} aria-label={tx(`Split ${ref.purchase.docNo} ${ref.stone}`)}>
+            <Plus className="size-4" /> {tx("Split")}
           </Button>
         )}
       </td>
       <td data-group-remove className="gms-end bg-[#F9F9F9] px-3 py-3">
         {!readOnly && (
-          <IconButton label={`Remove ${ref.purchase.docNo} ${ref.stone}`} onClick={onRemove} className="text-[#EB8487]">
+          <IconButton label={tx(`Remove ${ref.purchase.docNo} ${ref.stone}`)} onClick={onRemove} className="text-[#EB8487]">
             <Trash2 className="size-4" />
           </IconButton>
         )}

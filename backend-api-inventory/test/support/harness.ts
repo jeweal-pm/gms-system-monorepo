@@ -27,7 +27,7 @@ export const ORIGIN = "https://gms.test.local";
 
 type MasterHandle = { url: string; close(): Promise<void>; prisma: MasterPrisma; services: MasterServices };
 type MasterPrisma = any;
-type MasterServices = { purchase: any; internal: any; setApproval(type: "purchase", on: boolean): Promise<void> };
+type MasterServices = { purchase: any; receive: any; internal: any; setApproval(type: "purchase" | "memo-receive", on: boolean): Promise<void> };
 
 /** Loads an api-master module without type-checking it here (the master workspace typechecks itself). */
 export function masterModule(relative: string): Promise<any> {
@@ -47,6 +47,7 @@ export async function startMaster(token: string, storageRoot: string): Promise<M
   process.env.GMS_STORAGE_ROOT = join(storageRoot, "master");
   const { prisma } = await masterModule("src/database/prisma-client");
   const { PurchaseService } = await masterModule("src/purchase/purchase.service");
+  const { MemoReceiveService } = await masterModule("src/trade-document/memo-receive.service");
   const { InventoryInternalService } = await masterModule("src/inventory-internal/inventory-internal.service");
   const { InventoryInternalController } = await masterModule("src/inventory-internal/inventory-internal.controller");
   const { InventoryServiceTokenGuard } = await masterModule("src/inventory-internal/inventory-token.guard");
@@ -73,6 +74,7 @@ export async function startMaster(token: string, storageRoot: string): Promise<M
     close: () => app.close(),
     services: {
       purchase: new PurchaseService(),
+      receive: new MemoReceiveService(),
       internal,
       setApproval: async (type, on) => { await prisma.approvalSetting.update({ where: { type }, data: { requireApproval: on, version: { increment: 1 } } }); },
     },
@@ -193,6 +195,24 @@ export async function masterFixtures(harness: Harness, tag: string) {
     const rows: { id: string }[] = await prisma.purchaseLine.findMany({ where: { purchaseId: saved.id }, orderBy: { position: "asc" }, select: { id: true } });
     return { id: saved.id as string, docNo: saved.docNo as string, lineIds: rows.map((row) => row.id) };
   }
+  /** SA rev 3: approved Memo Stock items (Memo Receive, approval OFF) and a Purchase whose STOCK lines buy them (IN_STOCK, MERGED after a sale of `sold` pcs). */
+  async function memoStockPurchase(v: { id: string; addressId: string }, items: { pcs: number; weightCt: string; sold?: { pcs: number; weightCt: string } }[], group: "IN_STOCK" | "MERGED" = "IN_STOCK") {
+    await harness.master.services.setApproval("memo-receive", false);
+    const saved = await harness.master.services.receive.create(tag, {
+      docDate: "2026-11-04", dueDate: "2026-12-04", currency: "THB", exchangeRate: null, ref: "", documentNote: "", discount: { type: "NONE", value: "0" },
+      tax: { enabled: false, rate: "7", includeInPrice: false }, serviceCharges: [], labor: null, vendorId: v.id, addressId: v.addressId,
+      lines: items.map((item, index) => ({ ...line({ lot: `MS${index}-${tag}`, pcs: item.pcs, weightCt: item.weightCt }), source: "MANUAL", location: undefined })),
+    } as never);
+    await harness.master.services.setApproval("memo-receive", true);
+    const stocks: { id: string }[] = await prisma.memoStock.findMany({ where: { memoReceiveId: saved.id }, orderBy: { stockId: "asc" } });
+    for (const [index, item] of items.entries()) {
+      if (!item.sold) continue;
+      await prisma.$executeRaw`UPDATE "partner"."memo_stock" SET pending_pcs = pending_pcs - ${item.sold.pcs}, pending_weight_ct = pending_weight_ct - ${item.sold.weightCt}::numeric,
+        sold_pcs = sold_pcs + ${item.sold.pcs}, sold_weight_ct = sold_weight_ct + ${item.sold.weightCt}::numeric WHERE id = ${stocks[index].id}::uuid`;
+    }
+    return purchase(v, stocks.map((stock, index) => ({ ...line({ lot: "", location: "", pcs: group === "IN_STOCK" ? items[index].pcs - (items[index].sold?.pcs ?? 0) : items[index].pcs,
+      weightCt: group === "IN_STOCK" ? (Number(items[index].weightCt) - Number(items[index].sold?.weightCt ?? 0)).toFixed(3) : items[index].weightCt, priceUnit: "PER_PCS", unitPrice: "900" }), source: "STOCK", memoStockId: stock.id, memoGroup: group })));
+  }
   /** Removes every inventory row of this suite's vendors, then their master allocations, Purchases and vendors. Stock IDs are never reused, so the counter is left alone. */
   async function cleanup(extraLoadIds: string[] = []) {
     const db = harness.ownerDb;
@@ -207,11 +227,14 @@ export async function masterFixtures(harness: Harness, tag: string) {
     await prisma.loadStockId.deleteMany({ where: { loadDocumentId: { in: loadIds } } });
     await prisma.loadAllocation.deleteMany({ where: { loadDocumentId: { in: loadIds } } });
     await prisma.purchase.deleteMany({ where: { vendorId: { in: vendors } } });
+    await prisma.memoStock.deleteMany({ where: { vendorId: { in: vendors } } });
+    await prisma.memoReceive.deleteMany({ where: { vendorId: { in: vendors } } });
     await prisma.vendor.deleteMany({ where: { id: { in: vendors } } });
     await harness.master.services.setApproval("purchase", true);
+    await harness.master.services.setApproval("memo-receive", true);
     if (createdProfile) await prisma.companyProfile.deleteMany({ where: { id: 1, updatedBy: tag } });
   }
-  return { vendor, line, purchase, cleanup, loaded: async (lineId: string) => {
+  return { vendor, line, purchase, memoStockPurchase, cleanup, loaded: async (lineId: string) => {
     const row = await prisma.purchaseLine.findUniqueOrThrow({ where: { id: lineId }, select: { loadedPcs: true, loadedWeightCt: true } });
     return [row.loadedPcs, row.loadedWeightCt.toFixed(3)];
   } };

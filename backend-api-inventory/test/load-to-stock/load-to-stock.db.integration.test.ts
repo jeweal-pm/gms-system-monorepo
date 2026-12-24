@@ -73,6 +73,41 @@ describe.runIf(canRun)("IT-LS load to stock on PostgreSQL", () => {
     expect(detail.body.sources).toEqual([expect.objectContaining({ purchaseLineId: pu.lineIds[0], remainingPcs: 7 })]); // own allocation counts back
   });
 
+  it("IT-LS-R3-01/03/06 Purchase STOCK lines (PU-5 shape): the IN_STOCK part lists, loads partly (new Stock IDs, lot grouped with own stock), SPLIT / MERGE work, edit and delete return the remaining, SOLD never", async () => {
+    await setting(false);
+    const pu = await fx.memoStockPurchase(vendor, [{ pcs: 10, weightCt: "5" }, { pcs: 4, weightCt: "2", sold: { pcs: 1, weightCt: "0.5" } }, { pcs: 3, weightCt: "1.5" }], "IN_STOCK");
+    const search = async () => (await maker.call("POST", "/load-to-stock/purchase-lines/search", { vendorId: vendor.id, q: pu.docNo })).body.items as { purchaseLineId: string; remainingPcs: number; source?: string }[];
+    expect((await search()).map((item) => [item.purchaseLineId, item.remainingPcs, item.source])).toEqual(pu.lineIds.map((id, index) => [id, [10, 3, 3][index], "STOCK"]));
+    // NONE, partial: 6 of 10 → remaining 4, a fresh Stock ID, the stock row carries the lot of the Memo Stock item.
+    const first = await created(doc([row([{ purchaseLineId: pu.lineIds[0], pcs: 6, weightCt: "3" }], { attrs: attrs({ lot: `MS0-${TAG}` }) })]));
+    expect(first.status).toBe(201);
+    expect(first.body.stockIds).toEqual([expect.stringMatching(/^81\d{4}$/)]);
+    expect(await fx.loaded(pu.lineIds[0])).toEqual([6, "3.000"]);
+    const stock = await h.db.stock.findFirstOrThrow({ where: { load_id: first.body.id } });
+    expect(stock).toMatchObject({ pcs: 6, on_hand_pcs: 6, status: "ACTIVE", lot: `MS0-${TAG}` });
+    // The rest, then the line leaves the picker; edit 6 → 2 returns 4; delete returns the remaining, the Purchase is then editable again.
+    const second = await created(doc([row([{ purchaseLineId: pu.lineIds[0], pcs: 4, weightCt: "2" }])]));
+    expect(second.status).toBe(201);
+    expect((await search()).map((item) => item.purchaseLineId)).not.toContain(pu.lineIds[0]);
+    expect((await maker.call("POST", `/load-to-stock/${second.body.id}/delete`, { expectedVersion: 1 })).status).toBeLessThan(300);
+    expect(await fx.loaded(pu.lineIds[0])).toEqual([6, "3.000"]);
+    // SPLIT the 3-pc IN_STOCK part of the partly sold line, MERGE needs ≥ 2 lines: lines 1 and 2 merge to one row of 3 + 3 pcs.
+    const split = await created(doc([row([{ purchaseLineId: pu.lineIds[1], pcs: 1, weightCt: "0.5" }]), row([{ purchaseLineId: pu.lineIds[1], pcs: 2, weightCt: "1" }])], "SPLIT"));
+    expect(split.status).toBe(201);
+    expect(split.body.stockIds).toHaveLength(2);
+    expect(await fx.loaded(pu.lineIds[1])).toEqual([3, "1.500"]);
+    const merged = await created(doc([row([{ purchaseLineId: pu.lineIds[2], pcs: 0, weightCt: "0" }, { purchaseLineId: pu.lineIds[0], pcs: 0, weightCt: "0" }])], "MERGE"));
+    expect(merged.status).toBe(201);
+    expect(await fx.loaded(pu.lineIds[2])).toEqual([3, "1.500"]);
+    expect(await fx.loaded(pu.lineIds[0])).toEqual([10, "5.000"]);
+    // A MERGED line (IN_STOCK + SOLD part): only the in-stock part loads; asking for more is refused.
+    const mixed = await fx.memoStockPurchase(vendor, [{ pcs: 4, weightCt: "2", sold: { pcs: 1, weightCt: "0.5" } }], "MERGED");
+    const mixedOver = await created(doc([row([{ purchaseLineId: mixed.lineIds[0], pcs: 4, weightCt: "2" }])]));
+    expect(mixedOver.status).toBe(422);
+    expect(mixedOver.body.error.details.fieldErrors).toEqual([expect.objectContaining({ path: "rows.0.pcs", code: "exceeds_remaining", params: expect.objectContaining({ remainingPcs: 3 }) })]);
+    expect((await created(doc([row([{ purchaseLineId: mixed.lineIds[0], pcs: 3, weightCt: "1.5" }])]))).status).toBe(201);
+  });
+
   it("IT-LS-B04 approval ON: Draft holds nothing; Submit → Pending (locked); Revise once → edit → Submit; second Revise refused; Approve applies; Reject changes nothing; notifications", async () => {
     await setting(true);
     const pu = await fx.purchase(vendor, [fx.line({ pcs: 10, weightCt: "5" })]);

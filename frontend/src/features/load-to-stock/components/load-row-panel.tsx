@@ -11,6 +11,7 @@ import { loadPhotoUrl, uploadLoadPhoto } from "../api";
 import { ITEM_NOTE_MAX, LOT_MAX, PHOTO_MAX, rowCost, unitLabel, UNIT_COST_PLACES, type LoadFormValues, type LoadRowValues } from "../form";
 import type { LoadOptions, PurchaseLineRef, StoneAttrs } from "../types";
 import { rowLocationOptions } from "./load-table";
+import { useDocText } from "@/i18n/doc-text";
 
 const withCurrent = (names: readonly string[], current: string): Option[] => {
   const options = names.map((name) => ({ value: name, label: name }));
@@ -51,6 +52,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
   onClose: () => void;
 }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const refs = new Map<string, PurchaseLineRef>(values.sources.map((ref) => [ref.purchaseLineId, ref]));
   const cost = rowCost(row, values.mode, refs);
   const merge = values.mode === "MERGE";
@@ -67,7 +69,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
     const { label, list } = PART_FIELDS[field];
     const current = String(row.attrs[field] ?? "");
     return (
-      <Field label={label}>
+      <Field label={tx(label)}>
         <SelectMenu compact portal value={current} options={withCurrent((stone?.[list] ?? []).map((item) => item.name), current)} onChange={(value) => setAttr(field, value)} />
       </Field>
     );
@@ -78,7 +80,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
       index={index}
       total={total}
       readOnly={readOnly}
-      title={row.attrs.stoneCode || (row.stockId ? `Stock ID ${row.stockId}` : "Load row")}
+      title={row.attrs.stoneCode || (row.stockId ? `Stock ID ${row.stockId}` : tx("Load row"))}
       nextRowDisabled={index >= total - 1}
       onPrev={onPrev}
       onNext={onNext}
@@ -87,62 +89,62 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
       onClose={onClose}
     >
       <div key={row.key} data-editor-row={index} className="space-y-1">
-        {merge && <p className="pt-3 text-xs text-[#6B7480]">Merged row · pcs and weight come from the PU lines</p>}
+        {merge && <p className="pt-3 text-xs text-[#6B7480]">{tx("Merged row · pcs and weight come from the PU lines")}</p>}
         {/* FE-LS-018 (source 07): Stock ID (Auto until issued), Lot (optional, ≤ 40, pre-filled from the PU line), Location. */}
-        <EditorSection title="Info">
+        <EditorSection title={tx("Info")}>
           <div>
-            <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder="Auto" /></Field>
-            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">Assigned when you save</p>}
+            <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder={tx("Auto")} /></Field>
+            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Issued on save, or on approval when approval is on")}</p>}
           </div>
           <Field label="Lot" error={errors.lot}><TextInput compact aria-label="Lot" maxLength={LOT_MAX} value={row.attrs.lot} onChange={(event) => setAttr("lot", event.target.value)} /></Field>
-          <Field label="Location" required error={errors.location}>
+          <Field label={tx("Location")} required error={errors.location}>
             <SelectMenu compact portal value={row.location} placeholder="Select location" options={rowLocationOptions(options?.locations ?? [], row.location)} onChange={(location) => onChange({ location })} />
           </Field>
         </EditorSection>
-        <EditorSection title="Stone">
-          <Field label="Stone Code" className="col-span-2">
+        <EditorSection title={tx("Stone")}>
+          <Field label={tx("Stone Code")} className="col-span-2">
             <SelectMenu compact portal value={row.attrs.stoneCodeId ?? ""} placeholder={row.attrs.stoneCode || "Select"} options={codeOptions} onChange={pickCode} />
           </Field>
           {part("stone")}
           {part("shape")}
           {part("size")}
         </EditorSection>
-        <EditorSection title="Stone Quality">
+        <EditorSection title={tx("Stone Quality")}>
           {part("color")}
           {part("clarity")}
           {part("cutting")}
           {part("quality")}
         </EditorSection>
-        <EditorSection title="Certificate">
-          <Field label="Cer Type">
+        <EditorSection title={tx("Certificate")}>
+          <Field label={tx("Cer Type")}>
             <SelectMenu compact portal value={row.attrs.cerType} options={withCurrent(CER_TYPES.map((option) => option.value), row.attrs.cerType)} onChange={(value) => setAttr("cerType", value)} />
           </Field>
-          <Field label="Cer No.">
+          <Field label={tx("Cer No.")}>
             <TextInput compact maxLength={60} value={row.attrs.cerNo} onChange={(event) => setAttr("cerNo", event.target.value)} />
           </Field>
         </EditorSection>
-        <EditorSection title="Quantity & Price">
-          <Field label="PCS" required error={errors.pcs}>
+        <EditorSection title={tx("Quantity & Price")}>
+          <Field label={tx("Pcs")} required error={errors.pcs}>
             <NumberInput compact decimals={0} value={row.pcs} readOnly={merge} onChange={(event) => onChange({ pcs: event.target.value })} />
           </Field>
-          <Field label="Weight (cts)" required error={errors.weightCt}>
+          <Field label={tx("Weight (cts)")} required error={errors.weightCt}>
             <NumberInput compact decimals={nf.weightInputDecimals} value={row.weightCt} readOnly={merge} onChange={(event) => onChange({ weightCt: event.target.value })} />
           </Field>
-          <Field label="Price Unit"><ReadonlyBox compact value={unitLabel(cost.unit)} /></Field>
-          <Field label="Price"><ReadonlyBox compact value={`${nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} ${currency}`} /></Field>
-          <Field label="Stock Price" required error={errors.stockPrice}>
+          <Field label={tx("Price Unit")}><ReadonlyBox compact value={tx(unitLabel(cost.unit))} /></Field>
+          <Field label={tx("Price")}><ReadonlyBox compact value={`${nf.money(toFixed(cost.unitCost, UNIT_COST_PLACES))} ${currency}`} /></Field>
+          <Field label={tx("Stock Price")} required error={errors.stockPrice}>
             <NumberInput compact decimals={2} suffix={currency} value={row.stockPrice} placeholder="0.00" onChange={(event) => onChange({ stockPrice: event.target.value })} />
           </Field>
-          <Field label="Sale Price" required error={errors.salePrice}>
+          <Field label={tx("Sale Price")} required error={errors.salePrice}>
             <NumberInput compact decimals={2} suffix={currency} value={row.salePrice} placeholder="0.00" onChange={(event) => onChange({ salePrice: event.target.value })} />
           </Field>
         </EditorSection>
-        <EditorSection title={`Photos ${row.photoIds.length} / ${PHOTO_MAX}`}>
+        <EditorSection title={`${tx("Photos")} ${row.photoIds.length} / ${PHOTO_MAX}`}>
           <div className="col-span-2">
             <RowPhotos photoIds={row.photoIds} readOnly={readOnly} rowKey={row.key} onChange={(photoIds) => onChange({ photoIds })} />
           </div>
         </EditorSection>
-        <EditorSection title="Item Note">
+        <EditorSection title={tx("Item Note")}>
           <RowNoteField value={row.itemNote} readOnly={readOnly} onChange={(itemNote) => onChange({ itemNote })} />
         </EditorSection>
       </div>
@@ -183,11 +185,12 @@ export function RowPhotos({ photoIds, readOnly, onChange, upload = uploadLoadPho
  * Item Note in the row panel: the same field frame as the other inputs (border, hover, focus ring, spacing).
  */
 export function RowNoteField({ value, readOnly, onChange }: { value: string; readOnly: boolean; onChange: (value: string) => void }) {
+  const tx = useDocText();
   return (
-    <Field label="Note" className="col-span-2">
+    <Field label={tx("Note")} className="col-span-2">
       <textarea
         rows={3}
-        aria-label="Note"
+        aria-label={tx("Note")}
         maxLength={ITEM_NOTE_MAX}
         value={value}
         readOnly={readOnly}
@@ -211,23 +214,24 @@ const NOTE_CLASS =
  */
 export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pick<LoadRowValues, "photoIds" | "itemNote"> | null; index: number | null; photoUrl?: (id: string) => string }) {
   const first = row?.photoIds[0];
+  const tx = useDocText();
   return (
     <div className="relative hidden w-[272px] shrink-0 lg:block">
       <div className="flex flex-col items-start gap-2 rounded-[10px] border border-[#EDEDED] bg-white p-3">
         {first ? (
           <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#EEF1F1]">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}
-            <img src={photoUrl(first)} alt={`Row ${(index ?? 0) + 1} photo`} className="absolute inset-0 size-full object-contain" />
+            <img src={photoUrl(first)} alt={tx(`Row ${(index ?? 0) + 1} photo`)} className="absolute inset-0 size-full object-contain" />
           </div>
         ) : (
           <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">
             <span aria-hidden className="size-12 rounded-full border-2 border-dashed border-[#A9B1B9]" />
-            {row ? `Row ${(index ?? 0) + 1} · no photos` : `Add up to ${PHOTO_MAX} photos`}
+            {tx(row ? `Row ${(index ?? 0) + 1} · no photos` : `Add up to ${PHOTO_MAX} photos`)}
           </div>
         )}
-        {row && row.photoIds.length > 1 && <p className="text-xs text-[#6B7480]">{row.photoIds.length} photos</p>}
+        {row && row.photoIds.length > 1 && <p className="text-xs text-[#6B7480]">{row.photoIds.length} {tx("photos")}</p>}
         <div>
-          <p className="text-xs font-medium text-[#1C252E]">Item Note</p>
+          <p className="text-xs font-medium text-[#1C252E]">{tx("Item Note")}</p>
           <p className="mt-1 text-sm break-words text-[#A9B1B9]">{row?.itemNote || "-"}</p>
         </div>
       </div>

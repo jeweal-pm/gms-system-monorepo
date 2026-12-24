@@ -222,3 +222,22 @@ Local (Windows host, it-pg in Docker 1 vCPU / 512 MiB, master in-process): hold 
 - Parent-serialized files touched (one line each, report for serialization): `backend-api-master/src/app.module.ts` (provider `InventorySyncSweep`), `backend-api-master/package.json` (script `inventory-sync:redrive`). No package added.
 
 Security reviews (sec-auditor + security-auditor) are routed by the parent on this revision and are not recorded here yet.
+
+## Revision 3 verification plan: Purchase STOCK lines (Proposed)
+
+Unit: loadable quantity (IN_STOCK line, MERGED minus sold part, SOLD = 0, lot line from allocs).
+Integration (real PostgreSQL, both services):
+- IT-LS-R3-01 PU-5 shape: an approved IN_STOCK line is listed, loads partly then fully in None / Split / Merge, new Stock IDs from the counter, `loaded_*` follows, the line leaves the picker at remaining 0.
+- IT-LS-R3-02 MERGED line offers only the IN_STOCK part; SOLD-only line never; allocation PUT over the IN_STOCK bound returns `LOAD_ALLOCATION_EXCEEDS_REMAINING`.
+- IT-LS-R3-03 edit / delete of a STOCK-line load returns remaining; Purchase edit/delete refused with `PURCHASE_IN_USE` while loaded; approval ON and OFF; kill between saga steps replays idempotently.
+- IT-LS-R3-04 two concurrent loads of the last remaining quantity: one wins.
+- IT-LS-R3-05 migration: existing approved STOCK lines become loadable with no data change; check query: applied STOCK lines whose IN_STOCK allocs do not sum to the in-stock quantity (expected 0 rows).
+- IT-LS-R3-06 stock lot group: the loaded stock's lot is grouped with other own stock (own-lot-key guard accepts it).
+N+1: +1 query for the alloc aggregate, constant for 1 vs 200 lines. Frontend: picker lists STOCK lines like others (no mode change). Both security reviews once on the final revision.
+
+### Results: Revision 3 backend (BE-LS-R3-01/02, 2026-12-24)
+
+- Migration `20261224090000_load_purchase_stock_lines` (master, rollback `prisma/rollback/20261224090000_load_purchase_stock_lines.down.sql`). Disposable PostgreSQL 18.6 (`f1-it-pg`, removed after): master full suite 1181 passed / 24 skipped (DB integrations on), inventory 530 passed / 13 skipped; tsc and eslint clean in both.
+- IT-LS-R3-01…05 and the down script in master `inventory-internal.db.integration.test.ts`; inventory end to end (STOCK line NONE / SPLIT / MERGE, edit, delete, MERGED line with sold part, new Stock IDs) in `load-to-stock.db.integration.test.ts`. IT-LS-R3-06: the stock lot comes from the row attributes (no source rule), covered by the same test.
+- N+1 (NP-LS-R3): the IN_STOCK sum is a LATERAL aggregate inside the same statement (also in the allocation line lock query): picker 2 statements for 1 or 30 STOCK rows, batch 1, allocation PUT ≤ 9, constant per line count.
+- Additive field: `PurchaseLineRef.source` ("MANUAL" | "PURCHASE_ORDER" | "STOCK") on picker/batch rows for the "Memo Stock" tag.

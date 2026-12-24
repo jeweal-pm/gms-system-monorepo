@@ -184,6 +184,8 @@ const DOC_ROUTES: Readonly<Record<string, string>> = {
   "memo-out": "/memo/memo-out",
   "memo-return": "/memo/memo-return",
   sale: "/sale/sale",
+  // stock-card rev 3: the Reserve OUT row (HOLD_RESERVE / RELEASE_RESERVE) opens the Reserve.
+  reserve: "/pre-sale/reserve",
   // stock-transfer-location (ADR-0060 D5): TRANSFER_OUT / TRANSFER_IN rows open the transfer.
   "stock-transfer-location": "/inventory/stock-transfer-location",
 };

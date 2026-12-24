@@ -35,7 +35,10 @@ export function allocationHash(input: Pick<AllocationPutInput, "vendorId" | "lin
 
 export type LockedLine = {
   id: string; purchaseId: string; source: string; pcs: number; weightCt: Dec; loadedPcs: number; loadedWeightCt: Dec;
-  ownPcs: number; ownWeightCt: Dec; purchaseStatus: string; purchaseDeleted: boolean; vendorId: string;
+  ownPcs: number; ownWeightCt: Dec;
+  /** Loadable quantity: the line qty, or for a STOCK line its IN_STOCK allocation sum (SA rev 3, ADR-0052 D25). */
+  capPcs: number; capWeightCt: Dec;
+  purchaseStatus: string; purchaseDeleted: boolean; vendorId: string;
 };
 export type Delta = { purchaseLineId: string; pcs: number; weightCt: Dec };
 export type AllocationPlan =
@@ -45,16 +48,16 @@ export type AllocationPlan =
 
 /**
  * Pure planning step (UT-LS-B08): delta old → new per line, availability and remaining checks.
- * - every NEW line must exist, be on an APPROVED, live Purchase of the load's vendor, and be MANUAL / PURCHASE_ORDER;
- *   a line only being released (old, not new) is always allowed;
- * - after the change 0 ≤ loaded ≤ line qty (pcs and weight); otherwise the remaining available to this load is
+ * - every NEW line must exist, be on an APPROVED, live Purchase of the load's vendor, and have a loadable quantity (a
+ *   sold-only STOCK line has none); a line only being released (old, not new) is always allowed;
+ * - after the change 0 ≤ loaded ≤ the loadable qty (line qty; IN_STOCK part for a STOCK line; pcs and weight); otherwise the remaining available to this load is
  *   reported (`remaining = qty − loaded + own`).
  */
 export function planAllocation(vendorId: string, wanted: readonly AllocationLine[], locked: readonly LockedLine[]): AllocationPlan {
   const byId = new Map(locked.map((line) => [line.id, line]));
   const unavailable = wanted.filter((line) => {
     const row = byId.get(line.purchaseLineId);
-    return !row || row.purchaseStatus !== "APPROVED" || row.purchaseDeleted || row.source === "STOCK" || row.vendorId !== vendorId;
+    return !row || row.purchaseStatus !== "APPROVED" || row.purchaseDeleted || (row.source === "STOCK" && row.capPcs === 0 && row.capWeightCt.isZero()) || row.vendorId !== vendorId;
   }).map((line) => line.purchaseLineId);
   if (unavailable.length > 0) return { ok: false, status: 422, code: "LOAD_ALLOCATION_LINE_UNAVAILABLE", purchaseLineIds: unavailable };
 
@@ -71,12 +74,12 @@ export function planAllocation(vendorId: string, wanted: readonly AllocationLine
     const loadedPcs = row.loadedPcs + deltaPcs;
     const loadedWeight = row.loadedWeightCt.plus(deltaWeight);
     if (loadedPcs < 0 || loadedWeight.isNegative()) throw new Error("allocation ledger out of balance"); // loaded_* always ≥ own
-    if (loadedPcs > row.pcs || loadedWeight.greaterThan(row.weightCt)) {
-      exceeded.push({ purchaseLineId: row.id, remainingPcs: row.pcs - row.loadedPcs + row.ownPcs, remainingWeightCt: row.weightCt.minus(row.loadedWeightCt).plus(row.ownWeightCt).toFixed(3) });
+    if (loadedPcs > row.capPcs || loadedWeight.greaterThan(row.capWeightCt)) {
+      exceeded.push({ purchaseLineId: row.id, remainingPcs: row.capPcs - row.loadedPcs + row.ownPcs, remainingWeightCt: row.capWeightCt.minus(row.loadedWeightCt).plus(row.ownWeightCt).toFixed(3) });
       continue;
     }
     if (deltaPcs !== 0 || !deltaWeight.isZero()) deltas.push({ purchaseLineId: row.id, pcs: deltaPcs, weightCt: deltaWeight });
-    after.push({ purchaseLineId: row.id, remainingPcs: row.pcs - loadedPcs, remainingWeightCt: row.weightCt.minus(loadedWeight).toFixed(3) });
+    after.push({ purchaseLineId: row.id, remainingPcs: row.capPcs - loadedPcs, remainingWeightCt: row.capWeightCt.minus(loadedWeight).toFixed(3) });
   }
   if (exceeded.length > 0) return { ok: false, status: 409, code: "LOAD_ALLOCATION_EXCEEDS_REMAINING", lines: exceeded };
   return { ok: true, deltas, after };
@@ -112,7 +115,7 @@ export function unpackResult(value: unknown): { stockIds: string[]; lines: Remai
 
 type HeaderRow = { applied_revision: number; request_hash: string; result: unknown };
 type LockedRow = {
-  id: string; purchase_id: string; source: string; pcs: number; weight_ct: string; loaded_pcs: number; loaded_weight_ct: string;
+  id: string; purchase_id: string; source: string; pcs: number; weight_ct: string; cap_pcs: number; cap_weight_ct: string; loaded_pcs: number; loaded_weight_ct: string;
   own_pcs: number; own_weight_ct: string; status: string; deleted: boolean; vendor_id: string;
 };
 
@@ -140,16 +143,21 @@ export async function applyAllocation(tx: Tx, loadId: string, input: AllocationP
     ORDER BY p."id" FOR SHARE OF p`);
   // 3. Lines FOR UPDATE (id order) with this load's current allocation and the Purchase state.
   const lockedRows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
-    SELECT l."id", l."purchase_id", l."source", l."pcs", l."weight_ct"::text AS "weight_ct", l."loaded_pcs", l."loaded_weight_ct"::text AS "loaded_weight_ct",
+    SELECT l."id", l."purchase_id", l."source", l."pcs", l."weight_ct"::text AS "weight_ct",
+      (CASE WHEN l."source" = 'STOCK' THEN COALESCE(ins."pcs", 0) ELSE l."pcs" END)::int AS "cap_pcs",
+      (CASE WHEN l."source" = 'STOCK' THEN COALESCE(ins."weight_ct", 0) ELSE l."weight_ct" END)::text AS "cap_weight_ct", l."loaded_pcs", l."loaded_weight_ct"::text AS "loaded_weight_ct",
       COALESCE(own."pcs", 0)::int AS "own_pcs", COALESCE(own."weight_ct", 0)::text AS "own_weight_ct",
       p."status", (p."deleted_at" IS NOT NULL) AS "deleted", p."vendor_id"
     FROM "partner"."purchase_line" l
     JOIN "partner"."purchase" p ON p."id" = l."purchase_id"
     LEFT JOIN "partner"."load_allocation_line" own ON own."load_document_id" = ${loadId}::uuid AND own."purchase_line_id" = l."id"
+    LEFT JOIN LATERAL (
+      SELECT sum(a."pcs")::int AS "pcs", sum(a."weight_ct") AS "weight_ct" FROM "partner"."purchase_line_alloc" a
+      WHERE l."source" = 'STOCK' AND a."line_id" = l."id" AND a."part" = 'IN_STOCK') ins ON true
     WHERE l."id" = ANY(${wantedIds}::uuid[]) OR l."id" IN (${ownLines})
     ORDER BY l."id" FOR UPDATE OF l`);
   const locked: LockedLine[] = lockedRows.map((row) => ({
-    id: row.id, purchaseId: row.purchase_id, source: row.source, pcs: row.pcs, weightCt: new Decimal(row.weight_ct),
+    id: row.id, purchaseId: row.purchase_id, source: row.source, pcs: row.pcs, weightCt: new Decimal(row.weight_ct), capPcs: Number(row.cap_pcs), capWeightCt: new Decimal(row.cap_weight_ct),
     loadedPcs: row.loaded_pcs, loadedWeightCt: new Decimal(row.loaded_weight_ct), ownPcs: Number(row.own_pcs), ownWeightCt: new Decimal(row.own_weight_ct),
     purchaseStatus: row.status, purchaseDeleted: row.deleted, vendorId: row.vendor_id,
   }));

@@ -64,3 +64,9 @@ All other Q-LS rows: owner moved on to SA design 2026-11-16 ("ทำเอกส
 |---|---|---|
 | Q-LS-P2-02 | "load ต้องเพิ่ม มี lot" (+ [source/07-row-panel-lot.png](source/07-row-panel-lot.png): row panel Info = Stock ID, Lot, Location) | **Load to Stock rows get a Lot field** (row panel Info section, next to Stock ID), stored on our stock; our-stock rows in From Stock show the Lot badge like Memo Stock. Changes phase-1 load row / stock schema → SA rev 2 |
 | Q-LS-P2-05 | asked for an explanation | pending (explained in chat) |
+
+## Owner answers 2026-12-23
+
+| ID | Owner (verbatim) | Decision |
+|---|---|---|
+| Q-LS-04 | "ใช้ค่าตั้งต้นต่อ" (after the manual test of 2026-12-23, INV-20261223-001) | **Default confirmed.** The Stock ID is issued when the stock is created: approval OFF → at Save; approval ON → at Approve. Before that the badge shows "Auto" (no preview number); one Stock ID per load row; IDs are never reused. The on-screen text says so since INV-20261223-001 ("Stock ID ออกเมื่อบันทึกหรืออนุมัติ"). No code change |

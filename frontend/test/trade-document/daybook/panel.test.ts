@@ -210,7 +210,7 @@ describe("UT-DB-09 rail layout on every Daybook page", () => {
     const source = src(page);
     expect(source).toContain("<RailPanelSlot");
     // Owner 2026-12-16: Payable's Daybook icon sits in its heading row instead of a rail column.
-    expect(source).toContain(/^(payable|receivable)\//.test(page) ? 'label="Daybook"' : "<RailButtons");
+    expect(source).toContain(/^(payable|receivable)\//.test(page) ? 'label={tx("Daybook")}' : "<RailButtons");
     expect(source).not.toContain("absolute top-4 right-16 bottom-4 z-30 w-[440px]");
     expect(source).not.toContain("fixed top-20 right-6 bottom-6");
     expect(source).not.toContain("Chronological daybook");
@@ -223,7 +223,7 @@ describe("UT-DB-09 rail layout on every Daybook page", () => {
 
   it("Payable / Receivable put the Daybook icon in their heading row; the Daybook covers Payment Methods (owner 2026-12-16)", () => {
     for (const page of pages.slice(8)) {
-      expect(src(page)).toContain('label="Daybook"');
+      expect(src(page)).toContain('label={tx("Daybook")}');
       expect(src(page)).toContain("<RailPanelSlot fill");
       expect(src(page)).not.toContain("<RailButtons");
     }

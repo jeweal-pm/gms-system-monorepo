@@ -75,14 +75,14 @@ describe("document text (FE-I18N-004)", () => {
   });
 
   it("document names come from the menu glossary", () => {
-    expect(th("Memo Receive No.:")).toBe("เลขที่มีโม่เข้า:");
-    expect(th("Memo Receive Details")).toBe("รายละเอียดมีโม่เข้า");
+    expect(th("Memo Receive No.:")).toBe("เลขที่ใบยืมสินค้าเข้า:");
+    expect(th("Memo Receive Details")).toBe("รายละเอียดใบยืมสินค้าเข้า");
     expect(th("Reserve No.:")).toBe("เลขที่ใบจอง:");
-    expect(th("Duplicated as a new memo receive")).toBe("คัดลอกเป็นมีโม่เข้าใหม่แล้ว");
-    expect(th(memoReceiveLoadError(new Error("x")))).toBe("โหลดมีโม่เข้านี้ไม่สำเร็จ ลองอีกครั้ง");
+    expect(th("Duplicated as a new memo receive")).toBe("คัดลอกเป็นใบยืมสินค้าเข้าใหม่แล้ว");
+    expect(th(memoReceiveLoadError(new Error("x")))).toBe("โหลดใบยืมสินค้าเข้านี้ไม่สำเร็จ ลองอีกครั้ง");
     expect(th(memoReceiveLoadError(new Error("x"), "vendors"))).toBe("โหลดผู้ขายไม่สำเร็จ ลองอีกครั้ง");
-    expect(th("You don't have permission to view memo receives.")).toBe("คุณไม่มีสิทธิ์ดูมีโม่เข้า");
-    expect(th("This Memo Receive no longer exists.")).toBe("มีโม่เข้านี้ไม่มีอยู่แล้ว");
+    expect(th("You don't have permission to view memo receives.")).toBe("คุณไม่มีสิทธิ์ดูใบยืมสินค้าเข้า");
+    expect(th("This Memo Receive no longer exists.")).toBe("ใบยืมสินค้าเข้านี้ไม่มีอยู่แล้ว");
   });
 
   it("every Memo Receive error, status note and column has Thai text", () => {
@@ -98,7 +98,7 @@ describe("document text (FE-I18N-004)", () => {
       if (column.sub && !kept.has(column.sub)) expect(th(column.sub), column.sub).not.toBe(column.sub);
     }
     expect(th(MEMO_RECEIVE_KIND.emptyRowText)).toBe("แถวว่าง · คลิกเพื่อกรอกข้อมูล");
-    expect(th(MEMO_RECEIVE_KIND.documentNote.hint ?? "")).toBe("หมายเหตุของมีโม่เข้านี้");
+    expect(th(MEMO_RECEIVE_KIND.documentNote.hint ?? "")).toBe("หมายเหตุของใบยืมสินค้าเข้านี้");
   });
 
   it("document action bar: English unchanged, Thai buttons", () => {
@@ -121,7 +121,7 @@ describe("document text (FE-I18N-004)", () => {
     const en = inLocale("en", createElement(QuotationHeader, props));
     for (const text of ["Memo Receive No.:", "Create New", ">Cancel<", ">Save<", "Edit", "Delete", "Status:", "Pending Approval", 'aria-label="Duplicate"', 'title="Save the document before printing"']) expect(en).toContain(text);
     const thai = inLocale("th", createElement(QuotationHeader, props));
-    for (const text of ["เลขที่มีโม่เข้า:", "สร้างใหม่", ">ยกเลิก<", ">บันทึก<", "แก้ไข", "ลบ", "สถานะ:", "รออนุมัติ", 'aria-label="คัดลอก"', 'aria-label="พิมพ์"', 'title="บันทึกเอกสารก่อนพิมพ์"']) expect(thai).toContain(text);
+    for (const text of ["เลขที่ใบยืมสินค้าเข้า:", "สร้างใหม่", ">ยกเลิก<", ">บันทึก<", "แก้ไข", "ลบ", "สถานะ:", "รออนุมัติ", 'aria-label="คัดลอก"', 'aria-label="พิมพ์"', 'title="บันทึกเอกสารก่อนพิมพ์"']) expect(thai).toContain(text);
     expect(thai).not.toContain("Create New");
   });
 

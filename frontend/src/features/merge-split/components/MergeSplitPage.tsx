@@ -73,6 +73,7 @@ import { mergeSplitPhotoUrl } from "../api";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 export const MS_IN_USE_NOTE = "A new stock is already used · In use — cannot edit";
 export const MS_DELETED_TEXT = "This Merge/Split was deleted · Read-only";
@@ -82,9 +83,10 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 
 /** `/inventory/merge-split` — a new Merge/Split (FE-MS-001). */
 export function MergeSplitPage() {
+  const tx = useDocText();
   const access = useDocumentAccess("merge-split");
   if (!access) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{MS_DENIED}</p>;
+  if (!access.view) return <p className={message}>{tx(MS_DENIED)}</p>;
   return <MergeSplitForm access={access} />;
 }
 
@@ -92,9 +94,10 @@ export function MergeSplitPage() {
 export function EditMergeSplitPage({ id }: { id: string }) {
   const access = useDocumentAccess("merge-split");
   const detail = useMergeSplitDetail(access?.view ? id : null);
+  const tx = useDocText();
   if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{MS_DENIED}</p>;
-  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? mergeSplitLoadError(detail.error) : MS_NOT_FOUND}</p>;
+  if (!access.view) return <p className={message}>{tx(MS_DENIED)}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{tx(detail.error ? mergeSplitLoadError(detail.error) : MS_NOT_FOUND)}</p>;
   return <MergeSplitForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
 }
 
@@ -164,6 +167,7 @@ function rowFieldErrors(errors: unknown, index: number): Partial<Record<string, 
  */
 export function MergeSplitForm({ access, detail }: { access: DocumentAccess; detail?: MsOut }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const replaceTab = useTabReplace();
   const initial = useMemo(() => (detail ? fromMergeSplit(detail) : emptyMergeSplit(todayIso())), [detail]);
   const form = useForm<MsFormValues>({ resolver: zodResolver(mergeSplitSchema as never) as unknown as Resolver<MsFormValues>, defaultValues: initial });
@@ -447,10 +451,10 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
             <ViewDetails view={readOnly} title="Merge/Split Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[150px_1fr]">
-              <Field label="Doc Date" required error={formState.errors.docDate?.message}>
+              <Field label={tx("Doc Date")} required error={formState.errors.docDate?.message}>
                 <FormDateInput<MsFormValues> name="docDate" />
               </Field>
-              <Field label="Ref." error={formState.errors.ref?.message}>
+              <Field label={tx("Ref.")} error={formState.errors.ref?.message}>
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
@@ -460,14 +464,14 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className={ITEM_SECTION_HEAD}>
-                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
-                <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} stock{sources.length === 1 ? "" : "s"}</span>
-                <span ref={fromStockRef} title={readOnly ? undefined : "Pick our own stock to merge or split"}>
+                <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
+                <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${sources.length} stock${sources.length === 1 ? "" : "s"}`)}</span>
+                <span ref={fromStockRef} title={readOnly ? undefined : tx("Pick our own stock to merge or split")}>
                   <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
-                    From Stock
+                    {tx("From Stock")}
                   </Button>
                 </span>
-                <IconButton label="Scan to add" disabled className="bg-[#F6F7F8]">
+                <IconButton label={tx("Scan to add")} disabled className="bg-[#F6F7F8]">
                   <ScanIcon />
                 </IconButton>
               </div>
@@ -476,8 +480,8 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
               <div className={ITEM_SECTION_HEAD}>
-                <h2 className={ITEM_SECTION_TITLE}>Result</h2>
-                <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
+                <h2 className={ITEM_SECTION_TITLE}>{tx("Result")}</h2>
+                <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${rows.length} row${rows.length === 1 ? "" : "s"}`)}</span>
                 <MergeSplitModeChip mode={mode} />
                 {!readOnly && (
                   <ItemSelectionBar
@@ -488,11 +492,11 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                     onRemove={mode === "SPLIT" ? () => apply(removeRows(getValues(), checked)) : undefined}
                   />
                 )}
-                {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.rows.message)}</span>}
+                {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{tx(String(formState.errors.rows.message))}</span>}
               </div>
               {mismatch && (
                 <p role="alert" data-ms-mismatch className="mb-4 rounded-gms-md border border-[#F0C987] bg-[#FFF8E6] px-4 py-3 text-sm text-[#B45309]">
-                  {mismatch}
+                  {tx(mismatch)}
                 </p>
               )}
               <div className="flex items-start gap-4">
@@ -544,15 +548,15 @@ export function MergeSplitForm({ access, detail }: { access: DocumentAccess; det
                     <SidePanel title="Summary Value" subtitle="Source stocks against the new stocks." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
                       <dl className="grid grid-cols-3 gap-y-3 px-5 py-4 text-sm" data-ms-summary>
                         <dt className="text-[#6B7480]" />
-                        <dd className="text-right text-[#6B7480]">Source</dd>
-                        <dd className="text-right text-[#6B7480]">Result</dd>
-                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dd className="text-right text-[#6B7480]">{tx("Source")}</dd>
+                        <dd className="text-right text-[#6B7480]">{tx("Result")}</dd>
+                        <dt className="text-[#6B7480]">{tx("Pcs")}</dt>
                         <dd className="text-right tabular-nums">{sourceSum.pcs}</dd>
                         <dd className="text-right tabular-nums">{resultSum.pcs}</dd>
-                        <dt className="text-[#6B7480]">Weight (cts)</dt>
+                        <dt className="text-[#6B7480]">{tx("Weight (cts)")}</dt>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(sourceSum.weightCt, 3))}</dd>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(resultSum.weightCt, 3))}</dd>
-                        <dt className="font-medium">Cost ({currency})</dt>
+                        <dt className="font-medium">{tx("Cost")} ({currency})</dt>
                         <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(sourceSum.cost, 2))}</dd>
                         <dd className="text-right font-medium tabular-nums">{nf.money(toFixed(resultSum.cost, 2))}</dd>
                       </dl>

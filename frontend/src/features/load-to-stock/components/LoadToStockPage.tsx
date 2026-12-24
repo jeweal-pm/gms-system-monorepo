@@ -72,6 +72,7 @@ import { refsById, rowCost } from "../form";
 import { DocumentFormSkeleton } from "@/components/ui/page-skeleton";
 import { ITEM_SECTION_HEAD, ITEM_SECTION_TITLE } from "@/features/trade-document/table-row";
 import { ItemSelectionBar } from "@/features/trade-document/item-selection-bar";
+import { useDocText } from "@/i18n/doc-text";
 
 export const LOAD_DENIED = "You don't have permission to view Load to Stock.";
 export const LOAD_NOT_FOUND = "Load to Stock not found.";
@@ -95,9 +96,10 @@ const message = "p-10 text-gms-body text-gms-text-secondary";
 
 /** `/inventory/load-to-stock` — a new Load to Stock (FE-LS-002). */
 export function LoadToStockPage() {
+  const tx = useDocText();
   const access = useDocumentAccess("load-to-stock");
   if (!access) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
+  if (!access.view) return <p className={message}>{tx(LOAD_DENIED)}</p>;
   return <LoadToStockForm access={access} />;
 }
 
@@ -105,9 +107,10 @@ export function LoadToStockPage() {
 export function EditLoadToStockPage({ id }: { id: string }) {
   const access = useDocumentAccess("load-to-stock");
   const detail = useLoadDetail(access?.view ? id : null);
+  const tx = useDocText();
   if (!access || (access.view && detail.isPending)) return <DocumentFormSkeleton />;
-  if (!access.view) return <p className={message}>{LOAD_DENIED}</p>;
-  if (detail.isError || !detail.data) return <p className={message}>{detail.error ? loadLoadError(detail.error) : LOAD_NOT_FOUND}</p>;
+  if (!access.view) return <p className={message}>{tx(LOAD_DENIED)}</p>;
+  if (detail.isError || !detail.data) return <p className={message}>{tx(detail.error ? loadLoadError(detail.error) : LOAD_NOT_FOUND)}</p>;
   return <LoadToStockForm key={`${id}:${detail.data.version}`} access={access} detail={detail.data} />;
 }
 
@@ -198,6 +201,7 @@ function rowFieldErrors(errors: unknown, index: number): Partial<Record<string, 
  */
 export function LoadToStockForm({ access, detail }: { access: DocumentAccess; detail?: LoadOut }) {
   const nf = useNumberFormat();
+  const tx = useDocText();
   const replaceTab = useTabReplace();
   const initial = useMemo(() => (detail ? fromLoad(detail) : emptyLoad(todayIso())), [detail]);
   const form = useForm<LoadFormValues>({ resolver: zodResolver(loadSchema as never) as unknown as Resolver<LoadFormValues>, defaultValues: initial });
@@ -479,18 +483,18 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
           <fieldset disabled={readOnly} className="mx-6 rounded-gms-md bg-gms-surface px-6 py-6">
             <ViewDetails view={readOnly} title="Load to Stock Details">
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-[150px_1fr_1fr_1fr]">
-              <Field label="Doc Date" required error={formState.errors.docDate?.message}>
+              <Field label={tx("Doc Date")} required error={formState.errors.docDate?.message}>
                 <FormDateInput<LoadFormValues> name="docDate" />
               </Field>
-              <Field label="Account" required error={formState.errors.vendorId?.message}>
-                <span title={sources.length > 0 ? ACCOUNT_LOCKED_HINT : undefined} className="block">
+              <Field label={tx("Account")} required error={formState.errors.vendorId?.message}>
+                <span title={sources.length > 0 ? tx(ACCOUNT_LOCKED_HINT) : undefined} className="block">
                   <FormSelect<LoadFormValues> name="vendorId" options={vendorOptions} placeholder="Select" disabled={readOnly || sources.length > 0} onOpen={() => void (vendors.hasNextPage ? vendors.fetchNextPage() : null)} />
                 </span>
               </Field>
-              <Field label="Currency" required error={options.data && !options.data.companyCurrency ? NO_COMPANY_CURRENCY : undefined}>
+              <Field label={tx("Currency")} required error={options.data && !options.data.companyCurrency ? NO_COMPANY_CURRENCY : undefined}>
                 <ReadonlyBox value={currency} />
               </Field>
-              <Field label="Ref." error={formState.errors.ref?.message}>
+              <Field label={tx("Ref.")} error={formState.errors.ref?.message}>
                 <TextInput maxLength={REF_MAX} {...register("ref")} />
               </Field>
             </div>
@@ -500,24 +504,25 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
           <div className="relative mx-6 mt-4 mb-6 flex gap-4 rounded-gms-md bg-gms-surface px-6 pt-4 pb-6">
             <div className="min-w-0 flex-1">
               <div className={ITEM_SECTION_HEAD}>
-                <h2 className={ITEM_SECTION_TITLE}>Item</h2>
-                <span className="-ml-2 text-xs text-[#6B7480]">{sources.length} item{sources.length === 1 ? "" : "s"}</span>
-                <span ref={fromPurchaseRef} title={readOnly ? undefined : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST}>
-                  <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
-                    From Purchase
+                <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
+                <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${sources.length} item${sources.length === 1 ? "" : "s"}`)}</span>
+                {/* INV-20261223-001 item 6: on a saved / approved load the button looks disabled and says why. */}
+                <span ref={fromPurchaseRef} title={tx(readOnly ? (approvalFlow.canEdit ? "Press Edit to pick PU lines" : "Read-only") : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST)}>
+                  <Button variant="dark" className="px-4 disabled:bg-[#F8F8F8] disabled:text-[#A2A39E] disabled:hover:bg-[#F8F8F8]" disabled={readOnly} onClick={openPicker}>
+                    {tx("From Purchase")}
                   </Button>
                 </span>
-                <IconButton label="Scan to add" disabled className="bg-[#F6F7F8]">
+                <IconButton label={tx("Scan to add")} disabled className="bg-[#F6F7F8]">
                   <ScanIcon />
                 </IconButton>
               </div>
-              <LoadSourceTable sources={sources} companyCurrency={currency} />
+              <LoadSourceTable sources={sources} rows={rows} companyCurrency={currency} />
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 
               <div className={ITEM_SECTION_HEAD}>
-                <h2 className={ITEM_SECTION_TITLE}>Load</h2>
-                <span className="-ml-2 text-xs text-[#6B7480]">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
+                <h2 className={ITEM_SECTION_TITLE}>{tx("Load")}</h2>
+                <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${rows.length} row${rows.length === 1 ? "" : "s"}`)}</span>
                 <LoadModeChip mode={values.mode ?? ""} />
                 {!readOnly && (
                   <ItemSelectionBar
@@ -528,7 +533,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                     onRemove={() => apply(removeRows(getValues(), checked))}
                   />
                 )}
-                {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{String(formState.errors.rows.message)}</span>}
+                {formState.errors.rows?.message && <span className="text-sm text-[#E5484D]">{tx(String(formState.errors.rows.message))}</span>}
               </div>
               <div className="flex items-start gap-4">
                 <LoadPhotoBox row={selectedRow} index={selectedIndex >= 0 ? selectedIndex : null} />
@@ -583,13 +588,13 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                   ) : (
                     <SidePanel title="Summary Value" subtitle="Totals of the load rows." onClose={() => setRail(null)} className="min-h-0 flex-1 xl:shadow-none">
                       <dl className="grid grid-cols-2 gap-y-3 px-5 py-4 text-sm">
-                        <dt className="text-[#6B7480]">Load rows</dt>
+                        <dt className="text-[#6B7480]">{tx("Load rows")}</dt>
                         <dd className="text-right">{totals.rowCount}</dd>
-                        <dt className="text-[#6B7480]">Pcs</dt>
+                        <dt className="text-[#6B7480]">{tx("Pcs")}</dt>
                         <dd className="text-right tabular-nums">{totals.pcs}</dd>
-                        <dt className="text-[#6B7480]">Weight (cts)</dt>
+                        <dt className="text-[#6B7480]">{tx("Weight (cts)")}</dt>
                         <dd className="text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</dd>
-                        <dt className="font-medium">Amount</dt>
+                        <dt className="font-medium">{tx("Amount")}</dt>
                         <dd className="text-right font-medium tabular-nums">
                           {nf.money(toFixed(totals.cost, 2))} {currency}
                         </dd>

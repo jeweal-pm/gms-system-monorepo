@@ -27,7 +27,7 @@
 | Q-LS-03 several PUs/currencies, one vendor | `vendor_id` on the header; every source's PU must have it (SA-LS-08). |
 | Q-LS-12 "ก" | Cost by price unit at PU rate (SA-LS-10). |
 | Q-LS-11/13/14 | Location required; Stock/Sale Price required, empty; PU photos copied, ≤ 5 (SA-LS-04, SA-LS-11, SA-LS-13). |
-| Q-LS-04 default | Stock ID issued when the stock is created; "Auto" before; never reused (SA-LS-03). |
+| Q-LS-04 default (owner confirmed 2026-12-23 "ใช้ค่าตั้งต้นต่อ") | Stock ID issued when the stock is created; "Auto" before; never reused (SA-LS-03). |
 
 ## Decisions
 
@@ -127,3 +127,23 @@
 |---|---|
 | SA-LS-P2-13 | **Lot (owner Q-LS-P2-02 "load ต้องเพิ่ม มี lot", source 07; ADR-0052 D23).** Already stored: `load_to_stock_row.lot` / `stock.lot` are `varchar(40) NOT NULL DEFAULT ''`, copied at apply and synced on edit. Rules follow Memo Receive / Memo Stock: free text, trimmed, ≤ 40, **optional** (Q-LS-P2-07 default), pre-filled from the PU line and editable. There is no migration or backfill for phase-1 rows. The picker row carries `lot`; `q` also matches lot; the master line copies it. The row panel's "Info" group (Stock ID, Lot, Location) is frontend only (FE-LS-018). |
 | SA-LS-P2-14 | **Merge location decided: master, not browser** (answers ui-spec handoff [load-to-stock-p2-sa](../../../../coordination/handoffs/load-to-stock-p2-sa.md) SA-LS-P2-01/02 and Q-LS-P2-01). The order is the one ui-spec asked for. FE changes:<br>• FE-LS-P2-01 → `masterTrpc.fromStock.list` (no `lib/inventory-client.ts`, no inventory public picker route).<br>• FE-LS-P2-02 → **dropped** (server merge).<br>• FE-LS-P2-03 → one infinite query; notice from `ownStock: "UNAVAILABLE"`; "You can't view our stock" removed (master permission); "Memo Stock is unavailable" = query error.<br>• FE-LS-P2-04 → payload `ownStockId`.<br>• FE-LS-P2-06/07 → `syncState` on list + get; Memo Outstanding items carry `location` + `source`. |
+
+---
+
+## SA revision 3 — Purchase STOCK lines (Proposed)
+
+- Feature / revision: `load-to-stock` / **SA revision 3** (builds on revisions 1 and 2). Source: [INV-20261224-001](../../../../task/investigation/INV-20261224-001-load-purchase-memo-stock-lines.md). Frontend delta: FE-LS-R3-01 in the [central TODO](../../../../task/todo/load-to-stock.md#revision-3--purchase-stock-lines).
+- Status: **pending-review**. Owner approval of this exact revision is required before any BE-LS-R3 / FE-LS-R3 code or migration. Owner 2026-12-24 (revised): "ปล่อยไปให้มันสร้างใหม่ตอนโหลด / โหลดบางส่วนได้สิ ก็เหมือนดึง pu มาทำรายการธรรมดาๆ".
+- ADR: [ADR-0052 Amendment 3](../../../../adr/0052-load-to-stock-in-backend-api-inventory.md#amendment-3--load-to-stock-loads-purchase-stock-lines-sa-revision-3-proposed) D24–D26 (Proposed). Q-LS-37…40 are answered there.
+- Reused unchanged: the saga, approval ON/OFF, edit-until-used, numbering, Stock ID issuing, photos, notifications, cost formula, modes, From Stock and holds.
+
+| ID | Decision |
+|---|---|
+| SA-LS-19 | **STOCK line = ordinary source.** Same `load_to_stock_source` (purchase line), partial loads, None / Split / Merge, a new Stock ID per row from the counter. Memo Stock IDs are not kept; no mode restriction and no inventory schema change. |
+| SA-LS-20 | **Loadable quantity.** IN_STOCK part only: Σ `purchase_line_alloc` rows `part = 'IN_STOCK'` of the line (IN_STOCK line = whole line, MERGED = line minus sold part, SOLD = 0). Remaining = that minus `loaded_*`. Master computes it in the picker, batch read and allocation PUT. |
+| SA-LS-21 | **Master constraints.** Relax `purchase_line_loaded_check` (STOCK allowed unless `memo_group = 'SOLD'`) and `purchase_line_loadable_idx` (drop `source <> 'STOCK'`); no alloc linkage column. The PUT checks the IN_STOCK bound under the existing line lock. |
+| SA-LS-22 | **Existing data.** Approved STOCK lines (PU-5 etc.) become loadable by the migration alone (`loaded_*` already 0; allocs exist). Read-only check: every applied STOCK line has IN_STOCK allocs summing to its in-stock quantity. |
+| SA-LS-23 | **Lot / cost / photos.** Lot and attributes come from the line (editable on the row, D23); cost per D7; PU photos copy as for other lines. |
+| SA-LS-24 | **Capacity.** +1 aggregate over `purchase_line_alloc` per picker page and per PUT, both bounded by 200 lines. No container, pool, job or package change. |
+
+S-R3-01: SA-PU-18 / D4 ("own stock deferred") is closed by this revision (Purchase SA revision 5).

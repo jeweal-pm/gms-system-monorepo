@@ -7,7 +7,7 @@ creating a duplicate for the same root cause. The parent allocates the final ID 
 ## Tracking
 
 - Ticket revision: 1
-- Status: partially-resolved (F1, H3 fixed; H1 doc aligned and H2 done 2026-11-21 on direct user instruction; H4 documented, H5 release note written; auditor re-review not yet run)
+- Status: resolved 2026-12-23 (owner-authorised re-review; all items verified)
 - Owner: backend (F1, H1, H3); sa only if the stock-ID removal in H2 is treated as a contract change
 - Priority: awaiting user review
 - Auditor / mode / run ID: security-auditor / focused pre-handoff review (static, read-only) / none
@@ -222,3 +222,20 @@ No new ticket: linked here. `backend-api-auth` csrf files not touched or reviewe
 - Not ticketed: in Quotation `completeOwn` calls inventory for an own item id before `refuseNewItemReferences` runs in the transaction, so a refused own item id costs one inventory read (no leak; the 400 versus invalid-reference difference reveals only whether a random uuid exists, which is not guessable). Functional only.
 
 Limits: static source review; no test, dev stack or live endpoint run; Sale consumption v1 lock behaviour for a legacy `memoStockId` line and the two frontend integration suites were not exercised. Privacy obligations (Memo Stock vendor data visible to customer-side roles) belong to compliance-auditor and are not assessed here.
+
+## Re-review (security-auditor, 2026-12-23)
+
+Mode: security-auditor / focused re-review of this ticket only (static, read-only; no tests, DB or live service run). Owner instruction 2026-12-23: re-check this INV only, close the whole ticket if it passes. Source: branch `test/23-12-26-manual-test`, HEAD `b27036c` plus uncommitted frontend-only changes unrelated to this ticket (not reviewed). Result: **clear**, all items verified; no new finding, no new ticket.
+
+| Item | Verdict | Evidence (current source) |
+|---|---|---|
+| F1 | Pass | `backend-api-master/src/trade-document/own-lot-lines.ts:158-176` `planOwnLots` throws `onShort(short)` for every uncovered line; `customer-stock-document.ts:210` and `:369` raise `<CODE>_PENDING_SHORT` (409) before the saga. `writeOwnAllocations` (`customer-stock-document.ts:168-173`) re-checks in tx1 with `planCovers` (`own-lot-lines.ts:181`) and throws `pendingShortError`; a missing or empty plan throws `SagaRequired` (`:169`), else fails closed with `inventoryUnavailable()`. Test `IT-LOT-F1` exists at `backend-api-inventory/test/phase2/own-stock.db.integration.test.ts:745` (not run). |
+| H1 | Pass | `document/apps/backend/shared/lot-based-stock/authorization.md:18-19` states that Memo Stock lot rows carry price, amount and vendor in every lot picker (owner decision 2026-11-21, H1) and that our-stock rows carry no cost. |
+| H2 | Pass | `memoStock.list`, `fromStock.list`, `purchase.memoStock` and inventory `/stock/available`: no match in `backend-api-master/src` or `backend-api-inventory/src` (only comments, `router.ts:638-639`). The router now exposes `memoStock.lots` (`:641`), `fromStock.lots` (`:646`) only. `ACCEPT_NEW_ITEM_REFERENCES = false` at `lot-key.ts:58`; the Vitest-only seam (`:59-60`) is the already-recorded R2-H2 hardening note. Test `IT-LOT-H2` is present in `lot-based-stock.db.integration.test.ts`. |
+| H3 | Pass | Both decoders round-trip the calendar date: master `lot-key.ts:46-47`, inventory `stock/lots.ts:35-36` (`new Date(...).toISOString().slice(0,10) !== match[1]` is refused). Tests recorded: `lot-allocation.test.ts`, `IT-LOT-I01` (`own-stock.db.integration.test.ts:597`). |
+| H4 / H5 | Pass | H4 documented in `lot-based-stock/decisions.md:101`. H5 and the migration order in `database-diagram.md:98,103` (zero lot lines first, master then inventory) and `api-contract.md:135`. |
+| R2-F1 | Pass, resolved by design | Sale now sells own stock: inventory Sale schema accepts source `OWN_STOCK` and `OL`/`OS` lot keys (`backend-api-inventory/src/modules/sale/schemas.ts:18,37,96`), migration `20261123120000_sale_own_stock` exists, frontend Sale handles `OWN_STOCK` (`frontend/src/features/sale/form.ts:35,250`) and no longer applies the `memoOnly` client filter. So `sale:VIEW` on `fromStock.lots` (`router.ts:646`) has a legitimate purpose, and the exposed rows carry no cost, price or vendor (`authorization.md:18`). Not an authorization widening any more. |
+
+Non-blocking documentation note (not a finding): `authorization.md:8` still gives the old reason for the `sale` grant ("Sale From Stock read memoStock.list"). Suggested wording fix by the doc owner: "Sale sells own-stock and Memo Stock lots (ADR-0058, `sale_own_stock`)". No code change.
+
+Limits: static review; DB integration tests (IT-LOT-F1, IT-LOT-H2, IT-LOT-I01) were not executed in this pass. Open observations carried over without change (not part of this ticket's items): `sale_consumption.result` size cap note, R2-H1 (Sale legacy `memoStockId`), R2-H2 (test seam), A1/A2 hardening.

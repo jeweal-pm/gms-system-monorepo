@@ -13,7 +13,7 @@ import { LoadModeDialog } from "@/features/load-to-stock/components/load-mode-di
 import { EMPTY_ROW_TEXT, EMPTY_ROWS, LoadModeChip, LoadTable, rowLocationOptions, type LoadTableProps } from "@/features/load-to-stock/components/load-table";
 import { LoadRowPanel } from "@/features/load-to-stock/components/load-row-panel";
 import { PICKER_EMPTY_TEXT, PICKER_SEARCH_PLACEHOLDER, PurchaseLinePicker } from "@/features/load-to-stock/components/purchase-line-picker";
-import { LoadSourceTable } from "@/features/load-to-stock/components/load-source-table";
+import { issuedStockIds, LoadSourceTable } from "@/features/load-to-stock/components/load-source-table";
 import { todayIso } from "@/features/quotation/lib/format";
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
@@ -93,7 +93,7 @@ describe("IT-LS-05 page shell, access and approval flow (FE-LS-002, FE-LS-009, F
     expect(html).toContain(">Draft<");
     expect(button(html, "Send to approve")).not.toBe("");
     expect(button(html, "Edit")).not.toContain('disabled=""');
-    expect(html).toContain("Stock ID on save");
+    expect(html).toContain("Stock ID on save or approval");
     expect(html).toContain(">Auto<");
     expect(html).toContain("From PU2610-031");
     expect(html).toContain("Totals");
@@ -117,6 +117,21 @@ describe("IT-LS-05 page shell, access and approval flow (FE-LS-002, FE-LS-009, F
     expect(html).toContain(IN_USE_NOTE);
     expect(button(html, "Edit")).toContain('disabled=""');
     expect(button(html, "Delete")).toContain('disabled=""');
+  });
+
+  it("INV-20261223-001 item 6: on a saved Draft (view) and an Approved load, From Purchase is disabled and says why", () => {
+    const draft = seeded(ALL, true);
+    draft.setQueryData(loadKeys.get(LOAD_ID), loadOut());
+    const viewHtml = render(draft, createElement(EditLoadToStockPage, { id: LOAD_ID }));
+    expect(button(viewHtml, "From Purchase")).toContain('disabled=""');
+    expect(button(viewHtml, "From Purchase")).toContain("disabled:bg-[#F8F8F8]");
+    expect(viewHtml).toContain('title="Press Edit to pick PU lines"');
+
+    const approved = seeded(ALL, true);
+    approved.setQueryData(loadKeys.get(LOAD_ID), loadOut({ status: "APPROVED", rows: [{ ...loadOut().rows[0]!, stockId: "5747053" }] }));
+    const approvedHtml = render(approved, createElement(EditLoadToStockPage, { id: LOAD_ID }));
+    expect(button(approvedHtml, "From Purchase")).toContain('disabled=""');
+    expect(approvedHtml).toContain('title="Read-only"');
   });
 
   it("while the document loads: Loading…; a syncing load cannot be edited", () => {
@@ -159,6 +174,13 @@ describe("IT-LS-01 Add From Purchase picker (FE-LS-004)", () => {
     expect(html).toContain('<tr class="gms-tint cursor-pointer border-b border-gms-border bg-white">');
   });
 
+  it("revision 3: a line bought from Memo Stock shows the source tag; other lines do not", () => {
+    const queryClient = seeded(ALL);
+    queryClient.setQueryData(loadKeys.search(input), { pages: [{ items: [{ ...LINE1, source: "STOCK" as const }, { ...LINE3, source: "MANUAL" as const }], nextCursor: null, total: 2 }], pageParams: [null] });
+    const html = render(queryClient, createElement(PurchaseLinePicker, { vendorId: VENDOR.id, companyCurrency: "THB", excludeLineIds: [L2], onCancel: vi.fn(), onConfirm: vi.fn() }));
+    expect(html.split("From Memo Stock").length - 1).toBe(1);
+  });
+
   it("empty: 'No purchase lines left to load'", () => {
     const queryClient = seeded(ALL);
     queryClient.setQueryData(loadKeys.search({ ...input, excludeLineIds: [] }), { pages: [{ items: [], nextCursor: null, total: 0 }], pageParams: [null] });
@@ -175,11 +197,11 @@ describe("IT-LS-02 load-mode dialog (FE-LS-005)", () => {
     const html = dialog({});
     expect(html).toContain("How should these PU lines go into stock?");
     expect(html).toContain("You picked <strong>3 PU lines</strong>");
-    expect(html).toContain("65,087.60 THB per pc");
+    expect(html).toContain("1,450.00 USD per ct · 65,087.60 THB per pcs");
     expect(html).toContain("3 load rows, same as the PU lines");
     expect(html).toContain("3 load rows → 3 stocks");
     expect(html).toContain("3 lines → 1 row · 40 pcs · 29.30 ct · average 47,366.40 THB per ct");
-    expect(html).toContain("Sapphire Oval 5.0×7.0 mm (PU2610-038, 66,065.00 THB per pc)");
+    expect(html).toContain("Sapphire Oval 5.0×7.0 mm (PU2610-038, 66,065.00 THB per pcs)");
     expect(radio(html, "NONE")).toContain('checked=""');
     expect(button(html, "Create 3 load rows")).not.toContain('disabled=""');
     expect(button(html, "Back to list")).not.toBe("");
@@ -240,6 +262,8 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
     expect(html).toContain("52,490.00 THB");
     expect(html).toContain("1,387,835.60");
     expect(html).not.toContain("+ Split");
+    // INV-20261223-001 item 7: the Totals row shows the Pcs total (10 + 24 + 6).
+    expect(html).toMatch(/<td data-total-pcs[^>]*>40<\/td>/);
   });
 
   it("Pcs / Weight columns keep a minimum width so the number is never squeezed out of its input (owner 2026-12-17)", () => {
@@ -280,8 +304,8 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
 
   it("row errors show 'Row n: …'; a stored inactive location stays selectable (FE-LS-017)", () => {
     const values = applyPick(base, [LINE1], "NONE");
-    const html = table(values, { rowErrors: new Map([[0, "Location is required"]]) });
-    expect(html).toContain("Row 1: Location is required");
+    const html = table(values, { rowErrors: new Map([[0, "Select a location"]]) });
+    expect(html).toContain("Row 1: Select a location");
     expect(rowLocationOptions(["Safe A"], "Old shelf").map((option) => option.value)).toEqual(["Old shelf", "Safe A"]);
     expect(rowLocationOptions(["Safe A"], "safe a").map((option) => option.value)).toEqual(["Safe A"]);
     expect(rowLocationOptions(["Safe A"], "").map((option) => option.value)).toEqual(["Safe A"]);
@@ -323,7 +347,9 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
     expect(html).toContain("w-[var(--item-editor-width,460px)]");
     for (const title of ["Info", "Stone", "Stone Quality", "Certificate", "Quantity & Price", "Photos 0 / 5", "Item Note"]) expect(html).toContain(`>${title}</h3>`);
     expect(html).not.toContain("Parcel");
-    expect(html).toContain("Assigned when you save");
+    expect(html).toContain("Issued on save, or on approval when approval is on");
+    expect(html).toContain(">Pcs<");
+    expect(html).not.toContain(">PCS<");
     expect(button(html, "Remove row")).not.toContain('disabled=""');
     expect(button(html, "Close")).not.toBe("");
     expect(html.match(/<button[^>]*>/g)?.find((tag) => tag.includes('aria-label="Previous row"'))).toContain('disabled=""');
@@ -339,6 +365,16 @@ describe("IT-LS-03 / IT-LS-04 Load table (FE-LS-003, FE-LS-006…008, FE-LS-017)
     const source = readFileSync("src/features/load-to-stock/components/LoadToStockPage.tsx", "utf8");
     expect(source).toContain("<ItemEditorDock>\n                <LoadRowPanel".replace(/\n/g, source.includes("\r\n") ? "\r\n" : "\n"));
     expect(source).not.toContain("Mode: {");
+  });
+
+  it("INV-20261223-001 item 7: once rows have Stock IDs, the Item table shows them instead of 'New on load Auto'", () => {
+    const rows = [{ sources: [L1], stockId: "5747054" }, { sources: [L1], stockId: "5747055" }, { sources: [L2], stockId: "" }];
+    expect(issuedStockIds(rows, L1)).toBe("5747054, 5747055");
+    expect(issuedStockIds(rows, L2)).toBe("");
+    expect(issuedStockIds([{ sources: [L1, L2], stockId: "5747056" }], L2)).toBe("5747056");
+    const html = render(seeded(ALL), createElement(LoadSourceTable, { sources: [LINE1, LINE2], rows, companyCurrency: "THB" }));
+    expect(html).toContain("5747054, 5747055");
+    expect(html.split("New on load").length - 1).toBe(1);
   });
 
   it("Item table: picked lines read-only with 'New on load Auto', 'From {PU} · date', remaining and amount", () => {
