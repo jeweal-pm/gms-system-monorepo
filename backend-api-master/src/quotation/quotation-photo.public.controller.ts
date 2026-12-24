@@ -12,7 +12,7 @@ import { APPROVAL_REGISTRY } from "../approval/approval.registry";
 import type { MasterContext, MasterMenu } from "../master/authorization";
 import { MasterTrpcHandler } from "../master/trpc-handler";
 import { okPhotoRefs } from "../inventory-internal/sale-reads";
-import { MEMO_RECEIVE_PHOTO_FILE_SOURCE } from "../trade-document/memo-photo-ref";
+import { MEMO_RECEIVE_PHOTO_FILE_SOURCE, PURCHASE_ORDER_PHOTO_FILE_SOURCE, STOCK_PHOTO_FILE_SOURCE, stockPhotoUrl } from "../trade-document/memo-photo-ref";
 import { photoReader, photoUploaderId } from "./quotation-photo.http";
 import { mapQuotationError, quotationNotFound, quotationPhotoInvalid } from "./quotation.errors";
 import {
@@ -41,6 +41,8 @@ export type PhotoEndpoint = {
   open: PhotoStore["open"];
   /** Link table of a document that may reference Memo Receive photos: such a file is served here only while a line of this document links it. */
   memoRefTable?: string;
+  /** Owner 2026-12-24: link table of a document whose lines may reference the photos of the PO line they were picked from (Purchase). */
+  poRefTable?: string;
   invalid: (path: string) => Error;
   notFound: () => Error;
   mapError: (error: unknown, operation: string) => unknown;
@@ -91,6 +93,21 @@ export async function uploadPhoto(endpoint: PhotoEndpoint, context: MasterContex
 /** The memo-receive photo store (read only here; the bytes belong to Memo Receive). */
 let memoStore: PhotoStore | null = null;
 const memoReceivePhotoStore = () => (memoStore ??= createPhotoStore("memo-receive-photo"));
+/** The purchase-order photo store (read only here; the bytes belong to the Purchase Order). */
+let poStore: PhotoStore | null = null;
+const purchaseOrderPhotoStore = () => (poStore ??= createPhotoStore("purchase-order-photo"));
+
+/** `?purchaseOrderLineId=` of an unsaved row picked from a PO line (a UUID), else null. */
+export function poLineFromQuery(query: unknown): string | null {
+  const value = ((query ?? {}) as Record<string, unknown>).purchaseOrderLineId;
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value.toLowerCase() : null;
+}
+
+/** Whether `fileId` is a photo of PO line `lineId` (one indexed EXISTS). */
+async function isPoLinePhoto(lineId: string, fileId: string): Promise<boolean> {
+  const [row] = await prisma.$queryRaw<{ ok: boolean }[]>(Prisma.sql`SELECT EXISTS (SELECT 1 FROM "partner"."purchase_order_line_photo" p WHERE p."file_id" = ${fileId}::uuid AND p."line_id" = ${lineId}::uuid) AS "ok"`);
+  return row?.ok === true;
+}
 
 /** A referenced memo photo is readable through a document route only while a line of THAT document links it (one indexed EXISTS). */
 async function isLinkedMemoPhoto(linkTable: string, fileId: string): Promise<boolean> {
@@ -132,7 +149,7 @@ export function lotRefFromQuery(query: unknown): { memoStockId: string | null; l
   return memoStockId || lotKey ? { memoStockId, lotKey } : undefined;
 }
 
-export async function streamPhoto(endpoint: PhotoEndpoint, context: MasterContext, rawId: string, response: Response, logger: Logger, lotRef?: { memoStockId: string | null; lotKey: string | null }) {
+export async function streamPhoto(endpoint: PhotoEndpoint, context: MasterContext, rawId: string, response: Response, logger: Logger, lotRef?: { memoStockId: string | null; lotKey: string | null }, poLineId: string | null = null) {
   const { approverOnly } = photoReader(context, endpoint.menu);
   const id = parseId(rawId);
   if (approverOnly) {
@@ -144,11 +161,21 @@ export async function streamPhoto(endpoint: PhotoEndpoint, context: MasterContex
     }
     if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "PERMISSION_DENIED" });
   }
-  const file = await prisma.storedFile.findFirst({ where: { id, sourceType: endpoint.memoRefTable ? { in: [endpoint.source, MEMO_RECEIVE_PHOTO_FILE_SOURCE] } : endpoint.source, status: "ready" }, select: { objectKey: true, contentType: true, sourceType: true } });
+  const sources = [endpoint.source, STOCK_PHOTO_FILE_SOURCE, ...(endpoint.memoRefTable ? [MEMO_RECEIVE_PHOTO_FILE_SOURCE] : []), ...(endpoint.poRefTable ? [PURCHASE_ORDER_PHOTO_FILE_SOURCE] : [])];
+  const file = await prisma.storedFile.findFirst({ where: { id, sourceType: { in: sources }, status: "ready" }, select: { objectKey: true, contentType: true, sourceType: true } });
   if (!file) throw endpoint.notFound();
+  // Tester list 2026-12 #2: an own stock's photo a line references lives in inventory, which serves stock photos only.
+  if (file.sourceType === STOCK_PHOTO_FILE_SOURCE) {
+    response.setHeader("cache-control", "private, max-age=300");
+    response.redirect(HttpStatus.FOUND, stockPhotoUrl(id));
+    return;
+  }
   const referenced = Boolean(endpoint.memoRefTable) && file.sourceType === MEMO_RECEIVE_PHOTO_FILE_SOURCE && endpoint.source !== MEMO_RECEIVE_PHOTO_FILE_SOURCE;
   if (referenced && !(await isLinkedMemoPhoto(endpoint.memoRefTable!, id)) && !(lotRef && (await okPhotoRefs([{ fileId: id, ...lotRef }])).length > 0)) throw endpoint.notFound();
-  const photo = await (referenced ? memoReceivePhotoStore().open(file.objectKey) : endpoint.open(file.objectKey));
+  // A PO photo is served here only while a line of THIS document links it, or for the PO line an unsaved row names.
+  const poReferenced = Boolean(endpoint.poRefTable) && file.sourceType === PURCHASE_ORDER_PHOTO_FILE_SOURCE && endpoint.source !== PURCHASE_ORDER_PHOTO_FILE_SOURCE;
+  if (poReferenced && !(await isLinkedMemoPhoto(endpoint.poRefTable!, id)) && !(poLineId && (await isPoLinePhoto(poLineId, id)))) throw endpoint.notFound();
+  const photo = await (referenced ? memoReceivePhotoStore().open(file.objectKey) : poReferenced ? purchaseOrderPhotoStore().open(file.objectKey) : endpoint.open(file.objectKey));
   if (!photo) throw endpoint.notFound();
   // Ids are immutable (a replaced photo gets a new id), so the bytes can be cached.
   response.setHeader("cache-control", "private, max-age=31536000, immutable");

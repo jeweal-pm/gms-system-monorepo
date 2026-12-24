@@ -8,6 +8,8 @@ import { canApprove, requireGrant } from "../../platform/auth/principal";
 import { jsonBody, parse, queryObject, type AppContext, type AppEnv } from "../../platform/http";
 import { daybookCounts, getDetail, printDetail, listDocuments, nextNumber } from "./read";
 import type { SaleService } from "./service";
+import type { MergeSplitPhotoService } from "../merge-split/photos";
+import { lotPhotoIds } from "../stock/lots";
 import { openReferencedMemoPhoto, previewRefFromQuery, type SalePhotoService } from "./photos";
 import { daybookCountsQuerySchema, listQuerySchema, nextNumberSchema, optionsQuerySchema, rejectSchema, reserveLinesQuerySchema, reviseSchema, saleInputSchema, saleUpdateSchema, versionSchema, EXCLUDE_MAX } from "./schemas";
 import { printDetailQuerySchema } from "../../platform/print-detail";
@@ -37,8 +39,8 @@ function reserveLinesQuery(c: AppContext) {
   return parse(reserveLinesQuerySchema, result);
 }
 
-export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: MasterApi; service: SaleService; photos: SalePhotoService }) {
-  const { db, master, service, photos } = deps;
+export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: MasterApi; service: SaleService; photos: SalePhotoService; stockPhotos?: Pick<MergeSplitPhotoService, "openStockPhoto"> }) {
+  const { db, master, service, photos, stockPhotos } = deps;
 
   // ---------- reference ----------
   api.get("/sale/options", async (c) => {
@@ -54,13 +56,18 @@ export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: Ma
   api.get("/sale/reserve-lines", async (c) => {
     requireGrant(c.get("principal"), "sale", "VIEW");
     const query = reserveLinesQuery(c);
-    return c.json(await master.saleReserveLines(query, { requestId: c.get("requestId") }));
+    const page = await master.saleReserveLines(query, { requestId: c.get("requestId") });
+    // Tester list 2026-12 #2: a Reserve line brings its own photos; an own-stock line without any brings its stock's (referenced, no copy).
+    const photos = await lotPhotoIds(db, page.items.flatMap((item) => (item.source === "OWN_STOCK" && item.lotKey && !item.photoIds?.length ? [item.lotKey] : [])));
+    return c.json({ ...page, items: page.items.map((item) => ({ ...item, photoIds: item.photoIds?.length ? item.photoIds : (item.lotKey && photos.get(item.lotKey)) || [] })) });
   });
   // sale SA rev 2 / ADR-0069 D7: From Memo Out picker (same grant, bounds and 503 mapping as the Reserve picker).
   api.get("/sale/memo-out-lines", async (c) => {
     requireGrant(c.get("principal"), "sale", "VIEW");
     const query = reserveLinesQuery(c);
-    return c.json(await master.saleMemoOutLines(query, { requestId: c.get("requestId") }));
+    const page = await master.saleMemoOutLines(query, { requestId: c.get("requestId") });
+    const photos = await lotPhotoIds(db, page.items.flatMap((item) => (item.stockKind === "OWN_STOCK" && item.lotKey && !item.photoIds?.length ? [item.lotKey] : [])));
+    return c.json({ ...page, items: page.items.map((item) => ({ ...item, photoIds: item.photoIds?.length ? item.photoIds : (item.lotKey && photos.get(item.lotKey)) || [] })) });
   });
 
   // ---------- photos (ADR-0054 D9; Memo Receive references, owner 2026-11-24) ----------
@@ -86,8 +93,14 @@ export function registerSaleRoutes(api: Hono<AppEnv>, deps: { db: Db; master: Ma
         return await photos.open(c.get("principal").userId, id);
       } catch (error) {
         if (!(error instanceof AppError) || error.status !== 404) throw error;
-        return openReferencedMemoPhoto(db, master, id, c.get("requestId"), previewRefFromQuery(c.req.query()));
       }
+      // Tester list 2026-12 #2: an own stock's photo a From Stock / From Reserve line references (no copy).
+      try {
+        if (stockPhotos) return await stockPhotos.openStockPhoto(id);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.status !== 404) throw error;
+      }
+      return openReferencedMemoPhoto(db, master, id, c.get("requestId"), previewRefFromQuery(c.req.query()));
     });
     return new Response(Readable.toWeb(file.stream) as unknown as ReadableStream, {
       status: 200,

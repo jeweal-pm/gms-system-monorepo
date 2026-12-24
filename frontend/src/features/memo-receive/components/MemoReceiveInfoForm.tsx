@@ -102,7 +102,7 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
         </Field>
       </LoadNote>
       <Field label={tx(exchangeRateLabel(baseCode, currency))} error={errors.exchangeRate?.message}>
-        <TextInput readOnly tabIndex={-1} placeholder="Exchange Rate" {...register("exchangeRate")} />
+        <TextInput readOnly tabIndex={-1} aria-readonly className="pointer-events-none select-none caret-transparent" placeholder="Exchange Rate" {...register("exchangeRate")} />
       </Field>
       <Field label={tx("Ref.")} error={errors.ref?.message}>
         <TextInput maxLength={MAX_REF} {...register("ref")} />

@@ -88,7 +88,7 @@ export const RESERVE_LINE_COLUMNS: PickerColumn<SaleReserveLineRef>[] = [
   { title: "Reserve No.", sub: "Reserve date · Due date", plainSub: true, className: "w-[170px]", sortValue: (row) => row.reserveNo },
   ...stoneColumns<SaleReserveLineRef>(),
   { title: "Open Pcs", right: true, upper: true, sortValue: (row) => num(row.openPcs) },
-  { title: "Open Weight", sub: "ct", plainSub: true, right: true, upper: true, sortValue: (row) => num(row.openWeightCt) },
+  { title: "Open Weight", sub: "Cts", plainSub: true, right: true, upper: true, sortValue: (row) => num(row.openWeightCt) },
   { title: "Sale Price", right: true, upper: true, sortValue: (row) => num(row.netUnitPrice) },
   { title: "Amount", right: true, sortValue: (row) => num(row.openAmount) },
 ];
@@ -111,7 +111,7 @@ export const MEMO_OUT_LINE_COLUMNS: PickerColumn<SaleMemoOutLineRef>[] = [
   { title: "Memo Out No.", sub: "Memo Out date · Return due", plainSub: true, className: "w-[170px]", sortValue: (row) => row.memoOutNo },
   ...stoneColumns<SaleMemoOutLineRef>(),
   { title: "Outstanding Pcs", right: true, upper: true, sortValue: (row) => num(row.outstandingPcs) },
-  { title: "Outstanding Weight", sub: "ct", plainSub: true, right: true, upper: true, sortValue: (row) => num(row.outstandingWeightCt) },
+  { title: "Outstanding Weight", sub: "Cts", plainSub: true, right: true, upper: true, sortValue: (row) => num(row.outstandingWeightCt) },
   { title: "Sale Price", right: true, upper: true, sortValue: (row) => num(row.netUnitPrice) },
   { title: "Amount", right: true, sortValue: (row) => num(memoOutLineAmount(row)) },
 ];

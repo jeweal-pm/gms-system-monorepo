@@ -234,6 +234,9 @@ export function mapDeleteError(error: unknown): DeleteErrorOutcome {
   switch (domainCode) {
     case "CUSTOMER_NOT_FOUND":
       return { kind: "gone", message: "This customer was already deleted." };
+    // Tester list 2026-12 #1: a document or stock still names it.
+    case "CUSTOMER_IN_USE":
+      return { kind: "dialog", message: "This customer is used by other records. Turn off Active instead." };
     case "PERMISSION_DENIED":
       return { kind: "dialog", message: "You don't have permission to delete customers.", recheckAccess: true };
     case "UNAUTHORIZED":

@@ -3,9 +3,12 @@
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { shortDate, unitLabel, type LoadRowValues } from "../form";
 import type { PurchaseLineRef } from "../types";
-import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
+import { CerCell, GradeCell, HeaderCell, loadSortAccessors, StoneCell, StoneCodeCell } from "./cells";
+import { usePickerSort } from "@/features/trade-document/picker-ui";
 import { TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 import { useDocText } from "@/i18n/doc-text";
+
+const SOURCE_SORT = loadSortAccessors<{ ref: PurchaseLineRef }>(({ ref }) => ({ attrs: ref, location: ref.location, pcs: ref.remainingPcs, weightCt: ref.remainingWeightCt, price: ref.unitPrice, amount: ref.remainingAmountBase }));
 
 /** "per ct · rate 36.20" (the rate only when the PU is in another currency). */
 export function priceSub(ref: Pick<PurchaseLineRef, "priceUnit" | "purchase">, companyCurrency: string): string {
@@ -28,6 +31,8 @@ export function issuedStockIds(rows: readonly Pick<LoadRowValues, "sources" | "s
 export function LoadSourceTable({ sources, rows = [], companyCurrency }: { sources: readonly PurchaseLineRef[]; rows?: readonly Pick<LoadRowValues, "sources" | "stockId">[]; companyCurrency: string }) {
   const nf = useNumberFormat();
   const tx = useDocText();
+  // Owner 2026-12-24: the headers sort the rows on screen; # keeps each line's picked position.
+  const { rows: sorted, sortProps } = usePickerSort(sources.map((ref, index) => ({ ref, index })), SOURCE_SORT);
   // Owner design 2026-11-30: the Item table keeps a fixed 200 px height; the empty state is the bordered "No data" box.
   if (sources.length === 0) return <SourceEmpty />;
   return (
@@ -36,19 +41,19 @@ export function LoadSourceTable({ sources, rows = [], companyCurrency }: { sourc
         <thead className={`sticky top-0 z-[1] text-left ${TABLE_HEAD}`}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3 font-normal text-[#6B7480]">#</th>
-            <HeaderCell title="Stone Code" sub="Stock ID · Lot" />
-            <HeaderCell title="Location" />
-            <HeaderCell title="Stone" sub="Shape · Size" />
-            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
-            <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right />
-            <HeaderCell title="Weight (cts)" right />
-            <HeaderCell title="Price" sub="Unit" right />
-            <HeaderCell title="Amount" right />
+            <HeaderCell title="Stone Code" sub="Stock ID · Lot" sort={sortProps("Stone Code")} />
+            <HeaderCell title="Location" sort={sortProps("Location")} />
+            <HeaderCell title="Stone" sub="Shape · Size" sort={sortProps("Stone")} />
+            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" sort={sortProps("Color · Clarity")} />
+            <HeaderCell title="Cer Type" sub="Cer No." sort={sortProps("Cer Type")} />
+            <HeaderCell title="Pcs" right sort={sortProps("Pcs")} />
+            <HeaderCell title="Weight (cts)" right sort={sortProps("Weight (cts)")} />
+            <HeaderCell title="Price" sub="Unit" right sort={sortProps("Price")} />
+            <HeaderCell title="Amount" right sort={sortProps("Amount")} />
           </tr>
         </thead>
         <tbody className="whitespace-nowrap">
-          {sources.map((ref, index) => {
+          {sorted.map(({ ref, index }) => {
             const stockIds = issuedStockIds(rows, ref.purchaseLineId);
             return (
             <tr key={ref.purchaseLineId} className={TABLE_ROW}>

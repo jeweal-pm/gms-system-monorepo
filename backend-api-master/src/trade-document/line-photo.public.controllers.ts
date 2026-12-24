@@ -4,7 +4,7 @@ import { PublicRoute } from "../internal-auth/public.decorator";
 import type { MasterMenu } from "../master/authorization";
 import { MasterTrpcHandler } from "../master/trpc-handler";
 import { purchaseErrors } from "../purchase/purchase.errors";
-import { lotRefFromQuery, streamPhoto, uploadPhoto, type PhotoEndpoint } from "../quotation/quotation-photo.public.controller";
+import { lotRefFromQuery, poLineFromQuery, streamPhoto, uploadPhoto, type PhotoEndpoint } from "../quotation/quotation-photo.public.controller";
 import { createPhotoStore } from "../quotation/quotation-photo.storage";
 import type { DocumentErrors } from "./document-errors";
 import { LINE_PHOTO_DOCUMENTS, linePhotoInvalid, type LinePhotoDocument } from "./line-photos";
@@ -37,6 +37,8 @@ function photoEndpoint(document: LinePhotoDocument, errors: Pick<DocumentErrors,
     open: (key) => store.open(key),
     // Reserve and Memo Out lines may reference their Memo Stock Memo Receive photos (owner 2026-11-24).
     ...(MEMO_REF_TABLES[document.linkModel] ? { memoRefTable: MEMO_REF_TABLES[document.linkModel] } : {}),
+    // Owner 2026-12-24: Purchase lines picked from a PO line may reference that line's photos.
+    ...(document.linkModel === "purchaseLinePhoto" ? { poRefTable: "purchase_line_photo" } : {}),
     invalid: linePhotoInvalid(document),
     notFound: errors.notFound,
     mapError: errors.map,
@@ -137,7 +139,7 @@ export class PurchasePhotoPublicController {
 
   @Get(":id")
   async read(@Req() request: Request, @Param("id") rawId: string, @Res() response: Response) {
-    return streamPhoto(linePhotoEndpoints.purchase, await this.auth.createContext(request), rawId, response, this.logger, lotRefFromQuery(request.query));
+    return streamPhoto(linePhotoEndpoints.purchase, await this.auth.createContext(request), rawId, response, this.logger, lotRefFromQuery(request.query), poLineFromQuery(request.query));
   }
 }
 

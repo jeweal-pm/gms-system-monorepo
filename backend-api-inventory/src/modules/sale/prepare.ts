@@ -47,7 +47,13 @@ export function prepareRequest(input: Pick<SaleInput, "customerId" | "shippingAd
     lotKeys: [...new Set(input.lines.flatMap((line) => (line.source === "STOCK" && !line.memoStockId && line.lotKey ? [line.lotKey] : [])))],
     memoOutLineIds: [...new Set(input.lines.flatMap((line) => (line.source === "MEMO_OUT" && line.memoOutLineId ? [line.memoOutLineId] : [])))],
     // Memo Receive photos a From Stock line references (owner 2026-11-24): master confirms each against the line's Memo Stock / lot.
-    photoRefs: input.lines.flatMap((line) => (line.source === "STOCK" ? line.photoIds.map((fileId) => ({ fileId, ...(line.memoStockId ? { memoStockId: line.memoStockId } : {}), ...(!line.memoStockId && line.lotKey ? { lotKey: line.lotKey } : {}) })) : [])),
+    // Tester list 2026-12 #2: a From Reserve / From Memo Out line references the photos of the line it was picked from.
+    photoRefs: input.lines.flatMap((line) => {
+      if (line.source === "STOCK") return line.photoIds.map((fileId) => ({ fileId, ...(line.memoStockId ? { memoStockId: line.memoStockId } : {}), ...(!line.memoStockId && line.lotKey ? { lotKey: line.lotKey } : {}) }));
+      if (line.source === "RESERVE" && line.reserveLineId) return line.photoIds.map((fileId) => ({ fileId, reserveLineId: line.reserveLineId! }));
+      if (line.source === "MEMO_OUT" && line.memoOutLineId) return line.photoIds.map((fileId) => ({ fileId, memoOutLineId: line.memoOutLineId! }));
+      return [];
+    }),
     ...(options.saleId ? { saleId: options.saleId } : {}),
   };
 }

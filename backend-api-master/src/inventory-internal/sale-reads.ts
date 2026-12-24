@@ -30,6 +30,8 @@ export type ReserveLineRef = {
   stoneCode: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string;
   lot: string; location: string; cerType: string; cerNo: string;
   netUnitPrice: string; openPcs: number; openWeightCt: string; openAmount: string;
+  /** Tester list 2026-12 #2 (owner 2026-12-24): the Reserve line's photos (in order); a Sale row picked from it references them. */
+  photoIds: string[];
 };
 
 type ReserveLineRow = {
@@ -37,13 +39,15 @@ type ReserveLineRow = {
   price_unit: string; stone_code_snapshot: string; stone: string; shape: string; size: string; color: string; clarity: string; cutting: string; quality: string;
   lot: string; location: string; cer_type: string; cer_no: string;
   pcs: number; weight_ct: string; sold_pcs: number; sold_weight_ct: string; unit_price: string; amount: string; discount_type: string; discount_value: string;
+  photo_ids?: string[] | null;
 };
 
 const LINE_COLUMNS = Prisma.sql`
   l."id"::text AS "id", l."reserve_id"::text AS "reserve_id", r."doc_no", r."doc_date", r."due_date", l."memo_stock_id"::text AS "memo_stock_id", l."own_stock_id"::text AS "own_stock_id", l."lot_key", l."stock_id", l."position",
   l."price_unit", l."stone_code_snapshot", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."lot", l."location", l."cer_type", l."cer_no",
   l."pcs", l."weight_ct"::text AS "weight_ct", l."sold_pcs", l."sold_weight_ct"::text AS "sold_weight_ct", l."unit_price"::text AS "unit_price", l."amount"::text AS "amount",
-  l."discount_type", l."discount_value"::text AS "discount_value"`;
+  l."discount_type", l."discount_value"::text AS "discount_value",
+  ARRAY(SELECT p."file_id"::text FROM "partner"."reserve_line_photo" p WHERE p."line_id" = l."id" ORDER BY p."position") AS "photo_ids"`;
 
 /** Reserve line → picker row; `extraPcs/extraWeight` add back this Sale's own applied quantity (prepare with saleId). */
 function toRef(row: ReserveLineRow, extraPcs = 0, extraWeight: Dec = new Decimal(0)): ReserveLineRef {
@@ -57,6 +61,7 @@ function toRef(row: ReserveLineRow, extraPcs = 0, extraWeight: Dec = new Decimal
     stoneCode: row.stone_code_snapshot, stone: row.stone, shape: row.shape, size: row.size, color: row.color, clarity: row.clarity, cutting: row.cutting, quality: row.quality,
     lot: row.lot, location: row.location, cerType: row.cer_type, cerNo: row.cer_no,
     netUnitPrice: net.toFixed(4), openPcs, openWeightCt: openWeight.toFixed(3), openAmount: net.times(basis).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+    photoIds: row.photo_ids ?? [],
   };
 }
 
@@ -126,6 +131,8 @@ export type MemoOutLineRef = {
   lot: string; location: string; cerType: string; cerNo: string;
   sentPcs: number; sentWeightCt: string; returnedPcs: number; returnedWeightCt: string; soldPcs: number; soldWeightCt: string;
   outstandingPcs: number; outstandingWeightCt: string; unitPrice: string; netUnitPrice: string;
+  /** Tester list 2026-12 #2: the Memo Out line's photos (in order); a Sale row picked from it references them. */
+  photoIds: string[];
 };
 
 type MemoOutLineRow = {
@@ -135,6 +142,7 @@ type MemoOutLineRow = {
   lot: string; location: string; cer_type: string; cer_no: string;
   pcs: number; weight_ct: string; returned_pcs: number; returned_weight_ct: string; sold_pcs: number; sold_weight_ct: string;
   unit_price: string; amount: string; discount_type: string; discount_value: string;
+  photo_ids?: string[] | null;
 };
 
 const MEMO_OUT_LINE_COLUMNS = Prisma.sql`
@@ -142,7 +150,8 @@ const MEMO_OUT_LINE_COLUMNS = Prisma.sql`
   l."memo_stock_id"::text AS "memo_stock_id", l."own_stock_id"::text AS "own_stock_id", l."lot_key", l."stock_id", l."stock_count"::int AS "stock_count",
   l."price_unit", l."stone_code_snapshot", l."stone", l."shape", l."size", l."color", l."clarity", l."cutting", l."quality", l."lot", l."location", l."cer_type", l."cer_no",
   l."pcs", l."weight_ct"::text AS "weight_ct", l."returned_pcs", l."returned_weight_ct"::text AS "returned_weight_ct", l."sold_pcs", l."sold_weight_ct"::text AS "sold_weight_ct",
-  l."unit_price"::text AS "unit_price", l."amount"::text AS "amount", l."discount_type", l."discount_value"::text AS "discount_value"`;
+  l."unit_price"::text AS "unit_price", l."amount"::text AS "amount", l."discount_type", l."discount_value"::text AS "discount_value",
+  ARRAY(SELECT p."file_id"::text FROM "partner"."memo_out_line_photo" p WHERE p."line_id" = l."id" ORDER BY p."position") AS "photo_ids"`;
 /** A line that names stock (Memo Stock item, own stock or a lot); a manual line is never offered. */
 const MEMO_OUT_STOCK_LINE = Prisma.sql`(l."memo_stock_id" IS NOT NULL OR l."own_stock_id" IS NOT NULL OR l."lot_key" IS NOT NULL)`;
 
@@ -162,6 +171,7 @@ export function toMemoOutRef(row: MemoOutLineRow, extraPcs = 0, extraWeight: Dec
     outstandingPcs: row.pcs - row.returned_pcs - row.sold_pcs + extraPcs,
     outstandingWeightCt: new Decimal(row.weight_ct).minus(row.returned_weight_ct).minus(row.sold_weight_ct).plus(extraWeight).toFixed(3),
     unitPrice: new Decimal(row.unit_price).toFixed(2), netUnitPrice: net.toFixed(4),
+    photoIds: row.photo_ids ?? [],
   };
 }
 
@@ -219,17 +229,39 @@ async function preparedMemoOutLines(ids: readonly string[], saleId: string | nul
 
 // ---------- Memo Receive photo references (owner 2026-11-24) ----------
 
-/** Keys `fileId|memoStockId|lotKey` of the requested references that are a photo of the Memo Stock (or a stock of the lot) they name. One statement. */
-export const photoRefKey = (ref: { fileId: string; memoStockId?: string | null; lotKey?: string | null }) => `${ref.fileId}|${ref.memoStockId ?? ""}|${ref.lotKey ?? ""}`;
-export async function okPhotoRefs(refs: readonly { fileId: string; memoStockId?: string | null; lotKey?: string | null }[]): Promise<string[]> {
-  if (refs.length === 0) return [];
+export type PhotoRef = { fileId: string; memoStockId?: string | null; lotKey?: string | null; reserveLineId?: string | null; memoOutLineId?: string | null };
+/**
+ * Keys of the requested references that check out: `fileId|memoStockId|lotKey` for a Memo Receive photo of the Memo Stock / lot,
+ * `fileId|R|reserveLineId` / `fileId|O|memoOutLineId` (tester list 2026-12 #2) for a photo of the Reserve / Memo Out line a Sale row
+ * was picked from. Inventory builds the same keys.
+ */
+export const photoRefKey = (ref: PhotoRef) =>
+  ref.reserveLineId ? `${ref.fileId}|R|${ref.reserveLineId}` : ref.memoOutLineId ? `${ref.fileId}|O|${ref.memoOutLineId}` : `${ref.fileId}|${ref.memoStockId ?? ""}|${ref.lotKey ?? ""}`;
+
+/** Photo files (ready) linked to the Reserve (`R`) / Memo Out (`O`) lines named. One statement. */
+async function okLinePhotoRefs(refs: readonly PhotoRef[]): Promise<string[]> {
+  const lineRefs = refs.flatMap((ref) => (ref.reserveLineId ? [{ fileId: ref.fileId, kind: "R", lineId: ref.reserveLineId }] : ref.memoOutLineId ? [{ fileId: ref.fileId, kind: "O", lineId: ref.memoOutLineId }] : []));
+  if (lineRefs.length === 0) return [];
+  const values = lineRefs.map((ref) => Prisma.sql`(${ref.fileId}::uuid, ${ref.kind}::varchar, ${ref.lineId}::uuid)`);
+  const rows = await prisma.$queryRaw<{ file_id: string; kind: string; line_id: string }[]>(Prisma.sql`
+    SELECT v.file_id::text AS file_id, v.kind, v.line_id::text AS line_id FROM (VALUES ${Prisma.join(values)}) AS v(file_id, kind, line_id)
+    WHERE EXISTS (SELECT 1 FROM "partner"."stored_files" f WHERE f."id" = v.file_id AND f."status" = 'ready')
+      AND ((v.kind = 'R' AND EXISTS (SELECT 1 FROM "partner"."reserve_line_photo" p WHERE p."file_id" = v.file_id AND p."line_id" = v.line_id))
+        OR (v.kind = 'O' AND EXISTS (SELECT 1 FROM "partner"."memo_out_line_photo" p WHERE p."file_id" = v.file_id AND p."line_id" = v.line_id)))`);
+  return rows.map((row) => `${row.file_id}|${row.kind}|${row.line_id}`);
+}
+
+export async function okPhotoRefs(all: readonly PhotoRef[]): Promise<string[]> {
+  const lineOk = await okLinePhotoRefs(all);
+  const refs = all.filter((ref) => !ref.reserveLineId && !ref.memoOutLineId);
+  if (refs.length === 0) return lineOk;
   const values = refs.map((ref) => Prisma.sql`(${ref.fileId}::uuid, ${ref.memoStockId ?? null}::uuid, ${ref.lotKey ?? null}::varchar)`);
   const rows = await prisma.$queryRaw<{ file_id: string; ms: string | null; lk: string | null }[]>(Prisma.sql`
     SELECT v.file_id::text AS file_id, v.ms::text AS ms, v.lk FROM (VALUES ${Prisma.join(values)}) AS v(file_id, ms, lk)
     WHERE EXISTS (
       SELECT 1 FROM "partner"."memo_receive_line_photo" p JOIN "partner"."memo_stock" s ON s."memo_receive_line_id" = p."line_id" JOIN "partner"."stored_files" f ON f."id" = p."file_id" AND f."status" = 'ready'
       WHERE p."file_id" = v.file_id AND ((v.ms IS NOT NULL AND s."id" = v.ms) OR (v.lk IS NOT NULL AND s."lot_key" = v.lk)))`);
-  return rows.map((row) => photoRefKey({ fileId: row.file_id, memoStockId: row.ms, lotKey: row.lk }));
+  return [...lineOk, ...rows.map((row) => photoRefKey({ fileId: row.file_id, memoStockId: row.ms, lotKey: row.lk }))];
 }
 
 // ---------- prepare (Save / Submit / detail validation) ----------

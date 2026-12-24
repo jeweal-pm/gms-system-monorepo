@@ -4,6 +4,8 @@ import { persistenceErrorMapper } from "../common/persistence";
 
 export const vendorNotFound = () => partnerException("VENDOR_NOT_FOUND", HttpStatus.NOT_FOUND);
 export const vendorStale = () => partnerException("VENDOR_STALE", HttpStatus.CONFLICT);
+/** Tester list 2026-12 #1: a document or stock still names the vendor; turn Active off instead. */
+export const vendorInUse = () => partnerException("VENDOR_IN_USE", HttpStatus.CONFLICT);
 export const vendorCodeTaken = () => partnerException("VENDOR_CODE_TAKEN", HttpStatus.CONFLICT, [{ path: "code", code: "duplicate" }]);
 
 /**
@@ -17,4 +19,5 @@ export const mapPersistenceError = persistenceErrorMapper({
   codeKeyMarker: "code_key",
   notFound: vendorNotFound,
   codeTaken: vendorCodeTaken,
+  inUse: vendorInUse,
 });

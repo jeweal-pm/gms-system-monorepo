@@ -179,9 +179,12 @@ export function memoStockToPurchaseLine(row: PurchaseMemoStockRow, photoUrl?: (i
 /**
  * An approved PO line → a purchase row (R2-PO, R2-05): attributes, stone code, lot, location, certificate and note copied
  * and locked; Pcs and Weight start at the open quantity (ordered − purchased, the cap); Price starts at the PO net unit
- * price (D12). The row has no Stock ID (ADR-0051: issued later, at Load to Stock). PO photos are not copied (Q-PU-11).
+ * price (D12). The row has no Stock ID (ADR-0051: issued later, at Load to Stock). Owner 2026-12-24: the PO line's photos come
+ * with it by REFERENCE (no copy; the server accepts them only for that PO line); until saved, the preview URL names the PO line.
  */
-export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow, price?: PurchasePriceContext): PurchaseLine {
+export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow, price?: PurchasePriceContext, photoUrl?: (id: string) => string): PurchaseLine {
+  const photoIds: readonly string[] = (row as { photoIds?: readonly string[] }).photoIds ?? [];
+  const lineHint = `?purchaseOrderLineId=${encodeURIComponent(row.purchaseOrderLineId)}`;
   return {
     ...emptyPurchaseLine(),
     ...copied(row),
@@ -195,6 +198,7 @@ export function purchaseOrderLineToPurchaseLine(row: PurchaseOrderLineRow, price
     priceUnit: row.priceUnit,
     unitPrice: startingPrice(row.netUnitPrice, row.currency, price),
     purchaseOrderLineId: row.purchaseOrderLineId,
+    photos: photoUrl ? photoIds.slice(0, 5).map((id, index) => ({ id, name: `Photo ${index + 1}`, url: `${photoUrl(id)}${lineHint}` })) : [],
     sourceDocNo: row.purchaseOrder.docNo,
     stockPendingPcs: String(row.availablePcs),
     stockPendingWeightCt: row.availableWeightCt,

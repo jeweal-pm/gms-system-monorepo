@@ -2,7 +2,7 @@ import { z } from "zod";
 import { toTradeDocumentInput } from "@/features/quotation/api";
 import { dec, div, mul, toFixed } from "@/features/quotation/lib/decimal";
 import { emptyLine, emptyQuotation, newKey } from "@/features/quotation/lib/defaults";
-import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type QuotationLine } from "@/features/quotation/schema";
+import { isFilledLine, lineSchema, tradeDocumentRules, tradeDocumentShape, type PhotoRef, type QuotationLine } from "@/features/quotation/schema";
 import { lotPhotos } from "@/features/trade-document/customer-stock";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 import { APPROVAL_DOC_STATUSES } from "@/features/trade-document/flow-status";
@@ -66,6 +66,18 @@ export type SaleReserveLineRef = {
   location: string;
   cerType: string;
   cerNo: string;
+  /** Tester list 2026-12 #2: the stock photos of an own-stock line (referenced, no copy). */
+  photoIds?: string[];
+};
+
+/**
+ * Referenced photos as form photos, read through the Sale photo route (≤ 5). `source` names the Reserve / Memo Out line the row was
+ * picked from: before Save no Sale line links the file, so the preview URL carries it (the server checks the file belongs to it).
+ */
+export const refPhotos = (ids: readonly string[] | undefined, photoUrl?: (id: string) => string, source?: { reserveLineId?: string; memoOutLineId?: string }): PhotoRef[] => {
+  if (!photoUrl) return [];
+  const query = source?.reserveLineId ? `?reserveLineId=${encodeURIComponent(source.reserveLineId)}` : source?.memoOutLineId ? `?memoOutLineId=${encodeURIComponent(source.memoOutLineId)}` : "";
+  return (ids ?? []).slice(0, 5).map((id, index) => ({ id, name: `Photo ${index + 1}`, url: `${photoUrl(id)}${query}` }));
 };
 
 /**
@@ -152,12 +164,13 @@ export function emptySale(): SaleFormValues {
  * locked; Pcs and Weight start at the open quantity (the cap); Sale Price starts at the Reserve's net unit price (after
  * its line discount) at 2 dp.
  */
-export function reserveLineToSaleLine(row: SaleReserveLineRef): SaleLine {
+export function reserveLineToSaleLine(row: SaleReserveLineRef, photoUrl?: (id: string) => string): SaleLine {
   return {
     ...emptySaleLine(),
     key: newKey(),
     source: "STOCK",
     stockId: row.stockId,
+    photos: refPhotos(row.photoIds, photoUrl, { reserveLineId: row.reserveLineId }),
     lot: row.lot,
     stoneCode: row.stoneCode,
     locationId: row.location,
@@ -188,12 +201,13 @@ export function reserveLineToSaleLine(row: SaleReserveLineRef): SaleLine {
  * and Weight start at the outstanding quantity (the cap); Sale Price starts at the Memo Out line's net unit price at 2 dp
  * (editable). A lot line has no Stock ID.
  */
-export function memoOutLineToSaleLine(row: SaleMemoOutLineRef): SaleLine {
+export function memoOutLineToSaleLine(row: SaleMemoOutLineRef, photoUrl?: (id: string) => string): SaleLine {
   return {
     ...emptySaleLine(),
     key: newKey(),
     source: "STOCK",
     stockId: row.stockId,
+    photos: refPhotos(row.photoIds, photoUrl, { memoOutLineId: row.memoOutLineId }),
     lot: row.lot,
     stoneCode: row.stoneCode,
     locationId: row.location,

@@ -40,7 +40,7 @@ export type FlatReport<R> = {
 const include = (key: string, label: string, description: string): IncludeOption => ({ key, label, description, on: true });
 
 export function flatTarget<R>(report: FlatReport<R>): TargetDef {
-  const columns: ColumnOption[] = report.columns.map((column) => ({ key: column.key, label: column.group ? `${column.group} ${column.label}` : column.label, on: column.on ?? true, ...(column.locked ? { locked: true } : {}) }));
+  const columns: ColumnOption[] = report.columns.map((column) => ({ key: column.key, label: column.group ? `${column.group} ${column.label}` : column.label, on: column.on ?? true, ...(column.locked ? { locked: true } : {}), ...(column.group ? { group: column.group, name: column.label } : {}) }));
   return {
     id: report.id,
     variant: "report",
@@ -68,7 +68,7 @@ export function reportShell(title: string, input: ComposeInput, extras: ReportEx
   const pairs: Pair[] = [
     ["As of", asOf],
     ["Printed", `${f.dateTime(input.now)}${input.user ? ` · ${input.user}` : ""}`],
-    ...(includeFilters ? [["Filters", extras.filters.length ? extras.filters.join(" · ") : "None"] as Pair] : []),
+    ...(includeFilters ? [["Filters", extras.filters.length ? extras.filters.join(" · ") : "No filters"] as Pair] : []),
   ];
   return {
     kind: "report",

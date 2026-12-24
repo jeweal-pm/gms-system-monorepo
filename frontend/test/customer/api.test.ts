@@ -231,6 +231,10 @@ describe("mapDeleteError", () => {
     expect(mapDeleteError(gatewayError({ domainCode: "LICENSE_SUSPENDED", httpStatus: 403 }))).toEqual({ kind: "dialog", message: "Your license doesn't allow this right now. Nothing was deleted." });
     expect(mapDeleteError(new Error("boom"))).toEqual({ kind: "dialog", message: "Customer service is unavailable. Nothing was deleted. Try again." });
   });
+
+  it("UT-CUS-IU3 a customer a document still names is refused with the Active hint (tester list 2026-12 #1)", () => {
+    expect(mapDeleteError(gatewayError({ domainCode: "CUSTOMER_IN_USE", httpStatus: 409 }))).toEqual({ kind: "dialog", message: "This customer is used by other records. Turn off Active instead." });
+  });
 });
 
 describe("load errors", () => {

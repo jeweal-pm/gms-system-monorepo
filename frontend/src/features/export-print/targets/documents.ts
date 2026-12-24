@@ -39,7 +39,7 @@ export const DOCUMENT_TYPES: Record<DocumentTargetId, DocumentType> = {
 
 const col = (key: string, label: string, on = true, locked = false): ColumnOption => ({ key, label, on, ...(locked ? { locked } : {}) });
 
-const STONE_HEAD = [col("no", "No."), col("lot", "Lot no."), col("photo", "Photo"), col("stone", "Stone", true, true), col("details", "Stone details"), col("certificate", "Certificate"), col("stoneCode", "Stone code", false)];
+const STONE_HEAD = [col("no", "#"), col("lot", "Lot no."), col("photo", "Photo"), col("stone", "Stone", true, true), col("details", "Stone details"), col("certificate", "Certificate"), col("stoneCode", "Stone code", false)];
 
 function familyColumns(id: DocumentTargetId): ColumnOption[] {
   switch (DOCUMENT_TYPES[id].family) {
@@ -49,10 +49,10 @@ function familyColumns(id: DocumentTargetId): ColumnOption[] {
       return [...STONE_HEAD, col("location", "Location"), col("pcs", "Pcs."), col("cts", "Cts."), col("price", "Cost / Unit"), col("unit", "Unit", false), col("amount", "Amount")];
     case "T3": {
       const place = id === "stock-transfer-location" ? [col("from", "From"), col("to", "To")] : id === "merge-split" ? [col("side", "Side"), col("location", "Location")] : [col("location", "Location")];
-      return [col("no", "No."), col("lot", "Lot no."), col("photo", "Photo", false), col("stone", "Stone", true, true), col("details", "Stone details"), col("stoneCode", "Stone code", false), ...place, col("pcs", "Pcs."), col("cts", "Cts."), col("remark", "Remark", false)];
+      return [col("no", "#"), col("lot", "Lot no."), col("photo", "Photo", false), col("stone", "Stone", true, true), col("details", "Stone details"), col("stoneCode", "Stone code", false), ...place, col("pcs", "Pcs."), col("cts", "Cts."), col("remark", "Remark", false)];
     }
     case "T4":
-      return [col("no", "No."), col("docNo", "Doc No.", true, true), col("docDate", "Doc date"), col("dueDate", "Due date", false), col("ref", "Ref.", false), col("currency", "Currency"), col("docAmount", "Doc amount", false), col("outstanding", "Outstanding"), col("paid", "Paid"), col("rate", "Rate", false), col("amount", "Amount")];
+      return [col("no", "#"), col("docNo", "Doc No.", true, true), col("docDate", "Doc date"), col("dueDate", "Due date", false), col("ref", "Ref.", false), col("currency", "Currency"), col("docAmount", "Doc amount", false), col("outstanding", "Outstanding"), col("paid", "Paid"), col("rate", "Rate", false), col("amount", "Amount")];
   }
 }
 
@@ -260,6 +260,7 @@ export function buildDocument(source: DocumentSource, { settings, include, place
     summary: showSummary ? (source.summary ?? []).map((pair): Pair => [pair.label, pair.negative && Number(pair.value) !== 0 ? `${f.MINUS}${money(pair.value)}` : money(pair.value)]) : [],
     grandTotal: showSummary && source.grandTotal ? `${money(source.grandTotal)}${currency ? ` ${currency}` : ""}` : null,
     words: type.family !== "T3" && include.has("words") && source.grandTotal ? amountInWords(source.grandTotal, currency) : null,
+    wordsSource: type.family !== "T3" && include.has("words") && source.grandTotal ? { amount: String(source.grandTotal), currency } : null,
   };
   const hasLower = Boolean(lower.note || lower.terms || lower.summary.length || lower.grandTotal || lower.words);
   const partyLabel = type.party === "vendor" ? "VENDOR" : source.target === "quotation" ? "QUOTATION TO" : "CUSTOMER";

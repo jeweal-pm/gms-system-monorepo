@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronsUpDown, CircleMinus, Ellipsis, MessageSquare, Plus } from "lucide-react";
+import { CircleMinus, Ellipsis, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { lineAmount, lineDiscount, type QuotationTotals } from "../../lib/calculate";
-import { dec, ZERO } from "../../lib/decimal";
+import { dec, toFixed, ZERO } from "../../lib/decimal";
 import { formatMoney, formatMoneyText, formatWeight } from "../../lib/format";
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { visibleRowsHeight } from "../../lib/table-scroll";
@@ -12,21 +12,40 @@ import { isFilledLine, type QuotationLine } from "../../schema";
 import { Badge, Button, cx } from "../ui";
 import { headCase, rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 import { useDocText } from "@/i18n/doc-text";
+import { SortIcon } from "@/components/ui/sort-icon";
+import { usePickerSort, type PickerSortValue } from "@/features/trade-document/picker-ui";
 
-type Column = { title: string; sub?: string; align?: "right"; className?: string };
+type Column = { title: string; sub?: string; align?: "right"; className?: string; /** The value the column sorts by (owner 2026-12-24). */ sort: (line: QuotationLine) => PickerSortValue };
+
+const num = (value: string | null | undefined) => (value === null || value === undefined || value.trim() === "" ? null : Number(value));
+const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 /** `stockId`: true = Stock ID column text, false = none (Purchase Order), "lot" = the Lot replaces the Stock ID (lot-based-stock round 1). */
 export const itemColumns = (stoneCode: boolean, location = true, stockId: boolean | "lot" = true, priceTitle = DEFAULT_PRICE_TITLE): Column[] => [
-  stockId === "lot" ? { title: "Lot", sub: "Stone Code", className: "w-[158px]" } : stoneCode ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[158px]" } : { title: "Stock ID", sub: "Lot", className: "w-[158px]" },
-  ...(location ? [{ title: "Location", className: "w-[100px]" }] : []),
-  { title: "Stone", sub: "Shape · Size", className: "w-[120px]" },
-  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[140px]" },
-  { title: "Cer Type", sub: "Cer No.", className: "w-[100px]" },
-  { title: "Pcs", align: "right", className: "w-[56px]" },
-  { title: "Weight (cts)", align: "right", className: "w-[108px]" },
-  { title: priceTitle, sub: "Unit", align: "right", className: "w-[120px]" },
-  { title: "Amount", align: "right", className: "gms-end2 w-[140px] bg-[#E9EDED]" },
+  stockId === "lot"
+    ? { title: "Lot", sub: "Stone Code", className: "w-[158px]", sort: (line) => joined(line.lot, line.stoneCode) }
+    : stoneCode
+      ? { title: "Stone Code", sub: stockId ? "Stock ID · Lot" : "Lot", className: "w-[158px]", sort: (line) => joined(line.stoneCode, line.stockId, line.lot) }
+      : { title: "Stock ID", sub: "Lot", className: "w-[158px]", sort: (line) => joined(line.stockId, line.lot) },
+  ...(location ? [{ title: "Location", className: "w-[100px]", sort: (line: QuotationLine) => line.locationId }] : []),
+  { title: "Stone", sub: "Shape · Size", className: "w-[120px]", sort: (line) => joined(line.stone, line.shape, line.size) },
+  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[140px]", sort: (line) => joined(line.color, line.clarity, line.cutting, line.quality) },
+  { title: "Cer Type", sub: "Cer No.", className: "w-[100px]", sort: (line) => joined(line.cerType, line.cerNo) },
+  { title: "Pcs", align: "right", className: "w-[56px]", sort: (line) => num(line.pcs) },
+  { title: "Weight (cts)", align: "right", className: "w-[108px]", sort: (line) => num(line.weightCt) },
+  { title: priceTitle, sub: "Unit", align: "right", className: "w-[120px]", sort: (line) => num(line.unitPrice) },
+  { title: "Amount", align: "right", className: "gms-end2 w-[140px] bg-[#E9EDED]", sort: (line) => Number(toFixed(lineAmount(line), 4)) },
 ];
+
+type Entry = { line: QuotationLine; index: number };
+
+/**
+ * Owner 2026-12-24: the column headers sort the rows on screen only (asc → desc → original). The document keeps its row order
+ * and numbers (the # column, Save, the row panel); rows without a stone stay last.
+ */
+export function itemSortAccessors(columns: readonly Column[]): Record<string, (entry: Entry) => PickerSortValue> {
+  return Object.fromEntries(columns.map((column) => [column.title, (entry: Entry) => (isFilledLine(entry.line) ? column.sort(entry.line) : null)]));
+}
 
 export type RowAction = "edit" | "duplicate" | "clear" | "remove";
 
@@ -71,6 +90,7 @@ export function ItemTable({
   };
   const COLUMNS = itemColumns(kind.stoneCode, kind.location, kind.stockId === "lot" ? "lot" : kind.stockId !== "none", kind.priceTitle);
   const allChecked = lines.length > 0 && lines.every((l) => checkedKeys.has(l.key));
+  const { rows: entries, sortProps } = usePickerSort<Entry>(lines.map((line, index) => ({ line, index })), itemSortAccessors(COLUMNS));
   const scrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   useStickyEnd(tableRef);
@@ -128,22 +148,29 @@ export function ItemTable({
                 </>
               )}
               <th className="w-[36px] px-2 text-center font-normal text-[#6B7480]">#</th>
-              {COLUMNS.map((c) => (
-                <th key={c.title} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
-                  <span className={cx("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
-                    <span className="leading-tight">
-                      <span className="block">{head(c.title)}</span>
-                      {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{head(c.sub)}</span>}
-                    </span>
-                    {/* TODO: sorting */}
-                    <ChevronsUpDown className="size-3 text-[#95A0A9]" />
-                  </span>
-                </th>
-              ))}
+              {COLUMNS.map((c) => {
+                const sort = sortProps(c.title);
+                return (
+                  <th key={c.title} aria-sort={sort.direction === "asc" ? "ascending" : sort.direction === "desc" ? "descending" : "none"} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className, c.align === "right" && "text-right")}>
+                    <button
+                      type="button"
+                      aria-label={tx(`Sort by ${headCase(c.title)}`)}
+                      onClick={sort.onSort}
+                      className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", c.align === "right" && "flex-row-reverse text-right")}
+                    >
+                      <span className="leading-tight">
+                        <span className="block">{head(c.title)}</span>
+                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{head(c.sub)}</span>}
+                      </span>
+                      <SortIcon direction={sort.direction} className="shrink-0" />
+                    </button>
+                  </th>
+                );
+              })}
               <th className="gms-end w-14 bg-[#E9EDED] px-3 font-medium">{tx("More")}</th>
             </tr>
           </thead>
-            {lines.map((line, index) => {
+            {entries.map(({ line, index }) => {
               const filled = isFilledLine(line);
               const selected = index === selectedIndex;
               const rowError = rowErrors?.[index];

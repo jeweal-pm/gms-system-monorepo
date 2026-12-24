@@ -48,6 +48,8 @@ type GroupRow = {
   load_id: string; ref_doc_no: string; ref_doc_date: string; ref_count: number; on_hand_pcs: number; on_hand_weight_ct: string; d: string;
   /** Σ sale_price·q and Σ q over priced open rows (q = weight for PER_CT, pcs for PER_PCS), SA-LOT-R2-05. */
   sale_num: string | null; sale_den: string | null;
+  /** Tester list 2026-12 #2: the stock photos (file ids, ≤ 5) of the lot's latest stock that has any. */
+  photo_ids?: string[] | null;
 };
 
 /** api-contract `LotGroupRow` of our stock: bucket = on-hand, no price / cost / vendor (master merges vendor-free rows). */
@@ -72,6 +74,8 @@ export function lotGroupRow(row: GroupRow) {
     // ADR-0058 D7 / SA-LOT-R2-05: the group's quantity-weighted average Sale Price (company currency per price unit) so Sale From
     // Stock can prefill its editable unit price (prefill only; cost and allocation stay per Stock ID); no cost, no vendor.
     ...ownSalePricing(row.price_unit, row.sale_num, row.sale_den, row.on_hand_pcs, row.on_hand_weight_ct),
+    // Tester list 2026-12 #2: documents that pick the lot reference these stock photos (no copy).
+    photoIds: row.photo_ids ?? [],
   };
 }
 export type OwnLotGroupRow = ReturnType<typeof lotGroupRow>;
@@ -92,6 +96,29 @@ const PRICE_QTY = Prisma.sql`(CASE WHEN s."price_unit" = 'PER_CT' THEN s."on_han
 const PRICED = Prisma.sql`s."sale_price" > 0 AND ${PRICE_QTY} > 0`;
 
 /** SA-LOT-R2-08: stored own keys → current group key; an `OL` key (or an unknown stock) maps to itself. ≤ 1 statement. */
+/**
+ * Tester list 2026-12 #2: the stock photos (≤ 5 file ids) of each own lot — the latest stock of the lot that has photos, as on the
+ * From Stock picker. `OS…` keys resolve to the stock's current group. One statement; keys without photos are absent.
+ */
+export async function lotPhotoIds(client: Client, lotKeys: readonly string[]): Promise<Map<string, string[]>> {
+  const own = [...new Set(lotKeys.filter((key) => key.startsWith("O")))].slice(0, 200);
+  if (own.length === 0) return new Map();
+  const resolved = await resolveOwnLotKeys(client, own);
+  const current = [...new Set(resolved.values())];
+  const rows = await client.$queryRaw<{ lot_key: string; photo_ids: string[] }[]>(Prisma.sql`
+    SELECT k."lot_key", ARRAY(SELECT p."file_id"::text FROM "inventory"."stock_photo" p WHERE p."stock_uuid" = (
+      SELECT s2."id" FROM "inventory"."stock" s2 WHERE s2."lot_key" = k."lot_key" AND EXISTS (SELECT 1 FROM "inventory"."stock_photo" q WHERE q."stock_uuid" = s2."id")
+      ORDER BY s2."ref_doc_date" DESC, s2."stock_id" DESC LIMIT 1) ORDER BY p."position" LIMIT 5) AS "photo_ids"
+    FROM unnest(${current}::varchar[]) AS k("lot_key")`);
+  const byCurrent = new Map(rows.filter((row) => row.photo_ids.length > 0).map((row) => [row.lot_key, row.photo_ids]));
+  const out = new Map<string, string[]>();
+  for (const [key, currentKey] of resolved) {
+    const ids = byCurrent.get(currentKey);
+    if (ids) out.set(key, ids);
+  }
+  return out;
+}
+
 export async function resolveOwnLotKeys(client: Client, lotKeys: readonly string[]): Promise<Map<string, string>> {
   const keys = [...new Set(lotKeys)];
   const resolved = new Map(keys.map((key) => [key, key]));
@@ -190,7 +217,10 @@ export async function lotsAvailablePage(client: Client, input: LotFilters): Prom
       ORDER BY s."lot_key", s."ref_doc_date" DESC, s."stock_id" DESC
     )
     SELECT n.*, g."ref_count"::int AS "ref_count", g."on_hand_pcs"::int AS "on_hand_pcs", g."on_hand_weight_ct"::text AS "on_hand_weight_ct", to_char(k.d, 'YYYY-MM-DD') AS d,
-      g."sale_num"::text AS "sale_num", g."sale_den"::text AS "sale_den"
+      g."sale_num"::text AS "sale_num", g."sale_den"::text AS "sale_den",
+      ARRAY(SELECT p."file_id"::text FROM "inventory"."stock_photo" p WHERE p."stock_uuid" = (
+        SELECT s2."id" FROM "inventory"."stock" s2 WHERE s2."lot_key" = k."lot_key" AND EXISTS (SELECT 1 FROM "inventory"."stock_photo" q WHERE q."stock_uuid" = s2."id")
+        ORDER BY s2."ref_doc_date" DESC, s2."stock_id" DESC LIMIT 1) ORDER BY p."position" LIMIT 5) AS "photo_ids"
     FROM k JOIN g ON g."lot_key" = k."lot_key" JOIN n ON n."lot_key" = k."lot_key"
     ORDER BY k.d DESC, k."lot_key" DESC`);
   return rows.map(lotGroupRow);

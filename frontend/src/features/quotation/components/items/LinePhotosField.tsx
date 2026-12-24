@@ -157,6 +157,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
   const [main, ...rest] = photos;
   // View mode shows only the photos (owner design 2026-11-30): no add tiles.
   const emptySlots = readOnly ? 0 : Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
+  const spacerSlots = Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
 
   if (readOnly && photos.length === 0) {
     return <div className={cx("flex h-24 items-center justify-center rounded-lg border border-dotted text-xs text-[#6B7480]", DOTTED)}>{tx("No photos")}</div>;
@@ -208,6 +209,10 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
             />
           </div>
         ))}
+        {/* Owner 2026-12-24 (view mode photo shown as a thin strip): the main tile takes its height from the two rows of
+            small tiles, so in view mode the free slots stay as invisible spacers; with one photo it would be 0 px tall. A narrow
+            panel stacks the main tile (2:1) over the small ones and needs no spacer. */}
+        {readOnly && Array.from({ length: spacerSlots }, (_, i) => <div key={`spacer-${i}`} aria-hidden data-photo-spacer className="invisible hidden aspect-square w-full @[360px]:block" />)}
         {Array.from({ length: emptySlots }, (_, i) => (
           <button
             key={`slot-${i}`}

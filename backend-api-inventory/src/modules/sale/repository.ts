@@ -81,7 +81,7 @@ export const headerFields = (doc: NormalizedSale) => ({
  * ADR-0054 D9: every photo id must be a READY `sale-line` file that is either linked from this Sale already or the
  * caller's own unlinked upload → else 422 SALE_PHOTO_INVALID at each bad one. One statement.
  */
-export async function checkPhotos(tx: Tx, saleId: string | null, actorId: string, lines: readonly { photoIds: readonly string[]; source?: string; memoStockId?: string | null; lotKey?: string | null }[], refOk: ReadonlySet<string> = new Set()) {
+export async function checkPhotos(tx: Tx, saleId: string | null, actorId: string, lines: readonly SalePhotoLine[], refOk: ReadonlySet<string> = new Set()) {
   const ids = [...new Set(lines.flatMap((line) => line.photoIds))];
   if (ids.length === 0) return;
   const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -92,12 +92,29 @@ export async function checkPhotos(tx: Tx, saleId: string | null, actorId: string
         OR (f."created_by" = ${actorId} AND NOT EXISTS (SELECT 1 FROM "inventory"."sale_line_photo" p WHERE p."file_id" = f."id"))
       )`;
   const ok = new Set(rows.map((row) => row.id));
+  // Tester list 2026-12 #2: an own stock's photo, referenced by a From Stock / From Reserve line (no copy; stored as a ref link).
+  const stockPhotos = new Set((await tx.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT p."file_id"::text AS id FROM "inventory"."stock_photo" p WHERE p."file_id" = ANY(${ids}::uuid[])`).map((row) => row.id));
   // A Memo Receive photo is accepted only when master confirmed it belongs to this line's own Memo Stock / lot (From Stock lines only).
-  const refAllowed = (line: { source?: string; memoStockId?: string | null; lotKey?: string | null }, id: string) => line.source === "STOCK" && refOk.has(`${id}|${line.memoStockId ?? ""}|${!line.memoStockId ? (line.lotKey ?? "") : ""}`);
+  // Tester list 2026-12 #2: own stock photos on any stock-backed line; a From Reserve / From Memo Out line may reference its source line's photos.
+  const refAllowed = (line: SalePhotoLine, id: string) => {
+    const key = photoRefKey(line, id);
+    return key !== null && (stockPhotos.has(id) || refOk.has(key));
+  };
   const fieldErrors = lines.flatMap((line, index) => line.photoIds.flatMap((id, position) => (ok.has(id) || refAllowed(line, id) ? [] : [{ path: `lines.${index}.photoIds.${position}`, code: "invalid_photo" }])));
   if (fieldErrors.length > 0) throw new AppError(422, "SALE_PHOTO_INVALID", { fieldErrors: fieldErrors.slice(0, 50) });
 }
 export const SALE_PHOTO_SOURCE = "sale-line";
+
+export type SalePhotoLine = { photoIds: readonly string[]; source?: string; memoStockId?: string | null; lotKey?: string | null; reserveLineId?: string | null; memoOutLineId?: string | null };
+
+/** The key master confirms a referenced photo under (inventory-internal `photoRefKey`); null on a line that references nothing. */
+export function photoRefKey(line: SalePhotoLine, id: string): string | null {
+  if (line.source === "STOCK") return `${id}|${line.memoStockId ?? ""}|${!line.memoStockId ? (line.lotKey ?? "") : ""}`;
+  if (line.source === "RESERVE" && line.reserveLineId) return `${id}|R|${line.reserveLineId}`;
+  if (line.source === "MEMO_OUT" && line.memoOutLineId) return `${id}|O|${line.memoOutLineId}`;
+  return null;
+}
 
 /** Running number per numbering row: max + 1 under a transaction advisory lock (ADR-0052 D10 / ADR-0054 D10). */
 export async function nextRunningNo(tx: { $queryRaw: Tx["$queryRaw"] }, numbering: { id: string; startNo: number } | null, lock: boolean): Promise<number> {

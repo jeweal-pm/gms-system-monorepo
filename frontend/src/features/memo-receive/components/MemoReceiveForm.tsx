@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
+import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, removeRowsConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import { useEffect, useMemo, useState } from "react";
 import { useApprovalSetting, useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { DAYBOOK } from "@/features/trade-document/daybook/model";
@@ -34,7 +34,7 @@ import { DocumentKindContext } from "@/features/quotation/document-kind";
 import { calculateTotals } from "@/features/quotation/lib/calculate";
 import { emptyLine, newKey, refillCountAfterRemove, refillsRowOnRemove } from "@/features/quotation/lib/defaults";
 import { LinePhotoContext, type LinePhotoTarget } from "@/features/quotation/options-context";
-import { isFilledLine } from "@/features/quotation/schema";
+import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
 import { invalidSaveMessage, lineErrorMessages, type LineErrors } from "@/features/trade-document/document-form";
 import {
   fromMemoReceive,
@@ -286,9 +286,12 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
     return lineArray.fields.length;
   };
 
-  const removeRow = (index: number) => {
-    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
-    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+  const removeRow = async (index: number) => {
+    // Owner 2026-12-24: a row with details asks first; the last row is never removed (it is cleared instead).
+    const target = lines[index] as QuotationLine | undefined;
+    if (target && isFilledLine(target) && !(await confirm(removeRowsConfirm([index + 1])))) return;
+    // Owner 2026-12-15: the rows below move up. Owner 2026-12-24: no blank row is added back, except when the last
+    // row is removed (it becomes a blank row: the table keeps one row, MIN_ROWS).
     const refill = refillsRowOnRemove(lines.length);
     const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
@@ -313,9 +316,10 @@ export function MemoReceiveForm({ initial, deleted: initialDeleted = null, flow:
     }
   };
 
-  const removeChecked = () => {
+  const removeChecked = async () => {
     const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
-    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    if (indexes.some((i) => isFilledLine(lines[i] as QuotationLine)) && !(await confirm(removeRowsConfirm(indexes.map((i) => i + 1))))) return;
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps at least MIN_ROWS rows.
     const refill = refillCountAfterRemove(lines.length, indexes.length);
     lineArray.remove(indexes);
     for (let i = 0; i < refill; i++) lineArray.append(emptyLine());

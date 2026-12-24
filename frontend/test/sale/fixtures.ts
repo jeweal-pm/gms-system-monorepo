@@ -15,7 +15,7 @@ export const MEMO_OUT_LINE = "55555555-5555-4555-8555-555555555555";
 /** `GET /sale/memo-out-lines` row (sale SA rev 2 `MemoOutLineRef`): 3 sent, 1 returned, 0 sold → 2 outstanding. */
 export const memoOutLine = (patch: Partial<SaleMemoOutLineRef> = {}): SaleMemoOutLineRef => ({
   memoOutLineId: MEMO_OUT_LINE, memoOutId: ID, memoOutNo: "MO-26120004", memoOutDate: "2026-12-01", dueDate: "2026-12-20",
-  stockKind: "OWN_STOCK", stockId: "260021", lotKey: "", stockCount: null, priceUnit: "PER_CT",
+  stockKind: "OWN_STOCK", stockId: "260021", lotKey: "", stockCount: null, priceUnit: "PER_CT", photoIds: [],
   sentPcs: 3, sentWeightCt: "2.100", returnedPcs: 1, returnedWeightCt: "0.700", soldPcs: 0, soldWeightCt: "0.000", outstandingPcs: 2, outstandingWeightCt: "1.400",
   unitPrice: "1000.0000", netUnitPrice: "950.5000",
   stoneCode: "SP-RD", stone: "Sapphire", shape: "Round", size: "5 mm", color: "Blue", clarity: "VS", cutting: "Good", quality: "AA",

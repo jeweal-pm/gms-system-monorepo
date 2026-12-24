@@ -14,6 +14,11 @@ import { fake, prismaError, resetFake, seedRow } from "../partner-shared/prisma-
  */
 
 vi.mock("../../src/database/prisma-client", async () => (await import("../partner-shared/prisma-fake")).prismaModule);
+// Tester list 2026-12 #1: the usage lookup (catalog SQL + inventory) is covered in test/partner-shared/master-usage.test.ts.
+const usage = vi.hoisted(() => ({ inUse: false, checks: [] as unknown[] }));
+vi.mock("../../src/common/master-usage", () => ({
+  assertNotInUse: vi.fn(async (checks: unknown[], inUse: () => unknown) => { usage.checks.push(...checks); if (usage.inUse) throw inUse(); }),
+}));
 
 const ACTOR = "user-1";
 const ID = "0b9f3c4e-1d2a-4b3c-8d4e-5f6a7b8c9d0e";
@@ -24,6 +29,8 @@ let service: CustomerService;
 
 beforeEach(() => {
   resetFake();
+  usage.inUse = false;
+  usage.checks = [];
   vi.useRealTimers();
   service = new CustomerService();
 });
@@ -291,6 +298,19 @@ describe("delete", () => {
   it("UT-CUS-P46 maps a database outage on delete to 503", async () => {
     fake.failWith = prismaError("P1017");
     expect(await failure(service.delete(ACTOR, "0b9f3c4e-1d2a-4b3c-8d4e-5f6a7b8c9d0e"))).toMatchObject({ status: 503, code: "PARTNER_UNAVAILABLE" });
+  });
+
+  it("UT-CUS-IU1 refuses a customer a document or stock still names with 409 CUSTOMER_IN_USE and keeps it", async () => {
+    const { id } = await service.create(ACTOR, create());
+    usage.inUse = true;
+    expect(await failure(service.delete(ACTOR, id))).toMatchObject({ status: 409, code: "CUSTOMER_IN_USE" });
+    expect(usage.checks).toEqual([["customer", id]]);
+    expect(fake.tables.customer.has(id)).toBe(true);
+  });
+
+  it("UT-CUS-IU2 maps a restricting foreign key on delete (P2003) to 409 CUSTOMER_IN_USE", async () => {
+    fake.failWith = prismaError("P2003");
+    expect(await failure(service.delete(ACTOR, ID))).toMatchObject({ status: 409, code: "CUSTOMER_IN_USE" });
   });
 });
 

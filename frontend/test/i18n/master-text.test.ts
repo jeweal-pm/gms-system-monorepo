@@ -54,6 +54,8 @@ describe("master, document setup and approve text (FE-I18N-004)", () => {
     expect(th("Manual code")).toBe("กำหนดรหัสเอง");
     expect(th("Code Name is required")).toBe("กรุณากรอกรหัส");
     expect(th(mapDeleteError(new Error("x"), "Stone Group").message)).toBe("ลบไม่สำเร็จ ลองอีกครั้ง");
+    // Tester list 2026-12 #1: the in-use refusals of customer / vendor / location read in Thai.
+    for (const name of ["customer", "vendor", "location", "shape"]) expect(th(`This ${name} is used by other records. Turn off Active instead.`)).toMatch(/มีข้อมูลอื่นใช้อยู่ ให้ปิด ใช้งาน แทน$/);
     expect(th("Blue")).toBe("Blue");
     expect(th("SAFE1111")).toBe("SAFE1111");
   });

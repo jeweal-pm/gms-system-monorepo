@@ -217,6 +217,8 @@ type MapperOptions = {
   codeKeyMarker: string;
   notFound: () => HttpException;
   codeTaken: () => HttpException;
+  /** Tester list 2026-12 #1: a restricting foreign key on delete (a document still names the record) → `<ENTITY>_IN_USE`. */
+  inUse?: () => HttpException;
 };
 
 /**
@@ -225,7 +227,7 @@ type MapperOptions = {
  * P2025 → `notFound`; connection/pool/timeout → 503 + `<entity>.db_unavailable`;
  * anything else (including partner HTTP exceptions) is returned unchanged.
  */
-export function persistenceErrorMapper({ entity, logContext, codeKeyMarker, notFound, codeTaken }: MapperOptions) {
+export function persistenceErrorMapper({ entity, logContext, codeKeyMarker, notFound, codeTaken, inUse }: MapperOptions) {
   const logger = new Logger(logContext);
   return (error: unknown, operation: string): unknown => {
     const code = prismaCode(error);
@@ -235,6 +237,7 @@ export function persistenceErrorMapper({ entity, logContext, codeKeyMarker, notF
       return partnerException("INTERNAL_SERVER_ERROR", HttpStatus.INTERNAL_SERVER_ERROR);
     }
     if (code === "P2025") return notFound();
+    if (code === "P2003" && operation === "delete" && inUse) return inUse();
     if (isPrismaUnavailable(error)) {
       logger.warn({ event: `${entity}.db_unavailable`, operation, prismaCode: code ?? "driver" });
       return partnerException("PARTNER_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);

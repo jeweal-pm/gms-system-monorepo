@@ -78,6 +78,9 @@ describe("picker rows (UT-PU-B04)", () => {
       status: "PARTLY_PURCHASED", availablePcs: 7, availableWeightCt: "2.800", purchasedWeightCt: "1.200", amount: "630.00",
     });
     expect(toPurchaseOrderLineRow(poRow({ purchased_pcs: 0, purchased_weight_ct: D("0.001") })).status).toBe("PARTLY_PURCHASED");
+    // Owner 2026-12-24: the PO line's photos (≤ 5, in order) come with the row; none → [].
+    expect(toPurchaseOrderLineRow(poRow({ photo_ids: ["f1", "f2", "f3", "f4", "f5", "f6"] })).photoIds).toEqual(["f1", "f2", "f3", "f4", "f5"]);
+    expect(toPurchaseOrderLineRow(poRow()).photoIds).toEqual([]);
     expect(toPurchaseOrderLineRow(poRow({ unit_price: D("33.33"), discount_type: "NONE", discount_value: D("0"), pcs: 3, amount: D("99.99") })).netUnitPrice).toBe("33.33");
   });
 });

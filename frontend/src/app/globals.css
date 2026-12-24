@@ -153,9 +153,12 @@
 * { box-sizing: border-box; }
 /*
  * Owner 2026-12-18: no rubber-band bounce (iOS / iPadOS / macOS Safari) and no swipe-to-go-back while a table scrolls
- * sideways. Every scroll box stops at its edge instead of stretching the page or the table and springing back.
+ * sideways. The page never bounces; a table that scrolls sideways stops at its left / right edge.
+ * Owner 2026-12-24: NOT on every element — a cell with overflow: hidden is a scroll container too, and "none" there swallowed the
+ * mouse wheel, so the item table did not scroll up / down over its unlocked columns. Vertical scrolling chains normally.
  */
-html, body, * { overscroll-behavior: none; }
+html, body { overscroll-behavior: none; }
+.overflow-auto, .overflow-x-auto, .overflow-scroll, .overflow-x-scroll { overscroll-behavior-x: none; }
 body { margin: 0; background: var(--color-gms-page); color: var(--gms-ink); font-family: var(--font-sans); font-size: var(--text-gms-body); line-height: var(--text-gms-body--line-height); }
 /* QA 2026-11-30 (TC-50): in the base layer, so a button's or field's own font-size / font-weight classes apply. */
 @layer base { button, input, select, textarea { font: inherit; } }

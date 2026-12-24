@@ -12,7 +12,7 @@ import type { LoadMode, LoadOut, PriceUnit, PurchaseLineRef, StoneAttrs } from "
  *   unit cost = net unit price × the PU's rate (`unitCostBase`, from the server). A row's cost = Σ of its sources; the
  *   merged row's unit is per ct unless every source is per pcs (Q-LS-27); its price = cost ÷ basis.
  * - Merge details and photos come from the source with the highest company-currency amount per piece (Q-LS-27).
- * - Stock Price and Sale Price are required and start empty (owner Q-LS-13); Location is required and starts empty
+ * - Stock Price and Sale Price are required; Stock Price starts at the PU price (owner 2026-12-24), Sale Price empty (Q-LS-13); Location is required and starts empty
  *   (owner Q-LS-28, ADR-0053: a Location Master name).
  */
 
@@ -173,7 +173,10 @@ export function attrsOf(ref: StoneAttrs): StoneAttrs {
   };
 }
 
-/** A NONE / SPLIT row for one line: its remaining quantity, its details; Location, Stock Price and Sale Price empty. */
+/** Owner 2026-12-24: Stock Price starts at the PU price (company currency, per the row's unit, 2 dp); still editable. */
+export const defaultStockPrice = (unitCost: Dec | string) => toFixed(round(typeof unitCost === "string" ? dec(unitCost) : unitCost, MONEY_PLACES), MONEY_PLACES);
+
+/** A NONE / SPLIT row for one line: its remaining quantity, its details and the PU price as Stock Price; Location and Sale Price empty. */
 export function rowForLine(ref: PurchaseLineRef, photoIds: readonly string[] = []): LoadRowValues {
   return {
     key: newRowKey(),
@@ -186,7 +189,7 @@ export function rowForLine(ref: PurchaseLineRef, photoIds: readonly string[] = [
     parcel: "",
     attrs: attrsOf(ref),
     priceUnit: ref.priceUnit,
-    stockPrice: "",
+    stockPrice: defaultStockPrice(ref.unitCostBase),
     salePrice: "",
     itemNote: ref.itemNote,
     photoIds: photoIds.slice(0, PHOTO_MAX),
@@ -203,6 +206,7 @@ export function mergedRow(refs: readonly PurchaseLineRef[], photosByLine: Readon
     pcs: String(summary.pcs),
     weightCt: toFixed(summary.weightCt, WEIGHT_PLACES),
     priceUnit: summary.unit,
+    stockPrice: defaultStockPrice(summary.price),
   };
 }
 
@@ -261,7 +265,7 @@ export function addSplitChild(values: LoadFormValues, purchaseLineId: string): L
     stockId: "",
     location: "",
     parcel: "",
-    stockPrice: template?.stockPrice ?? "",
+    stockPrice: template?.stockPrice ?? defaultStockPrice(ref.unitCostBase),
     salePrice: template?.salePrice ?? "",
     pcs: String(rest.pcs),
     weightCt: toFixed(rest.weightCt, WEIGHT_PLACES),

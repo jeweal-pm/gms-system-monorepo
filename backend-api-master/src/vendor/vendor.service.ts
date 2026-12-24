@@ -5,7 +5,8 @@ import { addressDetail, listPage, nextPartnerCode, scalarData, scalarDetail, SCA
 import { COUNTRY_OPTIONS } from "../common/reference-data";
 import { currencyOptions, isCurrencyAllowed } from "../currency/currency-directory";
 import { prisma } from "../database/prisma-client";
-import { mapPersistenceError, vendorNotFound, vendorStale } from "./vendor.errors";
+import { assertNotInUse } from "../common/master-usage";
+import { mapPersistenceError, vendorInUse, vendorNotFound, vendorStale } from "./vendor.errors";
 import type { ListQuery, UpdateVendorInput, VendorInput } from "./vendor.schemas";
 
 /**
@@ -138,9 +139,13 @@ export class VendorService {
     }
   }
 
-  /** Hard delete, always allowed; addresses cascade (D-V05). Repeat delete returns 404. */
+  /**
+   * Hard delete; addresses cascade (D-V05). Repeat delete returns 404. Tester list 2026-12 #1: refused with VENDOR_IN_USE
+   * while any master document (restricting FK), Memo Stock or inventory Load to Stock / stock names the vendor.
+   */
   async delete(actorId: string, id: string) {
     let count: number;
+    await assertNotInUse([["vendor", id]], vendorInUse);
     try {
       ({ count } = await prisma.vendor.deleteMany({ where: { id } }));
     } catch (error) {

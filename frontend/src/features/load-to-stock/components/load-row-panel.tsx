@@ -33,7 +33,7 @@ const PART_FIELDS: Record<StonePart, { label: string; list: StoneList }> = {
 /**
  * L-09 row panel "More" (FE-LS-008, M-01…M-12), owner 2026-11-24: the Quotation row editor's frame and sections, docked
  * beside the Item card (ItemEditorDock). Info (Stock ID, Lot, Location *), Stone, Stone Quality, Certificate, Quantity &
- * Price (Price = read-only PU cost, Stock Price * and Sale Price * start empty, owner Q-LS-13; Pcs / Weight locked in
+ * Price (Price = read-only PU cost, Stock Price * starts at the PU price (owner 2026-12-24), Sale Price * empty (Q-LS-13); Pcs / Weight locked in
  * Merge), ≤ 5 photos and the note. Remove row / Close / Next row. Parcel is not shown (owner 2026-11-24).
  */
 export function LoadRowPanel({ row, index, total, values, options, currency, readOnly, errors, onChange, onPrev, onNext, onRemove, onClose }: {
