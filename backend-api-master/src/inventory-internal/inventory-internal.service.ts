@@ -10,6 +10,7 @@ import { activeLocationOptions } from "../location-master/location-master.servic
 import { stoneLineOptions } from "../quotation/quotation.service";
 import { createPhotoStore, sizeGuard, PHOTO_MAX_BYTES } from "../quotation/quotation-photo.storage";
 import { LINE_PHOTO_DOCUMENTS } from "../trade-document/line-photos";
+import { MEMO_RECEIVE_PHOTO_FILE_SOURCE, PURCHASE_ORDER_PHOTO_FILE_SOURCE } from "../trade-document/memo-photo-ref";
 // Through memo-out.service (as memo-out-return): importing customer-stock-document first closes the
 // customer-stock-document → memo-stock → memo-receive → memo-out-return → memo-out cycle before the class exists.
 import { customerDocumentOptions } from "../trade-document/memo-out.service";
@@ -252,7 +253,8 @@ export class InventoryInternalService {
         FROM "partner"."purchase_line" l
         JOIN "partner"."purchase" p ON p."id" = l."purchase_id" AND p."status" = 'APPROVED' AND p."deleted_at" IS NULL
         LEFT JOIN "partner"."purchase_line_photo" ph ON ph."line_id" = l."id"
-        LEFT JOIN "partner"."stored_files" f ON f."id" = ph."file_id" AND f."status" = 'ready' AND f."source_type" = ${PURCHASE_PHOTO.source}
+        LEFT JOIN "partner"."stored_files" f ON f."id" = ph."file_id" AND f."status" = 'ready'
+          AND f."source_type" IN (${PURCHASE_PHOTO.source}, ${MEMO_RECEIVE_PHOTO_FILE_SOURCE}, ${PURCHASE_ORDER_PHOTO_FILE_SOURCE})
         WHERE l."id" = ${lineId}::uuid
         ORDER BY ph."position"`);
       if (rows.length === 0) throw partnerException("NOT_FOUND", HttpStatus.NOT_FOUND);
@@ -269,7 +271,8 @@ export class InventoryInternalService {
    * Owner 2026-11-24: the bytes of a Memo Receive photo that a Sale line references (Sale lives in inventory and cannot see master files).
    * The file must be a photo of the Memo Stock / lot the caller names (checked here, never trusted), ready, ≤ PHOTO_MAX_BYTES; streamed.
    */
-  async memoPhotoContent(fileId: string, ref: { memoStockId: string | null; lotKey: string | null }): Promise<{ contentType: string; size: number; sha256: string; stream: Readable }> {
+  async memoPhotoContent(fileId: string, ref: { memoStockId: string | null; lotKey: string | null; reserveLineId?: string | null; memoOutLineId?: string | null }): Promise<{ contentType: string; size: number; sha256: string; stream: Readable }> {
+    if (ref.reserveLineId || ref.memoOutLineId) return this.linePhotoContent(fileId, ref.reserveLineId ? { table: "reserve_line_photo", lineId: ref.reserveLineId } : { table: "memo_out_line_photo", lineId: ref.memoOutLineId! });
     if (!ref.memoStockId && !ref.lotKey) throw partnerException("NOT_FOUND", HttpStatus.NOT_FOUND);
     const file = await this.read("memo_photo_content", async () => {
       const rows = await prisma.$queryRaw<{ object_key: string; content_type: string; sha256: string }[]>(Prisma.sql`
@@ -292,11 +295,45 @@ export class InventoryInternalService {
     return { contentType: file.content_type, size, sha256: file.sha256, stream: opened.stream.pipe(sizeGuard(size)) };
   }
 
+  /**
+   * Tester list 2026-12 #2 (owner 2026-12-24): the bytes of a photo of the Reserve / Memo Out line a Sale row was picked from. The
+   * file must be linked to that line (checked here, never trusted) and ready; it is read from the store of the document that uploaded
+   * it (the line's own upload, or a Memo Receive photo the line referenced). Streamed, ≤ PHOTO_MAX_BYTES.
+   */
+  private async linePhotoContent(fileId: string, ref: { table: "reserve_line_photo" | "memo_out_line_photo"; lineId: string }): Promise<{ contentType: string; size: number; sha256: string; stream: Readable }> {
+    const stores: Record<string, string> = { "reserve.line-photo": "reserve-photo", "memo_out.line-photo": "memo-out-photo", [MEMO_RECEIVE_PHOTO_FILE_SOURCE]: "memo-receive-photo" };
+    const file = await this.read("line_photo_content", async () => {
+      const rows = await prisma.$queryRaw<{ object_key: string; content_type: string; sha256: string; source_type: string }[]>(Prisma.sql`
+        SELECT f."object_key", f."content_type", f."sha256", f."source_type" FROM "partner"."stored_files" f
+        WHERE f."id" = ${fileId}::uuid AND f."status" = 'ready' AND f."bucket" = 'files'
+          AND EXISTS (SELECT 1 FROM ${Prisma.raw(`"partner"."${ref.table}"`)} p WHERE p."file_id" = f."id" AND p."line_id" = ${ref.lineId}::uuid)
+        LIMIT 1`);
+      return rows[0] ?? null;
+    });
+    const module = file ? stores[file.source_type] : undefined;
+    if (!file || !module) throw partnerException("NOT_FOUND", HttpStatus.NOT_FOUND);
+    let opened: { size: number; stream: Readable } | null;
+    try {
+      opened = await createPhotoStore(module).open(file.object_key);
+    } catch {
+      opened = null;
+    }
+    if (!opened) throw partnerException("NOT_FOUND", HttpStatus.NOT_FOUND);
+    const size = Math.min(opened.size, PHOTO_MAX_BYTES);
+    return { contentType: file.content_type, size, sha256: file.sha256, stream: opened.stream.pipe(sizeGuard(size)) };
+  }
+
+  /**
+   * Owner 2026-12-24: a Purchase line's photos include those it references from its PO line or Memo Stock (no copy), so Load to
+   * Stock copies them too. Each is still served only while a line of an approved, live Purchase links it; its bytes come from
+   * the store of the document that uploaded it.
+   */
   async fileContent(fileId: string): Promise<{ contentType: string; size: number; sha256: string; stream: Readable }> {
     const file = await this.read("file_content", async () => {
-      const rows = await prisma.$queryRaw<{ object_key: string; content_type: string; size_bytes: bigint; sha256: string }[]>(Prisma.sql`
-        SELECT f."object_key", f."content_type", f."size_bytes", f."sha256" FROM "partner"."stored_files" f
-        WHERE f."id" = ${fileId}::uuid AND f."status" = 'ready' AND f."source_type" = ${PURCHASE_PHOTO.source} AND f."bucket" = 'files'
+      const rows = await prisma.$queryRaw<{ object_key: string; content_type: string; size_bytes: bigint; sha256: string; source_type: string }[]>(Prisma.sql`
+        SELECT f."object_key", f."content_type", f."size_bytes", f."sha256", f."source_type" FROM "partner"."stored_files" f
+        WHERE f."id" = ${fileId}::uuid AND f."status" = 'ready' AND f."bucket" = 'files'
+          AND f."source_type" IN (${PURCHASE_PHOTO.source}, ${MEMO_RECEIVE_PHOTO_FILE_SOURCE}, ${PURCHASE_ORDER_PHOTO_FILE_SOURCE})
           AND EXISTS (SELECT 1 FROM "partner"."purchase_line_photo" ph JOIN "partner"."purchase_line" l ON l."id" = ph."line_id"
             JOIN "partner"."purchase" p ON p."id" = l."purchase_id" WHERE ph."file_id" = f."id" AND p."status" = 'APPROVED' AND p."deleted_at" IS NULL)
         LIMIT 1`);
@@ -305,7 +342,8 @@ export class InventoryInternalService {
     if (!file) throw partnerException("NOT_FOUND", HttpStatus.NOT_FOUND);
     let opened: { size: number; stream: Readable } | null;
     try {
-      opened = await this.photos.open(file.object_key);
+      const store = file.source_type === MEMO_RECEIVE_PHOTO_FILE_SOURCE ? createPhotoStore("memo-receive-photo") : file.source_type === PURCHASE_ORDER_PHOTO_FILE_SOURCE ? createPhotoStore("purchase-order-photo") : this.photos;
+      opened = await store.open(file.object_key);
     } catch {
       opened = null;
     }

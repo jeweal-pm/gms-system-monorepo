@@ -110,7 +110,7 @@ describe("memo receive line photos (SA-MR-15/16)", () => {
       status: vi.fn(),
     });
     await controllerFor(["memo-receive:VIEW"]).read({} as Request, PHOTO_ID, response as unknown as Response);
-    expect(db.findWhere[0]).toEqual({ id: PHOTO_ID, sourceType: "memo_receive.line-photo", status: "ready" });
+    expect(db.findWhere[0]).toEqual({ id: PHOTO_ID, sourceType: { in: ["memo_receive.line-photo", "inventory.stock-photo"] }, status: "ready" });
     expect(headers).toMatchObject({
       "cache-control": "private, max-age=31536000, immutable", "content-type": "image/png", "content-length": "3", "content-disposition": "inline",
       "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox",

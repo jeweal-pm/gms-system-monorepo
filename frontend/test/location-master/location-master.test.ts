@@ -51,6 +51,8 @@ describe("UT-LM-01 form schema and values", () => {
     expect(mapSaveError(new Error("raw"))).toEqual({ fieldErrors: [], formError: "Couldn't save. Try again." });
     expect(mapDeleteError(gatewayError({ domainCode: "LOCATION_NOT_FOUND", httpStatus: 404 }))).toEqual({ kind: "gone", message: "This location was already deleted." });
     expect(mapDeleteError(gatewayError({ domainCode: "LOCATION_CHANGED", httpStatus: 409 }))).toMatchObject({ kind: "dialog", stale: true });
+    // Tester list 2026-12 #1: a document or stock still names it.
+    expect(mapDeleteError(gatewayError({ domainCode: "LOCATION_IN_USE", httpStatus: 409 }))).toEqual({ kind: "dialog", message: "This location is used by other records. Turn off Active instead." });
   });
 });
 

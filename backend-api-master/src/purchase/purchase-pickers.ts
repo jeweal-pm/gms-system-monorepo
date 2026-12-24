@@ -36,6 +36,8 @@ export function decodePurchaseOrderLineCursor(value: string): { docDate: string;
 
 type PoLineRow = {
   id: string;
+  /** Owner 2026-12-24: the PO line's photo file ids in order (a purchase row picked from it references them). */
+  photo_ids?: string[] | null;
   position: number;
   stone_code_id: string | null;
   stone_code_snapshot: string;
@@ -106,7 +108,8 @@ export async function purchaseOrderLines(input: PurchaseOrderLinesInput) {
         SELECT l.id::text AS id, l.position, l.stone_code_id::text AS stone_code_id, l.stone_code_snapshot, l.stone, l.shape, l.size, l.color, l.clarity,
           l.cutting, l.quality, l.lot, l.location, l.cer_type, l.cer_no, l.item_note, l.pcs, l.weight_ct, l.purchased_pcs, l.purchased_weight_ct,
           l.price_unit, l.unit_price, l.discount_type, l.discount_value, l.amount,
-          d.id::text AS po_id, d.doc_no, d.doc_date, d.due_date, d.ref, d.currency_code, to_char(d.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS created_at_text
+          d.id::text AS po_id, d.doc_no, d.doc_date, d.due_date, d.ref, d.currency_code, to_char(d.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS created_at_text,
+          ARRAY(SELECT p.file_id::text FROM "partner"."purchase_order_line_photo" p WHERE p.line_id = l.id ORDER BY p.position LIMIT 5) AS photo_ids
         FROM ${from}
         WHERE ${Prisma.join(page, " AND ")}
         ORDER BY d.doc_date DESC, d.created_at DESC, d.id DESC, l.position ASC
@@ -156,6 +159,8 @@ export function toPurchaseOrderLineRow(row: PoLineRow) {
     cerType: row.cer_type,
     cerNo: row.cer_no,
     itemNote: row.item_note,
+    // Owner 2026-12-24 ("รูปภาพที่อัปโหลดใน PO ไม่แสดงใน PU"): the PO line's photos, referenced by the purchase row (no copy).
+    photoIds: (row.photo_ids ?? []).slice(0, 5),
     orderedPcs: Number(row.pcs),
     orderedWeightCt: dec(row.weight_ct).toFixed(3),
     purchasedPcs,

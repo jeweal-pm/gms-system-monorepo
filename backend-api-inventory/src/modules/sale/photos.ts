@@ -67,22 +67,31 @@ export class SalePhotoService {
  * to that stock. Streamed (never buffered), image types only, <= 5 MiB, bounded by the master client timeout.
  */
 /** Picker preview: `?lotKey=M…` / `?memoStockId=` of a row not saved yet; master still checks the file belongs to that lot / stock. */
-export function previewRefFromQuery(query: Record<string, string | undefined>): { memoStockId: string | null; lotKey: string | null } | undefined {
-  const memoStockId = query.memoStockId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.memoStockId) ? query.memoStockId.toLowerCase() : null;
+export type PhotoRefQuery = { memoStockId: string | null; lotKey: string | null; reserveLineId?: string | null; memoOutLineId?: string | null };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOrNull = (value: string | undefined) => (value && UUID.test(value) ? value.toLowerCase() : null);
+
+export function previewRefFromQuery(query: Record<string, string | undefined>): PhotoRefQuery | undefined {
+  const memoStockId = uuidOrNull(query.memoStockId);
   const lotKey = query.lotKey && /^M[LS][0-9a-f-]{32,36}$/.test(query.lotKey) ? query.lotKey : null;
-  return memoStockId || lotKey ? { memoStockId, lotKey } : undefined;
+  // Tester list 2026-12 #2: an unsaved From Reserve / From Memo Out row names its source line.
+  const reserveLineId = uuidOrNull(query.reserveLineId);
+  const memoOutLineId = uuidOrNull(query.memoOutLineId);
+  return memoStockId || lotKey || reserveLineId || memoOutLineId ? { memoStockId, lotKey, reserveLineId, memoOutLineId } : undefined;
 }
 
-export async function openReferencedMemoPhoto(db: Db, master: MasterApi, id: string, requestId: string, preview?: { memoStockId: string | null; lotKey: string | null }): Promise<{ contentType: string; size: number; stream: Readable }> {
-  const [linked] = await db.$queryRaw<{ memo_stock_id: string | null; lot_key: string | null }[]>`
-    SELECT l."memo_stock_id", l."lot_key" FROM "inventory"."sale_line_ref_photo" r
+export async function openReferencedMemoPhoto(db: Db, master: MasterApi, id: string, requestId: string, preview?: PhotoRefQuery): Promise<{ contentType: string; size: number; stream: Readable }> {
+  const [linked] = await db.$queryRaw<{ memo_stock_id: string | null; lot_key: string | null; reserve_line_id: string | null; memo_out_line_id: string | null }[]>`
+    SELECT l."memo_stock_id", l."lot_key", CASE WHEN l."source" = 'RESERVE' THEN l."reserve_line_id"::text END AS "reserve_line_id",
+      CASE WHEN l."source" = 'MEMO_OUT' THEN l."memo_out_line_id"::text END AS "memo_out_line_id"
+    FROM "inventory"."sale_line_ref_photo" r
     JOIN "inventory"."sale_line" l ON l."id" = r."line_id" JOIN "inventory"."sale" s ON s."id" = l."sale_id"
     WHERE r."file_id" = ${id}::uuid AND NOT s."provisional" LIMIT 1`;
-  const ref = linked ?? (preview ? { memo_stock_id: preview.memoStockId, lot_key: preview.lotKey } : undefined);
-  if (!ref || (!ref.memo_stock_id && !ref.lot_key)) throw new AppError(404, "PHOTO_NOT_FOUND");
+  const ref = linked ?? (preview ? { memo_stock_id: preview.memoStockId, lot_key: preview.lotKey, reserve_line_id: preview.reserveLineId ?? null, memo_out_line_id: preview.memoOutLineId ?? null } : undefined);
+  if (!ref || (!ref.memo_stock_id && !ref.lot_key && !ref.reserve_line_id && !ref.memo_out_line_id)) throw new AppError(404, "PHOTO_NOT_FOUND");
   let answer;
   try {
-    answer = await master.saleMemoPhoto(id, { memoStockId: ref.memo_stock_id, lotKey: ref.lot_key }, { requestId });
+    answer = await master.saleMemoPhoto(id, { memoStockId: ref.memo_stock_id, lotKey: ref.lot_key, reserveLineId: ref.reserve_line_id, memoOutLineId: ref.memo_out_line_id }, { requestId });
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(503, "MASTER_UNAVAILABLE", undefined, { "Retry-After": "5" });

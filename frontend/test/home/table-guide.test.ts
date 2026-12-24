@@ -4,7 +4,7 @@ import { COLUMN_TONE, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-d
 
 /** UT-TBL-01 (owner table guide 2026-11-27): transaction table rows, states and column groups. */
 describe("transaction table guide", () => {
-  const css = readFileSync("src/app/globals.css", "utf8");
+  const css = readFileSync("src/app/globals.css", "utf8").replace(/\r\n/g, "\n"); // a Windows checkout (core.autocrlf) has CRLF
 
   it("rows are 56px with 8px padding, centred; the header is #E9EDED and 56px", () => {
     expect(TABLE_HEAD).toContain("bg-[#E9EDED]");
@@ -45,7 +45,7 @@ describe("item table headers never wrap", () => {
 
 /** UT-TBL-03 (owner 2026-11-30): Amount and More stay pinned on the right while the table scrolls sideways. */
 describe("pinned Amount / More columns", () => {
-  const css = readFileSync("src/app/globals.css", "utf8");
+  const css = readFileSync("src/app/globals.css", "utf8").replace(/\r\n/g, "\n"); // a Windows checkout (core.autocrlf) has CRLF
   it("the pinned group's left edge carries the locked-column shadow in body and header (owner 2026-12-16)", () => {
     const edge = "inset 1px 0 0 #EDEDED, -6px 0 12px -2px rgba(16, 40, 40, 0.14)";
     expect(css).toContain(`.gms-end2, .gms-end-solo, .gms-lock-edge { --gms-lock-shadow: ${edge}; }`);

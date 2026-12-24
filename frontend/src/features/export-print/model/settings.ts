@@ -8,7 +8,8 @@ export type Variant = "document" | "report" | "fixed";
 export type Paper = "A4" | "LETTER";
 export type Orientation = "portrait" | "landscape";
 
-export type ColumnOption = { key: string; label: string; on: boolean; locked?: boolean };
+/** `group` / `name`: the two parts of a grouped label ("Balance" + "Pcs"), so each part can be translated. */
+export type ColumnOption = { key: string; label: string; on: boolean; locked?: boolean; group?: string; name?: string };
 export type IncludeOption = { key: string; label: string; description: string; on: boolean };
 
 export type TargetDef = {

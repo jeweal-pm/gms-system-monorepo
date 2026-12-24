@@ -5,7 +5,13 @@ import type { ListQuery } from "../common/partner-schemas";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
 import { OPTION_KEY, isSimpleKind, type OptionKind, type StoneKind } from "./stone-master.kinds";
-import { mapStoneError, stoneChanged, stoneNotFound, stoneReferenceInvalid } from "./stone-master.errors";
+import { assertNotInUse, type UsageField } from "../common/master-usage";
+import { mapStoneError, stoneChanged, stoneInUse, stoneNotFound, stoneReferenceInvalid } from "./stone-master.errors";
+
+/** The document / stock column that copies each kind's name (tester list 2026-12 #1). */
+const USAGE_FIELD_OF: Partial<Record<StoneKind, UsageField>> = {
+  "stone-name": "stone", shape: "shape", size: "size", color: "color", clarity: "clarity", cutting: "cutting", quality: "quality",
+};
 import type { OptionsQuery, ShapeInput, SimpleInput, StoneCodeInput, StoneNameInput } from "./stone-master.schemas";
 import { buildAutoCode, sizePartCode, STONE_CODE_PATTERN, type PartKey } from "./stone-code";
 
@@ -274,6 +280,7 @@ export class StoneMasterService {
   /** SA-SM-06: a referenced row cannot be deleted (FK RESTRICT → STONE_MASTER_IN_USE). */
   async delete(kind: StoneKind, actorId: string, id: string) {
     let count: number;
+    await this.assertUnused(kind, id);
     try {
       ({ count } = await delegate(prisma, kind).deleteMany({ where: { id } }));
     } catch (error) {
@@ -282,6 +289,24 @@ export class StoneMasterService {
     if (count === 0) throw stoneNotFound();
     this.logger.log({ event: "stone_master.deleted", actorId, kind, id });
     return { ok: true as const };
+  }
+
+  /**
+   * Tester list 2026-12 #1 (reference: Tiara): documents and stock copy the stone attributes as the master name and keep
+   * the Stone Code id, so a record any of them still names is STONE_MASTER_IN_USE (a group is only used through its
+   * stone names, which the restricting FK already covers). A missing record falls through to the 404 of the delete.
+   */
+  private async assertUnused(kind: StoneKind, id: string) {
+    if (kind === "stone-code") return assertNotInUse([["stoneCode", id]], stoneInUse);
+    const field = USAGE_FIELD_OF[kind];
+    if (!field) return;
+    let row: { name: string } | undefined;
+    try {
+      [row] = (await delegate(prisma, kind).findMany({ where: { id }, select: { name: true }, take: 1 })) as unknown as { name: string }[];
+    } catch (error) {
+      throw mapStoneError(error, "delete");
+    }
+    if (row) await assertNotInUse([[field, row.name]], stoneInUse);
   }
 
   /** SA-SM-08: active options per kind plus the selected `include` ids, ≤ 1,000 each, by code. */

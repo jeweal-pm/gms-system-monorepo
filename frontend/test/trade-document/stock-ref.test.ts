@@ -90,10 +90,10 @@ describe("UT-SR-06 leading Lot text (owner 2026-12-08)", () => {
 });
 
 describe("UT-SR-07 modal weight header (owner 2026-12-08)", () => {
-  it("From Stock and Stock Adjustment pickers read Weight (cts)", async () => {
+  it("From Stock and Stock Adjustment pickers read Weight (Cts) (owner 2026-12-24)", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/features/trade-document/memo-stock-modal.tsx", "utf8");
-    expect(source.match(/<PickerTh title="Weight \(cts\)"/g)).toHaveLength(2);
+    expect(source.match(/<PickerTh title="Weight \(Cts\)"/g)).toHaveLength(2);
     expect(source).not.toContain('title="Weight (ct)"');
   });
 });

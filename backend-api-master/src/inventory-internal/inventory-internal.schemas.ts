@@ -146,7 +146,8 @@ export const salePrepareSchema = z.object({
   /** sale SA rev 2 / ADR-0069: Memo Out lines of From Memo Out lines (status, caps, stone fields; no lock). */
   memoOutLineIds: z.array(z.uuid()).max(SALE_LINES_MAX).default([]),
   /** Owner 2026-11-24: Memo Receive photo files a Sale line wants to reference; the answer lists the ones that belong to the line's Memo Stock / lot. */
-  photoRefs: z.array(z.object({ fileId: z.uuid(), memoStockId: z.uuid().nullish(), lotKey: memoLotKey.nullish() }).strict()).max(SALE_LINES_MAX * 5).default([]),
+  // Tester list 2026-12 #2: or a photo of the Reserve / Memo Out line the Sale row was picked from.
+  photoRefs: z.array(z.object({ fileId: z.uuid(), memoStockId: z.uuid().nullish(), lotKey: memoLotKey.nullish(), reserveLineId: z.uuid().nullish(), memoOutLineId: z.uuid().nullish() }).strict()).max(SALE_LINES_MAX * 5).default([]),
   saleId: z.uuid().optional(),
 }).strict();
 export type SalePrepareInput = z.output<typeof salePrepareSchema>;

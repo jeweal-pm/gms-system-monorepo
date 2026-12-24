@@ -24,7 +24,7 @@ export const poRow = (patch: Partial<PurchaseOrderLineRow> = {}): PurchaseOrderL
   stoneCodeId: ID, stoneCode: "RU-OV-1", stone: "Ruby", shape: "Oval", size: "6x4", color: "Red", clarity: "VS", cutting: "Good", quality: "AA",
   lot: "L-PO-1", location: "Safe A", cerType: "GRS", cerNo: "GRS-1", itemNote: "Pair",
   orderedPcs: 10, orderedWeightCt: "5.000", purchasedPcs: 4, purchasedWeightCt: "2.000", availablePcs: 6, availableWeightCt: "3.000",
-  priceUnit: "PER_CT", unitPrice: "1000.00", netUnitPrice: "950.00", amount: "2850.00",
+  priceUnit: "PER_CT", unitPrice: "1000.00", netUnitPrice: "950.00", amount: "2850.00", photoIds: [],
   ...patch,
 });
 

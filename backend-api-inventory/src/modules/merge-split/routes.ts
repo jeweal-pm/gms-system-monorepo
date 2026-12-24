@@ -88,6 +88,17 @@ export function registerMergeSplitRoutes(api: Hono<AppEnv>, deps: { db: Db; mast
     });
     return c.json(saved, 201);
   }));
+  // Tester list 2026-12 #2: the photo of an own stock, for every document that references it (signed-in users; stock
+  // photos only — the service refuses any other file).
+  api.get("/stock/photos/:fileId", route(async (c) => {
+    const id = c.req.param("fileId") ?? "";
+    if (!z.uuid().safeParse(id).success) throw new AppError(404, "PHOTO_NOT_FOUND");
+    const file = await photos.reads.run(() => photos.openStockPhoto(id));
+    return new Response(Readable.toWeb(file.stream) as unknown as ReadableStream, {
+      status: 200,
+      headers: { "Content-Type": file.contentType, "Content-Length": String(file.size), "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" },
+    });
+  }));
   api.get("/merge-split/photos/:fileId", route(async (c) => {
     requireGrant(c.get("principal"), LEAF, "VIEW");
     const id = c.req.param("fileId") ?? "";

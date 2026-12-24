@@ -4,11 +4,14 @@ import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
+import { useLocale, useTranslations } from "next-intl";
+import { docTextOf } from "@/i18n/doc-text";
 import { loadPrintContext, readErrorMessage, type PrintContext } from "../data/reads";
 import { dataRowCount, imageUrls, paperLabel, type PrintDoc } from "../model/doc";
 import type { Places } from "../model/format";
 import { arrowIndex, defaultRowScope, footerSummary, primaryBlock, trapIndex, type ExportJob, type Loaded, type RowScope } from "../model/job";
 import { COUNT_DEBOUNCE_MS } from "../model/limits";
+import { localizeDoc, printTranslator, type Translate } from "../model/print-text";
 import { browserStorage, columnCounter, effectiveInclude, loadSettings, saveSettings, settingsReducer, type ExportSettings, type Orientation, type Paper, type SettingsAction } from "../model/settings";
 import { buildPdf } from "../pdf/build";
 import { loadPdfEngine, type PdfEngine } from "../pdf/engine";
@@ -84,13 +87,30 @@ function Section({ title, children, counter, describedBy }: { title: string; chi
   );
 }
 
-export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, disabledInclude }: {
+const same: Translate = (text) => text;
+
+/**
+ * Owner 2026-12-23: the shown-language translators of a print — `tx` the plain `doc` message lookup, `tr` the label
+ * translator on top of it (" · " parts, "Label: value"). English: both return the text as given.
+ */
+export function usePrintText(): { thai: boolean; tx: Translate; tr: Translate } {
+  const thai = useLocale() === "th";
+  const doc = useTranslations("doc");
+  const nav = useTranslations("nav");
+  return useMemo(() => {
+    const tx = thai ? docTextOf((key, values) => doc(key, values), (key) => nav(key)) : same;
+    return { thai, tx, tr: thai ? printTranslator(tx) : same };
+  }, [thai, doc, nav]);
+}
+
+export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, disabledInclude, tr = same }: {
   job: ExportJob<D>;
   settings: ExportSettings;
   dispatch: (action: SettingsAction) => void;
   scope: RowScope | null;
   onScope: (scope: RowScope) => void;
   disabledInclude: Readonly<Record<string, string>>;
+  tr?: Translate;
 }) {
   const noColumnsId = useId();
   const { target } = job;
@@ -100,41 +120,41 @@ export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, dis
   return (
     <div className="w-full shrink-0 overflow-y-auto border-[#E3E6EA] p-6 lg:w-[360px] lg:border-r">
       {target.columns.length > 0 && (
-        <Section title="Columns" counter={columnCounter(target, settings)} describedBy={noColumns ? noColumnsId : undefined}>
+        <Section title={tr("Columns")} counter={tr(columnCounter(target, settings))} describedBy={noColumns ? noColumnsId : undefined}>
           <div className="grid grid-cols-2 gap-x-3 rounded-lg border border-[#E3E6EA] bg-[#F6F7F8] p-3">
             {target.columns.map((column) => (
               <label key={column.key} className={cx("flex h-7 items-center gap-2 text-sm text-[#1C252E]", column.locked ? "cursor-not-allowed" : "cursor-pointer")}>
                 <input type="checkbox" className="sr-only" checked={on.has(column.key)} disabled={column.locked} onChange={() => dispatch({ type: "column", key: column.key })} />
                 <Box checked={on.has(column.key)} disabled={column.locked} />
-                <span className="truncate">{column.label}</span>
+                <span className="truncate">{column.group && column.name ? `${tr(column.group)} ${tr(column.name)}` : tr(column.label)}</span>
               </label>
             ))}
           </div>
           <div className="mt-2 flex gap-4 text-sm text-[#0E5E63]">
             <button type="button" onClick={() => dispatch({ type: "selectAll" })} className="hover:underline">
-              Select all
+              {tr("Select all")}
             </button>
             <button type="button" onClick={() => dispatch({ type: "reset" })} className="hover:underline">
-              Reset
+              {tr("Reset")}
             </button>
           </div>
           {noColumns && (
             <p id={noColumnsId} role="alert" className="mt-1 text-xs text-[#E5484D]">
-              Choose at least one column
+              {tr("Choose at least one column")}
             </p>
           )}
         </Section>
       )}
 
       {job.rows && scope && (
-        <Section title="Rows">
-          <div role="radiogroup" aria-label="Rows" className="space-y-2">
+        <Section title={tr("Rows")}>
+          <div role="radiogroup" aria-label={tr("Rows")} className="space-y-2">
             {job.rows.options.map((option) => (
               <label key={option.value} className={cx("flex gap-2", option.disabledReason ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
                 <input type="radio" name="export-rows" className="mt-1 accent-[#0E5E63]" checked={scope === option.value} disabled={Boolean(option.disabledReason)} onChange={() => onScope(option.value)} />
                 <span>
-                  <span className="block text-sm text-[#1C252E]">{option.title}</span>
-                  <span className="block text-sm text-[#6B7480]">{option.disabledReason ?? option.description}</span>
+                  <span className="block text-sm text-[#1C252E]">{tr(option.title)}</span>
+                  <span className="block text-sm text-[#6B7480]">{tr(option.disabledReason ?? option.description)}</span>
                 </span>
               </label>
             ))}
@@ -143,7 +163,7 @@ export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, dis
       )}
 
       {target.include.length > 0 && (
-        <Section title="Include">
+        <Section title={tr("Include")}>
           <div className="space-y-2">
             {target.include.map((option) => {
               const reason = disabledInclude[option.key];
@@ -153,8 +173,8 @@ export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, dis
                   <input type="checkbox" className="sr-only" checked={checked} disabled={Boolean(reason)} onChange={() => dispatch({ type: "include", key: option.key })} />
                   <Box checked={checked} disabled={Boolean(reason)} />
                   <span>
-                    <span className={cx("block text-sm", reason ? "text-[#A9B1B9]" : "text-[#1C252E]")}>{option.label}</span>
-                    <span className="block text-sm text-[#6B7480]">{reason ?? option.description}</span>
+                    <span className={cx("block text-sm", reason ? "text-[#A9B1B9]" : "text-[#1C252E]")}>{tr(option.label)}</span>
+                    <span className="block text-sm text-[#6B7480]">{tr(reason ?? option.description)}</span>
                   </span>
                 </label>
               );
@@ -163,13 +183,13 @@ export function SettingsColumn<D>({ job, settings, dispatch, scope, onScope, dis
         </Section>
       )}
 
-      <Section title="Paper">
+      <Section title={tr("Paper")}>
         <div className="space-y-2">
-          <SegmentedRadio<Paper> label="Paper size" value={settings.paper} options={[{ value: "A4", label: "A4" }, { value: "LETTER", label: "Letter" }]} onChange={(paper) => dispatch({ type: "paper", paper })} />
+          <SegmentedRadio<Paper> label={tr("Paper size")} value={settings.paper} options={[{ value: "A4", label: "A4" }, { value: "LETTER", label: tr("Letter") }]} onChange={(paper) => dispatch({ type: "paper", paper })} />
           <SegmentedRadio<Orientation>
-            label="Orientation"
+            label={tr("Orientation")}
             value={settings.orientation}
-            options={[{ value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]}
+            options={[{ value: "portrait", label: tr("Portrait") }, { value: "landscape", label: tr("Landscape") }]}
             onChange={(orientation) => dispatch({ type: "orientation", orientation })}
           />
         </div>
@@ -209,6 +229,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
   const [imageNote, setImageNote] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const [printedAt] = useState(now);
+  const { thai, tx, tr } = usePrintText();
 
   const context = useQuery({ queryKey: ["export-print", "context", target.id], queryFn: ({ signal }) => loadPrintContext(target.id, { signal }), staleTime: 5 * 60_000, retry: false });
   const printContext: PrintContext | null = context.data ?? null;
@@ -238,7 +259,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
   }, [job, scope, requestKey]);
   const data: DataState<D> = answer && answer.key === requestKey ? answer.state : { status: "loading" };
 
-  const doc = useMemo<PrintDoc | null>(() => {
+  const composed = useMemo<PrintDoc | null>(() => {
     if (data.status !== "ready") return null;
     try {
       return job.compose(data.loaded.data, { settings, include: effectiveInclude(settings, disabledInclude), places, context: printContext, user: userName, now: printedAt });
@@ -247,6 +268,8 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `data` is derived from `answer` + `requestKey`.
   }, [answer, requestKey, job, settings, disabledInclude, places, printContext, userName, printedAt]);
+  // Owner 2026-12-23: the preview and the PDF print in the shown language (the composed view-model stays English).
+  const doc = useMemo(() => (composed ? localizeDoc(composed, tx, thai) : null), [composed, tx, thai]);
 
   const engineReady = pdf && "engine" in pdf ? pdf.engine : null;
   useEffect(() => {
@@ -294,9 +317,10 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
 
   const pages = counted && counted.doc === doc ? counted.pages : null;
   const loadFailed = pdf && "error" in pdf ? pdf.error : data.status === "error" ? data.message : null;
-  const blocked = loadFailed ?? primaryBlock(doc, settings, target);
+  const blockedText = loadFailed ?? primaryBlock(composed, settings, target);
+  const blocked = blockedText ? tr(blockedText) : null;
   const ready = Boolean(doc && engineReady) && !blocked && !building;
-  const notes = [...(data.status === "ready" ? (data.loaded.notes ?? []) : []), ...(imageNote ? [imageNote] : [])];
+  const notes = [...(data.status === "ready" ? (data.loaded.notes ?? []) : []), ...(imageNote ? [imageNote] : [])].map(tr);
 
   const print = async () => {
     if (!doc || !engineReady || !ready) return;
@@ -324,9 +348,10 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
     }
   };
 
-  const paper = paperLabel(settings.paper, settings.orientation);
+  const paper = tr(paperLabel(settings.paper, settings.orientation));
   const fixed = target.variant === "fixed";
-  const summary = doc ? footerSummary(job, doc, pages) : "";
+  const summary = composed ? tr(footerSummary(job, composed, pages)) : "";
+  const pagesWord = tr(pages === 1 ? "page" : "pages");
 
   const content = (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(28,37,46,0.35)] lg:p-8">
@@ -344,30 +369,30 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
       >
         <header className="flex h-[70px] shrink-0 items-center border-b border-[#E3E6EA] px-6">
           <h2 id={titleId} className="truncate text-base font-semibold text-[#1C252E]">
-            {job.heading}
+            {tr(job.heading)}
           </h2>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-          {!fixed && <SettingsColumn job={job} settings={settings} dispatch={dispatch} scope={scope} onScope={setScope} disabledInclude={disabledInclude} />}
+          {!fixed && <SettingsColumn job={job} settings={settings} dispatch={dispatch} scope={scope} onScope={setScope} disabledInclude={disabledInclude} tr={tr} />}
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E3E6EA] bg-[#F8F9FA] px-6 py-3 text-sm">
               <p>
-                <span className="text-[#6B7480]">Preview · </span>
+                <span className="text-[#6B7480]">{tr("Preview")} · </span>
                 <span className="font-medium text-[#0E5E63]">PDF · {paper}</span>
               </p>
               <p aria-live="polite" aria-busy={pages === null || undefined} className="text-[#6B7480]">
                 {doc ? (
                   fixed ? (
                     <>
-                      <b className="font-medium text-[#1C252E]">{dataRowCount(doc).toLocaleString("en-US")}</b> {doc.kind === "report" ? doc.noun : "lines"} ·{" "}
-                      <b className="font-medium text-[#1C252E]">{pages ?? "…"}</b> page{pages === 1 ? "" : "s"}
+                      <b className="font-medium text-[#1C252E]">{dataRowCount(doc).toLocaleString("en-US")}</b> {doc.kind === "report" ? doc.noun : tr("lines")} ·{" "}
+                      <b className="font-medium text-[#1C252E]">{pages ?? "…"}</b> {pagesWord}
                     </>
                   ) : (
                     <>
-                      1 sample row · the PDF has <b className="font-medium text-[#1C252E]">{dataRowCount(doc).toLocaleString("en-US")}</b> rows on{" "}
-                      <b className="font-medium text-[#1C252E]">{pages ?? "…"}</b> page{pages === 1 ? "" : "s"}
+                      {tr("1 sample row · the PDF has")} <b className="font-medium text-[#1C252E]">{dataRowCount(doc).toLocaleString("en-US")}</b> {tr("rows on")}{" "}
+                      <b className="font-medium text-[#1C252E]">{pages ?? "…"}</b> {pagesWord}
                     </>
                   )
                 ) : null}
@@ -381,7 +406,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
             <div className="min-h-0 flex-1 overflow-auto bg-[#F6F7F8] p-6">
               {loadFailed || buildError ? (
                 <div role="alert" className="flex flex-col items-center gap-3 py-16 text-sm text-[#1C252E]">
-                  <p>{buildError ?? loadFailed}</p>
+                  <p>{tr(buildError ?? loadFailed ?? "")}</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -391,14 +416,14 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
                     }}
                     className="h-9 rounded-lg border border-[#E3E6EA] bg-white px-4 text-sm hover:bg-[#F6F7F8]"
                   >
-                    Try again
+                    {tr("Try again")}
                   </button>
                 </div>
               ) : doc ? (
-                <PreviewPage doc={doc} pages={pages ?? 1} label={`Preview of page 1 of ${pages ?? "…"}, ${paper}`} />
+                <PreviewPage doc={doc} pages={pages ?? 1} label={`${tr(`Preview of page 1 of ${pages ?? "…"}`)}, ${paper}`} />
               ) : (
                 <p aria-busy="true" className="py-16 text-center text-sm text-[#6B7480]">
-                  Preparing preview…
+                  {tr("Preparing preview…")}
                 </p>
               )}
             </div>
@@ -411,7 +436,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={cancel} className="h-9 rounded-lg border border-[#E3E6EA] px-4 text-sm font-medium text-[#1C252E] hover:bg-[#F6F7F8]">
-              Cancel
+              {tr("Cancel")}
             </button>
             <button
               type="button"
@@ -424,7 +449,7 @@ export function ExportPrintDialog<D>({ job, userId, userName, places, onClose, e
               className="inline-flex h-9 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50"
             >
               {building && <Loader2 aria-hidden className="size-4 animate-spin" />}
-              {building ? "Preparing PDF…" : "Print / Save as PDF"}
+              {tr(building ? "Preparing PDF…" : "Print / Save as PDF")}
             </button>
           </div>
         </footer>

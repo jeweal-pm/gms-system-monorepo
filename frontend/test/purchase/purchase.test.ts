@@ -182,6 +182,14 @@ describe("UT-PU-09 Purchase Order rows (R2-PO, R2-05)", () => {
     expect(purchaseLineSource(row)).toBe("PURCHASE_ORDER");
   });
 
+  it("owner 2026-12-24: the PO line's photos come with the row by reference (≤ 5); the preview URL names the PO line", () => {
+    const url = (id: string) => `/api/v1/purchase/photos/${id}`;
+    const row = purchaseOrderLineToPurchaseLine(poRow({ photoIds: ["f1", "f2", "f3", "f4", "f5", "f6"] }), undefined, url);
+    expect(row.photos.map((photo) => photo.id)).toEqual(["f1", "f2", "f3", "f4", "f5"]);
+    expect(row.photos[0]).toEqual({ id: "f1", name: "Photo 1", url: `/api/v1/purchase/photos/f1?purchaseOrderLineId=${POL}` });
+    expect(purchaseOrderLineToPurchaseLine(poRow({ photoIds: [] }), undefined, url).photos).toEqual([]);
+  });
+
   it("a fully open per-pcs line", () => {
     expect(purchaseOrderLineToPurchaseLine(poRow({ status: "OPEN", purchasedPcs: 0, purchasedWeightCt: "0.000", availablePcs: 10, availableWeightCt: "5.000", priceUnit: "PER_PCS", netUnitPrice: "120" })))
       .toMatchObject({ pcs: "10", weightCt: "5.000", priceUnit: "PER_PCS", unitPrice: "120.00" });

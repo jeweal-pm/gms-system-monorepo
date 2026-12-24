@@ -192,13 +192,15 @@ describe("UT-EP-09 pdfmake definitions", () => {
     expect(JSON.stringify(toDefinition(doc, null, { pages: 0 }))).not.toContain("/api/v1/");
   });
 
-  it("V2 / V3: dark two-row header with the Balance band (report), plain header and signatures (daybook)", () => {
+  it("V2 / V3: two-row header in the light Total colour with the Balance band (report), header and signatures (daybook)", () => {
     const text = JSON.stringify(toDefinition(report(1, 2), null, { pages: 0 }));
-    expect(text).toContain("#02474E");
+    // Owner 2026-12-23: headers are light teal #D3E5E6 (a step darker than Total), dark text; the old dark teal is gone.
+    expect(text).toContain('"color":"#1C252E","fillColor":"#D3E5E6"');
     expect(text).toContain("#DED2F0");
     expect(text).toContain("Balance");
     const daybook = JSON.stringify(toDefinition(report(1, 2, true), null, { pages: 0 }));
     expect(daybook).not.toContain("#02474E");
+    expect(daybook).toContain('"fillColor":"#D3E5E6"');
     expect(daybook).toContain("Checked by");
   });
 });
@@ -222,7 +224,7 @@ describe("UT-EP-10 Excel builders", () => {
     const doc = quotation(3);
     const sheet = toSheet(doc);
     expect(sheet.sheet).toBe("Quotation QT2610001");
-    expect(sheet.data[0]!.map((cell) => cell?.value)).toEqual(["No.", "Lot no.", "Stone", "Pcs.", "Cts.", "Price / Unit", "Disc.", "Amount"]);
+    expect(sheet.data[0]!.map((cell) => cell?.value)).toEqual(["#", "Lot no.", "Stone", "Pcs.", "Cts.", "Price / Unit", "Disc.", "Amount"]);
     const amount = sheet.data[1]!.at(-1)!;
     expect(amount).toMatchObject({ value: 56250, type: Number, format: "#,##0.00" });
     expect(sheet.data.at(-1)![0]).toMatchObject({ value: "Total 3 items", fontWeight: "bold" });

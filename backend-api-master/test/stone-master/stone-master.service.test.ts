@@ -28,6 +28,12 @@ const db = vi.hoisted(() => {
   };
 });
 
+// Tester list 2026-12 #1: the usage lookup itself is covered in test/partner-shared/master-usage.test.ts.
+const usage = vi.hoisted(() => ({ inUse: false, checks: [] as unknown[] }));
+vi.mock("../../src/common/master-usage", () => ({
+  assertNotInUse: vi.fn(async (checks: unknown[], inUse: () => unknown) => { usage.checks.push(...checks); if (usage.inUse) throw inUse(); }),
+}));
+
 vi.mock("../../src/database/prisma-client", () => {
   const refDelegate = (model: string) => ({
     // A size has no code (owner 2026-10-23): its name is the seeded code value.
@@ -122,6 +128,8 @@ beforeEach(() => {
   db.created = [];
   db.updated = [];
   db.findManyArgs = [];
+  usage.inUse = false;
+  usage.checks = [];
 });
 
 describe("stone code", () => {
@@ -198,6 +206,19 @@ describe("references and versions", () => {
   it("UT-SM-P18 deleting a referenced row is STONE_MASTER_IN_USE", async () => {
     db.deleteError = Object.assign(new Error("fk"), { code: "P2003" });
     expect(await failure(new StoneMasterService().delete("group", "a", GROUP))).toMatchObject({ status: 409, code: "STONE_MASTER_IN_USE" });
+  });
+
+  it("UT-SM-IU1 a shape / Stone Code a document or stock still names is STONE_MASTER_IN_USE (reference: Tiara)", async () => {
+    usage.inUse = true;
+    expect(await failure(new StoneMasterService().delete("shape", "a", SHAPE))).toMatchObject({ status: 409, code: "STONE_MASTER_IN_USE" });
+    expect(await failure(new StoneMasterService().delete("stone-code", "a", NAME))).toMatchObject({ status: 409, code: "STONE_MASTER_IN_USE" });
+    expect(usage.checks).toEqual([["shape", "RD"], ["stoneCode", NAME]]);
+  });
+
+  it("UT-SM-IU2 an unused stone name is deleted; a group is checked only through its stone names (FK)", async () => {
+    await expect(new StoneMasterService().delete("stone-name", "a", NAME)).resolves.toEqual({ ok: true });
+    await expect(new StoneMasterService().delete("group", "a", GROUP)).resolves.toEqual({ ok: true });
+    expect(usage.checks).toEqual([["stone", "RD"]]);
   });
 
   it("UT-SM-P19 options: active only unless included; shapes carry sizeIds", async () => {

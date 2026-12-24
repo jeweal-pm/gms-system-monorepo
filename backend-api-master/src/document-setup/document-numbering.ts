@@ -47,7 +47,7 @@ const PLAIN_LOCK_KEY: Readonly<Record<NumberedDocument, string>> = {
 };
 
 type RunningNoDelegate = {
-  aggregate(args: { where: { numberingId: string | null }; _max: { runningNo: true } }): Promise<{ _max: { runningNo: number | null } }>;
+  aggregate(args: { where: { numberingId: string | null | { in: string[] } }; _max: { runningNo: true } }): Promise<{ _max: { runningNo: number | null } }>;
   groupBy(args: { by: ["numberingId"]; where: { numberingId: { in: string[] } } }): Promise<{ numberingId: string | null }[]>;
 };
 
@@ -59,9 +59,18 @@ function documentTable(client: Client, document: NumberedDocument): RunningNoDel
 /**
  * Next running number for a numbering row: the highest stored one + 1, or the row's start number
  * (owner 2026-10-26, Q-QT-03: deleting the latest document frees its number).
+ * Owner 2026-12-24 (Memo Receive save → "Someone changed this document"): rows of the same transaction with the same
+ * prefix + separator issue the same document numbers, so the highest number of ALL of them counts; otherwise a newer
+ * row (e.g. MR- from 2026-10-01, start 1001) re-issues MR-1030 that an older MR- row already gave, and every save
+ * hits the unique doc no.
  */
 export async function nextRunningNo(client: Client, document: NumberedDocument, row: NumberingRow): Promise<number> {
-  const { _max } = await documentTable(client, document).aggregate({ where: { numberingId: row.id }, _max: { runningNo: true } });
+  const siblings = await client.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT s.id FROM "partner"."document_numbering" s
+    JOIN "partner"."document_numbering" r ON r.id = ${row.id}::uuid AND s.transaction_key = r.transaction_key
+    WHERE s.prefix = ${row.prefix} AND s.separator = ${row.separator}`);
+  const ids = [...new Set([row.id, ...siblings.map((sibling) => sibling.id)])];
+  const { _max } = await documentTable(client, document).aggregate({ where: { numberingId: ids.length === 1 ? row.id : { in: ids } }, _max: { runningNo: true } });
   return _max.runningNo === null ? row.startNo : Math.max(_max.runningNo + 1, row.startNo);
 }
 

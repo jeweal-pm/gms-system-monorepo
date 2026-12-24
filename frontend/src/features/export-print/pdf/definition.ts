@@ -1,4 +1,5 @@
-import { pageSize, type Cell, type DocColumn, type DocumentPrint, type Pair, type Part, type PrintDoc, type ReportPrint, type Tone } from "../model/doc";
+import { pageSize, type Cell, type DocColumn, type DocumentPrint, type Pair, type Part, type PrintChrome, type PrintDoc, type ReportPrint, type Tone } from "../model/doc";
+import { EN_CHROME } from "../model/print-text";
 import { BOTTOM, MARGIN, pageDocument, pageReport, type PageRow } from "../model/paging";
 import { breakThai } from "../model/thai";
 import { code128Svg } from "./barcode";
@@ -19,6 +20,8 @@ export const COLOR = {
   divider: "#E3E6EA",
   head: "#02474E",
   band: "#EEF5F5",
+  /** Owner 2026-12-23: the table header, a step darker than the Total colour. */
+  headLight: "#D3E5E6",
   group: "#E9ECEE",
   grand: "#1C252E",
   balanceHead: "#DED2F0",
@@ -48,18 +51,18 @@ const PLACEHOLDER_LAYOUT = {
   paddingBottom: () => 0,
 };
 
-function photoNode(url: string | null, images: Images, size = 36): Node {
+function photoNode(url: string | null, images: Images, c: PrintChrome, size = 36): Node {
   const data = url && images ? images.get(url) : null;
   if (data) return { image: data, width: size, height: size };
   return {
-    table: { widths: [size], heights: [size], body: [[{ text: "Photo", fontSize: 6, color: COLOR.muted, alignment: "center", margin: [0, size / 2 - 4, 0, 0] }]] },
+    table: { widths: [size], heights: [size], body: [[{ text: t(c.photo), fontSize: 6, color: COLOR.muted, alignment: "center", margin: [0, size / 2 - 4, 0, 0] }]] },
     layout: PLACEHOLDER_LAYOUT,
   };
 }
 
-function cellNode(cell: Cell | undefined, column: DocColumn, images: Images, extra: Record<string, unknown> = {}): Record<string, unknown> {
+function cellNode(cell: Cell | undefined, column: DocColumn, images: Images, c: PrintChrome, extra: Record<string, unknown> = {}): Record<string, unknown> {
   if (!cell) return { text: "", ...extra };
-  if (cell.photo !== undefined) return { stack: [photoNode(cell.photo, images)], ...extra };
+  if (cell.photo !== undefined) return { stack: [photoNode(cell.photo, images, c)], ...extra };
   const main = { text: t(cell.text), ...(cell.strong ? { font: "PlexMedium" } : {}) };
   const alignment = column.align ?? "left";
   if (!cell.lines?.length) return { ...main, alignment, ...extra };
@@ -104,14 +107,14 @@ const SIGNATURE_FOOTER_GAP = 8;
  * the content's length. A spacer of the reserved height goes into the flow (unbreakable: no room → a new page), then the
  * lines are drawn at an absolute position on that page.
  */
-function pinnedSignatures(labels: readonly string[], contentWidth: number, pageHeight: number, pageBreakBefore = false): Node[] {
+function pinnedSignatures(labels: readonly string[], contentWidth: number, pageHeight: number, c: PrintChrome, pageBreakBefore = false): Node[] {
   return [
     { text: " ", fontSize: 1, margin: [0, SIGNATURE_RESERVE, 0, 0], unbreakable: true, ...(pageBreakBefore ? { pageBreak: "before" } : {}) },
-    { ...(signatureBlock(labels, contentWidth) as Record<string, unknown>), absolutePosition: { x: MARGIN, y: pageHeight - BOTTOM - SIGNATURE_FOOTER_GAP - SIGNATURE_HEIGHT } },
+    { ...(signatureBlock(labels, contentWidth, c) as Record<string, unknown>), absolutePosition: { x: MARGIN, y: pageHeight - BOTTOM - SIGNATURE_FOOTER_GAP - SIGNATURE_HEIGHT } },
   ];
 }
 
-function signatureBlock(labels: readonly string[], contentWidth: number): Node {
+function signatureBlock(labels: readonly string[], contentWidth: number, c: PrintChrome): Node {
   const gap = 24;
   const width = (contentWidth - gap * (labels.length - 1)) / labels.length;
   return {
@@ -122,7 +125,7 @@ function signatureBlock(labels: readonly string[], contentWidth: number): Node {
       stack: [
         { canvas: [{ type: "line", x1: 0, y1: 0, x2: width, y2: 0, lineWidth: 0.75, lineColor: COLOR.muted }], margin: [0, 18, 0, 4] },
         { text: t(label), fontSize: 8 },
-        { text: index === labels.length - 1 && labels.length > 2 ? "Signature & stamp · Date ____/____/____" : "Date ____/____/____", fontSize: 7, color: COLOR.muted },
+        { text: t(index === labels.length - 1 && labels.length > 2 ? c.signStampDate : c.signDate), fontSize: 7, color: COLOR.muted },
       ],
     })),
   };
@@ -130,6 +133,7 @@ function signatureBlock(labels: readonly string[], contentWidth: number): Node {
 
 function base(doc: PrintDoc, content: Node[], footerLeft: string, counter: { pages: number }): PdfDefinition {
   const size = pageSize(doc.paper, doc.orientation);
+  const c = doc.chrome ?? EN_CHROME;
   return {
     pageSize: doc.paper,
     pageOrientation: doc.orientation,
@@ -142,7 +146,7 @@ function base(doc: PrintDoc, content: Node[], footerLeft: string, counter: { pag
         margin: [MARGIN, 12, MARGIN, 0],
         columns: [
           { text: t(footerLeft), fontSize: 7, color: COLOR.muted, width: size.width - 2 * MARGIN - 80 },
-          { text: `Page ${currentPage} of ${pageCount}`, fontSize: 7, color: COLOR.muted, alignment: "right", width: 80 },
+          { text: t(c.page(currentPage, pageCount)), fontSize: 7, color: COLOR.muted, alignment: "right", width: 80 },
         ],
       };
     },
@@ -154,6 +158,7 @@ function base(doc: PrintDoc, content: Node[], footerLeft: string, counter: { pag
 
 function documentHeader(doc: DocumentPrint, images: Images, width: number, compact: boolean): Node[] {
   const company = doc.company;
+  const c = doc.chrome ?? EN_CHROME;
   const logoSize = compact ? 40 : 68;
   const logo = company?.logo ? [{ width: logoSize, stack: [images ? (images.get(company.logo) ? { image: images.get(company.logo), fit: [logoSize, logoSize] } : { text: "" }) : { canvas: [{ type: "rect", x: 0, y: 0, w: logoSize, h: logoSize, lineColor: "#FFFFFF" }] }] }] : [];
   const barcode = { columns: [{ width: "*", text: "" }, { width: 120, svg: code128Svg(doc.docNo, 120, 18) }], margin: [0, 2, 0, 2] };
@@ -161,12 +166,12 @@ function documentHeader(doc: DocumentPrint, images: Images, width: number, compa
     ? { width: "*", stack: [{ text: [{ text: t(company?.name ?? ""), bold: true, fontSize: 9 }, { text: company?.lines[0] ? `  ${t(company.lines[0])}` : "", color: COLOR.muted, fontSize: 7 }] }, ...(company?.lines[1] ? [{ text: t(company.lines[1]), color: COLOR.muted, fontSize: 7 }] : [])], margin: [logo.length ? 8 : 0, 0, 0, 0] }
     : { width: "*", stack: [{ text: t(company?.name ?? ""), fontSize: 11, bold: true, margin: [0, 0, 0, 2] }, ...(company?.lines ?? []).map((line) => ({ text: t(line), fontSize: 7.5, color: COLOR.muted }))], margin: [logo.length ? 10 : 0, 0, 0, 0] };
   const right = compact
-    ? { width: 180, stack: [{ text: `No. ${doc.docNo}`, alignment: "right", bold: true }, barcode] }
+    ? { width: 180, stack: [{ text: t(c.no(doc.docNo)), alignment: "right", bold: true }, barcode] }
     : {
         width: 210,
         stack: [
           { text: t(doc.title), fontSize: 20, bold: true, alignment: "right" },
-          { text: `No. ${doc.docNo}`, alignment: "right" },
+          { text: t(c.no(doc.docNo)), alignment: "right" },
           ...(doc.statusText ? [{ text: doc.statusText, alignment: "right", color: COLOR.muted, fontSize: 7 }] : []),
           barcode,
           pairsTable(doc.meta),
@@ -186,13 +191,16 @@ function partyStack(block: NonNullable<DocumentPrint["party"]>): Node {
   };
 }
 
+/** Owner 2026-12-23: every print table header uses the light Total colour (the Balance band keeps its lavender). */
+const headFill = (column: DocColumn) => (column.band ? COLOR.balanceHead : COLOR.headLight);
+
 function headerRow(columns: readonly DocColumn[], style: "dark" | "plain"): Record<string, unknown>[] {
   return columns.map((column) => ({
     text: t(column.label),
     bold: true,
     fontSize: style === "dark" ? 7.5 : 7,
-    color: style === "dark" ? (column.band ? COLOR.text : "#FFFFFF") : COLOR.muted,
-    fillColor: style === "dark" ? (column.band ? COLOR.balanceHead : COLOR.head) : undefined,
+    color: COLOR.text,
+    fillColor: headFill(column),
     alignment: column.align ?? "left",
   }));
 }
@@ -212,12 +220,13 @@ function sumRow(columns: readonly DocColumn[], label: string, sums: ReadonlyMap<
 
 function lowerBlocks(doc: DocumentPrint, width: number): Node[] {
   const lower = doc.lower;
+  const c = doc.chrome ?? EN_CHROME;
   if (!lower) return [];
   const left: Node[] = [];
-  if (lower.note) left.push({ text: "Note", bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.note), color: COLOR.muted, margin: [0, 0, 0, 8] });
+  if (lower.note) left.push({ text: t(c.note), bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.note), color: COLOR.muted, margin: [0, 0, 0, 8] });
   if (lower.terms)
     left.push({
-      table: { widths: ["*"], body: [[{ stack: [{ text: "Terms & conditions", bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.terms), color: COLOR.muted }] }]] },
+      table: { widths: ["*"], body: [[{ stack: [{ text: t(c.terms), bold: true, margin: [0, 0, 0, 2] }, { text: t(lower.terms), color: COLOR.muted }] }]] },
       layout: { ...PLACEHOLDER_LAYOUT, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 6, paddingBottom: () => 6 },
     });
   const right: Node[] = [];
@@ -225,7 +234,7 @@ function lowerBlocks(doc: DocumentPrint, width: number): Node[] {
   if (lower.grandTotal)
     right.push({
       margin: [0, 4, 0, 0],
-      table: { widths: ["auto", "*"], body: [[{ text: "Grand total", color: "#FFFFFF", fillColor: COLOR.grand, margin: [4, 4, 0, 4] }, { text: lower.grandTotal, color: "#FFFFFF", fillColor: COLOR.grand, fontSize: 12, bold: true, alignment: "right", margin: [0, 2, 4, 2] }]] },
+      table: { widths: ["auto", "*"], body: [[{ text: t(c.grandTotal), bold: true, color: COLOR.text, fillColor: COLOR.band, margin: [4, 4, 0, 4] }, { text: lower.grandTotal, color: COLOR.text, fillColor: COLOR.band, fontSize: 12, bold: true, alignment: "right", margin: [0, 2, 4, 2] }]] },
       layout: "noBorders",
     });
   if (lower.words) right.push({ text: `(${t(lower.words)})`, fontSize: 7, color: COLOR.muted, alignment: "right", margin: [0, 4, 0, 0] });
@@ -235,11 +244,12 @@ function lowerBlocks(doc: DocumentPrint, width: number): Node[] {
 export function documentDefinition(doc: DocumentPrint, images: Images, counter: { pages: number }, fit = 1): PdfDefinition {
   const size = pageSize(doc.paper, doc.orientation);
   const width = size.width - 2 * MARGIN;
+  const c = doc.chrome ?? EN_CHROME;
   const { pages, lowerOnOwnPage } = pageDocument(doc, fit);
   const sums = new Map(doc.carry.map((column) => [column.key, 0]));
   const formatSums = () => new Map(doc.carry.map((column) => [column.key, column.format(sums.get(column.key) ?? 0)]));
   const content: Node[] = [];
-  const tail = [...lowerBlocks(doc, width), ...(doc.signatures ? pinnedSignatures(doc.signatures, width, size.height) : [])];
+  const tail = [...lowerBlocks(doc, width), ...(doc.signatures ? pinnedSignatures(doc.signatures, width, size.height, c) : [])];
 
   pages.forEach((indices, page) => {
     const blocks: Node[] = [...documentHeader(doc, images, width, page > 0)];
@@ -250,17 +260,17 @@ export function documentDefinition(doc: DocumentPrint, images: Images, counter: 
         columns: [...(doc.party ? [partyStack(doc.party)] : []), ...(doc.shipTo ? [partyStack(doc.shipTo)] : []), { width: 160, stack: [pairsTable(doc.partyPairs)] }],
       });
     const body: Record<string, unknown>[][] = [headerRow(doc.columns, "dark")];
-    if (page > 0) body.push(sumRow(doc.columns, `Brought forward from page ${page}`, formatSums(), COLOR.band, false));
+    if (page > 0) body.push(sumRow(doc.columns, c.broughtForward(page), formatSums(), COLOR.band, false));
     for (const index of indices) {
       const row = doc.rows[index]!;
-      body.push(doc.columns.map((column) => cellNode(row[column.key], column, images)));
+      body.push(doc.columns.map((column) => cellNode(row[column.key], column, images, c)));
       for (const column of doc.carry) {
         const value = row[column.key]?.value;
         if (typeof value === "number") sums.set(column.key, (sums.get(column.key) ?? 0) + value);
       }
     }
     const last = page === pages.length - 1;
-    if (!last) body.push(sumRow(doc.columns, `Carried forward to page ${page + 2}`, formatSums(), COLOR.band, false));
+    if (!last) body.push(sumRow(doc.columns, c.carriedForward(page + 2), formatSums(), COLOR.band, false));
     else if (doc.totalLabel) body.push(sumRow(doc.columns, doc.totalLabel, formatSums(), COLOR.band, true));
     blocks.push({ table: { headerRows: 1, dontBreakRows: true, widths: doc.columns.map((column) => column.width), body }, layout: TABLE_LAYOUT });
     if (last && !lowerOnOwnPage) blocks.push(...tail);
@@ -325,8 +335,8 @@ function reportHeaderRows(doc: ReportPrint): Record<string, unknown>[][] {
   const top: Record<string, unknown>[] = [];
   const bottom = headerRow(doc.columns, style);
   doc.columns.forEach((column, index) => {
-    const fill = style === "dark" ? (column.band ? COLOR.balanceHead : COLOR.head) : undefined;
-    const color = style === "dark" ? (column.band ? COLOR.text : "#FFFFFF") : COLOR.muted;
+    const fill = headFill(column);
+    const color = COLOR.text;
     if (!column.group) {
       top.push({ ...bottom[index], rowSpan: 2 });
       bottom[index] = {};
@@ -349,27 +359,28 @@ function groupCells(columns: number, content: Record<string, unknown>): Record<s
 
 function bodyRow(doc: ReportPrint, row: PageRow, images: Images): Record<string, unknown>[] {
   const n = doc.columns.length;
+  const c = doc.chrome ?? EN_CHROME;
   const fill = (column: DocColumn, base?: string) => (column.band ? COLOR.balanceBody : base);
   switch (row.type) {
     case "group":
     case "continued": {
       const group = row.type === "group" ? row : row.row;
-      const title = row.type === "continued" ? `${group.title} (continued)` : group.title;
+      const title = row.type === "continued" ? c.continued(group.title) : group.title;
       return groupCells(n, {
         fillColor: COLOR.group,
         text: [{ text: t(title), bold: true, fontSize: 9 }, ...group.parts.flatMap((part) => [{ text: "   " }, partNode(part)])],
       });
     }
     case "continues":
-      return groupCells(n, { text: `${t(row.title)} continues on page ${row.page} · subtotal there`, alignment: "right", italics: true, color: COLOR.muted, fontSize: 7 });
+      return groupCells(n, { text: t(c.continues(row.title, row.page)), alignment: "right", italics: true, color: COLOR.muted, fontSize: 7 });
     case "row":
-      return doc.columns.map((column) => cellNode(row.cells[column.key], column, images, { fillColor: fill(column) }));
+      return doc.columns.map((column) => cellNode(row.cells[column.key], column, images, c, { fillColor: fill(column) }));
     case "subtotal":
     case "total": {
       const bold = row.type === "total";
       return doc.columns.map((column, index) => {
         const cell = row.cells[column.key];
-        const node = index === 0 ? { text: t(row.label), bold } : cellNode(cell, column, images);
+        const node = index === 0 ? { text: t(row.label), bold } : cellNode(cell, column, images, c);
         return { ...node, bold, fillColor: fill(column, COLOR.band) };
       });
     }
@@ -379,6 +390,7 @@ function bodyRow(doc: ReportPrint, row: PageRow, images: Images): Record<string,
 export function reportDefinition(doc: ReportPrint, images: Images, counter: { pages: number }, fit = 1): PdfDefinition {
   const size = pageSize(doc.paper, doc.orientation);
   const width = size.width - 2 * MARGIN;
+  const c = doc.chrome ?? EN_CHROME;
   const { pages, signaturesOnOwnPage } = pageReport(doc, fit);
   const content: Node[] = [];
   pages.forEach((rows, page) => {
@@ -390,12 +402,12 @@ export function reportDefinition(doc: ReportPrint, images: Images, counter: { pa
         ? [...reportTitle(doc), ...cardsRow(doc)]
         : [{ margin: [0, 0, 0, 8], columns: [{ width: "*", text: [{ text: t(doc.title), bold: true, fontSize: 10 }, { text: ` ${t(doc.continuedTitle)}`, color: COLOR.muted }] }, { width: "auto", text: t(doc.continuedRight), color: COLOR.muted }] }];
     const body = [...header, ...rows.map((row) => bodyRow(doc, row, images))];
-    if (body.length === header.length) body.push(groupCells(doc.columns.length, { text: "Nothing to print", color: COLOR.muted }));
+    if (body.length === header.length) body.push(groupCells(doc.columns.length, { text: t(c.nothing), color: COLOR.muted }));
     blocks.push({ table: { headerRows: header.length, dontBreakRows: true, widths: doc.columns.map((column) => column.width), body }, layout: TABLE_LAYOUT });
-    if (page === pages.length - 1 && doc.signatures && !signaturesOnOwnPage) blocks.push(...pinnedSignatures(doc.signatures, width, size.height));
+    if (page === pages.length - 1 && doc.signatures && !signaturesOnOwnPage) blocks.push(...pinnedSignatures(doc.signatures, width, size.height, c));
     content.push(page > 0 ? { stack: blocks, pageBreak: "before" } : { stack: blocks });
   });
-  if (doc.signatures && signaturesOnOwnPage) content.push(...pinnedSignatures(doc.signatures, width, size.height, true));
+  if (doc.signatures && signaturesOnOwnPage) content.push(...pinnedSignatures(doc.signatures, width, size.height, c, true));
   return base(doc, content, doc.footer, counter);
 }
 

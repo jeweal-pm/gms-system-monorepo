@@ -306,7 +306,7 @@ describe("Export / Print reports (export-print FE-EP-008, was FE-SC-011)", () =>
     expect(doc.title).toBe("Stock Card");
     expect(texts(doc.pairs)).toContain("Location: Vault");
     expect(texts(doc.rows)).toContain("AL-CU-3040-014");
-    expect(texts(buildFlatReport(report, [CARD_A], composeInput(flatTarget(report)), { filters: [] }).pairs)).toContain("None");
+    expect(texts(buildFlatReport(report, [CARD_A], composeInput(flatTarget(report)), { filters: [] }).pairs)).toContain("No filters");
   });
 
   it("the list print follows the chosen COLUMNS", () => {

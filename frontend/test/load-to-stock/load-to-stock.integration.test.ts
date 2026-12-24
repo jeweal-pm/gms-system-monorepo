@@ -493,7 +493,7 @@ describe("UT-LS-UI-1130 Load page polish (owner 2026-11-30)", () => {
 describe("UT-LS-UI-1130b Load headers and row click (owner 2026-11-30)", () => {
   it("header cells stay on one line in both tables", () => {
     const html = render(seeded(ALL), createElement(LoadSourceTable, { sources: [LINE1], companyCurrency: "THB" }));
-    expect(html).toMatch(/<th scope="col" class="whitespace-nowrap px-3 py-3 font-medium">/);
+    expect(html).toMatch(/<th scope="col" aria-sort="none" class="whitespace-nowrap px-3 py-3 font-medium">/);
   });
   it("clicking a load row opens its edit panel", () => {
     const source = readFileSync("src/features/load-to-stock/components/LoadToStockPage.tsx", "utf8").replace(/\r\n/g, "\n");

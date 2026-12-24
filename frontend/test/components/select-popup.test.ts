@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { listPlace, nextEnabled, selectItems } from "@/components/ui/select-popup";
+import { listHost, listPlace, nextEnabled, selectItems } from "@/components/ui/select-popup";
 
 const sources = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -31,6 +31,14 @@ describe("SelectPopup", () => {
     expect(nextEnabled(items, 2, -1)).toBe(0);
     expect(nextEnabled(items, 2, 1)).toBe(2);
     expect(nextEnabled(items, -1, 1)).toBe(0);
+  });
+
+  it("mounts the open list outside transformed rows: open dialog / popover, un-zoomed sidebar, else body (stone code bug 2026-12-24)", () => {
+    const body = { tag: "body" };
+    const at = (host: unknown) => ({ closest: (selector: string) => { expect(selector).toBe("dialog[open], [popover], .gms-unzoom"); return host; }, ownerDocument: { body } }) as unknown as Element;
+    const dialog = { tag: "dialog" };
+    expect(listHost(at(dialog))).toBe(dialog);
+    expect(listHost(at(null))).toBe(body);
   });
 
   it("opens below the select, or above when the window has less room below", () => {

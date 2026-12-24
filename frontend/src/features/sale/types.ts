@@ -74,6 +74,8 @@ export const reserveLineRefSchema = z.object({
   location: text,
   cerType: text,
   cerNo: text,
+  // Tester list 2026-12 #2: an own-stock line's stock photos (inventory file ids, referenced).
+  photoIds: z.array(z.string()).optional().transform((value) => value ?? []),
 });
 export const reserveLinesPageSchema = z.object({ items: z.array(reserveLineRefSchema), nextCursor: z.string().nullable() });
 
@@ -115,6 +117,7 @@ export const memoOutLineRefSchema = z.object({
   location: text,
   cerType: text,
   cerNo: text,
+  photoIds: z.array(z.string()).optional().transform((value) => value ?? []),
 });
 export type SaleMemoOutLineRef = z.output<typeof memoOutLineRefSchema>;
 export const memoOutLinesPageSchema = z.object({ items: z.array(memoOutLineRefSchema), nextCursor: z.string().nullable() });

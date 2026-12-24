@@ -67,6 +67,8 @@ export type DeleteOutcome = { kind: "gone"; message: string } | { kind: "dialog"
 export function mapDeleteError(error: unknown): DeleteOutcome {
   const { domainCode } = readDomainError(error);
   if (domainCode === "LOCATION_NOT_FOUND") return { kind: "gone", message: "This location was already deleted." };
+  // Tester list 2026-12 #1: a document or stock still names it.
+  if (domainCode === "LOCATION_IN_USE") return { kind: "dialog", message: "This location is used by other records. Turn off Active instead." };
   if (domainCode === "LOCATION_CHANGED") return { kind: "dialog", message: "This location was changed by someone else. Refresh, then try again.", stale: true };
   if (domainCode === "PERMISSION_DENIED") return { kind: "dialog", message: "You don't have permission to delete this.", recheckAccess: true };
   if (isCallerLicenseCode(domainCode)) return { kind: "dialog", message: "Your license doesn't allow this right now. Nothing was deleted." };
