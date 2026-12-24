@@ -3,6 +3,13 @@
     "menu": "Language",
     "current": "Language: {name}"
   },
+  "textSize": {
+    "menu": "Text size",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large",
+    "note": "Changes text on every page. Print layouts keep their size."
+  },
   "common": {
     "cancel": "Cancel",
     "close": "Close",

@@ -56,7 +56,7 @@ function SortLabel({ title, sub, sort, right }: { title: string; sub?: string; s
     <button type="button" aria-label={`Sort by ${headCase(title)}`} onClick={sort.onSort} className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", right && "flex-row-reverse text-right")}>
       <span className="leading-tight">
         <span className="block whitespace-nowrap">{headCase(title)}</span>
-        {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(sub)}</span>}
+        {sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{headCase(sub)}</span>}
       </span>
       <SortIcon direction={sort.direction} className="shrink-0" />
     </button>

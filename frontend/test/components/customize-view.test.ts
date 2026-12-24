@@ -43,7 +43,7 @@ describe("CustomizeViewPanelShell", () => {
   it("shows the header, the Hide all link and locked rows greyed with a light switch", () => {
     const markup = shell();
     expect(markup).toContain(">Customize view</h2>");
-    expect(markup).toContain("text-[16px] leading-6 font-medium text-gms-text");
+    expect(markup).toContain("text-[length:calc(16px+var(--gms-text-step))] leading-6 font-medium text-gms-text");
     expect(markup).toContain('aria-label="Close"');
     expect(markup).toContain(">Shown in table<");
     expect(markup).toContain(">Hide all<");

@@ -160,7 +160,7 @@ export function ItemTable({
                     >
                       <span className="leading-tight">
                         <span className="block">{head(c.title)}</span>
-                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{head(c.sub)}</span>}
+                        {c.sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{head(c.sub)}</span>}
                       </span>
                       <SortIcon direction={sort.direction} className="shrink-0" />
                     </button>

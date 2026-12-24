@@ -61,7 +61,7 @@ export function NotificationItemRow({
             <span className="font-semibold">{docNo}</span> {action}
           </span>
           <span className="line-clamp-2 text-gms-body leading-5 text-gms-text-muted">
-            <span className="mr-1.5 inline-block rounded-[4px] bg-[#EEF0F2] px-1.5 align-[1px] text-[11px] leading-4 text-gms-text-muted">{label}</span>
+            <span className="mr-1.5 inline-block rounded-[4px] bg-[#EEF0F2] px-1.5 align-[1px] text-[length:calc(11px+var(--gms-text-step))] leading-4 text-gms-text-muted">{label}</span>
             {body}
           </span>
           {reason && (
@@ -69,7 +69,7 @@ export function NotificationItemRow({
               {reason}
             </span>
           )}
-          <time dateTime={item.createdAt} className="mt-1 text-[13px] leading-5 text-[#A9A9A9]">
+          <time dateTime={item.createdAt} className="mt-1 text-[length:calc(13px+var(--gms-text-step))] leading-5 text-[#A9A9A9]">
             {timeLabel(createdAt, now)}
           </time>
         </span>

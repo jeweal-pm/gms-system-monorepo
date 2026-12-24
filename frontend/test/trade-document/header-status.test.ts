@@ -25,7 +25,7 @@ const header = (status?: Parameters<typeof QuotationHeader>[0]["status"], extra:
 
 describe("transaction header", () => {
   it("the number is 24 px, #1C252E", () => {
-    expect(header()).toContain('<h1 class="text-[24px] leading-8 font-semibold text-[#1C252E]">QTGMS2609001</h1>');
+    expect(header()).toContain('<h1 class="text-[length:calc(24px+var(--gms-text-step))] leading-8 font-semibold text-[#1C252E]">QTGMS2609001</h1>');
   });
 
   it("a new document shows Status: Draft", () => {

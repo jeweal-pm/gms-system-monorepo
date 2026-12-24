@@ -59,7 +59,7 @@ describe("SelectPopup", () => {
     const source = readFileSync("src/components/ui/select-popup.tsx", "utf8");
     expect(source).toContain("rounded-gms-lg border border-gms-border bg-gms-surface py-2");
     expect(source).toContain("shadow-gms-overlay");
-    expect(source).toContain("px-5 py-2.5 text-[15px]");
+    expect(source).toContain("px-5 py-2.5 text-[length:calc(15px+var(--gms-text-step))]");
     expect(source).toContain('el.dispatchEvent(new Event("change", { bubbles: true }));');
   });
 });

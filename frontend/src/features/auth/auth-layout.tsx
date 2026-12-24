@@ -8,7 +8,7 @@ export function AuthLayout({ children, title, subtitle, loginStyle = false }: Re
         {loginStyle ? (
           // Owner design 2026-12-04: "Welcome back" 28 / 700, "Log in to your account" 14 / 400, 40 px to the form.
           <header className="mb-10">
-            <h1 className="text-[28px] leading-9 font-bold text-[#1C252E]">{title}</h1>
+            <h1 className="text-[length:calc(28px+var(--gms-text-step))] leading-9 font-bold text-[#1C252E]">{title}</h1>
             {subtitle && <p className="mt-1 text-sm leading-5 font-normal text-gms-text-secondary">{subtitle}</p>}
           </header>
         ) : (

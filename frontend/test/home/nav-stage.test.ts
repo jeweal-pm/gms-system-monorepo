@@ -28,7 +28,7 @@ describe("sidebar menu stages", () => {
 
   it("a building label gets a red * (hidden from screen readers, which hear 'in development'); upcoming says 'coming soon'", () => {
     const building = renderToStaticMarkup(createElement(NavLabel, { label: "Sale", stage: "building" }));
-    expect(building).toContain('<span aria-hidden="true" class="ml-0.5 align-top text-[13px] leading-[14px] font-semibold text-[#DF1016]">*</span>');
+    expect(building).toContain('<span aria-hidden="true" class="ml-0.5 align-top text-[length:calc(13px+var(--gms-text-step))] leading-[14px] font-semibold text-[#DF1016]">*</span>');
     expect(building).toContain('<span class="sr-only"> (in development)</span>');
     const upcoming = renderToStaticMarkup(createElement(NavLabel, { label: "Sale Report", stage: "upcoming" }));
     expect(upcoming).toContain("(coming soon)");

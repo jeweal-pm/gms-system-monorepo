@@ -170,8 +170,8 @@ export function ToastMark({ tone }: { tone: ToastTone }) {
       {tone === "success" && <Check size={12} strokeWidth={3} />}
       {tone === "error" && <X size={12} strokeWidth={3} />}
       {tone === "revise" && <Undo2 size={12} strokeWidth={2.75} />}
-      {tone === "warning" && <span className="text-[12px] leading-none font-extrabold">!</span>}
-      {tone === "info" && <span className="text-[12px] leading-none font-bold">i</span>}
+      {tone === "warning" && <span className="text-[length:calc(12px+var(--gms-text-step))] leading-none font-extrabold">!</span>}
+      {tone === "info" && <span className="text-[length:calc(12px+var(--gms-text-step))] leading-none font-bold">i</span>}
     </span>
   );
 }
