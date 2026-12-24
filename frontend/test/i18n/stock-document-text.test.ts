@@ -54,6 +54,7 @@ describe("stock document text (FE-I18N-004 stock documents)", () => {
     expect(th("How should these PU lines go into stock?")).toBe("จะนำรายการ PU เหล่านี้เข้าสต๊อกแบบไหน?");
     expect(th("Add From Purchase")).toBe("เพิ่มจากใบซื้อ");
     expect(th("New on load")).toBe("สร้างใหม่ตอนโหลด");
+    expect(th("From Memo Stock")).toBe("จาก Memo Stock");
     expect(th("Back to list")).toBe("กลับไปที่รายการ");
     expect(th("Create 3 load rows")).toBe("สร้าง 3 แถว");
     expect(th("3 selected")).toBe("เลือก 3 รายการ");

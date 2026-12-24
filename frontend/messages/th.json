@@ -1378,6 +1378,7 @@
     "lsRemoveThisLineQ": "ลบรายการ PU นี้ออกจากการโหลดนี้หรือไม่?",
     "lsRemoveLineBody": "แถวเข้าสต๊อกของรายการนี้จะถูกลบด้วย ส่วนจำนวนในรายการ PU ยังคงเดิม",
     "lsNewOnLoad": "สร้างใหม่ตอนโหลด",
+    "lsFromMemoStock": "จาก Memo Stock",
     "lsStockIdOnSave": "Stock ID ออกเมื่อบันทึก",
     "lsStockIdOnSaveOrApproval": "Stock ID ออกเมื่อบันทึกหรืออนุมัติ",
     "lsStockIdIssuedHelp": "ออกเมื่อบันทึก หรือเมื่ออนุมัติถ้าเปิดการอนุมัติ",

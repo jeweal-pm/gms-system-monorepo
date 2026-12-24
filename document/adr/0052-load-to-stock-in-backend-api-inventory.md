@@ -6,6 +6,7 @@
 - Feature / source UI revision: `load-to-stock` / UI revision 1 (draft) with the owner answers of 2026-11-16 ([open-questions](../apps/frontend/load-to-stock/open-questions.md#owner-answers-2026-11-16))
 - SA revision: 1 ([decisions](../apps/backend/inventory/load-to-stock/decisions.md))
 - **Amendment 2 — phase 2a + 2b (SA revision 2): Accepted** 2026-11-18 (owner 2026-11-18 "อนุมัติ UI rev phase 2 + SA rev 2" (Q-LS-P2-01…07 take the recorded answers/defaults; Q-LS-P2-02 Lot; Q-LS-P2-05 as explained in chat)). Adds D16–D23 at the end of this ADR. Accepted phase-1 text (D1–D15) is unchanged; D16 replaces only the D15 bullets "Picker read" and "two sections (tabs)" (owner 2026-11-18: one list, no tabs).
+- **Amendment 3 — Load to Stock loads Purchase STOCK lines (SA revision 3): Proposed** 2026-12-24 (INV-20261224-001; owner revision 2026-12-24 "โหลดบางส่วนได้ … เหมือนดึง pu มาทำรายการธรรมดาๆ", new Stock ID at load). Adds D24–D26 at the end. It amends only D3 ("STOCK lines always 0") and the loadable filter of D7; every other decision is unchanged.
 - Proposed refinement (pending owner approval, 2026-11-23): [ADR-0056](0056-stock-card-report-in-inventory-service.md) keeps D1 (Stock Movement report in this service) and D6 (ledger), and refines D18 (the master → inventory hold call carries optional `docDate` / `party`; new metadata PATCH). No change to holds, buckets or the saga.
 - Deciders: project owner
 - Approval evidence: owner 2026-11-17 "อนุมัติ UI rev 1 + ADR-0052 + SA rev 1" (open questions take the recorded owner answers; unanswered rows take their defaults; Q-LS-32 notifications as explained: approvers on Send to approve, creator on Approve/Revise/Reject)
@@ -236,3 +237,28 @@ Q-LS-P2-01…05 are ui-spec's (central TODO). SA positions: Q-LS-P2-01 order kep
 - Covers: this amendment D16–D23; the SA revision 2 sections of the inventory/load-to-stock bundle; the phase-2 notes in the master quotation / reserve / memo-out / memo-out-return bundles; BE-LS-P2-*, INF-LS-P2-01 and DO-LS-P2-01; the infra/devops phase-2b delta. No new package.
 - Observable checks: IT-LS-P2-* in [testing](../apps/backend/inventory/load-to-stock/testing.md#phase-2-verification-plan-sa-revision-2-proposed). One list is ordered across both stocks with stable keyset paging, and the 2 queries + 1 HTTP budget holds. Two Memo Outs of the same own stock: one wins and the other gets `MEMO_OUT_PENDING_SHORT`. A killed process at each saga step ends consistent. A held stock makes its load read-only, and the release makes it editable. A stock of a SYNCING load is refused. Inventory down: Memo Stock picking and documents still work.
 - Order after approval: infra secret + env (parent-serialized) → inventory migration + internal API → master migration + client + picker → Quotation (2a) → Reserve / Memo Out / Memo Out Return saga (2b) → devops variables → frontend FE-LS-P2-*.
+
+---
+
+## Amendment 3 — Load to Stock loads Purchase STOCK lines (SA revision 3, **Proposed**)
+
+- Status: **Accepted** 2026-12-24 (owner "อนุมัติ revision 3 เริ่มแก้โค้ดได้เลย"; proposed the same day). Source: [INV-20261224-001](../task/investigation/INV-20261224-001-load-purchase-memo-stock-lines.md). Owner 2026-12-24 (first "ให้โหลดรายการจาก Memo Stock ได้ ใช้ Stock ID เดิม", **revised** to): "ตอนนี้ทำ pu ด้วย memostock ตอนนี้เราไม่ได้ส่ง stock id อยู่แล้ว ปล่อยไปให้มันสร้างใหม่ตอนโหลด / โหลดบางส่วนได้สิ ก็เหมือนดึง pu มาทำรายการธรรมดาๆ". The earlier "keep the Memo Stock Stock ID" idea is **withdrawn**.
+- Bundle: [decisions SA rev 3](../apps/backend/inventory/load-to-stock/decisions.md#sa-revision-3--purchase-stock-lines-proposed), [api-contract](../apps/backend/inventory/load-to-stock/api-contract.md#revision-3-purchase-stock-lines-proposed), [database-diagram](../apps/backend/inventory/load-to-stock/database-diagram.md#d-revision-3-purchase-stock-lines-proposed), [testing](../apps/backend/inventory/load-to-stock/testing.md#revision-3-verification-plan-purchase-stock-lines-proposed); Purchase [SA revision 5](../apps/backend/master/purchase/decisions.md) (closes SA-PU-18 / D4); TODO BE-LS-R3-* / FE-LS-R3-* in [task/todo/load-to-stock.md](../task/todo/load-to-stock.md#revision-3--purchase-stock-lines).
+- Context: an approved Purchase `STOCK` line takes quantity out of Memo Stock (`pending` to `sold + purchased`, ADR-0042 SA-PU-05) and nothing puts it into our stock, so the stones vanish (PU-5). Phase 1 forbade loading them (D3, CHECK `purchase_line_loaded_check`, index `purchase_line_loadable_idx`).
+
+**D24 — A STOCK line loads like a MANUAL / PO line.** The source stays the **purchase line**. All rules of D4, D5, D7, D9 apply unchanged: partial loads, modes None / Split / Merge, one **new** Stock ID per load row issued by the counter at Save / Approve (D5), cost = net unit price x PU rate (D7), approval ON/OFF, edit-until-used, delete releases. The Memo Stock Stock ID is not used, so an ID never appears in two tables and `inventory.stock.stock_id` stays a full UNIQUE.
+
+**D25 — Loadable quantity = the IN_STOCK part only.** For an APPROVED, not deleted Purchase, a STOCK line's loadable quantity is the sum of its `purchase_line_alloc` rows with `part = 'IN_STOCK'` (ADR-0055 D5; legacy applied lines were backfilled by that migration, ADR-0055 D8). `IN_STOCK` lines: the whole line. `MERGED` lines: line quantity minus the sold part. `SOLD` lines: nothing (that quantity already went to a customer). Remaining = loadable − `loaded_*`; the line leaves the picker when remaining pcs = 0 (Q-LS-26); leftover weight is written off as for other lines. Allocs are only **read** (immutable after Approve); loads do not link to them, so there is no alloc column, per-alloc lock or per-alloc state. The lot is carried from the line (`purchase_line.lot`, editable on the row, D23); the stock's `lot_key` groups it with other own stock (ADR-0055).
+
+**D26 — Master changes.** `purchase_line_loaded_check` is rewritten: STOCK lines may have loaded > 0 up to the line quantity, but `memo_group = 'SOLD'` lines stay 0; the exact bound (IN_STOCK part) is enforced by the allocation PUT under the line lock (`LOAD_ALLOCATION_EXCEEDS_REMAINING`, existing). `purchase_line_loadable_idx` is recreated without the `source <> 'STOCK'` term (still excluding SOLD). The PUT, the picker search and the batch read use the loadable quantity above for STOCK lines. `purchase_line.loaded_*` makes the Purchase "used" (D9 `PURCHASE_IN_USE`) with no change to that guard. **Existing approved STOCK lines (PU-5 and others) become loadable by the migration alone, no data rewrite.** No inventory schema change, no new service, container, pool, job or package; the picker and PUT each add one aggregate over `purchase_line_alloc` by `line_id` (indexed `purchase_line_alloc_seq_key`). Rollback: restore the old CHECK / index while no STOCK line has `loaded_* > 0`.
+
+### Open questions (revision 3)
+
+All answered by the owner 2026-12-24:
+
+| ID | Answer |
+|---|---|
+| Q-LS-37 Split / Merge with STOCK lines | **Answered: all modes allowed** (every row gets a new ID) |
+| Q-LS-38 Partial load | **Answered: yes** |
+| Q-LS-39 Reload after delete | n/a (new ID each time, like any load) |
+| Q-LS-40 Show the Memo Stock ID | n/a (no ID is kept) |

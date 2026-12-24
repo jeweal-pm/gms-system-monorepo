@@ -9,7 +9,7 @@ const row = (patch: Record<string, unknown> = {}) => ({
   id: "l1", purchase_id: "p1", position: 1, source: "MANUAL", stone_code_id: null, stone_code_snapshot: "RB-OV", stone: "Ruby", shape: "Oval", size: "", color: "Red",
   clarity: "", cutting: "", quality: "", lot: "L", location: "Safe A", cer_type: "", cer_no: "", pcs: 10, weight_ct: "5.000", price_unit: "PER_CT",
   unit_price: "1000.00", discount_type: "PERCENT", discount_value: "10", amount: "4500.00", item_note: "", loaded_pcs: 7, loaded_weight_ct: "3.000",
-  own_pcs: 0, own_weight_ct: "0", doc_no: "PU-1", doc_date: "2026-11-01", currency_code: "USD", exchange_rate: "35.5", status: "APPROVED", deleted: false,
+  own_pcs: 0, own_weight_ct: "0", cap_pcs: 10, cap_weight_ct: "5.000", doc_no: "PU-1", doc_date: "2026-11-01", currency_code: "USD", exchange_rate: "35.5", status: "APPROVED", deleted: false,
   vendor_id: "v1", vendor_code_snapshot: "V1", vendor_name_snapshot: "Vendor One", photo_count: 2, company_currency: "THB", ...patch,
 }) as Parameters<typeof toLineRef>[0];
 
@@ -26,11 +26,19 @@ describe("toLineRef", () => {
     expect(ref).toMatchObject({ purchase: { rate: "1" }, unitCostBase: "100.0000", remainingPcs: 5, remainingWeightCt: "3.000", remainingAmountBase: "500.00" });
   });
 
-  it("status: CLOSED at remaining pcs 0 (weight left is written off); UNAVAILABLE when not approved / deleted / STOCK", () => {
+  it("status: CLOSED at remaining pcs 0 (weight left is written off); UNAVAILABLE when not approved / deleted / sold-only STOCK", () => {
     expect(toLineRef(row({ loaded_pcs: 10 })).status).toBe("CLOSED");
     expect(toLineRef(row({ status: "PENDING_APPROVAL" })).status).toBe("UNAVAILABLE");
     expect(toLineRef(row({ deleted: true })).status).toBe("UNAVAILABLE");
-    expect(toLineRef(row({ source: "STOCK" })).status).toBe("UNAVAILABLE");
+    expect(toLineRef(row({ source: "STOCK", cap_pcs: 0, cap_weight_ct: "0" })).status).toBe("UNAVAILABLE");
+  });
+
+  it("SA rev 3: a STOCK line's remaining is its IN_STOCK part minus loaded (MERGED: sold part excluded); fully loaded is CLOSED", () => {
+    const stock = (patch: Record<string, unknown> = {}) => toLineRef(row({ source: "STOCK", pcs: 10, weight_ct: "5.000", cap_pcs: 4, cap_weight_ct: "2.000", loaded_pcs: 0, loaded_weight_ct: "0.000", ...patch }));
+    expect(stock()).toMatchObject({ source: "STOCK", status: "OPEN", pcs: 10, remainingPcs: 4, remainingWeightCt: "2.000" });
+    expect(stock({ loaded_pcs: 1, loaded_weight_ct: "0.500" })).toMatchObject({ status: "OPEN", remainingPcs: 3, remainingWeightCt: "1.500" });
+    expect(stock({ loaded_pcs: 4, loaded_weight_ct: "2.000" })).toMatchObject({ status: "CLOSED", remainingPcs: 0 });
+    expect(stock({ loaded_pcs: 4, loaded_weight_ct: "2.000", own_pcs: 4, own_weight_ct: "2" })).toMatchObject({ status: "OPEN", remainingPcs: 4 });
   });
 
   it("cost helpers round half-up (4 dp unit, 2 dp amount)", () => {

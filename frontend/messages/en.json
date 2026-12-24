@@ -1378,6 +1378,7 @@
     "lsRemoveThisLineQ": "Remove this PU line from this load?",
     "lsRemoveLineBody": "Its load rows are removed too. The PU line keeps its quantity.",
     "lsNewOnLoad": "New on load",
+    "lsFromMemoStock": "From Memo Stock",
     "lsStockIdOnSave": "Stock ID on save",
     "lsStockIdOnSaveOrApproval": "Stock ID on save or approval",
     "lsStockIdIssuedHelp": "Issued on save, or on approval when approval is on",

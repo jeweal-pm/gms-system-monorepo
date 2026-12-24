@@ -10,7 +10,7 @@ const V = "0193a000-0000-7000-8000-000000000001";
 const L1 = "0193a000-0000-7000-8000-0000000000a1";
 const L2 = "0193a000-0000-7000-8000-0000000000a2";
 const line = (id: string, patch: Partial<LockedLine> = {}): LockedLine => ({
-  id, purchaseId: "p", source: "MANUAL", pcs: 10, weightCt: D("5"), loadedPcs: 0, loadedWeightCt: D(0), ownPcs: 0, ownWeightCt: D(0),
+  id, purchaseId: "p", source: "MANUAL", pcs: 10, weightCt: D("5"), capPcs: 10, capWeightCt: D("5"), loadedPcs: 0, loadedWeightCt: D(0), ownPcs: 0, ownWeightCt: D(0),
   purchaseStatus: "APPROVED", purchaseDeleted: false, vendorId: V, ...patch,
 });
 
@@ -38,13 +38,26 @@ describe("planAllocation", () => {
     expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 3, weightCt: "2" }], locked)).toMatchObject({ ok: true });
   });
 
-  it("a new line that is missing, not approved, deleted, STOCK or of another vendor → 422 LINE_UNAVAILABLE; releasing such a line is allowed", () => {
-    for (const patch of [{ purchaseStatus: "DRAFT" }, { purchaseDeleted: true }, { source: "STOCK" }, { vendorId: "other" }]) {
+  it("a new line that is missing, not approved, deleted, sold-only STOCK or of another vendor → 422 LINE_UNAVAILABLE; releasing such a line is allowed", () => {
+    for (const patch of [{ purchaseStatus: "DRAFT" }, { purchaseDeleted: true }, { source: "STOCK", capPcs: 0, capWeightCt: D(0) }, { vendorId: "other" }]) {
       expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 1, weightCt: "0" }], [line(L1, patch)])).toEqual({ ok: false, status: 422, code: "LOAD_ALLOCATION_LINE_UNAVAILABLE", purchaseLineIds: [L1] });
     }
     expect(planAllocation(V, [{ purchaseLineId: L2, pcs: 1, weightCt: "0" }], [])).toMatchObject({ ok: false, purchaseLineIds: [L2] });
     const release = planAllocation(V, [], [line(L1, { purchaseDeleted: true, loadedPcs: 1, loadedWeightCt: D(1), ownPcs: 1, ownWeightCt: D(1) })]);
     expect(release).toMatchObject({ ok: true, deltas: [{ purchaseLineId: L1, pcs: -1 }] });
+  });
+
+  it("SA rev 3: a STOCK line loads only its IN_STOCK part (cap 4 of pcs 10); over the cap → 409 with the in-stock remaining; MERGED sold part never counted", () => {
+    const stock = (patch: Partial<LockedLine> = {}) => line(L1, { source: "STOCK", capPcs: 4, capWeightCt: D("2"), ...patch });
+    expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 3, weightCt: "1.5" }], [stock()])).toEqual({
+      ok: true, deltas: [{ purchaseLineId: L1, pcs: 3, weightCt: D("1.5") }], after: [{ purchaseLineId: L1, remainingPcs: 1, remainingWeightCt: "0.500" }],
+    });
+    expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 5, weightCt: "1" }], [stock()])).toEqual({
+      ok: false, status: 409, code: "LOAD_ALLOCATION_EXCEEDS_REMAINING", lines: [{ purchaseLineId: L1, remainingPcs: 4, remainingWeightCt: "2.000" }],
+    });
+    expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 1, weightCt: "2.001" }], [stock()])).toMatchObject({ ok: false, code: "LOAD_ALLOCATION_EXCEEDS_REMAINING" });
+    const partlyLoaded = stock({ loadedPcs: 3, loadedWeightCt: D("1.5"), ownPcs: 3, ownWeightCt: D("1.5") });
+    expect(planAllocation(V, [{ purchaseLineId: L1, pcs: 4, weightCt: "2" }], [partlyLoaded])).toMatchObject({ ok: true, after: [{ remainingPcs: 0 }] });
   });
 
   it("a ledger out of balance (own > loaded) is a bug, never a silent negative", () => {
