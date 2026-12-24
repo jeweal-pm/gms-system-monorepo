@@ -244,7 +244,7 @@ describe("IT-LS-P2-FE-01 shared From Stock picker (FE-LS-P2-03, FE-LOT-001/002)"
     const html = render(seed([{ items: [ownItem, memoItem], nextCursor: null, ownStock: "OK" }]), picker());
     expect(html).toContain('<td class="px-3 py-2 align-middle">BKK-01</td>');
     expect(html).toContain('<td class="px-3 py-2 align-middle">Memo</td>');
-    expect(html).toContain('LS-0001<span class="ml-1.5 text-[11px] font-normal text-gms-text-secondary">Load</span>');
+    expect(html).toContain('LS-0001<span class="ml-1.5 text-[length:calc(11px+var(--gms-text-step))] font-normal text-gms-text-secondary">Load</span>');
     expect(html).toContain('aria-label="Select RU-OV from LS-0001"');
     expect(html).toContain('aria-label="Select lot L-7"');
     expect(html).toContain(">Lot<");

@@ -17,7 +17,7 @@ export function HeaderCell({ title, sub, right, className }: { title: string; su
       <span className={cx("inline-flex items-center gap-1.5", right && "flex-row-reverse")}>
         <span className="leading-tight">
           <span className="block">{tx(headCase(title))}</span>
-          {sub && <span className="block text-[11px] font-normal text-[#6B7480]">{tx(headCase(sub))}</span>}
+          {sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{tx(headCase(sub))}</span>}
         </span>
         <ChevronsUpDown aria-hidden className="size-3 text-[#95A0A9]" />
       </span>

@@ -51,7 +51,7 @@ export function RefCell({ item }: { item: StockRefSource }) {
     <td className={pickerCell}>
       <div className="font-medium">
         {ref.docNo}
-        {ref.type === "LOAD" && <span className="ml-1.5 text-[11px] font-normal text-gms-text-secondary">{tx("Load")}</span>}
+        {ref.type === "LOAD" && <span className="ml-1.5 text-[length:calc(11px+var(--gms-text-step))] font-normal text-gms-text-secondary">{tx("Load")}</span>}
       </div>
       <div className={pickerSub}>{ref.dateText}</div>
     </td>

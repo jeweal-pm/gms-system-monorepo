@@ -59,7 +59,7 @@ export function SettlementTable({
 }) {
   const tx = useDocText();
   const totals = settlementTotals(rows);
-  const th = "h-14 px-3 text-left text-[13px] font-medium whitespace-nowrap text-[#1C252E]";
+  const th = "h-14 px-3 text-left text-[length:calc(13px+var(--gms-text-step))] font-medium whitespace-nowrap text-[#1C252E]";
   const td = "border-b border-gms-border px-3 py-2 align-top";
   return (
     <div className="overflow-x-auto rounded-gms-md border border-gms-border">

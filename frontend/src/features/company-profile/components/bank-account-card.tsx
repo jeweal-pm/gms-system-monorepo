@@ -62,7 +62,7 @@ export function BankAccountCard({
             className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[10px] px-2 py-1 text-left hover:bg-gms-upload-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary md:flex-nowrap"
           >
             <ChevronRight size={18} aria-hidden className={cx("shrink-0 text-gms-text transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} />
-            <span className={cx("max-w-full truncate text-[15px] leading-6 md:max-w-[40%]", bankName ? "font-medium text-gms-text" : "font-normal text-gms-text-subtle")}>{bankName || tx("New bank account")}</span>
+            <span className={cx("max-w-full truncate text-[length:calc(15px+var(--gms-text-step))] leading-6 md:max-w-[40%]", bankName ? "font-medium text-gms-text" : "font-normal text-gms-text-subtle")}>{bankName || tx("New bank account")}</span>
             <span className="order-last w-full min-w-0 truncate text-sm text-gms-text-secondary md:order-none md:w-auto md:flex-1">{summary}</span>
             <span className="ml-auto text-sm font-medium text-gms-primary md:ml-0">{tx(open ? "Hide" : "Show")}</span>
           </button>

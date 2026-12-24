@@ -110,9 +110,9 @@ export function MergeSplitModeDialog({ picked, existing = [], documentMode, curr
                   <span className="min-w-0">
                     <span className="block font-medium">{tx(MODE_TITLE[value])}</span>
                     {texts[value].map((line) => (
-                      <span key={line} className="mt-1 block text-[13px] text-[#6B7480]">{tx(line)}</span>
+                      <span key={line} className="mt-1 block text-[length:calc(13px+var(--gms-text-step))] text-[#6B7480]">{tx(line)}</span>
                     ))}
-                    {availability.reason && <span id={reasonId} className="mt-1 block text-[13px] font-medium text-[#B45309]">{tx(availability.reason)}</span>}
+                    {availability.reason && <span id={reasonId} className="mt-1 block text-[length:calc(13px+var(--gms-text-step))] font-medium text-[#B45309]">{tx(availability.reason)}</span>}
                   </span>
                 </label>
               );

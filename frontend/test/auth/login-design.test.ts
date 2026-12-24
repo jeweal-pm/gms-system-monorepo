@@ -19,7 +19,7 @@ const page = () =>
 describe("UT-LOGIN-DESIGN", () => {
   it("Welcome back 28 / 700, subtitle 14 / 400, 480 px form, 40 px to the fields", () => {
     const html = page();
-    expect(html).toContain('<h1 class="text-[28px] leading-9 font-bold text-[#1C252E]">Welcome back</h1>');
+    expect(html).toContain('<h1 class="text-[length:calc(28px+var(--gms-text-step))] leading-9 font-bold text-[#1C252E]">Welcome back</h1>');
     expect(html).toContain("text-sm leading-5 font-normal text-gms-text-secondary\">Log in to your account</p>");
     // Owner 2026-12-04: the text fields (and the form) are 480 px wide.
     expect(html).toContain("max-w-[480px]");

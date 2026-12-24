@@ -262,7 +262,7 @@ function AdjustmentEditor({ access, detail }:{ access: DocumentAccess; detail?: 
           <div className="mt-10">
             <h3 className="mb-3 text-sm font-medium text-[#1C252E]">{tx("Document Note")}</h3>
             <div className="relative md:w-1/2">
-              <textarea aria-label={tx("Document Note")} maxLength={250} rows={4} value={values.note} readOnly={readOnly} onChange={(event) => patch("note", event.target.value)} className="block min-h-[100px] w-full resize-y rounded-gms-md border border-gms-border bg-gms-surface px-4 pt-3 pb-7 text-[15px] text-gms-text outline-none hover:border-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:bg-gms-field-disabled" />
+              <textarea aria-label={tx("Document Note")} maxLength={250} rows={4} value={values.note} readOnly={readOnly} onChange={(event) => patch("note", event.target.value)} className="block min-h-[100px] w-full resize-y rounded-gms-md border border-gms-border bg-gms-surface px-4 pt-3 pb-7 text-[length:calc(15px+var(--gms-text-step))] text-gms-text outline-none hover:border-gms-text-placeholder focus:border-gms-primary focus:ring-2 focus:ring-gms-primary/20 read-only:bg-gms-field-disabled" />
               <span aria-hidden className="pointer-events-none absolute right-4 bottom-2 text-xs text-[#95A0A9]">{values.note.length}/250</span>
             </div>
           </div>

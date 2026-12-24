@@ -171,7 +171,7 @@ export function SummaryValue({ totals, currency }: { totals: QuotationTotals; cu
       {/* QA 2026-11-30 (TC-47, Figma): 80 px, radius 8, #1C252E; label 16 / 500, amount 32 / 600 without unit. */}
       <div className="mt-8 flex h-20 items-center justify-between rounded-lg bg-[#1C252E] px-6 text-white">
         <span className="text-base font-medium">{tx("Grand Total")}</span>
-        <span className="text-[32px] leading-10 font-semibold tabular-nums">{formatMoney(totals.grandTotal, nf.pricePlaces)}</span>
+        <span className="text-[length:calc(32px+var(--gms-text-step))] leading-10 font-semibold tabular-nums">{formatMoney(totals.grandTotal, nf.pricePlaces)}</span>
       </div>
     </div>
   );

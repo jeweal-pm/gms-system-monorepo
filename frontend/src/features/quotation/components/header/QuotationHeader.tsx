@@ -133,7 +133,7 @@ export function QuotationHeader({
         <p className="text-xs text-[#6B7480]">{tx(noLabel)}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           {/* Owner 2026-11-10: the transaction number is 24 px, #1C252E, on every transaction page. */}
-          <h1 className="text-[24px] leading-8 font-semibold text-[#1C252E]">{docNo}</h1>
+          <h1 className="text-[length:calc(24px+var(--gms-text-step))] leading-8 font-semibold text-[#1C252E]">{docNo}</h1>
           {/* TODO: scan barcode / เปิดเอกสารจากเลข */}
           <IconButton label={tx("Scan")} className="bg-[#F6F7F8]">
             <ScanIcon />

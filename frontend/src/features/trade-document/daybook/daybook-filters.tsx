@@ -289,7 +289,7 @@ export function StatusChips({ daybook, counts }: { daybook: DaybookController; c
             aria-pressed={on}
             aria-label={tx(`${CHIP_LABEL[chip]}, ${n === 1 ? "1 document" : `${n} documents`}`)}
             onClick={() => toggle(chip)}
-            className={cx("inline-flex items-center gap-1.5 rounded text-[13px]", on ? "text-[#1C252E]" : "text-[#A9B1B9] line-through")}
+            className={cx("inline-flex items-center gap-1.5 rounded text-[length:calc(13px+var(--gms-text-step))]", on ? "text-[#1C252E]" : "text-[#A9B1B9] line-through")}
           >
             <span aria-hidden className={cx("size-2 shrink-0 rounded-full", on ? CHIP_DOT[chip] : "bg-[#A9B1B9]")} />
             {tx(CHIP_LABEL[chip])}

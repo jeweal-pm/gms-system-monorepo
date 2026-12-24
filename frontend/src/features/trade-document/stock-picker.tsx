@@ -234,7 +234,7 @@ export function StockPickerView<R, S extends string>({ props, state, on }: { pro
         lead={
           <>
           {tabs.length > 0 && (
-            <div role="tablist" aria-label={`${props.title} filter`} className="inline-flex h-9 items-center rounded-gms-md bg-gms-page p-0.5 text-[13px]">
+            <div role="tablist" aria-label={`${props.title} filter`} className="inline-flex h-9 items-center rounded-gms-md bg-gms-page p-0.5 text-[length:calc(13px+var(--gms-text-step))]">
               {tabs.map((tab, index) => {
                 const selected = tab.id === state.tab;
                 const count = tab.count === undefined ? "" : String(tab.count);

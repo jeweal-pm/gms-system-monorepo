@@ -172,7 +172,7 @@ export function DaybookPanel({
       {daybook && <StatusChips daybook={daybook} counts={countData} />}
 
       {canSelect && items.length > 0 && (
-        <div className="flex items-center gap-3 border-b border-[#E3E6EA] px-5 py-3 text-[13px] text-[#6B7480]">
+        <div className="flex items-center gap-3 border-b border-[#E3E6EA] px-5 py-3 text-[length:calc(13px+var(--gms-text-step))] text-[#6B7480]">
           <DaybookCheckbox label={tx("Select all")} state={selectAllState(selected, loadedIds)} onChange={selectAll} />
           <span aria-hidden className="flex-1">
             {tx("Select all")}

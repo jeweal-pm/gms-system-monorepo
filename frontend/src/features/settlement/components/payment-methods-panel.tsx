@@ -90,7 +90,7 @@ export function PaymentMethodsPanel({
       <div className="flex h-20 items-center justify-between rounded-[8px] bg-[#1C252E] px-5 text-white">
         <span className="text-base font-medium">{tx("Grand Total")}</span>
         <span className="tabular-nums">
-          <span data-testid="grand-total" className="text-[32px] leading-10 font-semibold">{money(toFixed(grandTotal))}</span>
+          <span data-testid="grand-total" className="text-[length:calc(32px+var(--gms-text-step))] leading-10 font-semibold">{money(toFixed(grandTotal))}</span>
           <span className="ml-2 text-base font-medium">{currency}</span>
         </span>
       </div>
