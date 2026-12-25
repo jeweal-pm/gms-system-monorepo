@@ -60,4 +60,12 @@ describe("line photo reorder", () => {
     expect(html).not.toContain('draggable="true"');
     expect(html).not.toContain("Drag to reorder");
   });
+
+  it("UT-PH-06 view mode keeps invisible spacers for the free slots, so one photo isn't a thin strip (owner 2026-12-24)", () => {
+    const count = (html: string) => html.split("data-photo-spacer").length - 1;
+    expect(count(render([A], true))).toBe(4);
+    expect(count(render([A, B], true))).toBe(3);
+    expect(count(render([A], false))).toBe(0);
+    expect(render([A], true)).not.toContain('aria-label="Add photo"');
+  });
 });

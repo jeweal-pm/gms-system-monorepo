@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cssRect, pageZoom, viewportHeight } from "@/lib/viewport";
 import { cx } from "./button";
 
@@ -11,9 +12,18 @@ import { cx } from "./button";
  * The select stays the trigger and the source of truth: its look, ref, name, value and onChange are untouched; a pick
  * sets its value and fires a normal `change` event, so React and react-hook-form see an ordinary change.
  *
- * The list is position: fixed in the select's own subtree (not portalled), so it also works inside a top-layer popover
- * such as the calendar card; it opens below the select, or above when the window has less room below.
+ * The list is position: fixed and opens below the select, or above when the window has less room below. Owner 2026-12-24
+ * (stone code dropdown hidden behind the next fields): it is portalled to `listHost` — not left in the select's subtree,
+ * where a transformed ancestor (the draggable framer-motion part rows) confined it under the following rows.
  */
+
+/**
+ * Where the open list is mounted: the nearest open dialog / popover (it stays in the top layer, e.g. the calendar card),
+ * else the nearest un-zoomed sidebar (keeps its zoom), else `document.body` — above every transformed or clipping box.
+ */
+export function listHost(select: Element): Element {
+  return select.closest("dialog[open], [popover], .gms-unzoom") ?? select.ownerDocument.body;
+}
 export function SelectPopup() {
   const markerRef = useRef<HTMLSpanElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -23,6 +33,7 @@ export function SelectPopup() {
   const [place, setPlace] = useState<ListPlace | null>(null);
   const [chosenValue, setChosenValue] = useState("");
   const [listLabel, setListLabel] = useState<string | undefined>();
+  const [host, setHost] = useState<Element | null>(null);
 
   const select = useCallback(() => {
     const el = markerRef.current?.previousElementSibling;
@@ -37,6 +48,7 @@ export function SelectPopup() {
     setItems(next);
     setChosenValue(el.value);
     setListLabel(el.getAttribute("aria-label") ?? undefined);
+    setHost(listHost(el));
     setActive(Math.max(0, next.findIndex((item) => item.value === el.value)));
     setPlace(listPlace(cssRect(el.getBoundingClientRect(), zoom), viewportHeight(zoom)));
     setOpen(true);
@@ -144,7 +156,7 @@ export function SelectPopup() {
   return (
     <>
       <span ref={markerRef} hidden data-select-popup />
-      {open && place && (
+      {open && place && host && createPortal(
         <ul
           ref={listRef}
           role="listbox"
@@ -169,7 +181,7 @@ export function SelectPopup() {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(item)}
                 className={cx(
-                  "flex items-center justify-between gap-3 px-5 py-2.5 text-[15px] whitespace-nowrap text-gms-text",
+                  "flex items-center justify-between gap-3 px-5 py-2.5 text-[length:calc(15px+var(--gms-text-step))] whitespace-nowrap text-gms-text",
                   item.disabled ? "cursor-not-allowed text-gms-text-placeholder" : "cursor-pointer",
                   index === active && !item.disabled && "bg-gms-surface-sunken",
                   chosen && "font-medium",
@@ -180,7 +192,8 @@ export function SelectPopup() {
               </li>
             );
           })}
-        </ul>
+        </ul>,
+        host,
       )}
     </>
   );

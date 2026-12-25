@@ -177,22 +177,22 @@ describe.runIf(canRun)("IT-LS master internal API on PostgreSQL", () => {
     vi.unstubAllEnvs();
   });
 
-  it("IT-LS-B01 migration: loaded_* default 0, CHECK 23514 on overload and on STOCK lines, loadable partial index, approval rows gone, down script (rolled back)", async () => {
+  it("IT-LS-B01 migration: loaded_* default 0, CHECK 23514 on overload and on SOLD-group STOCK lines, loadable partial index, approval rows gone, down script (rolled back)", async () => {
     const pu = await approvedPurchase(vendorA, [manual({ pcs: 2, weightCt: "1" })]);
     expect(await loaded(pu.lineIds[0])).toEqual([0, "0.000"]);
     const state = async (sql: string) => prisma.$executeRawUnsafe(sql).then(() => "accepted", (error: unknown) => (/23514|check constraint/i.test(JSON.stringify(error, Object.getOwnPropertyNames(error))) ? "23514" : String(error)));
     expect(await state(`UPDATE "partner"."purchase_line" SET loaded_pcs = 3 WHERE id = '${pu.lineIds[0]}'`)).toBe("23514");
     expect(await state(`UPDATE "partner"."purchase_line" SET loaded_weight_ct = 1.001 WHERE id = '${pu.lineIds[0]}'`)).toBe("23514");
     expect(await state(`UPDATE "partner"."purchase_line" SET loaded_pcs = -1 WHERE id = '${pu.lineIds[0]}'`)).toBe("23514");
-    const stockLine = await prisma.purchaseLine.findFirst({ where: { source: "STOCK" }, select: { id: true } });
+    const stockLine = await prisma.purchaseLine.findFirst({ where: { source: "STOCK", memoGroup: "SOLD" }, select: { id: true } });
     if (stockLine) expect(await state(`UPDATE "partner"."purchase_line" SET loaded_pcs = 1 WHERE id = '${stockLine.id}'`)).toBe("23514");
     const rows = await prisma.$queryRawUnsafe<{ type: string }[]>(`SELECT type FROM "partner"."approval_setting" WHERE type IN ('load-to-stock','merge-split','stock-transfer-location')`);
     expect(rows).toEqual([]);
     const index = await prisma.$queryRawUnsafe<{ indexdef: string }[]>(`SELECT indexdef FROM pg_indexes WHERE schemaname = 'partner' AND indexname = 'purchase_line_loadable_idx'`);
-    expect(index[0].indexdef).toMatch(/WHERE \(\(\(source\)::text <> 'STOCK'::text\) AND \(pcs > loaded_pcs\)\)/);
+    expect(index[0].indexdef).toMatch(/WHERE \(\(pcs > loaded_pcs\) AND \(\(\(source\)::text <> 'STOCK'::text\) OR \(\(memo_group\)::text IS DISTINCT FROM 'SOLD'::text\)\)\)/);
     const plan = await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL enable_seqscan = off`);
-      return tx.$queryRawUnsafe<{ "QUERY PLAN": string }[]>(`EXPLAIN SELECT l.purchase_id, l.position FROM "partner"."purchase_line" l WHERE l.source <> 'STOCK' AND l.pcs > l.loaded_pcs ORDER BY l.purchase_id, l.position`);
+      return tx.$queryRawUnsafe<{ "QUERY PLAN": string }[]>(`EXPLAIN SELECT l.purchase_id, l.position FROM "partner"."purchase_line" l WHERE l.pcs > l.loaded_pcs AND (l.source <> 'STOCK' OR l.memo_group IS DISTINCT FROM 'SOLD') ORDER BY l.purchase_id, l.position`);
     });
     expect(plan.map((row) => row["QUERY PLAN"]).join("\n")).toContain("purchase_line_loadable_idx");
 
@@ -206,6 +206,7 @@ describe.runIf(canRun)("IT-LS master internal API on PostgreSQL", () => {
         // Later migrations seed approval types this older down script's CHECK does not list (20261201090000_payable seeds
         // `payable`); a real rollback undoes those migrations first, so drop their rows inside this rolled-back transaction.
         await client.query(`DELETE FROM "partner"."approval_setting" WHERE type = 'payable'`);
+        await client.query(readFileSync(resolve(__dirname, "../../prisma/rollback/20261224090000_load_purchase_stock_lines.down.sql"), "utf8"));
         await client.query(readFileSync(resolve(__dirname, "../../prisma/rollback/20261117090000_load_to_stock_allocation.down.sql"), "utf8"));
         const columns = await client.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'partner' AND table_name = 'purchase_line' AND column_name LIKE 'loaded_%'`);
         expect(columns.rows).toEqual([]);
@@ -412,6 +413,112 @@ describe.runIf(canRun)("IT-LS master internal API on PostgreSQL", () => {
     expect((await call("GET", `/files/${unlinked}/content`)).status).toBe(404);
   });
 
+  /** Memo Stock items (approved Memo Receive, approval OFF) → the lot-based Purchase STOCK lines of SA rev 3. */
+  async function memoItems(lines: { pcs: number; weightCt: string }[], vendor: Vendor = vendorA) {
+    await setApproval(prisma, "memo-receive", false);
+    const saved = await receive.create(ACTOR, { ...header(vendor), lines: lines.map((line) => ({ ...receiveLine(), ...line })) } as never);
+    await setApproval(prisma, "memo-receive", true);
+    return prisma.memoStock.findMany({ where: { memoReceiveId: saved.id }, orderBy: { stockId: "asc" } });
+  }
+  const sellMemo = (id: string, pcs: number, weight: string) => prisma.$executeRaw`UPDATE "partner"."memo_stock" SET pending_pcs = pending_pcs - ${pcs}, pending_weight_ct = pending_weight_ct - ${weight}::numeric,
+    sold_pcs = sold_pcs + ${pcs}, sold_weight_ct = sold_weight_ct + ${weight}::numeric WHERE id = ${id}::uuid`;
+  const stockPurchaseLine = (memoStockId: string, memoGroup: "IN_STOCK" | "SOLD" | "MERGED", pcs: number, weightCt: string) => ({
+    ...manual({ lot: "", location: "", pcs, weightCt, priceUnit: "PER_PCS", unitPrice: "900" }), source: "STOCK" as const, memoStockId, memoGroup,
+  });
+
+  it("IT-LS-R3-01/05 Purchase STOCK lines (PU-5 shape): an approved IN_STOCK line is listed with no data change, loads partly then fully in new Stock IDs, loaded_* follows, leaves at remaining 0", async () => {
+    const [m] = await memoItems([{ pcs: 10, weightCt: "5" }]);
+    const pu = await approvedPurchase(vendorA, [stockPurchaseLine(m.id, "IN_STOCK", 10, "5") as never]);
+    const inStock = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT coalesce(sum(pcs),0)::int AS n FROM "partner"."purchase_line_alloc" WHERE line_id = '${pu.lineIds[0]}'::uuid AND part = 'IN_STOCK'`);
+    expect(inStock[0].n).toBe(10);
+    const search = (input: Record<string, unknown> = {}) => call("POST", "/purchase-lines/loadable/search", { vendorId: vendorA.id, q: pu.docNo, ...input });
+    expect((await search()).body.items).toEqual([expect.objectContaining({ purchaseLineId: pu.lineIds[0], source: "STOCK", remainingPcs: 10, remainingWeightCt: "5.000", unitCostBase: "900.0000" })]);
+    expect((await call("POST", "/purchase-lines/batch", { ids: pu.lineIds })).body.items).toEqual([expect.objectContaining({ status: "OPEN", remainingPcs: 10 })]);
+    const first = newLoad();
+    const a = await call("PUT", `/load-allocations/${first}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 6, weightCt: "3" }], newStockIdCount: 2 });
+    expect(a.status).toBe(200);
+    expect(a.body).toMatchObject({ lines: [{ remainingPcs: 4, remainingWeightCt: "2.000" }] });
+    for (const id of a.body.stockIds as string[]) expect(id).toMatch(/^77\d{4}$/);
+    expect(await loaded(pu.lineIds[0])).toEqual([6, "3.000"]);
+    expect(((await search()).body.items as { remainingPcs: number }[])[0].remainingPcs).toBe(4);
+    const second = newLoad();
+    const b = await call("PUT", `/load-allocations/${second}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 4, weightCt: "2" }], newStockIdCount: 1 });
+    expect(b.status).toBe(200);
+    expect((b.body.stockIds as string[]).some((id) => (a.body.stockIds as string[]).includes(id))).toBe(false);
+    expect((await search()).body.items).toEqual([]);
+    expect((await call("POST", "/purchase-lines/batch", { ids: pu.lineIds })).body.items).toEqual([expect.objectContaining({ status: "CLOSED", remainingPcs: 0 })]);
+    // IT-LS-R3-03 (master part): PURCHASE_IN_USE while loaded; release returns the remaining; idempotent replay.
+    const detail = await purchase.get(pu.id);
+    expect(await domainCode(purchase.delete(ACTOR, pu.id, detail.version))).toBe("PURCHASE_IN_USE");
+    expect((await call("PUT", `/load-allocations/${second}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 4, weightCt: "2" }], newStockIdCount: 1 })).body).toMatchObject({ replayed: true });
+    expect((await call("PUT", `/load-allocations/${second}`, { revision: 2, vendorId: vendorA.id, lines: [], newStockIdCount: 0 })).status).toBe(200);
+    expect(await loaded(pu.lineIds[0])).toEqual([6, "3.000"]);
+    await call("PUT", `/load-allocations/${first}`, { revision: 2, vendorId: vendorA.id, lines: [], newStockIdCount: 0 });
+    expect(await loaded(pu.lineIds[0])).toEqual([0, "0.000"]);
+    expect(await domainCode(purchase.delete(ACTOR, pu.id, detail.version))).toBe("ok");
+    // IT-LS-R3-05 check query: applied STOCK lines whose IN_STOCK allocs do not sum to the in-stock quantity (expected 0 rows).
+    const drift = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "partner"."purchase_line" l JOIN "partner"."purchase" p ON p.id = l.purchase_id
+      WHERE p.vendor_id = ANY($1::uuid[]) AND p.status = 'APPROVED' AND p.deleted_at IS NULL AND l.source = 'STOCK' AND l.memo_group = 'IN_STOCK'
+        AND l.pcs <> coalesce((SELECT sum(a.pcs) FROM "partner"."purchase_line_alloc" a WHERE a.line_id = l.id AND a.part = 'IN_STOCK'), 0)`, vendors.map((vendor) => vendor.id));
+    expect(drift[0].n).toBe(0);
+  });
+
+  it("IT-LS-R3-02 MERGED line offers only its IN_STOCK part; the over-bound PUT is refused; a SOLD-group line never loads", async () => {
+    const [m, k] = await memoItems([{ pcs: 4, weightCt: "2" }, { pcs: 3, weightCt: "1.5" }]);
+    await sellMemo(m.id, 1, "0.5");
+    await sellMemo(k.id, 3, "1.5");
+    const pu = await approvedPurchase(vendorA, [stockPurchaseLine(m.id, "MERGED", 2, "1") as never, stockPurchaseLine(k.id, "SOLD", 3, "1.5") as never]);
+    const parts = await prisma.$queryRawUnsafe<{ line_id: string; part: string; pcs: number }[]>(`SELECT line_id, part, pcs FROM "partner"."purchase_line_alloc" WHERE line_id = ANY($1::uuid[]) ORDER BY line_id, seq`, pu.lineIds);
+    expect(parts.filter((row) => row.line_id === pu.lineIds[0] && row.part === "IN_STOCK").reduce((sum, row) => sum + row.pcs, 0)).toBe(1);
+    expect(parts.some((row) => row.line_id === pu.lineIds[1] && row.part === "IN_STOCK")).toBe(false);
+    const found = await call("POST", "/purchase-lines/loadable/search", { vendorId: vendorA.id, q: pu.docNo });
+    expect(found.body.items).toEqual([expect.objectContaining({ purchaseLineId: pu.lineIds[0], remainingPcs: 1, remainingWeightCt: "0.500" })]);
+    const batch = (await call("POST", "/purchase-lines/batch", { ids: pu.lineIds })).body.items as { purchaseLineId: string; status: string }[];
+    expect(batch.find((row) => row.purchaseLineId === pu.lineIds[0])?.status).toBe("OPEN");
+    expect(batch.find((row) => row.purchaseLineId === pu.lineIds[1])?.status).toBe("UNAVAILABLE");
+    const over = await call("PUT", `/load-allocations/${newLoad()}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 2, weightCt: "1" }], newStockIdCount: 1 });
+    expect(over.status).toBe(409);
+    expect(over.body.error).toMatchObject({ code: "LOAD_ALLOCATION_EXCEEDS_REMAINING", details: { lines: [{ purchaseLineId: pu.lineIds[0], remainingPcs: 1, remainingWeightCt: "0.500" }] } });
+    const sold = await call("PUT", `/load-allocations/${newLoad()}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[1], pcs: 1, weightCt: "0.5" }], newStockIdCount: 1 });
+    expect(sold.status).toBe(422);
+    expect(sold.body.error).toMatchObject({ code: "LOAD_ALLOCATION_LINE_UNAVAILABLE", details: { purchaseLineIds: [pu.lineIds[1]] } });
+    expect((await call("PUT", `/load-allocations/${newLoad()}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 1, weightCt: "0.5" }], newStockIdCount: 1 })).status).toBe(200);
+  });
+
+  it("IT-LS-R3-04 two concurrent loads of the last remaining STOCK quantity: exactly one wins", async () => {
+    const [m] = await memoItems([{ pcs: 5, weightCt: "2.5" }]);
+    const pu = await approvedPurchase(vendorA, [stockPurchaseLine(m.id, "IN_STOCK", 5, "2.5") as never]);
+    const race = await Promise.all([newLoad(), newLoad()].map((load) =>
+      call("PUT", `/load-allocations/${load}`, { revision: 1, vendorId: vendorA.id, lines: [{ purchaseLineId: pu.lineIds[0], pcs: 3, weightCt: "1" }], newStockIdCount: 1 })));
+    expect(race.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(race.find((result) => result.status === 409)!.body.error).toMatchObject({ code: "LOAD_ALLOCATION_EXCEEDS_REMAINING", details: { lines: [{ remainingPcs: 2 }] } });
+    expect(await loaded(pu.lineIds[0])).toEqual([3, "1.000"]);
+  });
+
+  it("IT-LS-R3 migration down script: refuses while a STOCK line is loaded, otherwise restores the old CHECK and index (rolled back)", async () => {
+    const [m] = await memoItems([{ pcs: 2, weightCt: "1" }]);
+    const pu = await approvedPurchase(vendorA, [stockPurchaseLine(m.id, "IN_STOCK", 2, "1") as never]);
+    const down = readFileSync(resolve(__dirname, "../../prisma/rollback/20261224090000_load_purchase_stock_lines.down.sql"), "utf8");
+    const client = new Client({ connectionString: testUrl });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`UPDATE "partner"."purchase_line" SET loaded_pcs = 1 WHERE id = $1`, [pu.lineIds[0]]);
+      await expect(client.query(down)).rejects.toThrow(/STOCK line is loaded/);
+      await client.query("ROLLBACK");
+      await client.query("BEGIN");
+      // Inside this rolled-back transaction every loaded STOCK line (other tests' leftovers too) is released, then the script applies.
+      await client.query(`UPDATE "partner"."purchase_line" SET loaded_pcs = 0, loaded_weight_ct = 0 WHERE source = 'STOCK' AND (loaded_pcs > 0 OR loaded_weight_ct > 0)`);
+      await client.query(down);
+      const index = await client.query(`SELECT indexdef FROM pg_indexes WHERE schemaname = 'partner' AND indexname = 'purchase_line_loadable_idx'`);
+      expect(String(index.rows[0].indexdef)).toMatch(/WHERE \(\(\(source\)::text <> 'STOCK'::text\) AND \(pcs > loaded_pcs\)\)/);
+      await expect(client.query(`UPDATE "partner"."purchase_line" SET loaded_pcs = 1 WHERE id = $1`, [pu.lineIds[0]])).rejects.toThrow(/purchase_line_loaded_check/);
+      await client.query("ROLLBACK");
+    } finally {
+      await client.end();
+    }
+  });
+
   it("NP-LS-01/02/05 N+1 budgets: search 2 statements, batch 1, allocation ≤ 9 — the same for 1 and for 200 lines", async () => {
     const small = await approvedPurchase(vendorB, [manual({ lot: `NPS-${ACTOR}` })]);
     const big = await approvedPurchase(vendorB, Array.from({ length: 200 }, (_, index) => manual({ lot: `NPM-${ACTOR}-${index}`, pcs: 2, weightCt: "1" })));
@@ -432,6 +539,17 @@ describe.runIf(canRun)("IT-LS master internal API on PostgreSQL", () => {
     const started = Date.now();
     const release = await measured(() => internal.putAllocation(loads[loads.length - 1], { revision: 2, vendorId: vendorB.id, lines: [], newStockIdCount: 0 }, ACTOR));
     expect(release.count).toBeLessThanOrEqual(9);
+    // SA rev 3 (+1 lateral aggregate inside the same statement, no extra round trip): the budget holds with STOCK lines too.
+    const stocks = await memoItems(Array.from({ length: 30 }, () => ({ pcs: 2, weightCt: "1" })), vendorB);
+    const stockPu = await approvedPurchase(vendorB, stocks.map((item) => stockPurchaseLine(item.id, "IN_STOCK", 2, "1") as never));
+    const stockSearchMany = await measured(() => internal.search({ vendorId: vendorB.id, q: stockPu.docNo, limit: 50 }));
+    const stockSearchOne = await measured(() => internal.search({ vendorId: vendorB.id, q: stockPu.docNo, limit: 1 }));
+    const stockBatch = await measured(() => internal.batch({ ids: stockPu.lineIds }));
+    const stockPut = await measured(() => internal.putAllocation(newLoad(), { revision: 1, vendorId: vendorB.id, lines: stockPu.lineIds.map((id) => ({ purchaseLineId: id, pcs: 1, weightCt: "0.5" })), newStockIdCount: 30 }, ACTOR));
+    expect(stockSearchMany.result.items).toHaveLength(30);
+    expect([stockSearchOne.count, stockSearchMany.count, stockBatch.count]).toEqual([2, 2, 1]);
+    expect(stockPut.count).toBeLessThanOrEqual(9);
+    console.info(`NP-LS-R3 evidence: STOCK search 1 row=${stockSearchOne.count}, 30 rows=${stockSearchMany.count}; batch 30=${stockBatch.count}; allocation 30=${stockPut.count}`);
     console.info(`NP-LS-05 evidence: allocation statements 1 line=${one.count}, 200 lines=${many.count}; release 200=${release.count} in ${Date.now() - started} ms`);
   });
 });

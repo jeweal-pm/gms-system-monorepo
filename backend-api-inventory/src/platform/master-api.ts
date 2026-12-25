@@ -15,6 +15,8 @@ export type PurchaseLineRef = StoneAttrs & {
   priceUnit: PriceUnit;
   unitPrice: string; netUnitPrice: string; unitCostBase: string;
   pcs: number; weightCt: string;
+  // SA rev 3 (INV-20261224-001): STOCK = bought from Memo Stock; remaining is its in-stock part.
+  source?: "MANUAL" | "PURCHASE_ORDER" | "STOCK";
   remainingPcs: number; remainingWeightCt: string; remainingAmountBase: string;
   photoCount: number;
   itemNote: string;
@@ -43,6 +45,8 @@ export type ReserveLineRef = SaleStoneAttrs & {
   /** Legacy Reserve line: its item; a lot Reserve line (ADR-0055): null with `lotKey`. `stockId` is "" on a lot line. */
   memoStockId: string | null; lotKey?: string | null; stockId: string; priceUnit: PriceUnit;
   netUnitPrice: string; openPcs: number; openWeightCt: string; openAmount: string;
+  /** Tester list 2026-12 #2: the Reserve line's photos (master files; a Sale row references them). */
+  photoIds?: string[];
 };
 export type SaleReference = {
   customers: { id: string; code: string; name: string; active: boolean; currency: string | null; addresses: { id: string; type: string; label: string; isDefault: boolean }[] }[];
@@ -55,6 +59,8 @@ export type SaleReference = {
 export type MemoOutLineRef = SaleStoneAttrs & {
   memoOutLineId: string; memoOutId: string; memoOutNo: string; memoOutDate: string; dueDate: string;
   stockKind: "MEMO_STOCK" | "OWN_STOCK"; stockId: string | null; lotKey: string | null; stockCount: number | null; priceUnit: PriceUnit;
+  /** Tester list 2026-12 #2: the Memo Out line's photos (master files; a Sale row references them). */
+  photoIds?: string[];
   sentPcs: number; sentWeightCt: string; returnedPcs: number; returnedWeightCt: string; soldPcs: number; soldWeightCt: string;
   outstandingPcs: number; outstandingWeightCt: string; unitPrice: string; netUnitPrice: string;
 };
@@ -269,8 +275,9 @@ export class MasterApi {
   }
 
   /** The bytes of a Memo Receive photo referenced by a Sale line; master checks it belongs to the Memo Stock / lot named (404 otherwise). */
-  saleMemoPhoto(fileId: string, ref: { memoStockId: string | null; lotKey: string | null }, options?: CallOptions) {
-    const query = ref.memoStockId ? `memoStockId=${ref.memoStockId}` : `lotKey=${ref.lotKey ?? ""}`;
+  saleMemoPhoto(fileId: string, ref: { memoStockId: string | null; lotKey: string | null; reserveLineId?: string | null; memoOutLineId?: string | null }, options?: CallOptions) {
+    // Tester list 2026-12 #2: or a photo of the Reserve / Memo Out line the Sale row was picked from.
+    const query = ref.reserveLineId ? `reserveLineId=${ref.reserveLineId}` : ref.memoOutLineId ? `memoOutLineId=${ref.memoOutLineId}` : ref.memoStockId ? `memoStockId=${ref.memoStockId}` : `lotKey=${encodeURIComponent(ref.lotKey ?? "")}`;
     return this.transport.stream(`/sale/memo-photos/${fileId}?${query}`, options);
   }
 

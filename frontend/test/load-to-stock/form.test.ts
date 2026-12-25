@@ -27,7 +27,7 @@ import {
   validateLoad,
   type LoadFormValues,
 } from "@/features/load-to-stock/form";
-import { toFixed } from "@/features/quotation/lib/decimal";
+import { dec, round, toFixed } from "@/features/quotation/lib/decimal";
 import { L1, L2, L3, LINE1, LINE2, LINE3, LINES, line, loadOut, VENDOR } from "./fixtures";
 
 /** UT-LS-01…04, UT-LS-07 (FE-LS-001): the pure form model with the design numbers. */
@@ -60,14 +60,15 @@ describe("UT-LS-01 merge (owner Q-LS-08 / Q-LS-27)", () => {
     expect(fix(pcsOnly.price)).toBe("1000.00");
   });
 
-  it("the merged row takes the suggested line's details, pcs / weight are the sums, Location and prices start empty", () => {
+  it("the merged row takes the suggested line's details, pcs / weight are the sums, Location and Sale Price start empty, Stock Price is the PU price (owner 2026-12-24)", () => {
     const values = applyPick(base(), LINES, "MERGE", new Map([[L3, ["ph3"]]]));
     expect(values.mode).toBe("MERGE");
     expect(values.rows).toHaveLength(1);
     const [row] = values.rows;
-    expect(row).toMatchObject({ sources: [L1, L2, L3], pcs: "40", weightCt: "29.300", location: "", stockPrice: "", salePrice: "", photoIds: ["ph3"] });
+    expect(row).toMatchObject({ sources: [L1, L2, L3], pcs: "40", weightCt: "29.300", location: "", salePrice: "", photoIds: ["ph3"] });
     expect(row!.attrs.cerNo).toBe("GRS2026-118803");
     const cost = rowCost(row!, "MERGE", refsById(values.sources));
+    expect(row!.stockPrice).toBe(toFixed(round(cost.unitCost, 2), 2));
     expect(fix(cost.cost)).toBe("1387835.60");
     expect(fix(cost.unitCost)).toBe("47366.40");
   });
@@ -100,13 +101,13 @@ describe("UT-LS-02 split (Q-LS-10)", () => {
     expect(issues.find((issue) => issue.path.join(".") === "rows.2.pcs")?.message).toBe(MESSAGES.pcs);
   });
 
-  it("over-allocation names every row of the line: 'Up to {p} pcs / {w} ct left on {PU}'", () => {
+  it("over-allocation marks every row of the line with one total message (INV-20261223-001 item 4)", () => {
     let values = applyPick(base(), [LINE1], "SPLIT");
     values = addSplitChild({ ...values, rows: [{ ...values.rows[0]!, pcs: "6", weightCt: "6.000" }] }, L1);
     values = { ...values, rows: values.rows.map((row, index) => (index === 1 ? { ...row, pcs: "5" } : row)) };
     const issues = validateLoad(valid(values));
     expect(issues.filter((issue) => issue.message === exceedsMessage(LINE1)).map((issue) => issue.path.join("."))).toEqual(["rows.0.pcs", "rows.1.pcs"]);
-    expect(exceedsMessage(LINE1)).toBe("Up to 10 pcs / 12.400 ct left on PU2610-031");
+    expect(exceedsMessage(LINE1)).toBe("Rows add up to more than the 10 pcs / 12.400 ct left on PU2610-031");
   });
 
   it("+ Split only works in a Split document", () => {
@@ -149,15 +150,18 @@ describe("UT-LS-03 None rows: limits, remove, mode reset", () => {
     expect(applyPick(values, [LINE1], "NONE")).toBe(values);
   });
 
-  it("required fields: account, rows, Location, Stock Price, Sale Price (start empty, owner Q-LS-13); 'Row n: …'", () => {
+  it("required fields: account, rows, Location, Stock Price, Sale Price (Sale Price starts empty, Q-LS-13; Stock Price starts at the PU price, owner 2026-12-24); 'Row n: …'", () => {
     const empty = { ...base(), vendorId: "" };
     expect(validateLoad(empty).map((issue) => issue.message)).toEqual([MESSAGES.vendor, MESSAGES.rows]);
     expect(invalidMessage(validateLoad(empty))).toBe(MESSAGES.rows);
     const values = applyPick(base(), [LINE1, LINE2], "NONE");
     const issues = validateLoad(values);
-    expect(issues.filter((issue) => issue.path[1] === 0).map((issue) => issue.message)).toEqual([MESSAGES.location, MESSAGES.stockPrice, MESSAGES.salePrice]);
+    expect(values.rows[0]!.stockPrice).toBe(toFixed(round(dec(LINE1.unitCostBase), 2), 2));
+    expect(issues.filter((issue) => issue.path[1] === 0).map((issue) => issue.message)).toEqual([MESSAGES.location, MESSAGES.salePrice]);
+    const noPrice = validateLoad({ ...values, rows: values.rows.map((row) => ({ ...row, stockPrice: "" })) });
+    expect(noPrice.filter((issue) => issue.path[1] === 0).map((issue) => issue.message)).toEqual([MESSAGES.location, MESSAGES.stockPrice, MESSAGES.salePrice]);
     expect(firstRowIssue(issues)).toEqual({ index: 0, message: MESSAGES.location });
-    expect(invalidMessage(issues)).toBe("Row 1: Location is required");
+    expect(invalidMessage(issues)).toBe("Row 1: Select a location");
     const money = validateLoad({ ...values, rows: values.rows.map((row) => ({ ...row, location: "A", stockPrice: "1.234", salePrice: "x" })) });
     expect(money.map((issue) => issue.message)).toEqual([MESSAGES.money, MESSAGES.money, MESSAGES.money, MESSAGES.money]);
   });

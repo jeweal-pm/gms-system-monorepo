@@ -12,6 +12,7 @@ import { holdMetadataFields, holdMetadataSchema } from "../modules/reports/stock
 import { stockBatch } from "../modules/stock/picker";
 import { LOT_KEYS_MAX, lotCandidates, lotsAvailablePage, OWN_LOT_KEY } from "../modules/stock/lots";
 import { LOCATION_SCOPE_MAX } from "../modules/stock/location-scope";
+import { masterDataUsed, USAGE_FIELD_NAMES, USAGE_FIELDS } from "../modules/master-usage/usage";
 
 /**
  * api-master → inventory internal API (ADR-0052 D16–D18/D21, api-contract "Inventory internal"), mounted at
@@ -79,6 +80,10 @@ const holdsSchema = z.object({
   ...holdMetadataFields,
 }).strict().refine((value) => new Set(value.holds.map((hold) => hold.stockUuid.toLowerCase())).size === value.holds.length, { path: ["holds"], params: { code: "duplicate" }, message: "duplicate" });
 
+// Tester list 2026-12 #1: does any inventory row still use this master record (master refuses the delete if so)?
+const usageSchema = z.object({ field: z.enum(USAGE_FIELD_NAMES), value: z.string().trim().min(1).max(200) }).strict()
+  .refine((input) => USAGE_FIELDS[input.field].type !== "uuid" || z.uuid().safeParse(input.value).success, { path: ["value"], params: { code: "invalid" }, message: "invalid" });
+
 function documentParams(type: string, id: string): { type: HoldDocumentType; id: string } {
   if (!(HOLD_DOCUMENT_TYPES as readonly string[]).includes(type) || !z.uuid().safeParse(id).success) throw new AppError(404, "NOT_FOUND");
   return { type: type as HoldDocumentType, id: id.toLowerCase() };
@@ -113,6 +118,10 @@ export function createMasterRoutes(deps: InternalDeps) {
   routes.post("/stock/lots", async (c) => {
     const { lotKeys, heldIds } = await jsonBody(c, lotsSchema);
     return c.json(await lotCandidates(deps.db, lotKeys, heldIds));
+  });
+  routes.post("/master-data/usage", async (c) => {
+    const { field, value } = await jsonBody(c, usageSchema);
+    return c.json({ used: await masterDataUsed(deps.db, field, value) });
   });
   routes.put("/stock-holds/:type/:id", async (c) => {
     const { type, id } = documentParams(c.req.param("type"), c.req.param("id"));

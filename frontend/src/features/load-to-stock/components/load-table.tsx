@@ -7,13 +7,16 @@ import { cx, NumberInput, SelectMenu, type Option } from "@/features/quotation/c
 import { toFixed } from "@/features/quotation/lib/decimal";
 import { loadTotals, refsById, rowCost, splitGroups, unitLabel, UNIT_COST_PLACES, type LoadFormValues, type LoadRowValues } from "../form";
 import type { LoadMode, PurchaseLineRef } from "../types";
-import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
+import { CerCell, GradeCell, HeaderCell, loadSortAccessors, StoneCell, StoneCodeCell } from "./cells";
+import { usePickerSort } from "@/features/trade-document/picker-ui";
 import { SplitGroupRow } from "./split-group-row";
 import { rowState, TABLE_HEAD, TABLE_ROW, useStickyEnd } from "@/features/trade-document/table-row";
 import { useDocText } from "@/i18n/doc-text";
 
-/** Owner design 2026-11-30: the hint on each empty row of a new Load table. */
-export const EMPTY_ROW_TEXT = "Empty row · click to pick a PU line, or use Load in PU Items";
+/** Owner design 2026-11-30: the hint on each empty row of a new Load table (INV-20261223-001: names the real button). */
+export const EMPTY_ROW_TEXT = "Empty row · click to pick PU lines, or use From Purchase above";
+/** INV-20261223-001 item 2: with approval on, the Stock ID is issued on approval, not on save (text only). */
+export const STOCK_ID_PENDING = "Stock ID on save or approval";
 /** Empty rows a new Load table starts with. */
 export const EMPTY_ROWS = 5;
 
@@ -91,6 +94,16 @@ export function LoadTable(props: LoadTableProps) {
   // Empty rows only stand in until PU lines are picked (rows come from PU lines): each opens the picker.
   const [emptyRows, setEmptyRows] = useState(EMPTY_ROWS);
   const empty = values.rows.length === 0;
+  // Owner 2026-12-24: None / Merge rows sort on screen by the headers (the # and saved order stay); Split keeps its groups.
+  const sortable = !empty && values.mode !== "SPLIT";
+  const { rows: sortedRows, sortProps: sortFor } = usePickerSort(
+    values.rows.map((row, index) => ({ row, index })),
+    loadSortAccessors<{ row: LoadRowValues }>(({ row }) => {
+      const cost = rowCost(row, values.mode, refs);
+      return { attrs: row.attrs, location: row.location, pcs: row.pcs, weightCt: row.weightCt, price: toFixed(cost.unitCost, UNIT_COST_PLACES), amount: toFixed(cost.cost) };
+    }),
+  );
+  const sortProps = (key: string) => (sortable ? sortFor(key) : undefined);
 
   let body: ReactNode;
   if (empty && readOnly) {
@@ -147,7 +160,7 @@ export function LoadTable(props: LoadTableProps) {
       );
     });
   } else {
-    body = values.rows.map((row, index) => <LoadRow key={row.key} {...props} row={row} index={index} number={index + 1} refs={refs} />);
+    body = sortedRows.map(({ row, index }) => <LoadRow key={row.key} {...props} row={row} index={index} number={index + 1} refs={refs} />);
   }
 
   return (
@@ -160,26 +173,26 @@ export function LoadTable(props: LoadTableProps) {
             </th>
             <th scope="col" className="w-8 px-1 py-3"><span className="sr-only">{tx("Remove")}</span></th>
             <th scope="col" className="w-8 px-2 py-3 font-normal text-[#6B7480]">#</th>
-            <HeaderCell title="Stone Code" sub="Stock ID · Lot" />
-            <HeaderCell title="Location" />
-            <HeaderCell title="Stone" sub="Shape · Size" />
-            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
-            <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right className={cx("w-[90px]", readOnly ? "min-w-[72px]" : "min-w-[90px]")} />
-            <HeaderCell title="Weight (cts)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} />
-            <HeaderCell title="Price" sub="Unit" right />
-            <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" />
+            <HeaderCell title="Stone Code" sub="Stock ID · Lot" sort={sortProps("Stone Code")} />
+            <HeaderCell title="Location" sort={sortProps("Location")} />
+            <HeaderCell title="Stone" sub="Shape · Size" sort={sortProps("Stone")} />
+            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" sort={sortProps("Color · Clarity")} />
+            <HeaderCell title="Cer Type" sub="Cer No." sort={sortProps("Cer Type")} />
+            <HeaderCell title="Pcs" right className={cx("w-[90px]", readOnly ? "min-w-[72px]" : "min-w-[90px]")} sort={sortProps("Pcs")} />
+            <HeaderCell title="Weight (cts)" right className={cx("w-[120px]", !readOnly && "min-w-[120px]")} sort={sortProps("Weight (cts)")} />
+            <HeaderCell title="Price" sub="Unit" right sort={sortProps("Price")} />
+            <HeaderCell title="Amount" right className="gms-end2 bg-[#E9EDED]" sort={sortProps("Amount")} />
             <th scope="col" className="gms-end w-14 bg-[#E9EDED] px-3 py-3 font-medium">{tx("More")}</th>
           </tr>
         </thead>
         {/* Owner 2026-11-30: cells keep one line each (value, then its sub line); the table scrolls sideways. */}
         <tbody className="whitespace-nowrap">{body}</tbody>
-        {/* Owner design 2026-11-30 (as the Quotation Totals, QA TC-31): 40 px, #F9F9F9, 600; Weight and Amount. */}
+        {/* Owner design 2026-11-30 (as the Quotation Totals, QA TC-31): 40 px, #F9F9F9, 600; Pcs (INV-20261223-001), Weight and Amount. */}
         {(!empty || !readOnly) && (
           <tfoot>
             <tr className="h-10 bg-[#F9F9F9] font-semibold">
               <td colSpan={8} className="px-3">{tx("Totals")}</td>
-              <td />
+              <td data-total-pcs className="px-3 text-right tabular-nums">{totals.pcs}</td>
               <td className="px-3 text-right tabular-nums">{nf.weight(toFixed(totals.weightCt, 3))}</td>
               <td />
               <td className="gms-end2 bg-[#F9F9F9] px-3 text-right tabular-nums">{nf.money(toFixed(totals.cost, 2))}</td>
@@ -222,7 +235,7 @@ function LoadRow({ row, index, number, refs, values, currency, locations, readOn
         </td>
         <td className="px-2 py-4 text-[#6B7480]">{number}</td>
         <td className="px-3 py-4">
-          <StoneCodeCell code={row.attrs.stoneCode} label={row.stockId ? "Stock ID" : "Stock ID on save"} stockId={row.stockId} lot={row.attrs.lot} note={fromText(row, refs)} />
+          <StoneCodeCell code={row.attrs.stoneCode} label={row.stockId ? "Stock ID" : STOCK_ID_PENDING} stockId={row.stockId} lot={row.attrs.lot} note={fromText(row, refs)} />
         </td>
         <td className="min-w-[170px] px-3 py-3" onClick={(event) => event.stopPropagation()}>
           <SelectMenu

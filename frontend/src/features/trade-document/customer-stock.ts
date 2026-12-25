@@ -76,10 +76,12 @@ export function emptyCustomerStock(): CustomerStockFormValues {
  */
 /**
  * Owner 2026-11-24: a picked Memo Stock lot brings its Memo Receive photos by REFERENCE (file ids, at most 5; the server accepts them
- * only for that lot and serves them through the document's own photo route, `url`). Own-stock rows and rows without `url` bring none.
+ * only for that lot and serves them through the document's own photo route, `url`). Rows without `url` bring none.
+ * Tester list 2026-12 #2 (owner 2026-12-24): an own-stock lot brings its stock photos the same way (inventory files; the document's
+ * photo route hands them to inventory).
  */
 export function lotPhotos(item: Pick<FromStockItem, "source" | "lotKey"> & { photoIds?: string[] }, url?: (id: string) => string): PhotoRef[] {
-  if (!url || item.source !== "MEMO_STOCK") return [];
+  if (!url || (item.source !== "MEMO_STOCK" && item.source !== "OWN_STOCK")) return [];
   // Not saved yet: no line links the file, so the preview carries the lot (the server serves it only if the file belongs to that lot).
   const lot = item.lotKey ? `?lotKey=${encodeURIComponent(item.lotKey)}` : "";
   return (item.photoIds ?? []).slice(0, 5).map((id, index) => ({ id, name: `Photo ${index + 1}`, url: `${url(id)}${lot}` }));

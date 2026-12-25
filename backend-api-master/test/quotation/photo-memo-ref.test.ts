@@ -3,7 +3,7 @@ import { Logger } from "@nestjs/common";
 import type { Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MasterContext } from "../../src/master/authorization";
-import { lotRefFromQuery, streamPhoto, type PhotoEndpoint } from "../../src/quotation/quotation-photo.public.controller";
+import { lotRefFromQuery, poLineFromQuery, streamPhoto, type PhotoEndpoint } from "../../src/quotation/quotation-photo.public.controller";
 
 /**
  * UT-SO-PH1 (owner 2026-11-24, option 2): a document's photo route serves a Memo Receive photo ONLY while a line of that document
@@ -14,13 +14,14 @@ const db = vi.hoisted(() => ({
   where: [] as unknown[],
   linked: false,
   belongs: false,
+  poLine: false,
   opened: [] as string[],
 }));
 
 vi.mock("../../src/database/prisma-client", () => ({
   prisma: {
     // okPhotoRefs (lot check) is a VALUES query; the link check is an EXISTS.
-    $queryRaw: vi.fn(async (query: { sql: string }) => (query.sql.includes("VALUES") ? (db.belongs ? [{ file_id: ID_FILE, ms: null, lk: "MS-x" }] : []) : [{ ok: db.linked }])),
+    $queryRaw: vi.fn(async (query: { sql: string }) => (query.sql.includes("VALUES") ? (db.belongs ? [{ file_id: ID_FILE, ms: null, lk: "MS-x" }] : []) : query.sql.includes("purchase_order_line_photo") ? [{ ok: db.poLine }] : [{ ok: db.linked }])),
     storedFile: { findFirst: vi.fn(async ({ where }: { where: unknown }) => { db.where.push(where); return db.file; }) },
   },
 }));
@@ -50,6 +51,7 @@ beforeEach(() => {
   db.opened = [];
   db.linked = false;
   db.belongs = false;
+  db.poLine = false;
   db.file = { objectKey: "memo-receive-photo/abc.png", contentType: "image/png", sourceType: "memo_receive.line-photo" };
 });
 
@@ -57,7 +59,7 @@ describe("UT-SO-PH1 referenced Memo Receive photos", () => {
   it("a memo photo linked from a line of this document is served from the memo store under the document's VIEW grant", async () => {
     db.linked = true;
     await streamPhoto(endpoint({ memoRefTable: "reserve_line_photo" }), context(["reserve:VIEW"]), ID, response(), logger);
-    expect(db.where[0]).toEqual({ id: ID, sourceType: { in: ["reserve.line-photo", "memo_receive.line-photo"] }, status: "ready" });
+    expect(db.where[0]).toEqual({ id: ID, sourceType: { in: ["reserve.line-photo", "inventory.stock-photo", "memo_receive.line-photo"] }, status: "ready" });
     expect(db.opened).toEqual(["memo-receive-photo:memo-receive-photo/abc.png"]);
   });
 
@@ -71,7 +73,7 @@ describe("UT-SO-PH1 referenced Memo Receive photos", () => {
     await expect(streamPhoto(endpoint({ memoRefTable: "reserve_line_photo" }), context(["memo-receive:VIEW"]), ID, response(), logger)).rejects.toMatchObject({ message: "PERMISSION_DENIED" });
     db.file = null;
     await expect(streamPhoto(endpoint(), context(["reserve:VIEW"]), ID, response(), logger)).rejects.toBe(notFound);
-    expect(db.where.at(-1)).toEqual({ id: ID, sourceType: "reserve.line-photo", status: "ready" });
+    expect(db.where.at(-1)).toEqual({ id: ID, sourceType: { in: ["reserve.line-photo", "inventory.stock-photo"] }, status: "ready" });
   });
 
   it("picker preview: an unsaved row's photo is served through the document route when it belongs to the named lot; not when it does not", async () => {
@@ -103,5 +105,54 @@ describe("UT-SO-PH1 referenced Memo Receive photos", () => {
       purchase: linePhotoEndpoints.purchase.memoRefTable, memoReturn: linePhotoEndpoints.memoReturn.memoRefTable,
       memoOutReturn: linePhotoEndpoints.memoOutReturn.memoRefTable,
     }).toEqual({ reserve: "reserve_line_photo", memoOut: "memo_out_line_photo", purchase: "purchase_line_photo", memoReturn: "memo_return_line_photo", memoOutReturn: undefined });
+  });
+});
+
+describe("owner 2026-12-24: Purchase rows reference their PO line's photos", () => {
+  const PO_LINE = "00000000-0000-7000-8000-0000000000aa";
+  const purchase = (extra: Partial<PhotoEndpoint> = {}) => endpoint({ menu: "purchase", kind: "purchase-photo", source: "purchase.line-photo", event: "purchase", memoRefTable: "purchase_line_photo", poRefTable: "purchase_line_photo", ...extra });
+  beforeEach(() => {
+    db.file = { objectKey: "purchase-order-photo/po.png", contentType: "image/png", sourceType: "purchase_order.line-photo" };
+  });
+
+  it("a PO photo linked from a purchase line is served from the PO store under purchase VIEW", async () => {
+    db.linked = true;
+    await streamPhoto(purchase(), context(["purchase:VIEW"]), ID, response(), logger);
+    expect(db.where[0]).toEqual({ id: ID, sourceType: { in: ["purchase.line-photo", "inventory.stock-photo", "memo_receive.line-photo", "purchase_order.line-photo"] }, status: "ready" });
+    expect(db.opened).toEqual(["purchase-order-photo:purchase-order-photo/po.png"]);
+  });
+
+  it("an unsaved row's preview needs the PO line that owns the photo; anything else is not found", async () => {
+    db.poLine = true;
+    await streamPhoto(purchase(), context(["purchase:VIEW"]), ID, response(), logger, undefined, poLineFromQuery({ purchaseOrderLineId: PO_LINE }));
+    expect(db.opened).toEqual(["purchase-order-photo:purchase-order-photo/po.png"]);
+    db.opened = [];
+    db.poLine = false;
+    await expect(streamPhoto(purchase(), context(["purchase:VIEW"]), ID, response(), logger, undefined, PO_LINE)).rejects.toBe(notFound);
+    await expect(streamPhoto(purchase(), context(["purchase:VIEW"]), ID, response(), logger)).rejects.toBe(notFound);
+    expect(db.opened).toEqual([]);
+    await expect(streamPhoto(purchase(), context(["purchase-order:VIEW"]), ID, response(), logger, undefined, PO_LINE)).rejects.toMatchObject({ message: "PERMISSION_DENIED" });
+  });
+
+  it("documents without the option never look at PO files; the hint is a UUID only", async () => {
+    db.file = null;
+    await expect(streamPhoto(endpoint({ memoRefTable: "reserve_line_photo" }), context(["reserve:VIEW"]), ID, response(), logger, undefined, PO_LINE)).rejects.toBe(notFound);
+    expect(db.where.at(-1)).toEqual({ id: ID, sourceType: { in: ["reserve.line-photo", "inventory.stock-photo", "memo_receive.line-photo"] }, status: "ready" });
+    expect(poLineFromQuery({ purchaseOrderLineId: PO_LINE.toUpperCase() })).toBe(PO_LINE);
+    expect(poLineFromQuery({ purchaseOrderLineId: "x' OR 1=1" })).toBeNull();
+    expect(poLineFromQuery(undefined)).toBeNull();
+    const { linePhotoEndpoints } = await import("../../src/trade-document/line-photo.public.controllers");
+    expect(linePhotoEndpoints.purchase.poRefTable).toBe("purchase_line_photo");
+    expect(linePhotoEndpoints.reserve.poRefTable).toBeUndefined();
+  });
+});
+
+describe("tester list 2026-12 #2: own stock photos referenced by a line", () => {
+  it("a stock photo stand-in is handed to inventory's stock photo route (302), never read from a master store", async () => {
+    db.file = { objectKey: `inventory/${ID}`, contentType: "image/jpeg", sourceType: "inventory.stock-photo" };
+    const res = Object.assign(response(), { redirect: vi.fn() }) as unknown as Response & { redirect: ReturnType<typeof vi.fn> };
+    await streamPhoto(endpoint(), context(["reserve:VIEW"]), ID, res, logger);
+    expect(res.redirect).toHaveBeenCalledWith(302, `/api/inventory/v1/stock/photos/${ID}`);
+    expect(db.opened).toEqual([]);
   });
 });

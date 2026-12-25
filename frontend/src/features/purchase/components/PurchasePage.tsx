@@ -194,7 +194,7 @@ function PurchaseOrderPickStep({ values, onClose, onAdd }: { values: PurchaseFor
       currency={values.currency}
       excluded={pickedSourceKeys(values.lines)}
       onCancel={onClose}
-      onConfirm={(rows) => onAdd(rows.map((row) => purchaseOrderLineToPurchaseLine(row, { document: values, book })))}
+      onConfirm={(rows) => onAdd(rows.map((row) => purchaseOrderLineToPurchaseLine(row, { document: values, book }, DOCUMENT_PHOTOS.purchase.url)))}
     />
   );
 }

@@ -506,8 +506,9 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
               <div className={ITEM_SECTION_HEAD}>
                 <h2 className={ITEM_SECTION_TITLE}>{tx("Item")}</h2>
                 <span className="-ml-2 text-xs text-[#6B7480]">{tx(`${sources.length} item${sources.length === 1 ? "" : "s"}`)}</span>
-                <span ref={fromPurchaseRef} title={readOnly ? undefined : tx(getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST)}>
-                  <Button variant="dark" className="px-4" disabled={readOnly} onClick={openPicker}>
+                {/* INV-20261223-001 item 6: on a saved / approved load the button looks disabled and says why. */}
+                <span ref={fromPurchaseRef} title={tx(readOnly ? (approvalFlow.canEdit ? "Press Edit to pick PU lines" : "Read-only") : getValues("vendorId") ? "Pick lines of this vendor's approved purchases" : CHOOSE_ACCOUNT_FIRST)}>
+                  <Button variant="dark" className="px-4 disabled:bg-[#F8F8F8] disabled:text-[#A2A39E] disabled:hover:bg-[#F8F8F8]" disabled={readOnly} onClick={openPicker}>
                     {tx("From Purchase")}
                   </Button>
                 </span>
@@ -515,7 +516,7 @@ export function LoadToStockForm({ access, detail }: { access: DocumentAccess; de
                   <ScanIcon />
                 </IconButton>
               </div>
-              <LoadSourceTable sources={sources} companyCurrency={currency} />
+              <LoadSourceTable sources={sources} rows={rows} companyCurrency={currency} />
 
               <hr className="my-8 border-t-[3px] border-[#EDEDED]" />
 

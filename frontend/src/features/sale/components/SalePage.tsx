@@ -176,7 +176,7 @@ export const SALE_BINDING: SaleBinding = {
       currency={values.currency}
       excluded={pickedReserveLineIds(values.lines)}
       onCancel={onClose}
-      onConfirm={(rows) => onAdd(rows.map(reserveLineToSaleLine))}
+      onConfirm={(rows) => onAdd(rows.map((row) => reserveLineToSaleLine(row, SALE_PHOTOS.url)))}
     />
   ),
   fromMemoOut: ({ values, onClose, onAdd }) => (
@@ -185,7 +185,7 @@ export const SALE_BINDING: SaleBinding = {
       currency={values.currency}
       excluded={pickedMemoOutLineIds(values.lines)}
       onCancel={onClose}
-      onConfirm={(rows) => onAdd(rows.map(memoOutLineToSaleLine))}
+      onConfirm={(rows) => onAdd(rows.map((row) => memoOutLineToSaleLine(row, SALE_PHOTOS.url)))}
     />
   ),
   // P-02 (ADR-0058): the shared "Add From Stock" lot dialog, own stock (Load to Stock) first, then Memo Stock lots, no prices.

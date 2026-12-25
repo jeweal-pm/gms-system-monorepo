@@ -6,7 +6,8 @@ import { COUNTRY_OPTIONS } from "../common/reference-data";
 import { currencyOptions, isCurrencyAllowed } from "../currency/currency-directory";
 import { prisma } from "../database/prisma-client";
 import { AddressType } from "../generated/prisma/client";
-import { customerNotFound, customerStale, mapPersistenceError } from "./customer.errors";
+import { assertNotInUse } from "../common/master-usage";
+import { customerInUse, customerNotFound, customerStale, mapPersistenceError } from "./customer.errors";
 import type { CustomerInput, ListQuery, UpdateCustomerInput } from "./customer.schemas";
 
 type AddressInput = CustomerInput["invoiceAddresses"][number] | CustomerInput["shippingAddresses"][number];
@@ -148,9 +149,13 @@ export class CustomerService {
     }
   }
 
-  /** Hard delete; addresses cascade (D-06). Repeat delete returns 404. */
+  /**
+   * Hard delete; addresses cascade (D-06). Repeat delete returns 404. Tester list 2026-12 #1: refused with
+   * CUSTOMER_IN_USE while any master document (restricting FK) or inventory Sale / Receivable names the customer.
+   */
   async delete(actorId: string, id: string) {
     let count: number;
+    await assertNotInUse([["customer", id]], customerInUse);
     try {
       ({ count } = await prisma.customer.deleteMany({ where: { id } }));
     } catch (error) {

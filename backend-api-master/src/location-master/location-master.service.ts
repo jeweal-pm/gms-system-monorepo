@@ -4,7 +4,8 @@ import { validationException } from "../common/errors";
 import { LIST_LIMIT_MAX } from "../common/partner-schemas";
 import { WRITE_TX, type Tx } from "../common/persistence";
 import { prisma } from "../database/prisma-client";
-import { locationChanged, locationNameTaken, locationNotFound, mapLocationError } from "./location-master.errors";
+import { assertNotInUse } from "../common/master-usage";
+import { locationChanged, locationInUse, locationNameTaken, locationNotFound, mapLocationError } from "./location-master.errors";
 import type { CreateLocationInput, UpdateLocationInput } from "./location-master.schemas";
 
 /** SA-LM-04: the most names a document's `options` carries (expected well under 500). */
@@ -191,6 +192,16 @@ export class LocationMasterService {
 
   /** SA-LM-06: a hard delete at the read version (nothing references the row; documents keep their copied name). */
   async delete(actorId: string, id: string, expectedUpdatedAt: string) {
+    // Tester list 2026-12 #1 (replaces SA-LM-06 "always allowed"): documents and stock copy the location name, so a
+    // name any of them still holds is LOCATION_IN_USE. Checked before the write (no inventory call inside a transaction).
+    let stored: { name: string } | null;
+    try {
+      stored = await prisma.location.findUnique({ where: { id }, select: { name: true } });
+    } catch (error) {
+      throw mapLocationError(error, "delete");
+    }
+    if (!stored) throw locationNotFound();
+    await assertNotInUse([["location", stored.name]], locationInUse);
     try {
       await prisma.$transaction(async (tx) => {
         const stored = await tx.location.findUnique({ where: { id }, select: { id: true } });

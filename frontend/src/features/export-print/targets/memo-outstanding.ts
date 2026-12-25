@@ -31,8 +31,8 @@ export function memoOutstandingTarget(spec: ReportSpec): TargetDef {
     { key: "lotLocation", label: "Lot and location", on: true },
     { key: "remark", label: "Remark", on: true },
     ...spec.buckets.flatMap((bucket) => [
-      { key: `${bucket}Pcs`, label: `${bucketLabel(spec, bucket)} Pcs`, on: true },
-      { key: `${bucket}Cts`, label: `${bucketLabel(spec, bucket)} Cts`, on: true },
+      { key: `${bucket}Pcs`, label: `${bucketLabel(spec, bucket)} Pcs`, group: bucketLabel(spec, bucket), name: "Pcs", on: true },
+      { key: `${bucket}Cts`, label: `${bucketLabel(spec, bucket)} Cts`, group: bucketLabel(spec, bucket), name: "Cts", on: true },
     ]),
     { key: "price", label: "Price", on: true },
     { key: "openValue", label: "Open value", on: true },

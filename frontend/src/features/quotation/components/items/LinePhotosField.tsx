@@ -157,6 +157,7 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
   const [main, ...rest] = photos;
   // View mode shows only the photos (owner design 2026-11-30): no add tiles.
   const emptySlots = readOnly ? 0 : Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
+  const spacerSlots = Math.max(0, MAX_LINE_PHOTOS - 1 - rest.length);
 
   if (readOnly && photos.length === 0) {
     return <div className={cx("flex h-24 items-center justify-center rounded-lg border border-dotted text-xs text-[#6B7480]", DOTTED)}>{tx("No photos")}</div>;
@@ -208,6 +209,10 @@ export function PhotoGrid({ photos, readOnly, rowKey, upload, onChange }: {
             />
           </div>
         ))}
+        {/* Owner 2026-12-24 (view mode photo shown as a thin strip): the main tile takes its height from the two rows of
+            small tiles, so in view mode the free slots stay as invisible spacers; with one photo it would be 0 px tall. A narrow
+            panel stacks the main tile (2:1) over the small ones and needs no spacer. */}
+        {readOnly && Array.from({ length: spacerSlots }, (_, i) => <div key={`spacer-${i}`} aria-hidden data-photo-spacer className="invisible hidden aspect-square w-full @[360px]:block" />)}
         {Array.from({ length: emptySlots }, (_, i) => (
           <button
             key={`slot-${i}`}
@@ -308,7 +313,7 @@ function PhotoTile({
         <span
           data-crown
           title={tx("Default photo")}
-          className="pointer-events-none absolute top-1.5 left-1.5 z-[1] inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#9A5B00] shadow-[0_1px_3px_rgba(0,0,0,.12)]"
+          className="pointer-events-none absolute top-1.5 left-1.5 z-[1] inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[length:calc(11px+var(--gms-text-step))] font-semibold text-[#9A5B00] shadow-[0_1px_3px_rgba(0,0,0,.12)]"
         >
           <CrownIcon aria-hidden className="size-3.5 text-[#FFAB00]" />
           {tx("Default")}

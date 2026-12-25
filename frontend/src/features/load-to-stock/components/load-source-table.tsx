@@ -1,11 +1,14 @@
 "use client";
 
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
-import { shortDate, unitLabel } from "../form";
+import { shortDate, unitLabel, type LoadRowValues } from "../form";
 import type { PurchaseLineRef } from "../types";
-import { CerCell, GradeCell, HeaderCell, StoneCell, StoneCodeCell } from "./cells";
+import { CerCell, GradeCell, HeaderCell, loadSortAccessors, StoneCell, StoneCodeCell } from "./cells";
+import { usePickerSort } from "@/features/trade-document/picker-ui";
 import { TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 import { useDocText } from "@/i18n/doc-text";
+
+const SOURCE_SORT = loadSortAccessors<{ ref: PurchaseLineRef }>(({ ref }) => ({ attrs: ref, location: ref.location, pcs: ref.remainingPcs, weightCt: ref.remainingWeightCt, price: ref.unitPrice, amount: ref.remainingAmountBase }));
 
 /** "per ct · rate 36.20" (the rate only when the PU is in another currency). */
 export function priceSub(ref: Pick<PurchaseLineRef, "priceUnit" | "purchase">, companyCurrency: string): string {
@@ -14,12 +17,22 @@ export function priceSub(ref: Pick<PurchaseLineRef, "priceUnit" | "purchase">, c
 }
 
 /**
+ * The Stock IDs issued from a PU line, in row order (INV-20261223-001 item 7): once a load is approved its Item table shows
+ * them instead of "New on load · Auto". A merged row's one ID belongs to each of its lines.
+ */
+export function issuedStockIds(rows: readonly Pick<LoadRowValues, "sources" | "stockId">[], purchaseLineId: string): string {
+  return [...new Set(rows.filter((row) => row.stockId && row.sources.includes(purchaseLineId)).map((row) => row.stockId))].join(", ");
+}
+
+/**
  * T-04 Item table (FE-LS-003): the picked PU lines, read-only, one row each. Pcs / Weight / Amount are the line's
  * remaining before this document (IT-7…10); the location is the PU line's (IT-3, DV-03).
  */
-export function LoadSourceTable({ sources, companyCurrency }: { sources: readonly PurchaseLineRef[]; companyCurrency: string }) {
+export function LoadSourceTable({ sources, rows = [], companyCurrency }: { sources: readonly PurchaseLineRef[]; rows?: readonly Pick<LoadRowValues, "sources" | "stockId">[]; companyCurrency: string }) {
   const nf = useNumberFormat();
   const tx = useDocText();
+  // Owner 2026-12-24: the headers sort the rows on screen; # keeps each line's picked position.
+  const { rows: sorted, sortProps } = usePickerSort(sources.map((ref, index) => ({ ref, index })), SOURCE_SORT);
   // Owner design 2026-11-30: the Item table keeps a fixed 200 px height; the empty state is the bordered "No data" box.
   if (sources.length === 0) return <SourceEmpty />;
   return (
@@ -28,23 +41,25 @@ export function LoadSourceTable({ sources, companyCurrency }: { sources: readonl
         <thead className={`sticky top-0 z-[1] text-left ${TABLE_HEAD}`}>
           <tr>
             <th scope="col" className="w-10 px-3 py-3 font-normal text-[#6B7480]">#</th>
-            <HeaderCell title="Stone Code" sub="Stock ID · Lot" />
-            <HeaderCell title="Location" />
-            <HeaderCell title="Stone" sub="Shape · Size" />
-            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" />
-            <HeaderCell title="Cer Type" sub="Cer No." />
-            <HeaderCell title="Pcs" right />
-            <HeaderCell title="Weight (cts)" right />
-            <HeaderCell title="Price" sub="Unit" right />
-            <HeaderCell title="Amount" right />
+            <HeaderCell title="Stone Code" sub="Stock ID · Lot" sort={sortProps("Stone Code")} />
+            <HeaderCell title="Location" sort={sortProps("Location")} />
+            <HeaderCell title="Stone" sub="Shape · Size" sort={sortProps("Stone")} />
+            <HeaderCell title="Color · Clarity" sub="Cutting · Quality" sort={sortProps("Color · Clarity")} />
+            <HeaderCell title="Cer Type" sub="Cer No." sort={sortProps("Cer Type")} />
+            <HeaderCell title="Pcs" right sort={sortProps("Pcs")} />
+            <HeaderCell title="Weight (cts)" right sort={sortProps("Weight (cts)")} />
+            <HeaderCell title="Price" sub="Unit" right sort={sortProps("Price")} />
+            <HeaderCell title="Amount" right sort={sortProps("Amount")} />
           </tr>
         </thead>
         <tbody className="whitespace-nowrap">
-          {sources.map((ref, index) => (
+          {sorted.map(({ ref, index }) => {
+            const stockIds = issuedStockIds(rows, ref.purchaseLineId);
+            return (
             <tr key={ref.purchaseLineId} className={TABLE_ROW}>
               <td className="px-3 py-4 text-[#6B7480]">{index + 1}</td>
               <td className="px-3 py-4">
-                <StoneCodeCell code={ref.stoneCode} label="New on load" stockId={null} lot={ref.lot} note={`From ${ref.purchase.docNo} · ${shortDate(ref.purchase.docDate)}`} />
+                <StoneCodeCell code={ref.stoneCode} label={stockIds ? "Stock ID" : "New on load"} stockId={stockIds || null} lot={ref.lot} note={`From ${ref.purchase.docNo} · ${shortDate(ref.purchase.docDate)}`} />
               </td>
               <td className="px-3 py-4">{ref.location || "—"}</td>
               <td className="px-3 py-4"><StoneCell attrs={ref} /></td>
@@ -58,7 +73,8 @@ export function LoadSourceTable({ sources, companyCurrency }: { sources: readonl
               </td>
               <td className="px-3 py-4 text-right font-medium tabular-nums">{nf.money(ref.remainingAmountBase)}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

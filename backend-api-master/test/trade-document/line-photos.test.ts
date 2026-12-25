@@ -31,13 +31,42 @@ describe("line photos (ADR-0048)", () => {
   it("UT-LP-02 only ready photos of the document's own source are accepted, in one bounded query", async () => {
     const t = tx([A]);
     await expect(checkLinePhotos(t as never, reserve, [{ photoIds: [A] }])).resolves.toBeUndefined();
-    expect(t.storedFile.findMany).toHaveBeenCalledWith({ where: { id: { in: [A] }, sourceType: { in: ["reserve.line-photo", "memo_receive.line-photo"] }, status: "ready" }, select: { id: true, sourceType: true } });
+    expect(t.storedFile.findMany).toHaveBeenCalledWith({ where: { id: { in: [A] }, sourceType: { in: ["reserve.line-photo", "memo_receive.line-photo", "purchase_order.line-photo", "inventory.stock-photo"] }, status: "ready" }, select: { id: true, sourceType: true } });
     await expect(checkLinePhotos(t as never, reserve, [{ photoIds: [] }, { photoIds: [A, B] }])).rejects.toMatchObject({
       response: { error: { code: "RESERVE_PHOTO_INVALID", fieldErrors: [{ path: "lines.1.photoIds.1", code: "invalid_photo" }] } },
     });
     const none = tx([]);
     await checkLinePhotos(none as never, reserve, [{ photoIds: [] }]);
     expect(none.storedFile.findMany).not.toHaveBeenCalled();
+  });
+
+  it("tester list 2026-12 #2: a stock photo stand-in is accepted on a line without a reference lookup", async () => {
+    const stockTx = { storedFile: { findMany: vi.fn(async () => [{ id: A, sourceType: "inventory.stock-photo" }]) }, $queryRaw: vi.fn(async () => []) };
+    await expect(checkLinePhotos(stockTx as never, LINE_PHOTO_DOCUMENTS.reserve, [{ photoIds: [A], lotKey: "OL0123" }])).resolves.toBeUndefined();
+    expect(stockTx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("owner 2026-12-24: a Purchase line references the photos of the PO line it was picked from, and only those", async () => {
+    const PO_LINE = "0b9f3c4e-1d2a-4b3c-8d4e-5f6a7b8c9d10";
+    const purchase = LINE_PHOTO_DOCUMENTS.purchase;
+    const queries: string[] = [];
+    const poTx = (okPairs: { idx: number; file_id: string }[]) => ({
+      storedFile: { findMany: vi.fn(async () => [{ id: A, sourceType: "purchase_order.line-photo" }, { id: B, sourceType: "purchase.line-photo" }]) },
+      $queryRaw: vi.fn(async (query: { sql: string }) => { queries.push(query.sql.replace(/\s+/g, " ")); return okPairs; }),
+    });
+    // A photo of the named PO line plus an own upload: accepted; one reference check against purchase_order_line_photo.
+    await expect(checkLinePhotos(poTx([{ idx: 0, file_id: A }]) as never, purchase, [{ photoIds: [A, B], purchaseOrderLineId: PO_LINE }])).resolves.toBeUndefined();
+    expect(queries.at(-1)).toContain('"partner"."purchase_order_line_photo" p WHERE p."file_id" = v.file_id AND p."line_id" = v.line_id');
+    // Not a photo of that PO line: refused at its position.
+    await expect(checkLinePhotos(poTx([]) as never, purchase, [{ photoIds: [B, A], purchaseOrderLineId: PO_LINE }])).rejects.toMatchObject({
+      response: { error: { code: "PURCHASE_PHOTO_INVALID", fieldErrors: [{ path: "lines.0.photoIds.1", code: "invalid_photo" }] } },
+    });
+    // A PO photo on a line that names no PO line (manual / Memo Stock row, or another document): refused without a lookup.
+    const before = queries.length;
+    await expect(checkLinePhotos(poTx([{ idx: 0, file_id: A }]) as never, purchase, [{ photoIds: [A] }])).rejects.toMatchObject({
+      response: { error: { fieldErrors: [{ path: "lines.0.photoIds.0", code: "invalid_photo" }] } },
+    });
+    expect(queries.length).toBe(before);
   });
 
   it("UT-LP-03 the existing hook runs first and unchanged; photos are checked after it", async () => {

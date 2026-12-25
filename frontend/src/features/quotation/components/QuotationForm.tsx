@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, useConfirm } from "./use-confirm";
+import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, removeRowsConfirm, useConfirm } from "./use-confirm";
 import { clearNotice, DocumentDeletedBanner, handOverNotice, peekNotice, type DeletedInfo } from "@/features/trade-document/document-api";
 import { useDocumentFlow } from "@/features/trade-document/approval-flow";
 import { savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
@@ -27,7 +27,7 @@ import { invalidSaveMessage, lineErrorMessages } from "@/features/trade-document
 import { MemoStockModal } from "@/features/trade-document/memo-stock-modal";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 import { emptyLine, emptyQuotation, newKey, refillCountAfterRemove, refillsRowOnRemove } from "../lib/defaults";
-import { isFilledLine, quotationSchema, type QuotationFormValues } from "../schema";
+import { isFilledLine, type QuotationLine, quotationSchema, type QuotationFormValues } from "../schema";
 import { QuotationHeader } from "./header/QuotationHeader";
 import { QuotationInfoForm } from "./info/QuotationInfoForm";
 import { useRateBook } from "@/features/trade-document/use-rate-book";
@@ -252,9 +252,12 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
     return lineArray.fields.length;
   };
 
-  const removeRow = (index: number) => {
-    // Owner 2026-12-15: the rows below move up. A blank row is added at the end only while the table would drop
-    // under DEFAULT_EMPTY_ROWS, so it still shows five rows.
+  const removeRow = async (index: number) => {
+    // Owner 2026-12-24: a row with details asks first; the last row is never removed (it is cleared instead).
+    const target = lines[index] as QuotationLine | undefined;
+    if (target && isFilledLine(target) && !(await confirm(removeRowsConfirm([index + 1])))) return;
+    // Owner 2026-12-15: the rows below move up. Owner 2026-12-24: no blank row is added back, except when the last
+    // row is removed (it becomes a blank row: the table keeps one row, MIN_ROWS).
     const refill = refillsRowOnRemove(lines.length);
     const remaining = refill ? lines.length : lines.length - 1;
     lineArray.remove(index);
@@ -281,9 +284,10 @@ export function QuotationForm({ initial, deleted: initialDeleted = null, flow = 
     }
   };
 
-  const removeChecked = () => {
+  const removeChecked = async () => {
     const indexes = lines.flatMap((l, i) => (checkedKeys.has(l.key) ? [i] : []));
-    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps DEFAULT_EMPTY_ROWS rows.
+    if (indexes.some((i) => isFilledLine(lines[i] as QuotationLine)) && !(await confirm(removeRowsConfirm(indexes.map((i) => i + 1))))) return;
+    // Owner 2026-12-16: same rule as the row ✕ – the rows below move up and the table keeps at least MIN_ROWS rows.
     const refill = refillCountAfterRemove(lines.length, indexes.length);
     lineArray.remove(indexes);
     for (let i = 0; i < refill; i++) lineArray.append(emptyLine());

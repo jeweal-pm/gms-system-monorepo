@@ -51,7 +51,7 @@ export function RefCell({ item }: { item: StockRefSource }) {
     <td className={pickerCell}>
       <div className="font-medium">
         {ref.docNo}
-        {ref.type === "LOAD" && <span className="ml-1.5 text-[11px] font-normal text-gms-text-secondary">{tx("Load")}</span>}
+        {ref.type === "LOAD" && <span className="ml-1.5 text-[length:calc(11px+var(--gms-text-step))] font-normal text-gms-text-secondary">{tx("Load")}</span>}
       </div>
       <div className={pickerSub}>{ref.dateText}</div>
     </td>
@@ -317,7 +317,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
             ) : (
               <>
                 <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
-                <PickerTh title="Weight (cts)" right className="w-[110px]" sort={sortProps("weight")} />
+                <PickerTh title="Weight (Cts)" right className="w-[110px]" sort={sortProps("weight")} />
                 {fromStock && <PickerTh title="Sale Price" sub="Unit" right upper sort={sortProps("salePrice")} />}
                 {fromStock && <PickerTh title="Amount" right sort={sortProps("saleAmount")} />}
                 {transfer && <PickerTh title="Stock Price" sub="Unit" right upper sort={sortProps("stockPrice")} />}
@@ -329,7 +329,7 @@ function MemoStockContent({ props }: { props: ExistingMemoStockModalProps }) {
           {showPrice && (
             <tr>
               <PickerGroupSubTh title="Pcs" tone="orange" className="w-[90px]" sort={sortProps("pcs")} />
-              <PickerGroupSubTh title="Weight" tone="orange" className="w-[100px]" sort={sortProps("weight")} />
+              <PickerGroupSubTh title="Weight (Cts)" tone="orange" className="w-[100px]" sort={sortProps("weight")} />
             </tr>
           )}
         </thead>
@@ -458,7 +458,7 @@ function StockAdjustmentStockPicker({ props }: { props: Extract<MemoStockModalPr
             <PickerTh title="Color · Clarity" sub="Cutting · Quality" upper sort={sortProps("color")} />
             <PickerTh title="Location" upper sort={sortProps("location")} />
             <PickerTh title="Pcs" right upper className="w-[90px]" sort={sortProps("pcs")} />
-            <PickerTh title="Weight (cts)" right className="w-[110px]" sort={sortProps("weight")} />
+            <PickerTh title="Weight (Cts)" right className="w-[110px]" sort={sortProps("weight")} />
             <PickerTh title="Price" sub="Unit" right upper sort={sortProps("price")} />
           </tr>
         </thead>

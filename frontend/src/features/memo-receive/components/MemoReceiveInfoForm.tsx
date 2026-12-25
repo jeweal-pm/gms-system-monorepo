@@ -72,7 +72,7 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
   }, [exchangeRate, initialRate, resetField]);
 
   const optionsMessage = optionsError ? memoReceiveLoadError(optionsError, "vendors") : undefined;
-  // FE-I18N-004 (owner 2026-12-21): Memo Receive (มีโม่เข้า) is translated in full.
+  // FE-I18N-004 (owner 2026-12-21): Memo Receive (ใบยืมสินค้าเข้า) is translated in full.
   const tx = useDocText();
 
   return (
@@ -102,7 +102,7 @@ export function MemoReceiveInfoForm({ options, optionsError }: { options: MemoRe
         </Field>
       </LoadNote>
       <Field label={tx(exchangeRateLabel(baseCode, currency))} error={errors.exchangeRate?.message}>
-        <TextInput readOnly tabIndex={-1} placeholder="Exchange Rate" {...register("exchangeRate")} />
+        <TextInput readOnly tabIndex={-1} aria-readonly className="pointer-events-none select-none caret-transparent" placeholder="Exchange Rate" {...register("exchangeRate")} />
       </Field>
       <Field label={tx("Ref.")} error={errors.ref?.message}>
         <TextInput maxLength={MAX_REF} {...register("ref")} />

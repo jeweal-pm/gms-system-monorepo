@@ -11,6 +11,11 @@ import { fake, prismaError, resetFake, seedRow } from "../partner-shared/prisma-
 /** UT-VEN-P20…P42: VendorService against the in-memory Prisma stand-in (`test/partner-shared/prisma-fake.ts`). */
 
 vi.mock("../../src/database/prisma-client", async () => (await import("../partner-shared/prisma-fake")).prismaModule);
+// Tester list 2026-12 #1: the usage lookup (catalog SQL + inventory) is covered in test/partner-shared/master-usage.test.ts.
+const usage = vi.hoisted(() => ({ inUse: false, checks: [] as unknown[] }));
+vi.mock("../../src/common/master-usage", () => ({
+  assertNotInUse: vi.fn(async (checks: unknown[], inUse: () => unknown) => { usage.checks.push(...checks); if (usage.inUse) throw inUse(); }),
+}));
 
 const ACTOR = "user-1";
 const ID = "0b9f3c4e-1d2a-4b3c-8d4e-5f6a7b8c9d0e";
@@ -21,6 +26,8 @@ let service: VendorService;
 
 beforeEach(() => {
   resetFake();
+  usage.inUse = false;
+  usage.checks = [];
   service = new VendorService();
 });
 
@@ -182,7 +189,7 @@ describe("update", () => {
 });
 
 describe("delete", () => {
-  it("UT-VEN-P37 deletes once (always allowed), then answers 404", async () => {
+  it("UT-VEN-P37 deletes an unused vendor once, then answers 404", async () => {
     const { id } = await service.create(ACTOR, create());
     await expect(service.delete(ACTOR, id)).resolves.toEqual({ ok: true });
     expect(await failure(service.delete(ACTOR, id))).toEqual({ status: 404, code: "VENDOR_NOT_FOUND", fieldErrors: [] });
@@ -193,6 +200,19 @@ describe("delete", () => {
     expect(await failure(service.delete(ACTOR, ID))).toMatchObject({ status: 404, code: "VENDOR_NOT_FOUND" });
     fake.failWith = prismaError("P1002");
     expect(await failure(service.delete(ACTOR, ID))).toMatchObject({ status: 503 });
+  });
+
+  it("UT-VEN-IU1 refuses a vendor a document or stock still names with 409 VENDOR_IN_USE and keeps it", async () => {
+    const { id } = await service.create(ACTOR, create());
+    usage.inUse = true;
+    expect(await failure(service.delete(ACTOR, id))).toMatchObject({ status: 409, code: "VENDOR_IN_USE" });
+    expect(usage.checks).toEqual([["vendor", id]]);
+    expect(fake.tables.vendor.has(id)).toBe(true);
+  });
+
+  it("UT-VEN-IU2 maps a restricting foreign key on delete (P2003) to 409 VENDOR_IN_USE", async () => {
+    fake.failWith = prismaError("P2003");
+    expect(await failure(service.delete(ACTOR, ID))).toMatchObject({ status: 409, code: "VENDOR_IN_USE" });
   });
 });
 

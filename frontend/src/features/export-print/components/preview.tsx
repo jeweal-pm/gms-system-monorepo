@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dataRowCount, pageSize, type Cell, type DocColumn, type DocumentPrint, type Part, type PrintDoc, type ReportPrint, type ReportRow } from "../model/doc";
+import { dataRowCount, pageSize, type Cell, type DocColumn, type DocumentPrint, type Part, type PrintChrome, type PrintDoc, type ReportPrint, type ReportRow } from "../model/doc";
+import { EN_CHROME } from "../model/print-text";
 import { plural } from "../model/format";
 import { code128Svg } from "../pdf/barcode";
 
@@ -14,12 +15,12 @@ import { code128Svg } from "../pdf/barcode";
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 const TONE: Record<NonNullable<Part["tone"]>, string> = { muted: "text-[#6B7480] text-[7px]", small: "text-[#6B7480] text-[6.5px]", danger: "text-[#D92D20] text-[7px]", strong: "font-semibold" };
 
-function CellView({ cell, column }: { cell: Cell | undefined; column: DocColumn }) {
+function CellView({ cell, column, c = EN_CHROME }: { cell: Cell | undefined; column: DocColumn; c?: PrintChrome }) {
   if (!cell) return <td />;
   return (
     <td className={cx("px-1 py-1 align-top", column.align === "right" && "text-right", column.band && "bg-[#F5F2FB]")}>
       {cell.photo !== undefined ? (
-        <span className="inline-flex size-[36px] items-center justify-center rounded-[4px] border border-[#E3E6EA] text-[6px] text-[#6B7480]">Photo</span>
+        <span className="inline-flex size-[36px] items-center justify-center rounded-[4px] border border-[#E3E6EA] text-[6px] text-[#6B7480]">{c.photo}</span>
       ) : (
         <>
           <span className={cx(cell.strong && "font-medium")}>{cell.text}</span>
@@ -34,7 +35,7 @@ function CellView({ cell, column }: { cell: Cell | undefined; column: DocColumn 
   );
 }
 
-function Head({ columns, dark }: { columns: readonly DocColumn[]; dark: boolean }) {
+function Head({ columns }: { columns: readonly DocColumn[] }) {
   return (
     <thead>
       <tr>
@@ -44,7 +45,7 @@ function Head({ columns, dark }: { columns: readonly DocColumn[]; dark: boolean 
             className={cx(
               "px-1 py-1 text-left text-[7.5px] font-semibold",
               column.align === "right" && "text-right",
-              dark ? (column.band ? "bg-[#DED2F0] text-[#1C252E]" : "bg-[#02474E] text-white") : "text-[#6B7480]",
+              column.band ? "bg-[#DED2F0] text-[#1C252E]" : "bg-[#D3E5E6] text-[#1C252E]",
             )}
           >
             {column.group ? `${column.group} ${column.label}` : column.label}
@@ -55,18 +56,19 @@ function Head({ columns, dark }: { columns: readonly DocColumn[]; dark: boolean 
   );
 }
 
-function MoreRow({ count, span, noun }: { count: number; span: number; noun: string }) {
+function MoreRow({ count, span, noun, c = EN_CHROME }: { count: number; span: number; noun: string; c?: PrintChrome }) {
   if (count <= 0) return null;
   return (
     <tr>
       <td colSpan={span} className="px-1 py-2 text-center text-[7px] text-[#6B7480]">
-        … {count.toLocaleString("en-US")} more {noun} in the file
+        {c.more(count, noun)}
       </td>
     </tr>
   );
 }
 
 function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
+  const c = doc.chrome ?? EN_CHROME;
   const sample = doc.rows.slice(0, 1);
   const lowerShown = pages <= 1;
   return (
@@ -82,7 +84,7 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
         </div>
         <div className="w-[210px] text-right">
           <p className="text-[20px] leading-tight font-semibold">{doc.title}</p>
-          <p>No. {doc.docNo}</p>
+          <p>{c.no(doc.docNo)}</p>
           {doc.statusText && <p className="text-[7px] text-[#6B7480]">{doc.statusText}</p>}
           <span className="my-0.5 inline-block" dangerouslySetInnerHTML={{ __html: code128Svg(doc.docNo, 120, 18) }} />
           {doc.meta.map(([label, value]) => (
@@ -120,16 +122,16 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
         </div>
       )}
       <table className="w-full border-collapse">
-        <Head columns={doc.columns} dark />
+        <Head columns={doc.columns} />
         <tbody>
           {sample.map((row, index) => (
             <tr key={index} className="border-b border-[#E3E6EA]">
               {doc.columns.map((column) => (
-                <CellView key={column.key} cell={row[column.key]} column={column} />
+                <CellView key={column.key} cell={row[column.key]} column={column} c={c} />
               ))}
             </tr>
           ))}
-          <MoreRow count={doc.rows.length - sample.length} span={doc.columns.length} noun={doc.noun} />
+          <MoreRow count={doc.rows.length - sample.length} span={doc.columns.length} noun={doc.noun} c={c} />
           {doc.totalLabel && (
             <tr className="bg-[#EEF5F5] font-semibold">
               <td colSpan={doc.columns.length} className="px-1 py-1">
@@ -144,13 +146,13 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
           <div className="min-w-0 flex-1">
             {doc.lower.note && (
               <>
-                <p className="font-semibold">Note</p>
+                <p className="font-semibold">{c.note}</p>
                 <p className="whitespace-pre-line text-[#6B7480]">{doc.lower.note}</p>
               </>
             )}
             {doc.lower.terms && (
               <div className="mt-2 rounded border border-[#E3E6EA] p-1.5">
-                <p className="font-semibold">Terms &amp; conditions</p>
+                <p className="font-semibold">{c.terms}</p>
                 <p className="whitespace-pre-line text-[#6B7480]">{doc.lower.terms}</p>
               </div>
             )}
@@ -163,8 +165,8 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
               </p>
             ))}
             {doc.lower.grandTotal && (
-              <p className="mt-1 flex justify-between bg-[#1C252E] px-1 py-1 text-white">
-                <span>Grand total</span>
+              <p className="mt-1 flex justify-between bg-[#EEF5F5] px-1 py-1 text-[#1C252E]">
+                <span className="font-semibold">{c.grandTotal}</span>
                 <span className="text-[12px] font-semibold">{doc.lower.grandTotal}</span>
               </p>
             )}
@@ -172,27 +174,27 @@ function DocumentPage({ doc, pages }: { doc: DocumentPrint; pages: number }) {
           </div>
         </div>
       )}
-      {lowerShown && doc.signatures && <Signatures labels={doc.signatures} />}
+      {lowerShown && doc.signatures && <Signatures labels={doc.signatures} c={c} />}
     </>
   );
 }
 
 /** Owner 2026-12-11: pinned to the bottom of the sheet (mt-auto in the page column), as in the PDF. */
-function Signatures({ labels }: { labels: readonly string[] }) {
+function Signatures({ labels, c = EN_CHROME }: { labels: readonly string[]; c?: PrintChrome }) {
   return (
     <div data-signatures className="mt-auto flex gap-6 pt-6">
       {labels.map((label) => (
         <div key={label} className="flex-1">
           <div className="mt-4 border-t border-[#6B7480]" />
           <p>{label}</p>
-          <p className="text-[7px] text-[#6B7480]">Date ____/____/____</p>
+          <p className="text-[7px] text-[#6B7480]">{c.signDate}</p>
         </div>
       ))}
     </div>
   );
 }
 
-function ReportRowView({ row, columns }: { row: ReportRow; columns: readonly DocColumn[] }) {
+function ReportRowView({ row, columns, c }: { row: ReportRow; columns: readonly DocColumn[]; c: PrintChrome }) {
   if (row.type === "group")
     return (
       <tr className="bg-[#E9ECEE]">
@@ -210,7 +212,7 @@ function ReportRowView({ row, columns }: { row: ReportRow; columns: readonly Doc
     return (
       <tr className="border-b border-[#E3E6EA]">
         {columns.map((column) => (
-          <CellView key={column.key} cell={row.cells[column.key]} column={column} />
+          <CellView key={column.key} cell={row.cells[column.key]} column={column} c={c} />
         ))}
       </tr>
     );
@@ -222,7 +224,7 @@ function ReportRowView({ row, columns }: { row: ReportRow; columns: readonly Doc
             {row.label}
           </td>
         ) : (
-          <CellView key={column.key} cell={row.cells[column.key]} column={column} />
+          <CellView key={column.key} cell={row.cells[column.key]} column={column} c={c} />
         ),
       )}
     </tr>
@@ -230,6 +232,7 @@ function ReportRowView({ row, columns }: { row: ReportRow; columns: readonly Doc
 }
 
 function ReportPage({ doc }: { doc: ReportPrint }) {
+  const c = doc.chrome ?? EN_CHROME;
   const firstRow = doc.rows.findIndex((row) => row.type === "row");
   const sample = doc.rows.slice(0, firstRow < 0 ? 0 : firstRow + 1);
   const total = doc.rows.filter((row) => row.type === "total");
@@ -264,18 +267,18 @@ function ReportPage({ doc }: { doc: ReportPrint }) {
         </div>
       )}
       <table className="w-full border-collapse">
-        <Head columns={doc.columns} dark={doc.style === "report"} />
+        <Head columns={doc.columns} />
         <tbody>
           {sample.map((row, index) => (
-            <ReportRowView key={index} row={row} columns={doc.columns} />
+            <ReportRowView key={index} row={row} columns={doc.columns} c={c} />
           ))}
-          <MoreRow count={more} span={doc.columns.length} noun={doc.noun} />
+          <MoreRow count={more} span={doc.columns.length} noun={doc.noun} c={c} />
           {total.map((row, index) => (
-            <ReportRowView key={`t${index}`} row={row} columns={doc.columns} />
+            <ReportRowView key={`t${index}`} row={row} columns={doc.columns} c={c} />
           ))}
         </tbody>
       </table>
-      {doc.signatures && <Signatures labels={doc.signatures} />}
+      {doc.signatures && <Signatures labels={doc.signatures} c={c} />}
     </>
   );
 }

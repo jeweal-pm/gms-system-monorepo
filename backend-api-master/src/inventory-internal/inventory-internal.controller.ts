@@ -186,8 +186,12 @@ export class InventoryInternalController {
   }
 
   @Get("sale/memo-photos/:fileId")
-  async memoPhoto(@Param("fileId") fileId: string, @Query("memoStockId") memoStockId: string | undefined, @Query("lotKey") lotKey: string | undefined, @Res() response: Response) {
-    const file = await this.service.memoPhotoContent(parseId(fileId), { memoStockId: memoStockId ? parseId(memoStockId) : null, lotKey: lotKey && /^M[LS][0-9a-f-]{32,36}$/.test(lotKey) ? lotKey : null });
+  async memoPhoto(@Param("fileId") fileId: string, @Query("memoStockId") memoStockId: string | undefined, @Query("lotKey") lotKey: string | undefined, @Query("reserveLineId") reserveLineId: string | undefined, @Query("memoOutLineId") memoOutLineId: string | undefined, @Res() response: Response) {
+    const file = await this.service.memoPhotoContent(parseId(fileId), {
+      memoStockId: memoStockId ? parseId(memoStockId) : null, lotKey: lotKey && /^M[LS][0-9a-f-]{32,36}$/.test(lotKey) ? lotKey : null,
+      // Tester list 2026-12 #2: a photo of the Reserve / Memo Out line a Sale row was picked from.
+      reserveLineId: reserveLineId ? parseId(reserveLineId) : null, memoOutLineId: memoOutLineId ? parseId(memoOutLineId) : null,
+    });
     response.status(200);
     response.setHeader("Content-Type", file.contentType);
     response.setHeader("Content-Length", String(file.size));

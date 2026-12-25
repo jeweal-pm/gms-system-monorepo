@@ -22,7 +22,7 @@ describe("tab strip colours and body background", () => {
 
   it("UT-TAB-10 (owner 2026-11-13, replaces 2026-11-09): tab labels are 14/20; the shown tab is bold (600), the others regular", () => {
     expect(source).toContain("min-w-0 truncate rounded-gms-sm py-1 text-gms-body tracking-normal ${active ? \"font-semibold!\" : \"font-normal!\"}");
-    expect(readFileSync("src/app/globals.css", "utf8")).toMatch(/--text-gms-body:\s*14px;[\s\S]*--text-gms-body--line-height:\s*20px;/);
+    expect(readFileSync("src/app/globals.css", "utf8")).toMatch(/--text-gms-body:\s*calc\(14px \+ var\(--gms-text-step\)\);[\s\S]*--text-gms-body--line-height:\s*calc\(20px \+ var\(--gms-text-step\)\);/);
   });
 
   it("UT-TAB-11 (owner 2026-11-13): the shown tab always shows its ×; another tab shows it on hover or keyboard focus", () => {

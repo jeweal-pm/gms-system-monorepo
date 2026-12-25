@@ -276,3 +276,12 @@ Compatibility: additive. `memoStock.list` and every existing procedure keep thei
 ## Revision note: pending-row `version` (INV-20261120-001 F1)
 
 Additive field approved by the owner 2026-12-16: each `GET /approval/pending` item carries the document's `version` (optimistic lock, as master's pending rows). The Approve Center sends it as `expectedVersion` on approve / reject / request-revision, so a document changed after the list was read returns `409 VERSION_CONFLICT` instead of being acted on unseen.
+
+## Revision 3: Purchase STOCK lines (Proposed)
+
+Additive; no new endpoint, field or error code on the public API (ADR-0052 Amendment 3).
+
+- **Picker** `POST /load-to-stock/purchase-lines/search` and master `POST /purchase-lines/loadable/search`: rows now also include lines with `source = "STOCK"` of approved, not deleted Purchases whose remaining IN_STOCK pcs > 0. `PurchaseLineRef.remainingPcs/WeightCt` = IN_STOCK quantity (Σ `purchase_line_alloc` part `IN_STOCK`) minus loaded; SOLD lines and the sold part of MERGED lines are never counted. `source` already identifies the origin.
+- **Master `POST /purchase-lines/batch`**: STOCK lines are no longer `UNAVAILABLE` (still `UNAVAILABLE` for SOLD-only lines, not approved or deleted).
+- **Master `PUT /load-allocations/{loadId}`**: STOCK lines accepted like others; `LOAD_ALLOCATION_EXCEEDS_REMAINING` uses the IN_STOCK remaining; `LOAD_ALLOCATION_LINE_UNAVAILABLE` no longer lists STOCK as a reason, but still SOLD-only lines. Stock IDs come from the counter as before.
+- Create / update bodies, modes, rows and errors of the public API are unchanged.

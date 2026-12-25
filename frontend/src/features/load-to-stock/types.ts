@@ -47,6 +47,7 @@ export const purchaseLineRefSchema = stoneAttrsSchema.extend({
   remainingAmountBase: dec,
   photoCount: z.number().int().min(0).max(5),
   itemNote: nullableText,
+  source: z.enum(["MANUAL", "PURCHASE_ORDER", "STOCK"]).optional(),
 });
 export type PurchaseLineRef = z.infer<typeof purchaseLineRefSchema>;
 

@@ -371,7 +371,7 @@ export function createApp(deps: AppDeps) {
     });
   });
 
-  registerSaleRoutes(api, { db: deps.db, master: deps.master, service: saleService, photos: salePhotos });
+  registerSaleRoutes(api, { db: deps.db, master: deps.master, service: saleService, photos: salePhotos, stockPhotos: mergeSplitPhotos });
   registerStockTransferRoutes(api, { db: deps.db, master: deps.master, service: transferService });
   registerStockAdjustmentRoutes(api, { db: deps.db, master: deps.master, service: stockAdjustmentService });
   registerMergeSplitRoutes(api, { db: deps.db, master: deps.master, service: mergeSplitService, photos: mergeSplitPhotos });

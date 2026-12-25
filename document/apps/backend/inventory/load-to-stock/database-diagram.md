@@ -398,3 +398,15 @@ erDiagram
 - Order: inventory migration → master migration → services (master tolerates a missing inventory route: picker degrades, own-stock saves get 503).
 - Backfill: only `stock.ref_doc_*` from `load_to_stock` (one statement; tens of thousands of rows at most). No own-stock lines exist in master.
 - Rollback: turn off `fromStock.list` own-stock part by config (`INVENTORY_INTERNAL_URL` unset → `ownStock: "UNAVAILABLE"`, own-stock saves refused). A schema down is allowed only when `partner.*_line.own_stock_id` is all NULL and `inventory.stock_hold` is empty; otherwise release documents through the API first.
+
+## D. Revision 3: Purchase STOCK lines (Proposed)
+
+Master only; additive; no inventory change; no backfill.
+
+| Table | Change |
+|---|---|
+| `partner.purchase_line` | `purchase_line_loaded_check` rewritten: `0 ≤ loaded_pcs ≤ pcs`, `0 ≤ loaded_weight_ct ≤ weight_ct`, `(source <> 'STOCK' OR memo_group <> 'SOLD' OR (loaded_pcs = 0 AND loaded_weight_ct = 0))`. The exact IN_STOCK bound is enforced by the allocation PUT under the line `FOR UPDATE` lock. `purchase_line_loadable_idx` recreated: `(purchase_id, position) WHERE pcs > loaded_pcs AND (source <> 'STOCK' OR memo_group <> 'SOLD')`. |
+| `partner.purchase_line_alloc` | Read only (Σ `part = 'IN_STOCK'` by `line_id`, index `purchase_line_alloc_seq_key`); no change. |
+| `load_allocation_line`, `load_stock_id`, inventory tables | Unchanged. |
+
+Rollback: restore the old CHECK and index while no STOCK line has `loaded_* > 0`.

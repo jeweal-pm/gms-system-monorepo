@@ -7,6 +7,17 @@ import { useDocText } from "@/i18n/doc-text";
 /** `confirmVariant`: "primary" for a safe action (Send to approve); default danger. */
 export type ConfirmRequest = { title: string; body: string; cancelLabel: string; confirmLabel: string; confirmVariant?: "danger" | "primary" };
 
+/** Owner 2026-12-24: a row with details asks before ⊖ (or Remove on the ticked rows) deletes it; blank rows go without asking. */
+export function removeRowsConfirm(rowNumbers: readonly number[]): ConfirmRequest {
+  return {
+    title: rowNumbers.length === 1 ? `Remove row ${rowNumbers[0]}?` : `Remove ${rowNumbers.length} rows?`,
+    body: "The row and its details are removed from this document.",
+    cancelLabel: "Cancel",
+    confirmLabel: "Remove",
+    confirmVariant: "danger",
+  };
+}
+
 export const DISCARD_CHANGES_CONFIRM: ConfirmRequest = {
   title: "Discard unsaved changes?",
   body: "Your changes to this document haven't been saved.",

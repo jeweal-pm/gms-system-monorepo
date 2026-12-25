@@ -47,6 +47,27 @@ export type PartyBlock = { label: string; name: string; lines: readonly string[]
 
 export type CarryColumn = { key: string; format: (sum: number) => string };
 
+/**
+ * Owner 2026-12-23: the fixed words the PDF and the preview print around the data ("Page 1 of 3", "Grand total",
+ * "Carried forward…"). Absent = English (EN_CHROME in print-text); a Thai print carries the Thai set.
+ */
+export type PrintChrome = {
+  photo: string;
+  no: (docNo: string) => string;
+  note: string;
+  terms: string;
+  grandTotal: string;
+  signDate: string;
+  signStampDate: string;
+  broughtForward: (page: number) => string;
+  carriedForward: (page: number) => string;
+  continued: (title: string) => string;
+  continues: (title: string, page: number) => string;
+  nothing: string;
+  page: (page: number, of: number) => string;
+  more: (count: number, noun: string) => string;
+};
+
 /** V1 Document (ui-spec "Document (V1)"). */
 export type DocumentPrint = {
   kind: "document";
@@ -75,11 +96,14 @@ export type DocumentPrint = {
     summary: readonly Pair[];
     grandTotal: string | null;
     words: string | null;
+    /** The amount and currency the words read, so a Thai print can read them in Thai. */
+    wordsSource?: { amount: string; currency: string } | null;
   } | null;
   signatures: readonly string[] | null;
   declaration: string;
   /** Sheet name and preview noun ("items"). */
   noun: string;
+  chrome?: PrintChrome;
 };
 
 export type ReportRow =
@@ -113,6 +137,7 @@ export type ReportPrint = {
   noun: string;
   /** Excel sheet name. */
   sheet: string;
+  chrome?: PrintChrome;
 };
 
 export type PrintDoc = DocumentPrint | ReportPrint;

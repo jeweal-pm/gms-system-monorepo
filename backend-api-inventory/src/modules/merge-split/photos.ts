@@ -42,6 +42,27 @@ export class MergeSplitPhotoService {
    * `GET /merge-split/photos/{fileId}`: a READY file linked to a Merge/Split result or to an own stock (`stock_photo`), or the
    * caller's own unlinked Merge/Split upload (preview before Save). Anything else → 404. One statement, then the stream.
    */
+  /**
+   * Tester list 2026-12 #2: a READY file linked to an own stock (`stock_photo`), whatever document references it — Quotation,
+   * Reserve, Memo Out, Sale … keep only the file id and their photo routes hand the read to here. Anything else → 404.
+   */
+  async openStockPhoto(id: string): Promise<{ contentType: string; size: number; stream: Readable }> {
+    const [file] = await this.db.$queryRaw<{ object_key: string; content_type: string; size_bytes: bigint }[]>`
+      SELECT f."object_key", f."content_type", f."size_bytes" FROM "inventory"."stored_file" f
+      WHERE f."id" = ${id}::uuid AND f."status" = 'ready' AND f."bucket" = 'files'
+        AND EXISTS (SELECT 1 FROM "inventory"."stock_photo" p WHERE p."file_id" = f."id")
+      LIMIT 1`;
+    return this.stream(file);
+  }
+
+  private async stream(file: { object_key: string; content_type: string; size_bytes: bigint } | undefined) {
+    if (!file || !(file.object_key.startsWith(`${MS_PHOTO_MODULE}/`) || file.object_key.startsWith(`${LOAD_PHOTO_MODULE}/`))) throw new AppError(404, "PHOTO_NOT_FOUND");
+    const size = Number(file.size_bytes);
+    let stream: Readable;
+    try { stream = await this.storage.get("files", file.object_key); } catch { throw new AppError(404, "PHOTO_NOT_FOUND"); }
+    return { contentType: file.content_type, size, stream: stream.pipe(sizeGuard(size)) };
+  }
+
   async open(actorId: string, id: string): Promise<{ contentType: string; size: number; stream: Readable }> {
     const [file] = await this.db.$queryRaw<{ object_key: string; content_type: string; size_bytes: bigint }[]>`
       SELECT f."object_key", f."content_type", f."size_bytes" FROM "inventory"."stored_file" f

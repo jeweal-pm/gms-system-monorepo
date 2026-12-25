@@ -23,8 +23,8 @@ describe("view mode details card", () => {
   it("restyles the disabled fields as label / value text", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     expect(css).toContain(".gms-view-body .grid { display: flex; flex-wrap: wrap; column-gap: 24px; row-gap: 16px; }");
-    expect(css).toMatch(/\.gms-view-body label > span:first-child \{[^}]*font-size: 12px;[^}]*color: #656B71;/);
-    expect(css).toMatch(/\.gms-view-body :is\(input, textarea, button, \[aria-readonly="true"\]\) \{[^}]*border: 0;[^}]*font-size: 14px;[^}]*color: #1C252E;/);
+    expect(css).toMatch(/\.gms-view-body label > span:first-child \{[^}]*font-size: calc\(12px \+ var\(--gms-text-step\)\);[^}]*color: #656B71;/);
+    expect(css).toMatch(/\.gms-view-body :is\(input, textarea, button, \[aria-readonly="true"\]\) \{[^}]*border: 0;[^}]*font-size: calc\(14px \+ var\(--gms-text-step\)\);[^}]*color: #1C252E;/);
   });
 
   it("every transaction page uses it on its header", () => {
@@ -51,8 +51,8 @@ describe("view mode details card", () => {
 describe("UT-VIEW-PANEL (owner design 2026-11-30): view mode row side panel", () => {
   it("restyles the panel fields as label / value text", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toMatch(/\.gms-view-panel h3 \{[^}]*font-size: 12px;[^}]*font-weight: 600;/);
-    expect(css).toMatch(/\.gms-view-panel label :is\(input, textarea, button, \[aria-readonly="true"\]\) \{[^}]*border: 0;[^}]*font-size: 16px;/);
+    expect(css).toMatch(/\.gms-view-panel h3 \{[^}]*font-size: calc\(12px \+ var\(--gms-text-step\)\);[^}]*font-weight: 600;/);
+    expect(css).toMatch(/\.gms-view-panel label :is\(input, textarea, button, \[aria-readonly="true"\]\) \{[^}]*border: 0;[^}]*font-size: calc\(16px \+ var\(--gms-text-step\)\);/);
   });
 });
 

@@ -148,7 +148,7 @@ export function BankAccountsSection({
           type="button"
           id={ADD_BANK_ACCOUNT_ID}
           onClick={add}
-          className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-gms-text-placeholder bg-gms-surface text-[15px] font-medium text-gms-primary hover:border-gms-primary hover:bg-gms-primary-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
+          className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-gms-text-placeholder bg-gms-surface text-[length:calc(15px+var(--gms-text-step))] font-medium text-gms-primary hover:border-gms-primary hover:bg-gms-primary-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary"
         >
           <Plus size={20} aria-hidden />
           {tx(count === 0 ? "Add bank account" : "Add another bank account")}

@@ -187,6 +187,9 @@ export function mapDeleteError(error: unknown): DeleteErrorOutcome {
   switch (domainCode) {
     case "VENDOR_NOT_FOUND":
       return { kind: "gone", message: "This vendor was already deleted." };
+    // Tester list 2026-12 #1: a document or stock still names it.
+    case "VENDOR_IN_USE":
+      return { kind: "dialog", message: "This vendor is used by other records. Turn off Active instead." };
     case "PERMISSION_DENIED":
       return { kind: "dialog", message: "You don't have permission to delete vendors.", recheckAccess: true };
     case "UNAUTHORIZED":

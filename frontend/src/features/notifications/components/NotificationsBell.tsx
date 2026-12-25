@@ -171,7 +171,7 @@ function NotificationTabs({ scope, unread, onChange, panelId }: Readonly<{ scope
             {selected && <span aria-hidden data-tab-underline className="absolute inset-x-0 bottom-0 h-[3px] bg-[#006A70]" />}
             {tab.label}
             {tab.scope === "for-me" && badge && (
-              <span data-count-badge className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gms-danger px-1 text-[11px] leading-none font-medium text-white">
+              <span data-count-badge className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gms-danger px-1 text-[length:calc(11px+var(--gms-text-step))] leading-none font-medium text-white">
                 <span className="sr-only">, </span>
                 {badge}
                 <span className="sr-only"> unread</span>

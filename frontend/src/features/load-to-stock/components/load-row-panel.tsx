@@ -3,6 +3,7 @@
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { EditorSection, ItemEditorShell } from "@/features/quotation/components/items/ItemEditorPanel";
 import { PhotoGrid } from "@/features/quotation/components/items/LinePhotosField";
+import { PhotoRowBadge } from "@/features/quotation/components/items/ItemPhotoBox";
 import type { PhotoRef } from "@/features/quotation/schema";
 import { Field, NumberInput, ReadonlyBox, SelectMenu, TextInput, type Option } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
@@ -33,7 +34,7 @@ const PART_FIELDS: Record<StonePart, { label: string; list: StoneList }> = {
 /**
  * L-09 row panel "More" (FE-LS-008, M-01…M-12), owner 2026-11-24: the Quotation row editor's frame and sections, docked
  * beside the Item card (ItemEditorDock). Info (Stock ID, Lot, Location *), Stone, Stone Quality, Certificate, Quantity &
- * Price (Price = read-only PU cost, Stock Price * and Sale Price * start empty, owner Q-LS-13; Pcs / Weight locked in
+ * Price (Price = read-only PU cost, Stock Price * starts at the PU price (owner 2026-12-24), Sale Price * empty (Q-LS-13); Pcs / Weight locked in
  * Merge), ≤ 5 photos and the note. Remove row / Close / Next row. Parcel is not shown (owner 2026-11-24).
  */
 export function LoadRowPanel({ row, index, total, values, options, currency, readOnly, errors, onChange, onPrev, onNext, onRemove, onClose }: {
@@ -94,7 +95,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
         <EditorSection title={tx("Info")}>
           <div>
             <Field label="Stock ID"><ReadonlyBox compact value={row.stockId} placeholder={tx("Auto")} /></Field>
-            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Assigned when you save")}</p>}
+            {!row.stockId && <p className="mt-1 pl-3 text-xs text-[#6B7480]">{tx("Issued on save, or on approval when approval is on")}</p>}
           </div>
           <Field label="Lot" error={errors.lot}><TextInput compact aria-label="Lot" maxLength={LOT_MAX} value={row.attrs.lot} onChange={(event) => setAttr("lot", event.target.value)} /></Field>
           <Field label={tx("Location")} required error={errors.location}>
@@ -124,7 +125,7 @@ export function LoadRowPanel({ row, index, total, values, options, currency, rea
           </Field>
         </EditorSection>
         <EditorSection title={tx("Quantity & Price")}>
-          <Field label="PCS" required error={errors.pcs}>
+          <Field label={tx("Pcs")} required error={errors.pcs}>
             <NumberInput compact decimals={0} value={row.pcs} readOnly={merge} onChange={(event) => onChange({ pcs: event.target.value })} />
           </Field>
           <Field label={tx("Weight (cts)")} required error={errors.weightCt}>
@@ -222,6 +223,7 @@ export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pic
           <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#EEF1F1]">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}
             <img src={photoUrl(first)} alt={tx(`Row ${(index ?? 0) + 1} photo`)} className="absolute inset-0 size-full object-contain" />
+            <PhotoRowBadge row={(index ?? 0) + 1} />
           </div>
         ) : (
           <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">

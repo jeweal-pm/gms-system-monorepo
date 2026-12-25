@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, CircleMinus, Plus } from "lucide-react";
+import { CircleMinus, Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useFormContext, type FieldError } from "react-hook-form";
 import type { ItemTable } from "@/features/quotation/components/items/ItemTable";
@@ -14,6 +14,8 @@ import { visibleRowsHeight } from "@/features/quotation/lib/table-scroll";
 import { isFilledLine, type QuotationLine } from "@/features/quotation/schema";
 import { COLUMN_TONE, headCase, rowState, TABLE_HEAD, TABLE_ROW } from "@/features/trade-document/table-row";
 import { useFrozenColumns } from "@/features/trade-document/use-frozen-columns";
+import { SortIcon } from "@/components/ui/sort-icon";
+import { usePickerSort, type PickerSortProps, type PickerSortValue } from "@/features/trade-document/picker-ui";
 
 /** Same props as the Quotation item table, so the shared document form can use either. */
 export type ReturnItemTableProps = Parameters<typeof ItemTable>[0];
@@ -34,14 +36,32 @@ export type ReturnTableOptions = {
   lotView?: boolean;
 };
  
-type Column = { title: string; sub?: string; className: string };
+type Column = { title: string; sub?: string; className: string; /** Owner 2026-12-24: the value the column sorts by. */ sort: (line: ReturnLine) => PickerSortValue };
+
+const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ");
+const num = (value: string | null | undefined) => (value === null || value === undefined || value.trim() === "" ? null : Number(value));
 
 const REST: Column[] = [
-  { title: "Location", className: "w-[120px]" },
-  { title: "Stone", sub: "Shape · Size", className: "w-[140px]" },
-  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[150px]" },
-  { title: "Cer Type", sub: "Cer No.", className: "w-[120px]" },
+  { title: "Location", className: "w-[120px]", sort: (line) => line.locationId },
+  { title: "Stone", sub: "Shape · Size", className: "w-[140px]", sort: (line) => joined(line.stone, line.shape, line.size) },
+  { title: "Color · Clarity", sub: "Cutting · Quality", className: "w-[150px]", sort: (line) => joined(line.color, line.clarity, line.cutting, line.quality) },
+  { title: "Cer Type", sub: "Cer No.", className: "w-[120px]", sort: (line) => joined(line.cerType, line.cerNo) },
 ];
+const MEMO_PRICE = "Memo price";
+const ariaSort = (sort: PickerSortProps) => (sort.direction === "asc" ? "ascending" : sort.direction === "desc" ? "descending" : "none");
+
+/** A sortable header label: the title, the small sub-label and the sort glyph (owner 2026-12-24). */
+function SortLabel({ title, sub, sort, right }: { title: string; sub?: string; sort: PickerSortProps; right?: boolean }) {
+  return (
+    <button type="button" aria-label={`Sort by ${headCase(title)}`} onClick={sort.onSort} className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gms-primary", right && "flex-row-reverse text-right")}>
+      <span className="leading-tight">
+        <span className="block whitespace-nowrap">{headCase(title)}</span>
+        {sub && <span className="block text-[length:calc(11px+var(--gms-text-step))] font-normal text-[#6B7480]">{headCase(sub)}</span>}
+      </span>
+      <SortIcon direction={sort.direction} className="shrink-0" />
+    </button>
+  );
+}
 const QTY = "w-[108px] px-3 text-right";
 const DIVIDER = "border-l border-[#E3E6EA]";
 
@@ -63,8 +83,15 @@ export function returnItemTable(options: ReturnTableOptions) {
     const controls = options.rowControls && !readOnly;
     const stoneCodeFirst = options.viewStoneCode && readOnly;
     const lotView = options.lotView === true;
-    const first: Column = lotView ? { title: "Lot", sub: "Stone Code", className: "w-[200px]" } : stoneCodeFirst ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]" } : { title: "Stock ID", sub: "Lot", className: "w-[180px]" };
+    const first: Column = lotView
+      ? { title: "Lot", sub: "Stone Code", className: "w-[200px]", sort: (line) => joined(line.lot, line.stoneCode) }
+      : stoneCodeFirst
+        ? { title: "Stone Code", sub: "Stock ID · Lot", className: "w-[200px]", sort: (line) => joined(line.stoneCode, line.stockId, line.lot) }
+        : { title: "Stock ID", sub: "Lot", className: "w-[180px]", sort: (line) => joined(line.stockId, line.lot) };
     const left = [first, ...REST];
+    // Owner 2026-12-24: the headers sort the rows on screen only; the # column and the saved order stay the document's.
+    const accessors = Object.fromEntries([...left.map((column) => [column.title, column.sort] as const), [MEMO_PRICE, (line: ReturnLine) => num(line.unitPrice)] as const].map(([key, read]) => [key, (entry: { line: ReturnLine }) => (isFilledLine(entry.line) ? read(entry.line) : null)]));
+    const { rows: entries, sortProps } = usePickerSort(returnLines.map((line, index) => ({ line, index })), accessors);
     const allChecked = returnLines.length > 0 && returnLines.every((line) => checkedKeys.has(line.key));
     const lead = controls ? 3 : 1;
 
@@ -104,26 +131,14 @@ export function returnItemTable(options: ReturnTableOptions) {
                 )}
                 <th rowSpan={2} className="w-10 px-3 text-center font-normal text-[#6B7480]">#</th>
                 {left.map((c) => (
-                  <th key={c.title} rowSpan={2} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className)}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="leading-tight">
-                        <span className="block">{headCase(c.title)}</span>
-                        {c.sub && <span className="block text-[11px] font-normal text-[#6B7480]">{headCase(c.sub)}</span>}
-                      </span>
-                      <ChevronsUpDown className="size-3 text-[#95A0A9]" />
-                    </span>
+                  <th key={c.title} rowSpan={2} aria-sort={ariaSort(sortProps(c.title))} className={cx("whitespace-nowrap px-3 py-3 font-medium", c.className)}>
+                    <SortLabel title={c.title} sub={c.sub} sort={sortProps(c.title)} />
                   </th>
                 ))}
                 <th colSpan={2} className={cx("border-b border-[#E3E6EA] px-3 py-3 text-center font-medium", DIVIDER)}>Outstanding</th>
                 <th colSpan={2} className={cx("border-b border-[#E3E6EA] px-3 py-3 text-center font-medium", DIVIDER, COLUMN_TONE.teal.head)}>Return</th>
-                <th rowSpan={2} className={cx("w-[130px] px-3 py-3 text-right font-medium", DIVIDER)}>
-                  <span className="inline-flex flex-row-reverse items-center gap-1.5">
-                    <span className="leading-tight">
-                      <span className="block whitespace-nowrap">Memo price</span>
-                      <span className="block text-[11px] font-normal text-[#6B7480]">Unit</span>
-                    </span>
-                    <ChevronsUpDown className="size-3 text-[#95A0A9]" />
-                  </span>
+                <th rowSpan={2} aria-sort={ariaSort(sortProps(MEMO_PRICE))} className={cx("w-[130px] px-3 py-3 text-right font-medium", DIVIDER)}>
+                  <SortLabel title={MEMO_PRICE} sub="Unit" sort={sortProps(MEMO_PRICE)} right />
                 </th>
                 <th rowSpan={2} className="gms-end gms-end-solo w-[130px] bg-[#E9EDED] px-3 py-3 text-right font-medium">Amount</th>
               </tr>
@@ -135,7 +150,7 @@ export function returnItemTable(options: ReturnTableOptions) {
               </tr>
             </thead>
             <tbody>
-              {returnLines.map((line, index) => {
+              {entries.map(({ line, index }) => {
                 const filled = isFilledLine(line);
                 const editable = filled && !readOnly;
                 return (

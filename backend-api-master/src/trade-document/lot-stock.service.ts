@@ -9,6 +9,7 @@ import { inventoryClient } from "../inventory-client/inventory-client";
 import { purchaseErrors } from "../purchase/purchase.errors";
 import { decodeLotCursor, encodeLotCursor, type LotKey } from "./lot-key";
 import { memoReceiveErrors } from "./memo-receive.service";
+import { registerStockPhotos } from "./memo-photo-ref";
 
 /**
  * lot-based-stock SA rev 1 / ADR-0055 D3 (BE-LOT-003): the lot pickers. A row is a lot group (every item detail equal,
@@ -281,6 +282,8 @@ export class LotStockService {
       if (own && own.length > 0) {
         const saleCurrency = await companyCurrency();
         for (const row of own) (row as LotGroupRow).saleCurrency = saleCurrency;
+        // Tester list 2026-12 #2: a picked own lot references its stock photos; register their stand-ins so a save accepts them.
+        await registerStockPhotos(own.flatMap((row) => row.photoIds ?? [])).catch(() => this.logger.warn({ event: "master.stock_photo_refs_failed" }));
       }
       if (ownOnly) return { ...ownFirstLotPage(own, { items: [], nextCursor: null }, input.limit), ownStock: status };
       const ownCount = own?.length ?? 0;

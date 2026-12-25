@@ -1989,7 +1989,7 @@ model PurchaseLine {
   amount              Decimal            @db.Decimal(18, 2)
   itemNote            String             @default("") @map("item_note") @db.VarChar(500)
   /// ADR-0052 D3 (BE-LS-002): quantity taken by applied Load to Stock documents; remaining = pcs/weight − loaded.
-  /// CHECK purchase_line_loaded_check (0 ≤ loaded ≤ line qty; STOCK lines always 0). Written only by the allocation API.
+  /// CHECK purchase_line_loaded_check (0 ≤ loaded ≤ line qty; a SOLD-group STOCK line always 0; Purchase STOCK lines load their IN_STOCK part, SA rev 3). Written only by the allocation API.
   loadedPcs           Int                @default(0) @map("loaded_pcs")
   loadedWeightCt      Decimal            @default(0) @map("loaded_weight_ct") @db.Decimal(12, 3)
   document            Purchase           @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
@@ -2009,7 +2009,7 @@ model PurchaseLine {
   @@index([purchaseOrderLineId], map: "purchase_line_po_line_idx")
   @@index([stoneCodeId], map: "purchase_line_stone_code_idx")
   /// ADR-0052: the Load to Stock picker (remaining pcs > 0, non-STOCK lines).
-  @@index([purchaseId, position], where: raw("(((source)::text <> 'STOCK'::text) AND (pcs > loaded_pcs))"), map: "purchase_line_loadable_idx")
+  @@index([purchaseId, position], where: raw("((pcs > loaded_pcs) AND (((source)::text <> 'STOCK'::text) OR ((memo_group)::text IS DISTINCT FROM 'SOLD'::text)))"), map: "purchase_line_loadable_idx")
   @@map("purchase_line")
   @@schema("partner")
 }

@@ -58,6 +58,8 @@ export type OwnLotRow = {
   cutting: string; quality: string; cerType: string; cerNo: string; location: string; itemNote: string; ref: { type: "LOAD"; id: string; docNo: string; docDate: string };
   refCount: number; pendingPcs: number; pendingWeightCt: string; priceUnit: "PER_CT" | "PER_PCS"; unitPrice: null; netUnitPrice: null; amount: null; currency: null; vendor: null;
   salePrice?: string | null;
+  /** Tester list 2026-12 #2: the lot's stock photos (inventory file ids, ≤ 5). */
+  photoIds?: string[];
   saleAmount?: string | null;
 };
 /** `locations` (ADR-0068 Phase 2): the caller's scope as lower-case names; absent = every location. */
@@ -76,6 +78,8 @@ export interface InventoryClient {
   /** Own-stock lot candidates FIFO for allocation (≤ 200 keys, 5 s); > 500 per lot → InventoryRefusal 422 STOCK_LOT_TOO_LARGE. */
   /** `heldIds` (INV-20261209-001): stocks the edited document holds, listed even with nothing left on hand. */
   stockLots(lotKeys: readonly string[], options?: CallOptions, heldIds?: readonly string[]): Promise<OwnLotGroup[]>;
+  /** Tester list 2026-12 #1: does any inventory row name this master record (id, or the lower-cased name)? (2 s) */
+  masterDataUsed?(field: string, value: string, options?: CallOptions): Promise<boolean>;
 }
 
 /** Reads the token file (trailing newline trimmed); null when unset, unreadable or malformed. */
@@ -168,6 +172,7 @@ export function createInventoryClient(base: URL | null, token: string | null, lo
     patchMetadata: async (type, id, body, options) => { await call("PATCH", `/stock-holds/${type}/${id}/metadata`, body, METADATA_TIMEOUT_MS, options); },
     lotsAvailable: async (input, options) => (await call<{ items: OwnLotRow[] }>("POST", "/stock/lots/available", input, PICKER_TIMEOUT_MS, options)).items,
     stockLots: async (lotKeys, options, heldIds) => (lotKeys.length === 0 ? [] : (await call<{ groups: OwnLotGroup[] }>("POST", "/stock/lots", { lotKeys: [...lotKeys], ...(heldIds && heldIds.length > 0 ? { heldIds: [...heldIds] } : {}) }, WRITE_TIMEOUT_MS, options)).groups),
+    masterDataUsed: async (field, value, options) => (await call<{ used: boolean }>("POST", "/master-data/usage", { field, value }, PICKER_TIMEOUT_MS, options)).used === true,
   };
 }
 

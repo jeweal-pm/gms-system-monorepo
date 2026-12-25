@@ -1,17 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { lotPhotos, lotToStockLine, lotUnitPrice } from "@/features/trade-document/customer-stock";
-import { lotToSaleLine, type SaleLine } from "@/features/sale/form";
+import { lotToSaleLine, memoOutLineToSaleLine, reserveLineToSaleLine, type SaleLine } from "@/features/sale/form";
 import type { FromStockItem } from "@/features/trade-document/from-stock-api";
 import { lotToLine } from "@/features/memo-return/api";
 import { applyMerge, findMergePairs, memoStockToPurchaseLine } from "@/features/purchase/form";
 import { memoRow } from "../purchase/fixtures";
-import { stockItem } from "../sale/fixtures";
+import { memoOutLine, reserveLine, stockItem } from "../sale/fixtures";
 
 /** Owner 2026-11-24: a picked Memo Stock lot references the photos of its Memo Receive lines (no copy); own stock brings none. */
 const url = (id: string) => `/api/v1/doc/photos/${id}`;
 const memo = (patch: Record<string, unknown> = {}) => ({ ...stockItem(), photoIds: ["p1", "p2"], ...patch }) as FromStockItem;
 
 describe("lot photos by reference", () => {
+  it("Sale From Reserve / From Memo Out rows bring the own stock's photos through the Sale photo route (tester list 2026-12 #2)", () => {
+    const sale = (id: string) => `/api/inventory/v1/sale/photos/${id}`;
+    const rl = reserveLine({ photoIds: ["s1", "s2"] });
+    const q = `?reserveLineId=${rl.reserveLineId}`;
+    expect(reserveLineToSaleLine(rl, sale).photos).toEqual([
+      { id: "s1", name: "Photo 1", url: `/api/inventory/v1/sale/photos/s1${q}` }, { id: "s2", name: "Photo 2", url: `/api/inventory/v1/sale/photos/s2${q}` }]);
+    expect(memoOutLineToSaleLine(memoOutLine({ photoIds: ["m1"] }), sale).photos[0].url).toMatch(/\?memoOutLineId=/);
+    expect(memoOutLineToSaleLine(memoOutLine({ photoIds: ["a", "b", "c", "d", "e", "f"] }), sale).photos).toHaveLength(5);
+    expect(reserveLineToSaleLine(reserveLine({ photoIds: ["s1"] })).photos).toEqual([]);
+  });
+
   it("a Memo Stock lot brings its photo ids as rows with the document's own photo route, at most 5", () => {
     // The preview URL names the lot (the row is not saved yet, so no line links the file); the server checks the file belongs to it.
     const lot = `?lotKey=${encodeURIComponent(memo().lotKey)}`;
@@ -19,8 +30,8 @@ describe("lot photos by reference", () => {
     expect(lotPhotos(memo({ photoIds: ["a", "b", "c", "d", "e", "f"] }), url)).toHaveLength(5);
   });
 
-  it("own-stock rows, rows without a photo route and lots without photos bring none", () => {
-    expect(lotPhotos(memo({ source: "OWN_STOCK" }), url)).toEqual([]);
+  it("own-stock rows bring their stock photos (tester list 2026-12 #2); no photo route or no photos → none", () => {
+    expect(lotPhotos(memo({ source: "OWN_STOCK" }), url).map((photo) => photo.id)).toEqual(["p1", "p2"]);
     expect(lotPhotos(memo(), undefined)).toEqual([]);
     expect(lotPhotos(stockItem(), url)).toEqual([]);
   });

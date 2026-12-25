@@ -5,7 +5,8 @@ import { createElement, type ComponentProps, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LoadModeDialog } from "@/features/load-to-stock/components/load-mode-dialog";
-import { LoadModeChip } from "@/features/load-to-stock/components/load-table";
+import { EMPTY_ROW_TEXT, LoadModeChip, STOCK_ID_PENDING } from "@/features/load-to-stock/components/load-table";
+import { exceedsMessage, MESSAGES as LOAD_MESSAGES } from "@/features/load-to-stock/form";
 import { MergeSplitModeDialog } from "@/features/merge-split/components/mode-dialog";
 import { TransferTable } from "@/features/stock-transfer-location/components/transfer-table";
 import { lotToRow } from "@/features/stock-transfer-location/form";
@@ -21,7 +22,7 @@ import type { Locale } from "@/i18n/config";
 import type { NavTextKey } from "@/features/home/nav-text";
 import { authTrpc, createAuthTrpcClient } from "@/lib/auth-trpc";
 import { createMasterTrpcClient, masterTrpc } from "@/lib/master-trpc";
-import { LINES } from "../load-to-stock/fixtures";
+import { LINE1, LINES } from "../load-to-stock/fixtures";
 import { OWN_A, OWN_B } from "../merge-split/fixtures";
 import { stockLot } from "../stock-transfer-location/fixtures";
 import { bank, tableRow } from "../receivable/fixtures";
@@ -53,6 +54,7 @@ describe("stock document text (FE-I18N-004 stock documents)", () => {
     expect(th("How should these PU lines go into stock?")).toBe("จะนำรายการ PU เหล่านี้เข้าสต๊อกแบบไหน?");
     expect(th("Add From Purchase")).toBe("เพิ่มจากใบซื้อ");
     expect(th("New on load")).toBe("สร้างใหม่ตอนโหลด");
+    expect(th("From Memo Stock")).toBe("จาก Memo Stock");
     expect(th("Back to list")).toBe("กลับไปที่รายการ");
     expect(th("Create 3 load rows")).toBe("สร้าง 3 แถว");
     expect(th("3 selected")).toBe("เลือก 3 รายการ");
@@ -86,6 +88,22 @@ describe("stock document text (FE-I18N-004 stock documents)", () => {
     expect(thai).not.toContain("Back to list");
     expect(inLocale("th", createElement(LoadModeChip, { mode: "MERGE" }))).toContain("รวมสต๊อก");
     expect(inLocale("en", createElement(LoadModeChip, { mode: "MERGE" }))).toContain("Merge");
+  });
+
+  it("Load to Stock wording (INV-20261223-001): real button, Stock ID timing, select a location, totals, no duplicate price", () => {
+    expect(th(EMPTY_ROW_TEXT)).toBe("แถวว่าง · คลิกเพื่อเลือกรายการ PU หรือกดปุ่มเลือกจากใบซื้อด้านบน");
+    expect(th(EMPTY_ROW_TEXT)).not.toContain("ปุ่มโหลด");
+    expect(th(STOCK_ID_PENDING)).toBe("Stock ID ออกเมื่อบันทึกหรืออนุมัติ");
+    expect(th("Issued on save, or on approval when approval is on")).toBe("ออกเมื่อบันทึก หรือเมื่ออนุมัติถ้าเปิดการอนุมัติ");
+    expect(th(`Row 1: ${LOAD_MESSAGES.location}`)).toBe("แถว 1: เลือกที่เก็บสินค้า");
+    expect(th(`Row 2: ${exceedsMessage(LINE1)}`)).toBe("แถว 2: ยอดรวมของแถวเกิน 10 pcs / 12.400 ct ที่เหลือใน PU2610-031");
+    expect(th("Press Edit to pick PU lines")).toBe("กดแก้ไขก่อนเพื่อเลือกรายการ PU");
+    const perPcs = { ...LINE1, priceUnit: "PER_PCS" as const, unitPrice: "500.00", remainingPcs: 2, remainingAmountBase: "1000.00", purchase: { ...LINE1.purchase, currency: "THB" } };
+    const dialog = both(createElement(LoadModeDialog, { picked: [perPcs, LINES[1]!], documentMode: "", currency: "THB", onBack: noop, onCreate: noop }));
+    expect(dialog.th).toContain("PU2610-031 · 500.00 THB ต่อ pcs<");
+    expect(dialog.th).not.toContain("ต่อ pc ");
+    expect(dialog.th).not.toContain("ต่อ pc)");
+    expect(dialog.en).toContain("PU2610-031 · 500.00 THB per pcs<");
   });
 
   it("Merge/Split mode dialog", () => {

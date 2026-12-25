@@ -114,7 +114,7 @@ export function QuotationInfoForm({ recalculatePrices = false }: { recalculatePr
         <FormSelect<QuotationFormValues> name="currency" options={quotationCurrencyOptions(items, currency)} onValueChange={onCurrencyChange} />
       </Field>
       <Field label={exchangeRateLabel(baseCode, currency)} error={errors.exchangeRate?.message}>
-        <TextInput readOnly tabIndex={-1} placeholder="Exchange Rate" {...register("exchangeRate")} />
+        <TextInput readOnly tabIndex={-1} aria-readonly className="pointer-events-none select-none caret-transparent" placeholder="Exchange Rate" {...register("exchangeRate")} />
       </Field>
       <Field label="Ref.">
         <TextInput maxLength={100} {...register("ref")} />

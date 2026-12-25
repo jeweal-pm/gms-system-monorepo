@@ -13,9 +13,11 @@ const messages: Record<string, string> = {
   CUSTOMER_NOT_FOUND: "The customer was not found",
   CUSTOMER_CODE_TAKEN: "This code name is already used",
   CUSTOMER_STALE: "The customer was changed by someone else",
+  CUSTOMER_IN_USE: "The customer is used by other records",
   VENDOR_NOT_FOUND: "The vendor was not found",
   VENDOR_CODE_TAKEN: "This code name is already used",
   VENDOR_STALE: "The vendor was changed by someone else",
+  VENDOR_IN_USE: "The vendor is used by other records",
   COMPANY_PROFILE_NOT_FOUND: "The company profile was not found",
   STONE_MASTER_NOT_FOUND: "The stone master record was not found",
   STONE_MASTER_CODE_TAKEN: "This code is already used",
@@ -142,6 +144,7 @@ const messages: Record<string, string> = {
   // lot-based-stock SA rev 1 error-handling.md (ADR-0055).
   STOCK_LOT_TOO_LARGE: "This lot is too large to pick in one document; contact an administrator",
   STOCK_LOT_UNAVAILABLE: "This lot has nothing left",
+  LOCATION_IN_USE: "The location is used by other records",
   LOCATION_FORBIDDEN: "You have no access to this location",
   // export-print SA rev 1 error-handling.md (ADR-0066).
   PRINT_TOO_LARGE: "Too many lines to print; select fewer documents",

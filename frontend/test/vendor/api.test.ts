@@ -215,6 +215,9 @@ describe("mapSaveError", () => {
 });
 
 describe("mapDeleteError", () => {
+  it("UT-VEN-IU3 a vendor a document still names is refused with the Active hint (tester list 2026-12 #1)", () => {
+    expect(mapDeleteError(gatewayError({ domainCode: "VENDOR_IN_USE", httpStatus: 409 }))).toEqual({ kind: "dialog", message: "This vendor is used by other records. Turn off Active instead." });
+  });
   it("UT-VEN-A18 maps not found to \"gone\" and other failures to dialog copy", () => {
     expect(mapDeleteError(gatewayError({ domainCode: "VENDOR_NOT_FOUND", httpStatus: 404 }))).toEqual({ kind: "gone", message: "This vendor was already deleted." });
     expect(mapDeleteError(gatewayError({ domainCode: "PERMISSION_DENIED", httpStatus: 403 }))).toEqual({ kind: "dialog", message: "You don't have permission to delete vendors.", recheckAccess: true });

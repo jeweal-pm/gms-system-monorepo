@@ -3,15 +3,18 @@ import { todayIso } from "./format";
 
 export const DEFAULT_EMPTY_ROWS = 5;
 
-/**
- * Removing a row always deletes it, so the rows below move up (owner 2026-12-15). While the table has
- * DEFAULT_EMPTY_ROWS rows or fewer, a blank row is added at the end so it keeps showing five.
- */
-export const refillsRowOnRemove = (rowCount: number) => rowCount <= DEFAULT_EMPTY_ROWS;
+/** Owner 2026-12-24: the item table always keeps at least one row. */
+export const MIN_ROWS = 1;
 
-/** Blank rows to add after removing `removed` of `rowCount` rows, so the table still shows DEFAULT_EMPTY_ROWS. */
+/**
+ * Removing a row deletes it and the rows below move up (owner 2026-12-15). Owner 2026-12-24: the row is gone for good — no
+ * blank row is added back — except that the last row is never removed: it becomes a blank row, so one row always stays.
+ */
+export const refillsRowOnRemove = (rowCount: number) => rowCount <= MIN_ROWS;
+
+/** Blank rows to add after removing `removed` of `rowCount` rows: only enough to keep MIN_ROWS. */
 export const refillCountAfterRemove = (rowCount: number, removed: number) =>
-  Math.max(0, Math.min(removed, DEFAULT_EMPTY_ROWS - (rowCount - removed)));
+  Math.max(0, Math.min(removed, MIN_ROWS - (rowCount - removed)));
 
 let keySeq = 0;
 export const newKey = (): string => `line-${Date.now().toString(36)}-${(keySeq++).toString(36)}`;

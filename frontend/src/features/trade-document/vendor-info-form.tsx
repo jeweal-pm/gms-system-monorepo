@@ -122,7 +122,7 @@ export function VendorDocumentInfoForm({ options, onVendorChange: afterVendorCha
           <FormSelect<VendorHeaderValues> name="currency" options={quotationCurrencyOptions(items, currency)} onValueChange={onCurrencyChange} />
         </Field>
         <Field label={tx(exchangeRateLabel(baseCode, currency))} error={errors.exchangeRate?.message}>
-          <TextInput readOnly tabIndex={-1} placeholder="Exchange Rate" {...register("exchangeRate")} />
+          <TextInput readOnly tabIndex={-1} aria-readonly className="pointer-events-none select-none caret-transparent" placeholder="Exchange Rate" {...register("exchangeRate")} />
         </Field>
         <Field label={tx("Ref.")}>
           <TextInput maxLength={100} {...register("ref")} />
