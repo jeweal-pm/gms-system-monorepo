@@ -1,11 +1,19 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { arrowPosition, SHOW_DELAY_MS, TIP_CLASS, TIP_GAP, tipPosition, wantsTip } from "@/lib/quick-tooltip";
+import { arrowPosition, SHOW_DELAY_MS, TIP_CLASS, TIP_GAP, tipHost, tipPosition, wantsTip } from "@/lib/quick-tooltip";
 
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height });
 
 describe("quick tooltip (owner 2026-12-14)", () => {
+  it("is mounted inside an open dialog / popover (top layer, e.g. the photo viewer arrows), else on body (owner 2026-12-24)", () => {
+    const body = { tag: "body" };
+    const at = (host: unknown) => ({ closest: (selector: string) => { expect(selector).toBe("dialog[open], [popover]"); return host; }, ownerDocument: { body } }) as unknown as Element;
+    const viewer = { tag: "popover" };
+    expect(tipHost(at(viewer))).toBe(viewer);
+    expect(tipHost(at(null))).toBe(body);
+  });
+
   it("shows fast", () => {
     expect(SHOW_DELAY_MS).toBeLessThanOrEqual(150);
   });

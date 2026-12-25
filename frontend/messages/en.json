@@ -1313,6 +1313,7 @@
     "pkLocationsN": "→ {n} locations",
     "pkSelectEmptyRow": "Select empty row {n}",
     "pkRemoveEmptyRow": "Remove empty row {n}",
+    "pkRowBadge": "Row {n}",
     "pkRowPhoto": "Row {n} photo",
     "pkRowNoPhotos": "Row {n} · no photos",
     "pkAssignedApplied": "Assigned when the document is applied",

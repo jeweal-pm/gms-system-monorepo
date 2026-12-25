@@ -74,6 +74,14 @@ export function wantsTip(element: Element): boolean {
   return element.matches(":disabled, [aria-disabled='true']") || element.querySelector(":disabled, [aria-disabled='true']") !== null;
 }
 
+/**
+ * Owner 2026-12-24: where the bubble is mounted. Inside an open <dialog> or a popover (the photo viewer) — those sit in the
+ * browser's top layer, so a bubble on <body> would be drawn behind them whatever its z-index; else on <body>.
+ */
+export function tipHost(element: Element): Element {
+  return element.closest("dialog[open], [popover]") ?? element.ownerDocument.body;
+}
+
 export const TIP_CLASS =
   "pointer-events-none fixed z-[1000] max-w-[280px] rounded-md bg-[#1C252E] px-2 py-1 text-xs leading-4 font-normal whitespace-pre-line text-white shadow-md";
 
@@ -107,7 +115,7 @@ export function installQuickTooltip(doc: Document): () => void {
     bubble.style.left = "0px";
     bubble.style.top = "0px";
     bubble.style.visibility = "hidden";
-    doc.body.append(bubble);
+    tipHost(element).append(bubble);
     const zoom = pageZoom(bubble);
     const tip = bubble.getBoundingClientRect();
     const target = element.getBoundingClientRect();
