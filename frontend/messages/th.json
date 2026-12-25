@@ -1313,6 +1313,7 @@
     "pkLocationsN": "→ {n} ที่เก็บสินค้า",
     "pkSelectEmptyRow": "เลือกแถวว่าง {n}",
     "pkRemoveEmptyRow": "ลบแถวว่าง {n}",
+    "pkRowBadge": "แถว {n}",
     "pkRowPhoto": "รูปของแถว {n}",
     "pkRowNoPhotos": "แถว {n} · ไม่มีรูป",
     "pkAssignedApplied": "ระบบกำหนดให้เมื่อเอกสารมีผล",

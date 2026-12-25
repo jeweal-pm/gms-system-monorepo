@@ -7,7 +7,7 @@ import { DAYBOOK } from "@/features/trade-document/daybook/model";
 import { RailPanelSlot } from "@/features/trade-document/daybook/rail-layout";
 import { useDaybook } from "@/features/trade-document/daybook/use-daybook";
 import { flowOf, savedMessage, type DocFlow } from "@/features/trade-document/flow-status";
-import { deleteDocumentConfirm, restoreDocumentConfirm, removeRowsConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
+import { DISCARD_CHANGES_CONFIRM, deleteDocumentConfirm, restoreDocumentConfirm, removeRowsConfirm, useConfirm } from "@/features/quotation/components/use-confirm";
 import {
   daybookLoadError,
   daybookState,
@@ -217,8 +217,9 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
     (errors) => setToast(invalidSaveMessage(lineErrorMessages(errors.lines as unknown as LineErrors, lines.length))),
   );
 
-  const onCancel = () => {
-    if (formState.isDirty && !window.confirm("Discard unsaved changes?")) return;
+  // Owner 2026-12-25: the app's Discard modal (as on the other documents), not the browser's confirm box.
+  const onCancel = async () => {
+    if (formState.isDirty && !(await confirm(DISCARD_CHANGES_CONFIRM))) return;
     reset(saved ?? emptyPurchaseOrder());
     setMode(saved ? "view" : "edit");
     setEditorOpen(false);
@@ -252,7 +253,7 @@ export function PurchaseOrderForm({ initial, deleted: initialDeleted = null, flo
   };
 
   const onRefresh = async () => {
-    if (!readOnly && formState.isDirty && !window.confirm("Discard unsaved changes?")) return;
+    if (!readOnly && formState.isDirty && !(await confirm(DISCARD_CHANGES_CONFIRM))) return;
     await reloadSaved();
     setToast("Refreshed");
   };

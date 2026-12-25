@@ -55,6 +55,8 @@ describe("Transaction confirm modal", () => {
       "src/features/quotation/components/QuotationForm.tsx",
       "src/features/trade-document/document-form.tsx",
       "src/features/memo-receive/components/MemoReceiveForm.tsx",
+      // Owner 2026-12-25: Purchase Order Cancel / Refresh used the browser box.
+      "src/features/purchase-order/components/PurchaseOrderForm.tsx",
     ]) {
       const source = readFileSync(join(process.cwd(), file), "utf8");
       expect(source, file).not.toContain("window.confirm");

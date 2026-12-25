@@ -70,6 +70,19 @@ import { useDocText } from "@/i18n/doc-text";
  * photo sits in a light grey rounded area with plain < > arrows, a zoom button bottom-right and a crown on the main
  * photo; an empty area is dashed with "Add up to 5 photos"; Item Note below. The larger view opens beside the card.
  */
+/**
+ * Owner 2026-12-25: "Row 1" pill at the photo's top-left, so the photo box beside a table says which row it shows
+ * (every transaction page with photos, Load to Stock and Merge/Split included). Only over a photo, never on the empty box.
+ */
+export function PhotoRowBadge({ row }: { row: number }) {
+  const tx = useDocText();
+  return (
+    <span data-photo-row className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-[#1C252E] shadow-sm">
+      {tx(`Row ${row}`)}
+    </span>
+  );
+}
+
 export function ItemPhotoBox({ index }: { index: number | null }) {
   const { control } = useFormContext<QuotationFormValues>();
   const lines = useWatch({ control, name: "lines" });
@@ -124,6 +137,7 @@ export function ItemPhotoBox({ index }: { index: number | null }) {
                 </span>
               )}
             </button>
+            <PhotoRowBadge row={(index ?? 0) + 1} />
             {shown === 0 && <CrownIcon aria-label={tx("Main photo")} className="pointer-events-none absolute top-2.5 right-2.5 z-10 size-5 text-[#FFAB00]" />}
             {photos.length > 1 && <ArrowButtons onPrev={() => go(-1)} onNext={() => go(1)} />}
             <IconButton label={tx("Zoom in")} onClick={() => setZoomed(true)} className="absolute right-2.5 bottom-2.5 z-10 size-8 bg-white shadow-sm">

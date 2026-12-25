@@ -3,6 +3,7 @@
 import { useNumberFormat } from "@/features/decimal-setup/number-format-provider";
 import { EditorSection, ItemEditorShell } from "@/features/quotation/components/items/ItemEditorPanel";
 import { PhotoGrid } from "@/features/quotation/components/items/LinePhotosField";
+import { PhotoRowBadge } from "@/features/quotation/components/items/ItemPhotoBox";
 import type { PhotoRef } from "@/features/quotation/schema";
 import { Field, NumberInput, ReadonlyBox, SelectMenu, TextInput, type Option } from "@/features/quotation/components/ui";
 import { toFixed } from "@/features/quotation/lib/decimal";
@@ -222,6 +223,7 @@ export function LoadPhotoBox({ row, index, photoUrl = loadPhotoUrl }: { row: Pic
           <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-[#EEF0F2] bg-[#EEF1F1]">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin protected photo route */}
             <img src={photoUrl(first)} alt={tx(`Row ${(index ?? 0) + 1} photo`)} className="absolute inset-0 size-full object-contain" />
+            <PhotoRowBadge row={(index ?? 0) + 1} />
           </div>
         ) : (
           <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-[#E3E6EA] bg-[#F8F8F8] px-6 text-center text-sm text-[#6B7480]">
